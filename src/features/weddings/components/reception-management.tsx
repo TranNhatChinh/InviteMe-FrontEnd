@@ -47,8 +47,8 @@ export function ReceptionManagement({
 }) {
   const { api } = useRuntime();
   const { isOwner } = usePermission();
-  const client = useQueryClient();
   const [editing, setEditing] = useState(false);
+  const [creatingType, setCreatingType] = useState<(typeof receptionTypes)[number] | null>(null);
   const list = useQuery({
     queryKey: receptionKeys.list(weddingId),
     queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
@@ -61,10 +61,6 @@ export function ReceptionManagement({
     // Preserve in-progress values. Server version checks still reject stale saves.
     staleTime: Infinity,
     refetchOnWindowFocus: false,
-  });
-  const create = useMutation({
-    mutationFn: (type: (typeof receptionTypes)[number]) => createReception(api, weddingId, type),
-    onSuccess: () => client.invalidateQueries({ queryKey: receptionKeys.list(weddingId) }),
   });
   if (!env.multiReception) return <p>Trang này hiện chưa khả dụng.</p>;
   if (list.isPending || (receptionId && detail.isPending))
@@ -90,7 +86,16 @@ export function ReceptionManagement({
           Tạo và quản lý các buổi tiệc trong lễ cưới của bạn: Nhà trai, Nhà gái và Tiệc chung.
         </p>
       </header>
-      {!receptionId && (
+      {!receptionId && creatingType && isOwner && (
+        <ReceptionForm
+          key={creatingType}
+          weddingId={weddingId}
+          creatingType={creatingType}
+          editable
+          onDone={() => setCreatingType(null)}
+        />
+      )}
+      {!receptionId && !creatingType && (
         <>
           <div className="flex items-start gap-4 rounded-2xl bg-amber-50/70 p-5">
             <Info className="mt-0.5 size-5 shrink-0 text-amber-600" />
@@ -141,11 +146,10 @@ export function ReceptionManagement({
                     <Button
                       className="min-w-36 rounded-xl"
                       aria-label={`Tạo tiệc ${receptionLabels[type]}`}
-                      disabled={create.isPending}
-                      onClick={() => create.mutate(type)}
+                      onClick={() => setCreatingType(type)}
                     >
                       <Plus />
-                      {create.isPending && create.variables === type ? "Đang tạo…" : "Tạo tiệc"}
+                      Tạo tiệc
                     </Button>
                   ) : (
                     <p className="text-sm text-muted-foreground">Chưa tạo tiệc</p>
@@ -154,7 +158,6 @@ export function ReceptionManagement({
               );
             })}
           </div>
-          {create.isError && <ReceptionError error={create.error} />}
         </>
       )}
       {row && (
@@ -169,6 +172,7 @@ export function ReceptionManagement({
             <ReceptionForm
               key={`${weddingId}:${row.id}:${row.version}`}
               row={row}
+              weddingId={weddingId}
               editable={isOwner}
               onDone={() => setEditing(false)}
             />
@@ -242,10 +246,14 @@ export function ReceptionManagement({
 
 function ReceptionForm({
   row,
+  weddingId,
+  creatingType,
   editable,
   onDone,
 }: {
-  row: Reception;
+  row?: Reception;
+  weddingId: string;
+  creatingType?: (typeof receptionTypes)[number];
   editable: boolean;
   onDone: () => void;
 }) {
@@ -254,11 +262,25 @@ function ReceptionForm({
   const [dirty, setDirty] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const save = useMutation({
-    mutationFn: (input: ReceptionInformation) => updateReception(api, row.weddingId, row.id, input),
+    mutationFn: (input: ReceptionInformation) => {
+      if (row) return updateReception(api, weddingId, row.id, input);
+      if (!creatingType) throw new Error("Chưa chọn loại tiệc.");
+      const { startsAt, endsAt, timezone, venueName, venueAddress, rsvpDeadline, maxCapacity } =
+        input;
+      return createReception(api, weddingId, creatingType, {
+        startsAt,
+        endsAt,
+        timezone,
+        venueName,
+        venueAddress,
+        rsvpDeadline,
+        maxCapacity,
+      });
+    },
     onSuccess: (saved) => {
       setDirty(false);
-      client.setQueryData(receptionKeys.detail(row.weddingId, row.id), saved);
-      void client.invalidateQueries({ queryKey: receptionKeys.list(row.weddingId) });
+      client.setQueryData(receptionKeys.detail(weddingId, saved.id), saved);
+      void client.invalidateQueries({ queryKey: receptionKeys.list(weddingId) });
       onDone();
     },
   });
@@ -284,7 +306,7 @@ function ReceptionForm({
       if (rsvpDeadline && startsAt && rsvpDeadline > startsAt)
         throw new Error("Hạn RSVP phải trước hoặc bằng giờ bắt đầu tiệc.");
       save.mutate({
-        expectedVersion: row.version,
+        expectedVersion: row?.version ?? 1,
         startsAt,
         endsAt,
         rsvpDeadline,
@@ -305,7 +327,9 @@ function ReceptionForm({
       className="space-y-5 rounded-xl border bg-card p-5"
     >
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-lg font-semibold">Chỉnh sửa thông tin tiệc</h2>
+        <h2 className="text-lg font-semibold">
+          {creatingType ? `Tạo tiệc ${receptionLabels[creatingType]}` : "Chỉnh sửa thông tin tiệc"}
+        </h2>
         <Button
           type="button"
           variant="ghost"
@@ -323,7 +347,10 @@ function ReceptionForm({
           <Input
             name="startsAt"
             type="datetime-local"
-            defaultValue={isoToLocalDateTime(row.startsAt, row.timezone)}
+            defaultValue={isoToLocalDateTime(
+              row?.startsAt ?? null,
+              row?.timezone ?? "Asia/Ho_Chi_Minh",
+            )}
           />
         </label>
         <label className="space-y-2 text-sm">
@@ -331,28 +358,39 @@ function ReceptionForm({
           <Input
             name="endsAt"
             type="datetime-local"
-            defaultValue={isoToLocalDateTime(row.endsAt, row.timezone)}
+            defaultValue={isoToLocalDateTime(
+              row?.endsAt ?? null,
+              row?.timezone ?? "Asia/Ho_Chi_Minh",
+            )}
           />
         </label>
         <label className="space-y-2 text-sm">
           Múi giờ
-          <Input name="timezone" required maxLength={100} defaultValue={row.timezone} />
+          <Input
+            name="timezone"
+            required
+            maxLength={100}
+            defaultValue={row?.timezone ?? "Asia/Ho_Chi_Minh"}
+          />
         </label>
         <label className="space-y-2 text-sm">
           Hạn xác nhận tham dự
           <Input
             name="rsvpDeadline"
             type="datetime-local"
-            defaultValue={isoToLocalDateTime(row.rsvpDeadline, row.timezone)}
+            defaultValue={isoToLocalDateTime(
+              row?.rsvpDeadline ?? null,
+              row?.timezone ?? "Asia/Ho_Chi_Minh",
+            )}
           />
         </label>
         <label className="space-y-2 text-sm sm:col-span-2">
           Địa điểm
-          <Input name="venueName" maxLength={200} defaultValue={row.venueName ?? ""} />
+          <Input name="venueName" maxLength={200} defaultValue={row?.venueName ?? ""} />
         </label>
         <label className="space-y-2 text-sm sm:col-span-2">
           Địa chỉ
-          <Input name="venueAddress" maxLength={2000} defaultValue={row.venueAddress ?? ""} />
+          <Input name="venueAddress" maxLength={2000} defaultValue={row?.venueAddress ?? ""} />
         </label>
         <label className="space-y-2 text-sm">
           Sức chứa
@@ -362,7 +400,7 @@ function ReceptionForm({
             min={1}
             max={2147483647}
             step={1}
-            defaultValue={row.maxCapacity ?? ""}
+            defaultValue={row?.maxCapacity ?? ""}
           />
         </label>
       </fieldset>
@@ -375,13 +413,17 @@ function ReceptionForm({
         <ReceptionError
           error={save.error}
           retry={() =>
-            void client.invalidateQueries({ queryKey: receptionKeys.detail(row.weddingId, row.id) })
+            void client.invalidateQueries({
+              queryKey: row
+                ? receptionKeys.detail(weddingId, row.id)
+                : receptionKeys.list(weddingId),
+            })
           }
         />
       )}
       {editable && (
         <Button type="submit" disabled={save.isPending || !dirty}>
-          {save.isPending ? "Đang lưu…" : "Lưu thông tin"}
+          {save.isPending ? "Đang lưu…" : creatingType ? "Lưu tiệc" : "Lưu thông tin"}
         </Button>
       )}
     </form>

@@ -54,10 +54,11 @@ export function createReception(
   api: ApiClient,
   weddingId: string,
   type: (typeof receptionTypes)[number],
+  information?: Omit<ReceptionInformation, "expectedVersion">,
 ) {
   return api.request(base(weddingId), {
     method: "POST",
-    body: { type },
+    body: { type, ...information },
     schema: receptionSchema.refine((row) => row.weddingId === weddingId && row.type === type),
   });
 }
