@@ -6,6 +6,7 @@ export {
   getInvitationDesign,
   saveInvitationDesign,
   publishInvitationDesign,
+  copyInvitationDesign,
 } from "./api/design.api";
 export { resolveInvitationDocument, storedInvitationDocument } from "./api/design.api";
 export { GuestInvitation } from "./components/guest-invitation";

@@ -352,5 +352,18 @@
     "changeTemplate": "Đổi mẫu"
   },
   "loadMore": "Xem thêm kết quả",
-  "removeMissingContacts": "Bỏ chọn {{count}} khách thiếu liên hệ"
+  "removeMissingContacts": "Bỏ chọn {{count}} khách thiếu liên hệ",
+  "copyReception": {
+    "open": "Sao chép thiết kế từ tiệc khác",
+    "title": "Sao chép bản nháp",
+    "help": "Thay thế bản nháp của tiệc đang chọn. Bản đã xuất bản, lời chào và lịch sử gửi được giữ nguyên. Thiết kế cần được kiểm tra và xuất bản riêng.",
+    "source": "Tiệc nguồn",
+    "choose": "Chọn tiệc nguồn",
+    "loading": "Đang tải danh sách tiệc…",
+    "listError": "Không tải được danh sách.",
+    "retry": "Thử lại",
+    "error": "Chưa sao chép được. Kiểm tra tiệc nguồn có bản nháp và thử lại.",
+    "busy": "Đang sao chép…",
+    "confirm": "Thay thế bản nháp"
+  }
 }

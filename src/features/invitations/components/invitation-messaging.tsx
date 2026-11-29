@@ -1,4 +1,6 @@
 "use client";
+import { useReceptionScope } from "@/shared/layout/reception-scope-context";
+import { invitationStorageScope } from "@/shared/lib/invitation-scope";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -102,7 +104,8 @@ function friendlyError(error: unknown, t: (key: string) => string): string {
     return t("errors.providerNotConfigured");
   if (error.backendCode === "SMS_CONTENT_TOO_LONG") return t("errors.smsTooLong");
   if (error.backendCode === "SMS_COPY_WILL_BE_SHORTENED") return t("errors.smsCopyRequiresEdit");
-  if (error.backendCode === "SMS_RECIPIENT_DETAILS_TOO_LONG") return t("errors.smsRecipientDetailsTooLong");
+  if (error.backendCode === "SMS_RECIPIENT_DETAILS_TOO_LONG")
+    return t("errors.smsRecipientDetailsTooLong");
   if (error.backendCode === "SMS_COPY_BUDGET_TOO_SMALL") return t("errors.smsCopyBudgetTooSmall");
   if (error.backendCode === "AI_SMS_COPY_INVALID") return t("errors.smsAiInvalidOutput");
   if (error.backendCode === "AI_SMS_COPY_TOO_LONG") return t("errors.smsAiTooLong");
@@ -161,9 +164,11 @@ function statusLabel(status: string, t: (key: string) => string) {
 export function InvitationMessaging({
   weddingId,
   isPublished,
+  storageUserId,
 }: {
   weddingId: string;
   isPublished: boolean;
+  storageUserId?: string;
 }) {
   const { t } = useTranslation("invitations");
   const { api } = useRuntime();
@@ -199,7 +204,11 @@ export function InvitationMessaging({
     guestId: string;
     version: number;
   } | null>(null);
-  const activeBatchId = useStoredBatchId(weddingId);
+  const scope = useReceptionScope();
+  const storageId = scope
+    ? invitationStorageScope(storageUserId ?? "session", weddingId, scope)
+    : weddingId;
+  const activeBatchId = useStoredBatchId(storageId);
   const [showRecipients, setShowRecipients] = useState(false);
   const [visibleJobs, setVisibleJobs] = useState(50);
   const [uncertainSend, setUncertainSend] = useState<{
@@ -242,15 +251,21 @@ export function InvitationMessaging({
     [recipientsQuery.data],
   );
   const smsPreflightQuery = useQuery({
-    queryKey: ["invitation-messaging", weddingId, "sms-preflight", selectedRecipientIds, form.version],
+    queryKey: [
+      "invitation-messaging",
+      weddingId,
+      "sms-preflight",
+      selectedRecipientIds,
+      form.version,
+    ],
     queryFn: ({ signal }) => preflightInvitationSms(api, weddingId, selectedRecipientIds, signal),
     enabled: Boolean(
       channels.includes("SMS") &&
-        selectedRecipientIds.length > 0 &&
-        selectedRecipientIds.length <= MAX_MESSAGE_RECIPIENTS &&
-        draftQuery.data &&
-        !dirty &&
-        recipientsQuery.isSuccess,
+      selectedRecipientIds.length > 0 &&
+      selectedRecipientIds.length <= MAX_MESSAGE_RECIPIENTS &&
+      draftQuery.data &&
+      !dirty &&
+      recipientsQuery.isSuccess,
     ),
     retry: false,
   });
@@ -357,7 +372,7 @@ export function InvitationMessaging({
       queueInvitationBatch(api, weddingId, attempt.body, attempt.key),
     onSuccess: (batch) => {
       setUncertainSend(null);
-      persistBatchId(weddingId, batch.id);
+      persistBatchId(storageId, batch.id);
       setVisibleJobs(50);
       void queryClient.invalidateQueries({ queryKey: batchQueryKey(weddingId, batch.id) });
     },
@@ -367,7 +382,10 @@ export function InvitationMessaging({
       } else {
         setUncertainSend(null);
         setSaveMessage(friendlyError(error, t));
-        if (error.backendCode === "GUEST_NOT_FOUND" || error.backendCode === "NO_INVITATION_RECIPIENTS") {
+        if (
+          error.backendCode === "GUEST_NOT_FOUND" ||
+          error.backendCode === "NO_INVITATION_RECIPIENTS"
+        ) {
           const refreshedRecipients = await recipientsQuery.refetch();
           if (refreshedRecipients.data) {
             const availableIds = new Set(refreshedRecipients.data.map((recipient) => recipient.id));

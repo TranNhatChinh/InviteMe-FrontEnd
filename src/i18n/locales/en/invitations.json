@@ -352,5 +352,18 @@
     "changeTemplate": "Change template"
   },
   "loadMore": "Show more results",
-  "removeMissingContacts": "Deselect {{count}} guests with missing contact details"
+  "removeMissingContacts": "Deselect {{count}} guests with missing contact details",
+  "copyReception": {
+    "open": "Copy design from another reception",
+    "title": "Copy draft",
+    "help": "Replace this reception’s draft. Its published invitation, wording and sending history stay unchanged. Review and publish the copied design separately.",
+    "source": "Source reception",
+    "choose": "Choose a reception",
+    "loading": "Loading receptions…",
+    "listError": "Unable to load receptions.",
+    "retry": "Retry",
+    "error": "Unable to copy. Make sure the source has a draft and try again.",
+    "busy": "Copying…",
+    "confirm": "Replace draft"
+  }
 }

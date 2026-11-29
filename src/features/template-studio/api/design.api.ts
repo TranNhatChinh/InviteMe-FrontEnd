@@ -120,3 +120,18 @@ export const publishInvitationDesign = (
       schema: invitationDesignSchema,
     })
     .then(resolveDesign);
+
+export async function copyInvitationDesign(
+  api: ApiClient,
+  weddingId: string,
+  sourceReceptionId: string,
+  expectedVersion: number,
+) {
+  return resolveDesign(
+    await api.request(`/weddings/${encodeURIComponent(weddingId)}/invitation-design/copy`, {
+      method: "POST",
+      body: { sourceReceptionId, expectedVersion },
+      schema: invitationDesignSchema,
+    }),
+  );
+}

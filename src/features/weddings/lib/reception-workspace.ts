@@ -4,7 +4,14 @@ import { ApiError } from "@/core/api/api-error";
 import { createQueryClient } from "@/core/query/query-client";
 import type { ReceptionScope } from "@/shared/layout/reception-scope-context";
 
-const scopedModules = ["/guest-planning", "/rsvps", "/rsvp-settings"];
+const scopedModules = [
+  "/guest-planning",
+  "/rsvps",
+  "/rsvp-settings",
+  "/invitation-design",
+  "/invitation-wording",
+  "/invitation-messages",
+];
 export function receptionApiPath(path: string, scope: ReceptionScope) {
   const wedding = `/weddings/${encodeURIComponent(scope.weddingId)}`;
   const reception = `${wedding}/receptions/${encodeURIComponent(scope.receptionId)}`;

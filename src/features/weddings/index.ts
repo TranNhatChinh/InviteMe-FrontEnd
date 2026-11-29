@@ -47,3 +47,5 @@ export {
   uploadWeddingMedia,
 } from "./api/website.api";
 export { getWeddings, getWeddingAccess } from "./api/wedding.api";
+
+export { listReceptions, receptionLabels } from "./api/reception.api";

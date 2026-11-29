@@ -1,4 +1,11 @@
-export const receptionSections = ["guests", "rsvp", "waitlist"] as const;
+export const receptionSections = [
+  "guests",
+  "rsvp",
+  "waitlist",
+  "invitations",
+  "studio",
+  "invitation-templates",
+] as const;
 export function isReceptionSection(section: string) {
   return (receptionSections as readonly string[]).includes(section);
 }

@@ -99,3 +99,35 @@ test("shared quota failures explain trusted usage and never echo backend excepti
     null,
   );
 });
+
+test("invitation routes, Studio links and durable history/backup identities stay reception-scoped", async () => {
+  const { invitationWorkspaceBase, invitationStorageScope } =
+    await import("../src/shared/lib/invitation-scope");
+  for (const tail of [
+    "invitation-design",
+    "invitation-design/publish",
+    "invitation-design/copy",
+    "invitation-wording/preview",
+    "invitation-messages/send",
+    "invitation-messages/batches/batch/retry",
+  ])
+    assert.equal(
+      receptionApiPath(`/weddings/wedding-a/${tail}`, scope),
+      `/weddings/wedding-a/receptions/groom/${tail}`,
+    );
+  assert.equal(invitationWorkspaceBase("wedding-a", scope), "/weddings/wedding-a/receptions/groom");
+  assert.equal(invitationWorkspaceBase("wedding-a", null), "/weddings/wedding-a");
+  assert.equal(invitationStorageScope("owner", "wedding-a", null), "wedding:owner:wedding-a");
+  assert.notEqual(
+    invitationStorageScope("owner", "wedding-a", scope),
+    invitationStorageScope("owner", "wedding-a", { ...scope, receptionId: "bride" }),
+  );
+  assert.notEqual(
+    invitationStorageScope("owner", "wedding-a", scope),
+    invitationStorageScope("cohost", "wedding-a", scope),
+  );
+  assert.equal(
+    receptionSelectionHref("/weddings/wedding-a/receptions/groom/studio", "wedding-a", "bride"),
+    "/weddings/wedding-a/receptions/bride/studio",
+  );
+});
