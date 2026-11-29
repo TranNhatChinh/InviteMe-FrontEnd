@@ -44,6 +44,7 @@ export type WorkspaceSidebarItem = {
 export type WorkspaceSidebarGroup = {
   label: string;
   items: WorkspaceSidebarItem[];
+  content?: ReactNode;
 };
 
 export type WeddingSidebarNavigation = {

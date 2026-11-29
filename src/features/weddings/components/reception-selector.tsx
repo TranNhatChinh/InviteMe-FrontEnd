@@ -1,0 +1,111 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useSyncExternalStore } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { useRuntime } from "@/core/config/runtime";
+import { listReceptions, receptionKeys, receptionLabels } from "../api/reception.api";
+
+export function receptionPath(weddingId: string, receptionId?: string) {
+  const base = `/weddings/${encodeURIComponent(weddingId)}/receptions`;
+  return receptionId ? `${base}/${encodeURIComponent(receptionId)}` : base;
+}
+const changeEvent = "inviteme:reception-selection";
+function subscribe(listener: () => void) {
+  window.addEventListener("storage", listener);
+  window.addEventListener(changeEvent, listener);
+  return () => {
+    window.removeEventListener("storage", listener);
+    window.removeEventListener(changeEvent, listener);
+  };
+}
+function remember(weddingId: string, receptionId: string) {
+  try {
+    localStorage.setItem(`reception:${weddingId}`, receptionId);
+  } catch {
+    /* URL remains authoritative when storage is unavailable. */
+  }
+  window.dispatchEvent(new Event(changeEvent));
+}
+export function useSelectedReception(weddingId: string) {
+  const pathname = usePathname();
+  const stored = useSyncExternalStore(
+    subscribe,
+    () => {
+      try {
+        return localStorage.getItem(`reception:${weddingId}`);
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  const prefix = `${receptionPath(weddingId)}/`;
+  const routeId = pathname.startsWith(prefix) ? pathname.slice(prefix.length).split("/")[0] : null;
+  useEffect(() => {
+    if (routeId) remember(weddingId, routeId);
+  }, [routeId, weddingId]);
+  return routeId ?? stored;
+}
+export function ReceptionSelector({ weddingId }: { weddingId: string }) {
+  const { api } = useRuntime();
+  const router = useRouter();
+  const selectedId = useSelectedReception(weddingId);
+  const receptions = useQuery({
+    queryKey: receptionKeys.list(weddingId),
+    queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
+  });
+  if (receptions.isPending)
+    return (
+      <p role="status" className="px-2 text-sm text-muted-foreground">
+        Đang tải tiệc…
+      </p>
+    );
+  if (receptions.isError)
+    return (
+      <button className="px-2 text-sm text-destructive" onClick={() => void receptions.refetch()}>
+        Không tải được tiệc. Thử lại
+      </button>
+    );
+  const selected = receptions.data.find((row) => row.id === selectedId);
+  return (
+    <div className="space-y-2 px-2">
+      <label className="sr-only" htmlFor={`reception-${weddingId}`}>
+        Chọn tiệc cưới
+      </label>
+      <select
+        id={`reception-${weddingId}`}
+        className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+        value={selected?.id ?? ""}
+        onChange={(event) => {
+          const id = event.target.value;
+          if (!receptions.data.some((row) => row.id === id)) return;
+          if (
+            document.querySelector('[data-reception-dirty="true"]') &&
+            !window.confirm("Bạn có thay đổi chưa lưu. Chuyển sang tiệc khác?")
+          )
+            return;
+          remember(weddingId, id);
+          router.push(receptionPath(weddingId, id));
+        }}
+      >
+        <option value="" disabled>
+          {receptions.data.length ? "Chọn tiệc cưới" : "Chưa có tiệc cưới"}
+        </option>
+        {receptions.data.map((row) => (
+          <option key={row.id} value={row.id}>
+            {receptionLabels[row.type]}
+            {row.status === "DELETING" ? " · Đang xóa" : ""}
+          </option>
+        ))}
+      </select>
+      <Link
+        href={receptionPath(weddingId)}
+        className="block text-sm text-primary underline-offset-4 hover:underline"
+      >
+        Quản lý tiệc cưới
+      </Link>
+    </div>
+  );
+}

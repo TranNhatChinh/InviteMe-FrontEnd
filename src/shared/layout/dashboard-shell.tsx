@@ -51,7 +51,7 @@ export type NavigationItem = {
   icon: NavigationIcon;
   locked?: boolean;
 };
-export type NavigationGroup = { label: string; items: NavigationItem[] };
+export type NavigationGroup = { label: string; items: NavigationItem[]; content?: ReactNode };
 
 const navigationIcons: Record<NavigationIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -80,6 +80,7 @@ const navigationIcons: Record<NavigationIcon, LucideIcon> = {
 };
 
 const weddingRouteLabels: Record<string, string> = {
+  receptions: "Tiệc cưới",
   overview: "Tổng quan",
   website: "Website đám cưới",
   guests: "Khách mời",
@@ -454,6 +455,7 @@ function DashboardShellFrame({
                 {localizeNavigationLabel(group.label, t)}
               </h2>
               <div className="space-y-1">
+                {group.content}
                 {group.items.map((item) => {
                   const active = isActiveRoute(pathname, item.href);
                   const Icon = navigationIcons[item.icon];
@@ -539,6 +541,7 @@ function DashboardShellFrame({
                         {localizeNavigationLabel(group.label, t)}
                       </h3>
                       <div className="space-y-1">
+                        {group.content}
                         {group.items.map((item) => {
                           const Icon = navigationIcons[item.icon];
                           const active = activeContextHref === item.href;

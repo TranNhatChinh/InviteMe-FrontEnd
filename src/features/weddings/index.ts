@@ -5,6 +5,7 @@ export { WeddingAccessProvider } from "./components/wedding-access-provider";
 export { WeddingSetupForm } from "./components/wedding-setup-form";
 export { WeddingOverview } from "./components/wedding-overview";
 export { WeddingNavigation } from "./components/wedding-navigation";
+export { ReceptionManagement } from "./components/reception-management";
 export { StoryBuilderV4Renderer } from "./components/story-builder-v4-renderer";
 export { StoryTemplateDevicePreview } from "./components/story-template-device-preview";
 export {
