@@ -261,6 +261,7 @@ function ReceptionForm({
   const client = useQueryClient();
   const [dirty, setDirty] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const timezone = row?.timezone ?? "Asia/Ho_Chi_Minh";
   const save = useMutation({
     mutationFn: (input: ReceptionInformation) => {
       if (row) return updateReception(api, weddingId, row.id, input);
@@ -295,11 +296,10 @@ function ReceptionForm({
     setFormError(null);
     const data = new FormData(event.currentTarget);
     const text = (name: string) => String(data.get(name) ?? "").trim();
-    const timezone = text("timezone");
     try {
       const date = (name: string) => (text(name) ? localDateTimeToIso(text(name), timezone) : null);
       const startsAt = date("startsAt"),
-        endsAt = date("endsAt"),
+        endsAt = row?.endsAt ?? null,
         rsvpDeadline = date("rsvpDeadline");
       if (endsAt && (!startsAt || endsAt <= startsAt))
         throw new Error("Giờ kết thúc phải sau giờ bắt đầu.");
@@ -341,36 +341,22 @@ function ReceptionForm({
           Hủy
         </Button>
       </div>
+      <p className="text-sm text-muted-foreground">
+        Thông tin dùng để quản lý tiệc, xác nhận tham dự và gửi email/SMS. Nội dung bạn đã điền
+        trong thiệp được giữ nguyên.
+      </p>
+      <p className="text-xs text-muted-foreground">
+        {timezone === "Asia/Ho_Chi_Minh"
+          ? "Thời gian theo giờ Việt Nam (UTC+7)."
+          : `Múi giờ hiện tại: ${timezone}.`}
+      </p>
       <fieldset disabled={!editable || save.isPending} className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-2 text-sm">
-          Bắt đầu
+          Ngày giờ tổ chức
           <Input
             name="startsAt"
             type="datetime-local"
-            defaultValue={isoToLocalDateTime(
-              row?.startsAt ?? null,
-              row?.timezone ?? "Asia/Ho_Chi_Minh",
-            )}
-          />
-        </label>
-        <label className="space-y-2 text-sm">
-          Kết thúc
-          <Input
-            name="endsAt"
-            type="datetime-local"
-            defaultValue={isoToLocalDateTime(
-              row?.endsAt ?? null,
-              row?.timezone ?? "Asia/Ho_Chi_Minh",
-            )}
-          />
-        </label>
-        <label className="space-y-2 text-sm">
-          Múi giờ
-          <Input
-            name="timezone"
-            required
-            maxLength={100}
-            defaultValue={row?.timezone ?? "Asia/Ho_Chi_Minh"}
+            defaultValue={isoToLocalDateTime(row?.startsAt ?? null, timezone)}
           />
         </label>
         <label className="space-y-2 text-sm">
@@ -378,19 +364,22 @@ function ReceptionForm({
           <Input
             name="rsvpDeadline"
             type="datetime-local"
-            defaultValue={isoToLocalDateTime(
-              row?.rsvpDeadline ?? null,
-              row?.timezone ?? "Asia/Ho_Chi_Minh",
-            )}
+            defaultValue={isoToLocalDateTime(row?.rsvpDeadline ?? null, timezone)}
           />
         </label>
-        <label className="space-y-2 text-sm sm:col-span-2">
+        <label className="space-y-2 text-sm">
           Địa điểm
           <Input name="venueName" maxLength={200} defaultValue={row?.venueName ?? ""} />
+          <span className="block text-xs text-muted-foreground">
+            Dùng trong email/SMS gửi khách.
+          </span>
         </label>
-        <label className="space-y-2 text-sm sm:col-span-2">
+        <label className="space-y-2 text-sm">
           Địa chỉ
           <Input name="venueAddress" maxLength={2000} defaultValue={row?.venueAddress ?? ""} />
+          <span className="block text-xs text-muted-foreground">
+            Dùng trong email/SMS gửi khách.
+          </span>
         </label>
         <label className="space-y-2 text-sm">
           Sức chứa
@@ -402,6 +391,9 @@ function ReceptionForm({
             step={1}
             defaultValue={row?.maxCapacity ?? ""}
           />
+          <span className="block text-xs text-muted-foreground">
+            Số người tối đa của tiệc, khác với giới hạn khách của gói dịch vụ.
+          </span>
         </label>
       </fieldset>
       {formError && (
