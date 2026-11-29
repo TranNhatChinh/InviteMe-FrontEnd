@@ -23,6 +23,7 @@ import { ApiError } from "@/core/api/api-error";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { DateTimePicker } from "@/shared/ui/date-time-picker";
 import { ErrorState } from "@/shared/feedback/error-state";
 import {
   createReception,
@@ -351,22 +352,20 @@ function ReceptionForm({
           : `Múi giờ hiện tại: ${timezone}.`}
       </p>
       <fieldset disabled={!editable || save.isPending} className="grid gap-4 sm:grid-cols-2">
-        <label className="space-y-2 text-sm">
-          Ngày giờ tổ chức
-          <Input
-            name="startsAt"
-            type="datetime-local"
-            defaultValue={isoToLocalDateTime(row?.startsAt ?? null, timezone)}
-          />
-        </label>
-        <label className="space-y-2 text-sm">
-          Hạn xác nhận tham dự
-          <Input
-            name="rsvpDeadline"
-            type="datetime-local"
-            defaultValue={isoToLocalDateTime(row?.rsvpDeadline ?? null, timezone)}
-          />
-        </label>
+        <DateTimePicker
+          label="Ngày giờ tổ chức"
+          name="startsAt"
+          timezone={timezone}
+          onValueChange={() => setDirty(true)}
+          defaultValue={isoToLocalDateTime(row?.startsAt ?? null, timezone)}
+        />
+        <DateTimePicker
+          label="Hạn xác nhận tham dự"
+          name="rsvpDeadline"
+          timezone={timezone}
+          onValueChange={() => setDirty(true)}
+          defaultValue={isoToLocalDateTime(row?.rsvpDeadline ?? null, timezone)}
+        />
         <label className="space-y-2 text-sm">
           Địa điểm
           <Input name="venueName" maxLength={200} defaultValue={row?.venueName ?? ""} />
