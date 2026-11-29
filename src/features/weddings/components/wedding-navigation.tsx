@@ -244,12 +244,9 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
         (section) =>
           (section.anyPermissions?.some(can) ?? can(section.permission)) &&
           (!section.ownerOnly || isOwner) &&
-          (!section.wideOnly || isWeddingWide(section.permission)) &&
-          (!env.multiReception ||
-            !selectedReceptionId ||
-            !["rsvp/reminders", "check-in", "gift-desk"].includes(section.slug)),
+          (!section.wideOnly || isWeddingWide(section.permission)),
       ),
-    [can, isOwner, isWeddingWide, selectedReceptionId],
+    [can, isOwner, isWeddingWide],
   );
   const sidebarGroups = useMemo(
     () =>

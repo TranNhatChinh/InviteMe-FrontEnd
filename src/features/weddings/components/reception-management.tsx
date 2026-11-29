@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ReceptionDeletionPanel } from "./reception-deletion-panel";
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRuntime } from "@/core/config/runtime";
@@ -56,7 +57,11 @@ export function ReceptionManagement({
     return <p role="status">Đang tải tiệc cưới…</p>;
   if (list.isError) return <ErrorState error={list.error} retry={() => void list.refetch()} />;
   if (receptionId && detail.isError)
-    return <ErrorState error={detail.error} retry={() => void detail.refetch()} />;
+    return detail.error instanceof ApiError && detail.error.status === 404 && isOwner ? (
+      <ReceptionDeletionPanel weddingId={weddingId} receptionId={receptionId} />
+    ) : (
+      <ErrorState error={detail.error} retry={() => void detail.refetch()} />
+    );
   const row = detail.data?.id === receptionId ? detail.data : undefined;
   return (
     <section className="mx-auto max-w-3xl space-y-6">
@@ -116,6 +121,9 @@ export function ReceptionManagement({
             />
           )}
         </>
+      )}
+      {row && isOwner && (
+        <ReceptionDeletionPanel weddingId={weddingId} receptionId={row.id} reception={row} />
       )}
     </section>
   );

@@ -1,4 +1,7 @@
 "use client";
+import { useRouter, usePathname } from "next/navigation";
+import { listReceptions, receptionKeys } from "../api/reception.api";
+import { receptionPath } from "../lib/reception-navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { useRuntime } from "@/core/config/runtime";
 import { StatusBadge } from "@/shared/components/status-badge";
@@ -6,13 +9,16 @@ import { weddingKeys } from "../api/wedding.keys";
 import { REALTIME_EVENTS } from "@/core/realtime/realtime-events";
 import { staleForResync } from "@/core/realtime/resync";
 export function WeddingRealtime({ weddingId }: { weddingId: string }) {
-  const { realtime, queryClient } = useRuntime();
+  const { realtime, queryClient, api } = useRuntime();
+  const router = useRouter();
+  const pathname = usePathname();
   const status = useSyncExternalStore(
     realtime.subscribe,
     realtime.getStatus,
     realtime.getServerStatus,
   );
   useEffect(() => {
+    let active = true;
     // since: see staleForResync; realtime events always refetch.
     const refresh = (queryKey: readonly unknown[], since: number | null) =>
       void queryClient.invalidateQueries({ queryKey, predicate: staleForResync(since) });
@@ -62,6 +68,28 @@ export function WeddingRealtime({ weddingId }: { weddingId: string }) {
       realtime.on(REALTIME_EVENTS.rsvp, () => invalidateRsvp()),
       realtime.on(REALTIME_EVENTS.waitlist, () => invalidateRsvp()),
       realtime.onPlanningChange((change) => {
+        if (change.type === "ReceptionDeleting" || change.type === "ReceptionDeleted") {
+          refresh(receptionKeys.list(weddingId), null);
+          refresh(receptionKeys.detail(weddingId, change.entityId), null);
+          refresh(["wedding-plan", weddingId], null);
+          invalidateGuests();
+          invalidateGifts();
+          if (
+            change.type === "ReceptionDeleted" &&
+            pathname.startsWith(receptionPath(weddingId, change.entityId))
+          )
+            void listReceptions(api, weddingId)
+              .then((rows) => {
+                if (active)
+                  router.replace(
+                    receptionPath(weddingId, rows.find((r) => r.status === "ACTIVE")?.id),
+                  );
+              })
+              .catch(() => {
+                if (active) router.replace(receptionPath(weddingId));
+              });
+        }
+
         if (change.type === "RsvpRemindersChanged" && change.entityId === weddingId)
           refresh(["rsvp-reminders", weddingId], null);
         if (change.type === "WeddingSetupChanged") invalidate();
@@ -99,10 +127,11 @@ export function WeddingRealtime({ weddingId }: { weddingId: string }) {
     ];
     void realtime.activate(weddingId);
     return () => {
+      active = false;
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       void realtime.activate(null);
     };
-  }, [weddingId, realtime, queryClient]);
+  }, [weddingId, realtime, queryClient, api, router, pathname]);
   return (
     <StatusBadge
       tone={status === "connected" ? "success" : "neutral"}

@@ -59,16 +59,13 @@ const thankYouGuestPageSchema = z.object({
   items: z.array(
     z.object({
       id: z.string(),
+      receptionId: z.string().nullable().optional(),
       recipientName: z.string(),
       side: z.string(),
       group: z
         .union([groupKind, z.object({ name: z.string() })])
         .nullable()
-        .transform((group) =>
-          typeof group === "string"
-            ? { name: groupLabels[group] }
-            : group,
-        ),
+        .transform((group) => (typeof group === "string" ? { name: groupLabels[group] } : group)),
       email: z.string().nullable().optional(),
       phone: z.string().nullable(),
     }),
@@ -96,15 +93,23 @@ export function listThankYouGuests(
   page: number,
   signal?: AbortSignal,
   pageSize = 20,
+  receptionId?: string,
 ) {
   return api.request(
-    `/weddings/${encodeURIComponent(weddingId)}/guest-planning/guests?${new URLSearchParams({ page: String(page), pageSize: String(pageSize), search: "", archivedOnly: "false" })}`,
+    `${messageBase(weddingId)}/recipients?${new URLSearchParams({ page: String(page), pageSize: String(pageSize), ...(receptionId ? { receptionId } : {}) })}`,
     { signal, schema: thankYouGuestPageSchema },
   );
 }
 
-export function listAllThankYouGuests(api: ApiClient, weddingId: string, signal?: AbortSignal) {
-  return loadAllMessageRecipients((page) => listThankYouGuests(api, weddingId, page, signal, 100));
+export function listAllThankYouGuests(
+  api: ApiClient,
+  weddingId: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return loadAllMessageRecipients((page) =>
+    listThankYouGuests(api, weddingId, page, signal, 100, receptionId),
+  );
 }
 
 export function listThankYouTemplates(api: ApiClient, weddingId: string, signal?: AbortSignal) {
@@ -201,14 +206,34 @@ export function queueThankYouTemplateMessages(
 
 export function generateThankYouSms(api: ApiClient, weddingId: string, guestIds: string[]) {
   return api.request(`${messageBase(weddingId)}/sms/generate`, {
-    method: "POST", body: { guestIds }, schema: z.object({ content: z.string() }),
+    method: "POST",
+    body: { guestIds },
+    schema: z.object({ content: z.string() }),
   });
 }
 
-export function previewThankYouSms(api: ApiClient, weddingId: string, guestIds: string[], smsContent: string, signal?: AbortSignal) {
+export function previewThankYouSms(
+  api: ApiClient,
+  weddingId: string,
+  guestIds: string[],
+  smsContent: string,
+  signal?: AbortSignal,
+) {
   return api.request(`${messageBase(weddingId)}/sms/preview`, {
-    method: "POST", signal, body: { guestIds, smsContent },
-    schema: z.array(z.object({ guestId: z.string(), guestName: z.string(), content: z.string(), encoding: z.string(), units: z.number(), segments: z.number(), hasPhone: z.boolean() })),
+    method: "POST",
+    signal,
+    body: { guestIds, smsContent },
+    schema: z.array(
+      z.object({
+        guestId: z.string(),
+        guestName: z.string(),
+        content: z.string(),
+        encoding: z.string(),
+        units: z.number(),
+        segments: z.number(),
+        hasPhone: z.boolean(),
+      }),
+    ),
   });
 }
 
@@ -241,5 +266,18 @@ export function getPublicThankYou(api: ApiClient, token: string, signal?: AbortS
       content: z.string(),
       sentAt: z.string(),
     }),
+  });
+}
+
+export function listThankYouReceptions(api: ApiClient, weddingId: string, signal?: AbortSignal) {
+  return api.request(`/weddings/${encodeURIComponent(weddingId)}/receptions`, {
+    signal,
+    schema: z.array(
+      z.object({
+        id: z.string(),
+        type: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED"]),
+        status: z.enum(["ACTIVE", "DELETING"]),
+      }),
+    ),
   });
 }

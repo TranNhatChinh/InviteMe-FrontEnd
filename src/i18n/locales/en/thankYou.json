@@ -166,5 +166,13 @@
   "smsAiUnavailable": "The AI suggestion is unavailable. Try again or write the message yourself.",
   "smsComposeDescription": "Write a short thank-you message for your guests. You can edit the AI suggestion.",
   "smsNeedsLetter": "Create a thank-you letter before sending SMS.",
-  "smsWeddingTitle": "Wedding title"
+  "smsWeddingTitle": "Wedding title",
+  "receptionFilter": "Recipients by reception",
+  "allReceptions": "All receptions and existing guests",
+  "receptionTypes": {
+    "GROOM": "Groom reception",
+    "BRIDE": "Bride reception",
+    "JOINT": "Joint reception",
+    "UNCLASSIFIED": "Unclassified"
+  }
 }

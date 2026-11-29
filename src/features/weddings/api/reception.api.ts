@@ -73,3 +73,98 @@ export function updateReception(
     schema: receptionSchema.refine((row) => row.weddingId === weddingId && row.id === receptionId),
   });
 }
+
+const deletionImpactSchema = z.object({
+  receptionId: z.uuid(),
+  receptionType: z.string(),
+  receptionVersion: z.number().int(),
+  previewHash: z.string(),
+  guests: z.number(),
+  invitedPlaces: z.number(),
+  tables: z.number(),
+  currentGuestPlaces: z.number(),
+  projectedGuestPlaces: z.number(),
+  currentTables: z.number(),
+  projectedTables: z.number(),
+  invitationJobs: z.number(),
+  thankYouJobs: z.number(),
+  financialRecords: z.number(),
+  admissionEnabled: z.boolean(),
+});
+const deletionStatusSchema = z.object({
+  id: z.uuid(),
+  weddingId: z.uuid(),
+  receptionId: z.uuid(),
+  stage: z.enum([
+    "REQUESTED",
+    "DRAINING",
+    "AWAITING_RECONCILIATION",
+    "PURGE_RETRY",
+    "CLEANUP_PENDING",
+    "NEEDS_REVIEW",
+    "COMPLETED",
+  ]),
+  version: z.number(),
+  attemptCount: z.number(),
+  errorCode: z.string().nullable(),
+  nextAttemptAt: z.string().nullable(),
+  completedAt: z.string().nullable(),
+});
+export function receptionDeletionPreview(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  signal?: AbortSignal,
+) {
+  return api.request(`${base(weddingId)}/${receptionId}/deletion-preview`, {
+    signal,
+    schema: deletionImpactSchema.refine((x) => x.receptionId === receptionId),
+  });
+}
+export function receptionDeletionOperation(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  signal?: AbortSignal,
+) {
+  return api.request(`${base(weddingId)}/${receptionId}/deletion-operation`, {
+    signal,
+    schema: deletionStatusSchema
+      .refine((x) => x.weddingId === weddingId && x.receptionId === receptionId)
+      .nullable(),
+  });
+}
+export function requestReceptionDeletion(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  key: string,
+  input: {
+    expectedVersion: number;
+    previewHash: string;
+    confirmationType: string;
+    acknowledged: boolean;
+  },
+) {
+  return api.request(`${base(weddingId)}/${receptionId}/deletions`, {
+    method: "POST",
+    headers: { "Idempotency-Key": key },
+    body: input,
+    schema: deletionStatusSchema.refine(
+      (x) => x.weddingId === weddingId && x.receptionId === receptionId,
+    ),
+  });
+}
+export function retryReceptionDeletion(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  operationId: string,
+) {
+  return api.request(`${base(weddingId)}/${receptionId}/deletion-operations/${operationId}/retry`, {
+    method: "POST",
+    schema: deletionStatusSchema.refine(
+      (x) => x.weddingId === weddingId && x.receptionId === receptionId,
+    ),
+  });
+}

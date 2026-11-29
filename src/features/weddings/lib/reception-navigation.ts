@@ -6,6 +6,9 @@ export const receptionSections = [
   "studio",
   "invitation-templates",
   "seating",
+  "check-in",
+  "gift-desk",
+  "rsvp/reminders",
 ] as const;
 export function isReceptionSection(section: string) {
   return (receptionSections as readonly string[]).includes(section);

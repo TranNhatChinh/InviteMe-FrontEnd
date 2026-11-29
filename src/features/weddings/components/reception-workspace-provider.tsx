@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ApiError } from "@/core/api/api-error";
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -60,15 +61,28 @@ export function ReceptionWorkspaceProvider({
   }, [parent.realtime, workspace]);
   if (!env.multiReception) return <p>Trang này hiện chưa khả dụng.</p>;
   if (reception.isPending) return <p role="status">Đang tải tiệc cưới…</p>;
-  if (reception.isError)
+  const isManagement = pathname === receptionPath(weddingId, receptionId);
+  const purgedManagement =
+    isManagement &&
+    reception.isError &&
+    reception.error instanceof ApiError &&
+    reception.error.status === 404;
+  if (reception.isError && !purgedManagement)
     return <ErrorState error={reception.error} retry={() => void reception.refetch()} />;
-  if (reception.data.status === "DELETING")
-    return <p role="status">Tiệc đang được xóa. Vui lòng chọn tiệc khác.</p>;
+  if (reception.data?.status === "DELETING" && !isManagement)
+    return (
+      <p role="status">
+        Tiệc đang được xóa.{" "}
+        <Link href={receptionPath(weddingId, receptionId)}>
+          Xem tiến trình hoặc chọn tiệc khác.
+        </Link>
+      </p>
+    );
   return (
     <RuntimeContext value={workspace.runtime}>
       <QueryClientProvider client={workspace.queryClient}>
         <ReceptionScopeContext value={workspace.scope}>
-          {pathname !== receptionPath(weddingId, receptionId) && (
+          {reception.data && pathname !== receptionPath(weddingId, receptionId) && (
             <p className="mb-4 text-sm text-muted-foreground">
               Tiệc đang chọn:{" "}
               <Link
