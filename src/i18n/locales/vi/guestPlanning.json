@@ -1,6 +1,14 @@
 {
   "title": "Danh sách khách mời",
   "seating": {
+    "headerTitle": "Sơ đồ chỗ ngồi",
+    "back": "Quay lại",
+    "reception": {
+      "GROOM": "Tiệc nhà trai",
+      "BRIDE": "Tiệc nhà gái",
+      "JOINT": "Tiệc chung",
+      "UNCLASSIFIED": "Tiệc chưa phân loại"
+    },
     "lockBy": "Đang được xử lí bởi {{name}}",
     "family": "Gia đình",
     "groupPrefix": "Nhóm",
