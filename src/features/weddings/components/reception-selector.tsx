@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { ChevronDown, Layers3, Wine } from "lucide-react";
+import { useLocale } from "@/i18n/language-context";
+import { formatDate } from "@/i18n/format";
 import { useEffect, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -54,6 +57,7 @@ export function useSelectedReception(weddingId: string) {
   return routeId ?? (list.data?.some((row) => row.id === stored) ? stored : null);
 }
 export function ReceptionSelector({ weddingId }: { weddingId: string }) {
+  const { language } = useLocale();
   const { api } = useRuntime();
   const router = useRouter();
   const pathname = usePathname();
@@ -76,49 +80,71 @@ export function ReceptionSelector({ weddingId }: { weddingId: string }) {
     );
   const selected = receptions.data.find((row) => row.id === selectedId);
   return (
-    <div className="space-y-2 px-2">
+    <div className="space-y-1">
       <label className="sr-only" htmlFor={`reception-${weddingId}`}>
         Chọn tiệc cưới
       </label>
-      <select
-        id={`reception-${weddingId}`}
-        className="h-10 w-full rounded-md border bg-background px-2 text-sm"
-        value={selected?.id ?? "legacy"}
-        onChange={(event) => {
-          const id = event.target.value;
-          if (id !== "legacy" && !receptions.data.some((row) => row.id === id)) return;
-          if (
-            document.querySelector('[data-reception-dirty="true"]') &&
-            !window.confirm("Bạn có thay đổi chưa lưu. Chuyển sang tiệc khác?")
-          )
-            return;
-          const next = id === "legacy" ? null : id;
-          remember(weddingId, next ?? "");
-          const href = receptionSelectionHref(pathname, weddingId, next);
-          if (href) router.push(href);
-        }}
-      >
-        <option value="legacy">Dữ liệu hiện tại</option>
-        {receptions.data.map((row) => (
-          <option key={row.id} value={row.id}>
-            {receptionLabels[row.type]}
-            {row.status === "DELETING" ? " · Đang xóa" : ""}
-          </option>
-        ))}
-      </select>
-      {selected && (
-        <Link
-          href={receptionPath(weddingId, selected.id)}
-          className="block text-sm text-primary hover:underline"
+      <div className="relative flex min-h-11 items-center rounded-xl border border-primary/15 bg-background/70 px-2.5 py-1.5 transition-colors hover:border-primary/35 focus-within:ring-2 focus-within:ring-primary/30">
+        <span
+          className="pointer-events-none mr-2.5 flex w-8 shrink-0 items-center justify-center border-r border-primary/15 pr-2 text-primary"
+          aria-hidden="true"
         >
-          Thông tin tiệc
-        </Link>
-      )}
+          <Wine className="size-5" strokeWidth={1.4} />
+        </span>
+        <div className="pointer-events-none min-w-0 flex-1" aria-hidden="true">
+          <p className="truncate text-sm font-semibold leading-4">
+            {selected ? receptionLabels[selected.type] : "Dữ liệu hiện tại"}
+          </p>
+          <p className="mt-0.5 truncate text-[0.7rem] leading-4 text-muted-foreground">
+            {selected?.status === "DELETING"
+              ? "Đang xóa"
+              : selected?.startsAt
+                ? formatDate(selected.startsAt, language, {
+                    day: "2-digit",
+                    month: "2-digit",
+                    year: "numeric",
+                    timeZone: selected.timezone,
+                  })
+                : "Chưa đặt ngày"}
+          </p>
+        </div>
+        <ChevronDown
+          className="pointer-events-none ml-2 size-4 shrink-0 text-foreground/70"
+          aria-hidden="true"
+        />
+        <select
+          id={`reception-${weddingId}`}
+          className="absolute inset-0 h-full w-full cursor-pointer rounded-xl opacity-0"
+          value={selected?.id ?? "legacy"}
+          onChange={(event) => {
+            const id = event.target.value;
+            if (id !== "legacy" && !receptions.data.some((row) => row.id === id)) return;
+            if (
+              document.querySelector('[data-reception-dirty="true"]') &&
+              !window.confirm("Bạn có thay đổi chưa lưu. Chuyển sang tiệc khác?")
+            )
+              return;
+            const next = id === "legacy" ? null : id;
+            remember(weddingId, next ?? "");
+            const href = receptionSelectionHref(pathname, weddingId, next);
+            if (href) router.push(href);
+          }}
+        >
+          <option value="legacy">Dữ liệu hiện tại</option>
+          {receptions.data.map((row) => (
+            <option key={row.id} value={row.id}>
+              {receptionLabels[row.type]}
+              {row.status === "DELETING" ? " · Đang xóa" : ""}
+            </option>
+          ))}
+        </select>
+      </div>
       <Link
         href={receptionPath(weddingId)}
-        className="block text-sm text-primary underline-offset-4 hover:underline"
+        className="flex min-h-7 items-center gap-2 rounded-md px-2 text-xs text-primary transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
       >
-        Quản lý tiệc cưới
+        <Layers3 className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+        Quản lý các tiệc
       </Link>
     </div>
   );

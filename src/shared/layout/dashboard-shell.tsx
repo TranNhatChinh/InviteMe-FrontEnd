@@ -445,7 +445,11 @@ function DashboardShellFrame({
           className="min-h-0 flex-1 space-y-6 overflow-y-auto pb-3"
         >
           {navigation.map((group) => (
-            <section key={group.label} aria-label={localizeNavigationLabel(group.label, t)}>
+            <section
+              key={group.label}
+              aria-label={localizeNavigationLabel(group.label, t)}
+              className={group.content ? "rounded-xl bg-primary/[0.04] p-1.5" : undefined}
+            >
               <h2
                 className={cn(
                   "mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground",
@@ -531,7 +535,11 @@ function DashboardShellFrame({
               {contextualNavigation ? (
                 <div className="space-y-5">
                   {contextualNavigation.groups.map((group) => (
-                    <section key={group.label} aria-label={localizeNavigationLabel(group.label, t)}>
+                    <section
+                      key={group.label}
+                      aria-label={localizeNavigationLabel(group.label, t)}
+                      className={group.content ? "rounded-xl bg-primary/[0.04] p-1.5" : undefined}
+                    >
                       <h3
                         className={cn(
                           "mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground",
