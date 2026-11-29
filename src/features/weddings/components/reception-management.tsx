@@ -1,6 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import {
+  CalendarHeart,
+  CalendarClock,
+  UsersRound,
+  MapPin,
+  Pencil,
+  Plus,
+  Info,
+  HeartHandshake,
+  Flower2,
+  Wine,
+  ArrowLeft,
+} from "lucide-react";
 import { ReceptionDeletionPanel } from "./reception-deletion-panel";
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -35,6 +48,7 @@ export function ReceptionManagement({
   const { api } = useRuntime();
   const { isOwner } = usePermission();
   const client = useQueryClient();
+  const [editing, setEditing] = useState(false);
   const list = useQuery({
     queryKey: receptionKeys.list(weddingId),
     queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
@@ -64,37 +78,74 @@ export function ReceptionManagement({
     );
   const row = detail.data?.id === receptionId ? detail.data : undefined;
   return (
-    <section className="mx-auto max-w-3xl space-y-6">
+    <section data-reception-screen className="mx-auto max-w-6xl space-y-8">
       <header>
-        <h1 className="font-display text-3xl">{row ? receptionLabels[row.type] : "Tiệc cưới"}</h1>
+        <h1 className="flex items-center gap-3 font-display text-3xl font-semibold sm:text-4xl">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
+            <CalendarHeart className="size-6" />
+          </span>
+          {row ? receptionLabels[row.type] : "Quản lý tiệc cưới"}
+        </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Mỗi tiệc có thông tin và danh sách khách riêng. Thông tin đám cưới và Story được dùng
-          chung.
+          Tạo và quản lý các buổi tiệc trong lễ cưới của bạn: Nhà trai, Nhà gái và Tiệc chung.
         </p>
       </header>
       {!receptionId && (
         <>
-          {list.data.length === 0 && (
-            <div className="rounded-xl border border-dashed p-6">
-              <h2 className="text-lg font-semibold">Tạo tiệc cưới đầu tiên</h2>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Chọn Nhà trai, Nhà gái hoặc Tiệc chung để bắt đầu.
+          <div className="flex items-start gap-4 rounded-2xl bg-amber-50/70 p-5">
+            <Info className="mt-0.5 size-5 shrink-0 text-amber-600" />
+            <div>
+              <h2 className="font-display text-lg font-semibold">Về các loại tiệc</h2>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                Bạn có thể tạo một hoặc nhiều tiệc tùy theo kế hoạch tổ chức, ví dụ: tiệc Nhà trai,
+                tiệc Nhà gái hoặc một tiệc chung cho cả hai bên.
               </p>
             </div>
-          )}
+          </div>
           <div className="grid gap-4 sm:grid-cols-3">
             {receptionTypes.map((type) => {
               const reception = list.data.find((item) => item.type === type);
+              const Icon = type === "GROOM" ? HeartHandshake : type === "BRIDE" ? Flower2 : Wine;
               return (
-                <div key={type} className="space-y-4 rounded-xl border bg-card p-4">
-                  <h2 className="font-semibold">{receptionLabels[type]}</h2>
+                <div
+                  key={type}
+                  className="flex flex-col items-center rounded-3xl border border-primary/15 bg-card/80 px-6 py-8 text-center shadow-sm"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="mb-5 grid h-36 w-44 place-items-center rounded-t-full bg-gradient-to-br from-primary/10 via-amber-50 to-primary/5"
+                  >
+                    <Icon className="size-20 text-primary/65" strokeWidth={0.8} />
+                  </div>
+                  <h2 className="font-display text-3xl font-semibold">{receptionLabels[type]}</h2>
+                  <span
+                    className={`mt-3 rounded-full px-3 py-1 text-xs font-medium ${reception?.status === "DELETING" ? "bg-primary/10 text-primary" : reception ? "bg-emerald-50 text-emerald-800" : "bg-amber-100/70 text-amber-900"}`}
+                  >
+                    {reception?.status === "DELETING"
+                      ? "Đang xóa"
+                      : reception
+                        ? "Đã tạo"
+                        : "Chưa có tiệc"}
+                  </span>
+                  <p className="mb-6 mt-4 flex-1 text-sm leading-6 text-muted-foreground">
+                    {type === "JOINT"
+                      ? "Tiệc chung cho cả hai bên"
+                      : `Tiệc ${receptionLabels[type]}`}{" "}
+                    để quản lý khách mời, thiệp mời, xác nhận tham dự và sơ đồ bàn.
+                  </p>
                   {reception ? (
                     <Button asChild variant="outline">
                       <Link href={receptionPath(weddingId, reception.id)}>Xem thông tin</Link>
                     </Button>
                   ) : isOwner ? (
-                    <Button disabled={create.isPending} onClick={() => create.mutate(type)}>
-                      Tạo tiệc
+                    <Button
+                      className="min-w-36 rounded-xl"
+                      aria-label={`Tạo tiệc ${receptionLabels[type]}`}
+                      disabled={create.isPending}
+                      onClick={() => create.mutate(type)}
+                    >
+                      <Plus />
+                      {create.isPending && create.variables === type ? "Đang tạo…" : "Tạo tiệc"}
                     </Button>
                   ) : (
                     <p className="text-sm text-muted-foreground">Chưa tạo tiệc</p>
@@ -109,16 +160,76 @@ export function ReceptionManagement({
       {row && (
         <>
           <Link className="text-sm text-primary hover:underline" href={receptionPath(weddingId)}>
-            ← Tất cả tiệc cưới
+            <ArrowLeft className="mr-2 inline size-4" />
+            Quản lý tiệc cưới
           </Link>
           {row.status === "DELETING" ? (
             <p role="status">Tiệc đang được xóa. Bạn không thể thay đổi thông tin tiệc này.</p>
-          ) : (
+          ) : editing ? (
             <ReceptionForm
               key={`${weddingId}:${row.id}:${row.version}`}
               row={row}
               editable={isOwner}
+              onDone={() => setEditing(false)}
             />
+          ) : (
+            <div className="max-w-3xl rounded-2xl border bg-card p-6">
+              <div className="mb-5 flex items-center justify-between gap-4">
+                <h2 className="text-lg font-semibold">Thông tin tiệc</h2>
+                {isOwner && (
+                  <Button variant="outline" onClick={() => setEditing(true)}>
+                    <Pencil />
+                    Chỉnh sửa
+                  </Button>
+                )}
+              </div>
+              <dl className="divide-y divide-border/60">
+                {[
+                  {
+                    Icon: CalendarHeart,
+                    label: "Ngày tổ chức",
+                    value: row.startsAt
+                      ? new Intl.DateTimeFormat("vi-VN", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                          timeZone: row.timezone,
+                        }).format(new Date(row.startsAt))
+                      : "Chưa đặt ngày",
+                  },
+                  {
+                    Icon: UsersRound,
+                    label: "Sức chứa tối đa",
+                    value: row.maxCapacity ? `${row.maxCapacity} khách` : "Chưa đặt sức chứa",
+                  },
+                  {
+                    Icon: CalendarClock,
+                    label: "Hạn xác nhận tham dự",
+                    value: row.rsvpDeadline
+                      ? new Intl.DateTimeFormat("vi-VN", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                          timeZone: row.timezone,
+                        }).format(new Date(row.rsvpDeadline))
+                      : "Chưa đặt hạn",
+                  },
+                  {
+                    Icon: MapPin,
+                    label: "Địa điểm",
+                    value:
+                      [row.venueName, row.venueAddress].filter(Boolean).join(" · ") ||
+                      "Chưa đặt địa điểm",
+                  },
+                ].map(({ Icon, label, value }) => (
+                  <div key={label} className="flex flex-wrap justify-between gap-3 py-4 text-sm">
+                    <dt className="flex items-center gap-3 text-muted-foreground">
+                      <Icon className="size-4" />
+                      {label}
+                    </dt>
+                    <dd className="text-right font-medium">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
           )}
         </>
       )}
@@ -129,7 +240,15 @@ export function ReceptionManagement({
   );
 }
 
-function ReceptionForm({ row, editable }: { row: Reception; editable: boolean }) {
+function ReceptionForm({
+  row,
+  editable,
+  onDone,
+}: {
+  row: Reception;
+  editable: boolean;
+  onDone: () => void;
+}) {
   const { api } = useRuntime();
   const client = useQueryClient();
   const [dirty, setDirty] = useState(false);
@@ -137,8 +256,10 @@ function ReceptionForm({ row, editable }: { row: Reception; editable: boolean })
   const save = useMutation({
     mutationFn: (input: ReceptionInformation) => updateReception(api, row.weddingId, row.id, input),
     onSuccess: (saved) => {
+      setDirty(false);
       client.setQueryData(receptionKeys.detail(row.weddingId, row.id), saved);
       void client.invalidateQueries({ queryKey: receptionKeys.list(row.weddingId) });
+      onDone();
     },
   });
   useEffect(() => {
@@ -183,7 +304,19 @@ function ReceptionForm({ row, editable }: { row: Reception; editable: boolean })
       onSubmit={submit}
       className="space-y-5 rounded-xl border bg-card p-5"
     >
-      <h2 className="text-lg font-semibold">Thông tin tiệc</h2>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-lg font-semibold">Chỉnh sửa thông tin tiệc</h2>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={save.isPending}
+          onClick={() => {
+            if (!dirty || window.confirm("Bỏ các thay đổi chưa lưu?")) onDone();
+          }}
+        >
+          Hủy
+        </Button>
+      </div>
       <fieldset disabled={!editable || save.isPending} className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-2 text-sm">
           Bắt đầu
@@ -206,7 +339,7 @@ function ReceptionForm({ row, editable }: { row: Reception; editable: boolean })
           <Input name="timezone" required maxLength={100} defaultValue={row.timezone} />
         </label>
         <label className="space-y-2 text-sm">
-          Hạn RSVP
+          Hạn xác nhận tham dự
           <Input
             name="rsvpDeadline"
             type="datetime-local"

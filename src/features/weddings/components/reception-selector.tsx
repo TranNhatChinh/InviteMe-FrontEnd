@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { Layers3 } from "lucide-react";
 import { ReceptionSwitcherMenu } from "./reception-switcher-menu";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate } from "@/i18n/format";
@@ -83,50 +81,36 @@ export function ReceptionSelector({ weddingId }: { weddingId: string }) {
   return (
     <div className="space-y-1">
       <ReceptionSwitcherMenu
-        value={selected?.id ?? "legacy"}
-        options={[
-          {
-            id: "legacy",
-            label: "Dữ liệu hiện tại",
-            description: "Danh sách ban đầu",
-            legacy: true,
-          },
-          ...receptions.data.map((row) => ({
-            id: row.id,
-            label: receptionLabels[row.type],
-            description:
-              row.status === "DELETING"
-                ? "Đang xóa"
-                : row.startsAt
-                  ? formatDate(row.startsAt, language, {
-                      day: "2-digit",
-                      month: "2-digit",
-                      year: "numeric",
-                      timeZone: row.timezone,
-                    })
-                  : "Chưa đặt ngày",
-          })),
-        ]}
+        value={selected?.id ?? ""}
+        managementHref={receptionPath(weddingId)}
+        options={receptions.data.map((row) => ({
+          id: row.id,
+          label: receptionLabels[row.type],
+          description:
+            row.status === "DELETING"
+              ? "Đang xóa"
+              : row.startsAt
+                ? formatDate(row.startsAt, language, {
+                    day: "2-digit",
+                    month: "2-digit",
+                    year: "numeric",
+                    timeZone: row.timezone,
+                  })
+                : "Chưa đặt ngày",
+        }))}
         onSelect={(id) => {
-          if (id !== "legacy" && !receptions.data.some((row) => row.id === id)) return;
+          if (!receptions.data.some((row) => row.id === id)) return;
           if (
             document.querySelector('[data-reception-dirty="true"]') &&
             !window.confirm("Bạn có thay đổi chưa lưu. Chuyển sang tiệc khác?")
           )
             return;
-          const next = id === "legacy" ? null : id;
+          const next = id;
           remember(weddingId, next ?? "");
           const href = receptionSelectionHref(pathname, weddingId, next);
           if (href) router.push(href);
         }}
       />
-      <Link
-        href={receptionPath(weddingId)}
-        className="flex min-h-7 items-center gap-2 rounded-md px-2 text-xs text-primary transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-      >
-        <Layers3 className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-        Quản lý các tiệc
-      </Link>
     </div>
   );
 }

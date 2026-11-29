@@ -2,7 +2,8 @@
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Layers3, Wine } from "lucide-react";
+import Link from "next/link";
+import { Check, ChevronDown, Layers3, CalendarHeart, Info } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 
 type ReceptionOption = { id: string; label: string; description: string; legacy?: boolean };
@@ -11,16 +12,18 @@ export function ReceptionSwitcherMenu({
   options,
   value,
   onSelect,
+  managementHref,
 }: {
   options: ReceptionOption[];
   value: string;
   onSelect: (id: string) => void;
+  managementHref: string;
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
-  const selected = options.find((option) => option.id === value) ?? options[0];
+  const selected = options.find((option) => option.id === value);
   const close = (restoreFocus = false) => {
     setOpen(false);
     if (restoreFocus) trigger.current?.focus();
@@ -34,7 +37,10 @@ export function ReceptionSwitcherMenu({
     const bounds = panel.getBoundingClientRect();
     panel.style.left = `${Math.max(8, Math.min(anchor.left, window.innerWidth - bounds.width - 8))}px`;
     panel.style.top = `${anchor.bottom + bounds.height + 6 <= window.innerHeight - 8 ? anchor.bottom + 6 : Math.max(8, anchor.top - bounds.height - 6)}px`;
-    panel.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+    (
+      panel.querySelector<HTMLElement>('[aria-checked="true"]') ??
+      panel.querySelector<HTMLElement>('[role^="menuitem"]')
+    )?.focus();
     const outside = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
@@ -58,7 +64,7 @@ export function ReceptionSwitcherMenu({
     };
   }, [open]);
 
-  const Icon = selected?.legacy ? Layers3 : Wine;
+  const Icon = CalendarHeart;
   return (
     <div
       onBlur={(event) => {
@@ -95,10 +101,14 @@ export function ReceptionSwitcherMenu({
           <Icon className="size-5" strokeWidth={1.4} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold leading-4">{selected?.label}</span>
-          <span className="mt-0.5 block truncate text-[0.7rem] leading-4 text-muted-foreground">
-            {selected?.description}
+          <span className="block truncate text-sm font-semibold leading-4">
+            {selected?.label ?? "Chọn tiệc cưới"}
           </span>
+          {selected && (
+            <span className="mt-0.5 block truncate text-[0.7rem] leading-4 text-muted-foreground">
+              {selected?.description}
+            </span>
+          )}
         </span>
         <ChevronDown
           className={cn(
@@ -128,9 +138,9 @@ export function ReceptionSwitcherMenu({
               if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
                 event.preventDefault();
                 const items = Array.from(
-                  event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+                  event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]'),
                 );
-                const current = items.indexOf(document.activeElement as HTMLButtonElement);
+                const current = items.indexOf(document.activeElement as HTMLElement);
                 const index =
                   event.key === "Home"
                     ? 0
@@ -145,8 +155,17 @@ export function ReceptionSwitcherMenu({
             <p className="px-2.5 pt-1 pb-2 text-[0.65rem] font-semibold uppercase tracking-wider text-muted-foreground">
               Chọn tiệc cưới
             </p>
+            {options.length === 0 && (
+              <div className="flex gap-3 px-3 py-4">
+                <Info className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-medium">Chưa có tiệc nào</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Hãy tạo tiệc để bắt đầu.</p>
+                </div>
+              </div>
+            )}
             {options.map((option) => {
-              const OptionIcon = option.legacy ? Layers3 : Wine;
+              const OptionIcon = CalendarHeart;
               const checked = option.id === value;
               return (
                 <button
@@ -180,6 +199,18 @@ export function ReceptionSwitcherMenu({
                 </button>
               );
             })}
+            <div className="mt-1 border-t border-border/70 pt-1">
+              <Link
+                href={managementHref}
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => close()}
+                className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-primary/10 focus-visible:bg-primary/10 focus-visible:outline-none"
+              >
+                <Layers3 className="size-5 text-primary" aria-hidden="true" />
+                Quản lý tiệc cưới
+              </Link>
+            </div>
           </div>,
           document.body,
         )}
