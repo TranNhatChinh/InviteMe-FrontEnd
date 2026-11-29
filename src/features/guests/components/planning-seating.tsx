@@ -383,7 +383,7 @@ export function PlanningSeating({
       stopPublication();
       stopResync();
     };
-  }, [realtime, cache, weddingId, t]);
+  }, [realtime, cache, weddingId, receptionId, t]);
 
   const isStaleConnectionError =
     status === "connected" && failure && message === t("seating.connectionLost");
