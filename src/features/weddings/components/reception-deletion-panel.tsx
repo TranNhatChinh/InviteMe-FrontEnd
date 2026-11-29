@@ -34,7 +34,7 @@ export function ReceptionDeletionPanel({
   const router = useRouter();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [acknowledged, setAcknowledged] = useState(false);
+  const [acknowledgedHash, setAcknowledgedHash] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const key = useRef<string | null>(null);
   const operationKey = ["reception-deletion", weddingId, receptionId];
@@ -49,6 +49,7 @@ export function ReceptionDeletionPanel({
     queryFn: ({ signal }) => receptionDeletionPreview(api, weddingId, receptionId, signal),
     enabled: isOwner && open && !operation.data,
   });
+  const acknowledged = Boolean(preview.data && acknowledgedHash === preview.data.previewHash);
   const remove = useMutation({
     mutationFn: async () => {
       if (
@@ -73,7 +74,7 @@ export function ReceptionDeletionPanel({
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) {
-        setAcknowledged(false);
+        setAcknowledgedHash(null);
         setConfirmation("");
         key.current = null;
         void preview.refetch();
@@ -153,7 +154,7 @@ export function ReceptionDeletionPanel({
         variant="outline"
         onClick={() => {
           key.current = null;
-          setAcknowledged(false);
+          setAcknowledgedHash(null);
           setConfirmation("");
           setOpen(true);
         }}
@@ -190,6 +191,9 @@ export function ReceptionDeletionPanel({
             {!preview.data.admissionEnabled && (
               <p role="status">Tính năng xóa vĩnh viễn hiện chưa khả dụng.</p>
             )}
+            {acknowledgedHash !== null && !acknowledged && (
+              <p role="alert">Dữ liệu đã thay đổi. Kiểm tra ảnh hưởng mới và xác nhận lại.</p>
+            )}
             <label className="block text-sm">
               Nhập “{receptionLabels[reception.type]}” để xác nhận
               <input
@@ -204,7 +208,11 @@ export function ReceptionDeletionPanel({
                 type="checkbox"
                 checked={acknowledged}
                 disabled={remove.isPending}
-                onChange={(event) => setAcknowledged(event.target.checked)}
+                onChange={(event) =>
+                  setAcknowledgedHash(
+                    event.target.checked ? (preview.data?.previewHash ?? null) : null,
+                  )
+                }
               />
               Tôi hiểu dữ liệu nêu trên sẽ bị xóa vĩnh viễn và đã kiểm tra thông tin được giữ lại.
             </label>
