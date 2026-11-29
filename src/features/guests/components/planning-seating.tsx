@@ -31,6 +31,8 @@ import Link from "next/link";
 import { PanelLeft, Pencil, Plus, X } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
+// eslint-disable-next-line architecture/boundaries -- Seating publication follows the shared Wedding plan entitlement.
+import { planEntitlementState, useWeddingPlan } from "@/features/plans";
 import { REALTIME_EVENTS } from "@/core/realtime/realtime-events";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
@@ -235,6 +237,10 @@ export function PlanningSeating({
   const { can, scope, isWeddingWide } = usePermission();
   const editable = can("SEATING_EDIT") && can("SEATING_VIEW");
   const canPublishSeating = isWeddingWide("SEATING_EDIT");
+  const weddingPlan = useWeddingPlan(weddingId, canPublishSeating);
+  const publicationLocked = weddingPlan.data
+    ? planEntitlementState(weddingPlan.data, "publicSeatLookup").locked
+    : false;
   const isAllGroupsSeating = isWeddingWide("SEATING_EDIT");
   const allowedGroupIds = useMemo(
     () =>
@@ -263,8 +269,12 @@ export function PlanningSeating({
     try {
       await setSeatingPublication(api, weddingId, !publication.data.published, receptionId);
       await cache.invalidateQueries({ queryKey: seatingPublicationKey(weddingId, receptionId) });
-    } catch {
-      setPublicationError(t("seating.publicationFailed"));
+    } catch (error) {
+      setPublicationError(
+        error instanceof ApiError && error.backendCode === "PLAN_LIMIT_REACHED"
+          ? t("seating.publicationPlanRequired")
+          : t("seating.publicationFailed"),
+      );
     } finally {
       setPublishing(false);
     }
@@ -891,7 +901,12 @@ export function PlanningSeating({
               <Button
                 size="sm"
                 variant="outline"
-                disabled={publishing || !!generationDraft}
+                disabled={
+                  publishing ||
+                  !!generationDraft ||
+                  (!publication.data.published &&
+                    (weddingPlan.isPending || weddingPlan.isError || publicationLocked))
+                }
                 onClick={() => void togglePublication()}
               >
                 {publishing
@@ -901,6 +916,29 @@ export function PlanningSeating({
                     : t("seating.publish")}
               </Button>
             )}
+            {editable && canPublishSeating && !publication.data?.published && publicationLocked && (
+              <span className="text-sm text-muted-foreground">
+                {t("seating.publicationPlanRequired")}{" "}
+                <Link
+                  className="font-medium text-primary underline"
+                  href={`/weddings/${encodeURIComponent(weddingId)}/plan`}
+                >
+                  {t("seating.viewPlans")}
+                </Link>
+              </span>
+            )}
+            {editable &&
+              canPublishSeating &&
+              !publication.data?.published &&
+              weddingPlan.isError && (
+                <button
+                  type="button"
+                  className="text-sm text-primary underline"
+                  onClick={() => void weddingPlan.refetch()}
+                >
+                  {t("seating.retryPublicationPlan")}
+                </button>
+              )}
             {editable && !canPublishSeating && (
               <span className="text-xs text-muted-foreground">
                 {t("seating.publishPermission")}
