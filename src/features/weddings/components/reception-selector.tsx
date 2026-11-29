@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronDown, Layers3, Wine } from "lucide-react";
+import { Layers3 } from "lucide-react";
+import { ReceptionSwitcherMenu } from "./reception-switcher-menu";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate } from "@/i18n/format";
 import { useEffect, useSyncExternalStore } from "react";
@@ -81,64 +82,44 @@ export function ReceptionSelector({ weddingId }: { weddingId: string }) {
   const selected = receptions.data.find((row) => row.id === selectedId);
   return (
     <div className="space-y-1">
-      <label className="sr-only" htmlFor={`reception-${weddingId}`}>
-        Chọn tiệc cưới
-      </label>
-      <div className="relative flex min-h-11 items-center rounded-xl border border-primary/15 bg-background/70 px-2.5 py-1.5 transition-colors hover:border-primary/35 focus-within:ring-2 focus-within:ring-primary/30">
-        <span
-          className="pointer-events-none mr-2.5 flex w-8 shrink-0 items-center justify-center border-r border-primary/15 pr-2 text-primary"
-          aria-hidden="true"
-        >
-          <Wine className="size-5" strokeWidth={1.4} />
-        </span>
-        <div className="pointer-events-none min-w-0 flex-1" aria-hidden="true">
-          <p className="truncate text-sm font-semibold leading-4">
-            {selected ? receptionLabels[selected.type] : "Dữ liệu hiện tại"}
-          </p>
-          <p className="mt-0.5 truncate text-[0.7rem] leading-4 text-muted-foreground">
-            {selected?.status === "DELETING"
-              ? "Đang xóa"
-              : selected?.startsAt
-                ? formatDate(selected.startsAt, language, {
-                    day: "2-digit",
-                    month: "2-digit",
-                    year: "numeric",
-                    timeZone: selected.timezone,
-                  })
-                : "Chưa đặt ngày"}
-          </p>
-        </div>
-        <ChevronDown
-          className="pointer-events-none ml-2 size-4 shrink-0 text-foreground/70"
-          aria-hidden="true"
-        />
-        <select
-          id={`reception-${weddingId}`}
-          className="absolute inset-0 h-full w-full cursor-pointer rounded-xl opacity-0"
-          value={selected?.id ?? "legacy"}
-          onChange={(event) => {
-            const id = event.target.value;
-            if (id !== "legacy" && !receptions.data.some((row) => row.id === id)) return;
-            if (
-              document.querySelector('[data-reception-dirty="true"]') &&
-              !window.confirm("Bạn có thay đổi chưa lưu. Chuyển sang tiệc khác?")
-            )
-              return;
-            const next = id === "legacy" ? null : id;
-            remember(weddingId, next ?? "");
-            const href = receptionSelectionHref(pathname, weddingId, next);
-            if (href) router.push(href);
-          }}
-        >
-          <option value="legacy">Dữ liệu hiện tại</option>
-          {receptions.data.map((row) => (
-            <option key={row.id} value={row.id}>
-              {receptionLabels[row.type]}
-              {row.status === "DELETING" ? " · Đang xóa" : ""}
-            </option>
-          ))}
-        </select>
-      </div>
+      <ReceptionSwitcherMenu
+        value={selected?.id ?? "legacy"}
+        options={[
+          {
+            id: "legacy",
+            label: "Dữ liệu hiện tại",
+            description: "Danh sách ban đầu",
+            legacy: true,
+          },
+          ...receptions.data.map((row) => ({
+            id: row.id,
+            label: receptionLabels[row.type],
+            description:
+              row.status === "DELETING"
+                ? "Đang xóa"
+                : row.startsAt
+                  ? formatDate(row.startsAt, language, {
+                      day: "2-digit",
+                      month: "2-digit",
+                      year: "numeric",
+                      timeZone: row.timezone,
+                    })
+                  : "Chưa đặt ngày",
+          })),
+        ]}
+        onSelect={(id) => {
+          if (id !== "legacy" && !receptions.data.some((row) => row.id === id)) return;
+          if (
+            document.querySelector('[data-reception-dirty="true"]') &&
+            !window.confirm("Bạn có thay đổi chưa lưu. Chuyển sang tiệc khác?")
+          )
+            return;
+          const next = id === "legacy" ? null : id;
+          remember(weddingId, next ?? "");
+          const href = receptionSelectionHref(pathname, weddingId, next);
+          if (href) router.push(href);
+        }}
+      />
       <Link
         href={receptionPath(weddingId)}
         className="flex min-h-7 items-center gap-2 rounded-md px-2 text-xs text-primary transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
