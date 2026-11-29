@@ -358,6 +358,7 @@
     "deadlineLabel": "RSVP deadline",
     "notSet": "Not set",
     "deadlineHelp": "Change the RSVP deadline in Wedding settings.",
+    "deadlineReceptionHelp": "Change the RSVP deadline in Reception Information.",
     "plusOneLimit": "Maximum additional guests per invitation",
     "checkInPolicy": "Attendance rule at check-in",
     "checkInRequired": "Require an attendance response",

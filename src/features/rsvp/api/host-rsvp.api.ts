@@ -23,6 +23,7 @@ const page = <T extends z.ZodType>(item: T) =>
 
 export const rsvpSettingsSchema = z.object({
   weddingId: z.string(),
+  receptionId: z.uuid().nullable().optional(),
   plusOneLimit: count,
   version: count,
   rsvpDeadline: z.string().nullable(),

@@ -21,6 +21,7 @@ export function WeddingRealtime({ weddingId }: { weddingId: string }) {
       refresh(weddingKeys.lists(), since);
     };
     const invalidateGuests = (since: number | null = null) => {
+      refresh(["wedding-plan", weddingId], since);
       refresh(["host-rsvp", weddingId], since);
       refresh(["guests", weddingId], since);
       refresh(["guest-planning", weddingId], since);

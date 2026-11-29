@@ -5,12 +5,11 @@ import { useEffect, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useRuntime } from "@/core/config/runtime";
+import { env } from "@/core/config/env";
 import { listReceptions, receptionKeys, receptionLabels } from "../api/reception.api";
+import { receptionPath, receptionSelectionHref } from "../lib/reception-navigation";
 
-export function receptionPath(weddingId: string, receptionId?: string) {
-  const base = `/weddings/${encodeURIComponent(weddingId)}/receptions`;
-  return receptionId ? `${base}/${encodeURIComponent(receptionId)}` : base;
-}
+export { receptionPath } from "../lib/reception-navigation";
 const changeEvent = "inviteme:reception-selection";
 function subscribe(listener: () => void) {
   window.addEventListener("storage", listener);
@@ -29,6 +28,12 @@ function remember(weddingId: string, receptionId: string) {
   window.dispatchEvent(new Event(changeEvent));
 }
 export function useSelectedReception(weddingId: string) {
+  const { api } = useRuntime();
+  const list = useQuery({
+    queryKey: receptionKeys.list(weddingId),
+    queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
+    enabled: env.multiReception,
+  });
   const pathname = usePathname();
   const stored = useSyncExternalStore(
     subscribe,
@@ -46,11 +51,12 @@ export function useSelectedReception(weddingId: string) {
   useEffect(() => {
     if (routeId) remember(weddingId, routeId);
   }, [routeId, weddingId]);
-  return routeId ?? stored;
+  return routeId ?? (list.data?.some((row) => row.id === stored) ? stored : null);
 }
 export function ReceptionSelector({ weddingId }: { weddingId: string }) {
   const { api } = useRuntime();
   const router = useRouter();
+  const pathname = usePathname();
   const selectedId = useSelectedReception(weddingId);
   const receptions = useQuery({
     queryKey: receptionKeys.list(weddingId),
@@ -77,22 +83,22 @@ export function ReceptionSelector({ weddingId }: { weddingId: string }) {
       <select
         id={`reception-${weddingId}`}
         className="h-10 w-full rounded-md border bg-background px-2 text-sm"
-        value={selected?.id ?? ""}
+        value={selected?.id ?? "legacy"}
         onChange={(event) => {
           const id = event.target.value;
-          if (!receptions.data.some((row) => row.id === id)) return;
+          if (id !== "legacy" && !receptions.data.some((row) => row.id === id)) return;
           if (
             document.querySelector('[data-reception-dirty="true"]') &&
             !window.confirm("Bạn có thay đổi chưa lưu. Chuyển sang tiệc khác?")
           )
             return;
-          remember(weddingId, id);
-          router.push(receptionPath(weddingId, id));
+          const next = id === "legacy" ? null : id;
+          remember(weddingId, next ?? "");
+          const href = receptionSelectionHref(pathname, weddingId, next);
+          if (href) router.push(href);
         }}
       >
-        <option value="" disabled>
-          {receptions.data.length ? "Chọn tiệc cưới" : "Chưa có tiệc cưới"}
-        </option>
+        <option value="legacy">Dữ liệu hiện tại</option>
         {receptions.data.map((row) => (
           <option key={row.id} value={row.id}>
             {receptionLabels[row.type]}
@@ -100,6 +106,14 @@ export function ReceptionSelector({ weddingId }: { weddingId: string }) {
           </option>
         ))}
       </select>
+      {selected && (
+        <Link
+          href={receptionPath(weddingId, selected.id)}
+          className="block text-sm text-primary hover:underline"
+        >
+          Thông tin tiệc
+        </Link>
+      )}
       <Link
         href={receptionPath(weddingId)}
         className="block text-sm text-primary underline-offset-4 hover:underline"

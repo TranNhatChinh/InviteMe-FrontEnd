@@ -1,0 +1,87 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { RuntimeContext, useRuntime } from "@/core/config/runtime";
+import { env } from "@/core/config/env";
+import { ErrorState } from "@/shared/feedback/error-state";
+import { ReceptionScopeContext } from "@/shared/layout/reception-scope-context";
+import { getReception, receptionKeys, receptionLabels } from "../api/reception.api";
+import { receptionApi, receptionQueryClient } from "../lib/reception-workspace";
+import { receptionPath } from "./reception-selector";
+
+export function ReceptionWorkspaceProvider({
+  weddingId,
+  receptionId,
+  children,
+}: {
+  weddingId: string;
+  receptionId: string;
+  children: ReactNode;
+}) {
+  const parent = useRuntime();
+  const pathname = usePathname();
+  const generation = useSyncExternalStore(
+    (listener) => parent.session.subscribe(listener),
+    () => parent.session.getGeneration(),
+    () => 0,
+  );
+  const workspace = useMemo(() => {
+    const scope = { weddingId, receptionId };
+    const queryClient = receptionQueryClient(scope, generation);
+    const refreshQuota = () => {
+      void queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
+      void parent.queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
+    };
+    return {
+      scope,
+      queryClient,
+      runtime: { ...parent, queryClient, api: receptionApi(parent.api, scope, refreshQuota) },
+    };
+  }, [parent, weddingId, receptionId, generation]);
+  const reception = useQuery({
+    queryKey: receptionKeys.detail(weddingId, receptionId),
+    queryFn: ({ signal }) => getReception(parent.api, weddingId, receptionId, signal),
+    enabled: env.multiReception,
+  });
+  useEffect(() => {
+    // The parent owns the Wedding connection. Refresh only this namespace; never activate/stop it here.
+    const refresh = () => {
+      void workspace.queryClient.invalidateQueries();
+    };
+    const changed = parent.realtime.onPlanningChange(refresh);
+    const resync = parent.realtime.onResync(refresh);
+    return () => {
+      changed();
+      resync();
+      void workspace.queryClient.cancelQueries().finally(() => workspace.queryClient.clear());
+    };
+  }, [parent.realtime, workspace]);
+  if (!env.multiReception) return <p>Trang này hiện chưa khả dụng.</p>;
+  if (reception.isPending) return <p role="status">Đang tải tiệc cưới…</p>;
+  if (reception.isError)
+    return <ErrorState error={reception.error} retry={() => void reception.refetch()} />;
+  if (reception.data.status === "DELETING")
+    return <p role="status">Tiệc đang được xóa. Vui lòng chọn tiệc khác.</p>;
+  return (
+    <RuntimeContext value={workspace.runtime}>
+      <QueryClientProvider client={workspace.queryClient}>
+        <ReceptionScopeContext value={workspace.scope}>
+          {pathname !== receptionPath(weddingId, receptionId) && (
+            <p className="mb-4 text-sm text-muted-foreground">
+              Tiệc đang chọn:{" "}
+              <Link
+                className="font-semibold text-primary hover:underline"
+                href={receptionPath(weddingId, receptionId)}
+              >
+                {receptionLabels[reception.data.type]}
+              </Link>
+            </p>
+          )}
+          {children}
+        </ReceptionScopeContext>
+      </QueryClientProvider>
+    </RuntimeContext>
+  );
+}
