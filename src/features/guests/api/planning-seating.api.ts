@@ -129,26 +129,46 @@ export type SeatingChange =
   | { action: "DELETE_TABLE"; tableId: string }
   | { action: "MOVE_PLACES"; placeIds: string[]; tableId: string | null; seatNumber?: number };
 
-export const seatingKey = (id: string) => ["planning-seating", id] as const;
-export const seatingPublicationKey = (id: string) => ["seating-publication", id] as const;
+export const seatingKey = (id: string, receptionId?: string) =>
+  receptionId ? (["planning-seating", id, receptionId] as const) : (["planning-seating", id] as const);
+export const seatingPublicationKey = (id: string, receptionId?: string) =>
+  receptionId ? (["seating-publication", id, receptionId] as const) : (["seating-publication", id] as const);
 export const seatingPublicationSchema = z.object({
   published: z.boolean(),
   publishedAt: z.string().nullable(),
   publishedBy: z.string().nullable(),
 });
-const path = (id: string) => `/weddings/${encodeURIComponent(id)}/guest-planning/seating-plan`;
-const publicationPath = (id: string) => `${path(id)}/publication`;
-export function getSeatingPublication(api: ApiClient, id: string, signal?: AbortSignal) {
-  return api.request(publicationPath(id), { signal, schema: seatingPublicationSchema });
+const path = (id: string, receptionId?: string) =>
+  receptionId
+    ? `/weddings/${encodeURIComponent(id)}/receptions/${encodeURIComponent(receptionId)}/guest-planning/seating-plan`
+    : `/weddings/${encodeURIComponent(id)}/guest-planning/seating-plan`;
+const publicationPath = (id: string, receptionId?: string) => `${path(id, receptionId)}/publication`;
+export function getSeatingPublication(
+  api: ApiClient,
+  id: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(publicationPath(id, receptionId), { signal, schema: seatingPublicationSchema });
 }
-export function setSeatingPublication(api: ApiClient, id: string, published: boolean) {
-  return api.request(`/weddings/${encodeURIComponent(id)}/guest-planning/seating-plan/publish`, {
+export function setSeatingPublication(
+  api: ApiClient,
+  id: string,
+  published: boolean,
+  receptionId?: string,
+) {
+  return api.request(`${path(id, receptionId)}/publish`, {
     method: published ? "POST" : "DELETE",
     schema: seatingPublicationSchema,
   });
 }
-export function getSeatingPlan(api: ApiClient, id: string, signal?: AbortSignal) {
-  return api.request(path(id), { signal, schema: seatingPlanSchema });
+export function getSeatingPlan(
+  api: ApiClient,
+  id: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(path(id, receptionId), { signal, schema: seatingPlanSchema });
 }
 export function changeSeatingPlan(
   api: ApiClient,
@@ -156,8 +176,9 @@ export function changeSeatingPlan(
   expectedVersion: number,
   change: SeatingChange,
   dragToken?: string,
+  receptionId?: string,
 ) {
-  return api.request(path(id), {
+  return api.request(path(id, receptionId), {
     method: "PATCH",
     body: {
       ...change,
@@ -231,16 +252,22 @@ export function generateSeatingPreview(
   id: string,
   config: SeatingGenerationConfig,
   signal?: AbortSignal,
+  receptionId?: string,
 ) {
-  return api.request(`${path(id)}/generate-preview`, {
+  return api.request(`${path(id, receptionId)}/generate-preview`, {
     method: "POST",
     body: config,
     signal,
     schema: seatingGenerationSchema,
   });
 }
-export function applySeatingGeneration(api: ApiClient, id: string, input: SeatingGenerationApply) {
-  return api.request(`${path(id)}/generate-apply`, {
+export function applySeatingGeneration(
+  api: ApiClient,
+  id: string,
+  input: SeatingGenerationApply,
+  receptionId?: string,
+) {
+  return api.request(`${path(id, receptionId)}/generate-apply`, {
     method: "POST",
     body: input,
     schema: seatingPlanSchema,
@@ -270,16 +297,22 @@ export function previewSeatingArrangement(
   id: string,
   input: ArrangeSeatingInput,
   signal?: AbortSignal,
+  receptionId?: string,
 ) {
-  return api.request(`${path(id)}/arrange-preview`, {
+  return api.request(`${path(id, receptionId)}/arrange-preview`, {
     method: "POST",
     body: input,
     signal,
     schema: seatingArrangementSchema,
   });
 }
-export function applySeatingArrangement(api: ApiClient, id: string, input: ArrangeSeatingInput) {
-  return api.request(`${path(id)}/arrange-apply`, {
+export function applySeatingArrangement(
+  api: ApiClient,
+  id: string,
+  input: ArrangeSeatingInput,
+  receptionId?: string,
+) {
+  return api.request(`${path(id, receptionId)}/arrange-apply`, {
     method: "POST",
     body: input,
     schema: seatingPlanSchema,

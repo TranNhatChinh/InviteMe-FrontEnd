@@ -27,11 +27,13 @@ export function GenerateSeatingDialog({
   disabled,
   onPreview,
   saveError,
+  receptionId,
 }: {
   plan: SeatingPlan;
   disabled: boolean;
   onPreview: (value: SeatingGenerationPreview, config: SeatingGenerationConfig) => void;
   saveError?: string;
+  receptionId?: string;
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "generation" });
   const { api } = useRuntime();
@@ -74,7 +76,13 @@ export function GenerateSeatingDialog({
     request.current = controller;
     setBusy(true);
     try {
-      const value = await generateSeatingPreview(api, plan.weddingId, config, controller.signal);
+      const value = await generateSeatingPreview(
+        api,
+        plan.weddingId,
+        config,
+        controller.signal,
+        receptionId,
+      );
       if (!controller.signal.aborted) {
         onPreview(value, config);
         setOpen(false);

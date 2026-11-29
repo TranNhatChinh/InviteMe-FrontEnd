@@ -218,7 +218,13 @@ function recipient(g: PlanningGuest) {
   return `${g.honorific ? `${g.honorific.toLocaleLowerCase("vi")} ` : ""}${g.recipientName}`;
 }
 
-export function PlanningSeating({ weddingId }: { weddingId: string }) {
+export function PlanningSeating({
+  weddingId,
+  receptionId,
+}: {
+  weddingId: string;
+  receptionId?: string;
+}) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [view, setView] = useState<"floor" | "list">("floor");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -236,16 +242,16 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
     [isAllGroupsSeating, scope],
   );
   const cache = useQueryClient();
-  const key = seatingKey(weddingId);
+  const key = seatingKey(weddingId, receptionId);
   const planQuery = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => getSeatingPlan(api, weddingId, signal),
+    queryFn: ({ signal }) => getSeatingPlan(api, weddingId, signal, receptionId),
     enabled: can("SEATING_VIEW"),
     refetchOnWindowFocus: true,
   });
   const publication = useQuery({
-    queryKey: seatingPublicationKey(weddingId),
-    queryFn: ({ signal }) => getSeatingPublication(api, weddingId, signal),
+    queryKey: seatingPublicationKey(weddingId, receptionId),
+    queryFn: ({ signal }) => getSeatingPublication(api, weddingId, signal, receptionId),
     enabled: can("SEATING_VIEW"),
   });
   const [publishing, setPublishing] = useState(false);
@@ -255,8 +261,8 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
     setPublicationError("");
     setPublishing(true);
     try {
-      await setSeatingPublication(api, weddingId, !publication.data.published);
-      await cache.invalidateQueries({ queryKey: seatingPublicationKey(weddingId) });
+      await setSeatingPublication(api, weddingId, !publication.data.published, receptionId);
+      await cache.invalidateQueries({ queryKey: seatingPublicationKey(weddingId, receptionId) });
     } catch {
       setPublicationError(t("seating.publicationFailed"));
     } finally {
@@ -336,7 +342,12 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
     },
     [t],
   );
-  const collaboration = useSeatingCollaboration(weddingId, abortDrag, collaborationError);
+  const collaboration = useSeatingCollaboration(
+    weddingId,
+    abortDrag,
+    collaborationError,
+    receptionId,
+  );
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: tableCoordinates }),
@@ -348,10 +359,10 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
   );
   useEffect(() => {
     const invalidate = () => {
-      void cache.invalidateQueries({ queryKey: seatingKey(weddingId) });
+      void cache.invalidateQueries({ queryKey: seatingKey(weddingId, receptionId) });
     };
     const invalidatePublication = () => {
-      void cache.invalidateQueries({ queryKey: seatingPublicationKey(weddingId) });
+      void cache.invalidateQueries({ queryKey: seatingPublicationKey(weddingId, receptionId) });
     };
     const stopEvent = realtime.on(REALTIME_EVENTS.seating, invalidate);
     const stopPublication = realtime.onPlanningChange((change) => {
@@ -473,11 +484,32 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
       const latest =
         input.action === "MOVE_PLACES"
           ? await collaboration.run(input.placeIds, (token) =>
-              moveSeatingWithRetry(api, weddingId, source, input, token, () =>
-                realtime.invokeSeating("RenewSeatingDrag", weddingId, token),
+              moveSeatingWithRetry(
+                api,
+                weddingId,
+                source,
+                input,
+                token,
+                () =>
+                  receptionId
+                    ? realtime.invokeSeating(
+                        "RenewReceptionSeatingDrag",
+                        weddingId,
+                        receptionId,
+                        token,
+                      )
+                    : realtime.invokeSeating("RenewSeatingDrag", weddingId, token),
+                receptionId,
               ),
             )
-          : await changeSeatingPlan(api, weddingId, expectedVersion ?? source.version, input);
+          : await changeSeatingPlan(
+              api,
+              weddingId,
+              expectedVersion ?? source.version,
+              input,
+              undefined,
+              receptionId,
+            );
       onChanged?.(latest);
       cache.setQueryData<SeatingPlan>(key, (current) =>
         current && current.version > latest.version ? current : latest,
@@ -526,18 +558,23 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
   async function saveGenerationDraft() {
     if (!generationDraft || savingRef.current) return;
     const saved = await applyProposal(() =>
-      applySeatingGeneration(api, weddingId, {
-        ...generationDraftInput(generationDraft.plan, generationDraft.input),
-        canvasLayout: canvasDraft.current && {
-          ...canvasDraft.current,
-          tables: Object.fromEntries(
-            generationDraft.plan.tables.flatMap(({ id }) => {
-              const position = canvasDraft.current?.tables[id];
-              return position ? [[id, position]] : [];
-            }),
-          ),
+      applySeatingGeneration(
+        api,
+        weddingId,
+        {
+          ...generationDraftInput(generationDraft.plan, generationDraft.input),
+          canvasLayout: canvasDraft.current && {
+            ...canvasDraft.current,
+            tables: Object.fromEntries(
+              generationDraft.plan.tables.flatMap(({ id }) => {
+                const position = canvasDraft.current?.tables[id];
+                return position ? [[id, position]] : [];
+              }),
+            ),
+          },
         },
-      }),
+        receptionId,
+      ),
     );
     if (saved) {
       setObjects(null);
@@ -546,7 +583,7 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
     }
   }
   function applyArrangement(input: ArrangeSeatingInput) {
-    return applyProposal(() => applySeatingArrangement(api, weddingId, input));
+    return applyProposal(() => applySeatingArrangement(api, weddingId, input, receptionId));
   }
   async function applyProposal(operation: () => Promise<SeatingPlan>) {
     if (
@@ -812,7 +849,11 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
           <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b bg-card px-2 py-2 sm:px-4">
             <Button variant="ghost" size="icon" className="justify-self-start" asChild>
               <Link
-                href={`/weddings/${weddingId}/overview`}
+                href={
+                  receptionId
+                    ? `/weddings/${weddingId}/receptions/${receptionId}`
+                    : `/weddings/${weddingId}/overview`
+                }
                 aria-label={t("studio.exit")}
                 title={t("studio.exit")}
                 onClick={(event) => {
@@ -826,7 +867,11 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
             <h1 className="text-center text-base font-semibold sm:text-lg">{t("seating.title")}</h1>
             <Button variant="ghost" size="sm" className="justify-self-end" asChild>
               <Link
-                href={`/weddings/${weddingId}/guests`}
+                href={
+                  receptionId
+                    ? `/weddings/${weddingId}/receptions/${receptionId}/guests`
+                    : `/weddings/${weddingId}/guests`
+                }
                 onClick={(event) => {
                   if (saving || (generationDraft && !window.confirm(t("studio.exitDraft"))))
                     event.preventDefault();
@@ -1121,6 +1166,7 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
                       <GenerateSeatingDialog
                         plan={plan}
                         disabled={saving}
+                        receptionId={receptionId}
                         onPreview={(value, config) => {
                           if (value.sourceVersion !== plan.version) return;
                           canvasDraft.current = undefined;
@@ -1151,6 +1197,7 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
                         disabled={saving}
                         onApply={applyArrangement}
                         saveError={failure ? message : undefined}
+                        receptionId={receptionId}
                       />
                     )}
                   {editable && tableSlot && (

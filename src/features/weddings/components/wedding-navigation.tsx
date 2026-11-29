@@ -247,7 +247,7 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
           (!section.wideOnly || isWeddingWide(section.permission)) &&
           (!env.multiReception ||
             !selectedReceptionId ||
-            !["rsvp/reminders", "seating", "check-in", "gift-desk"].includes(section.slug)),
+            !["rsvp/reminders", "check-in", "gift-desk"].includes(section.slug)),
       ),
     [can, isOwner, isWeddingWide, selectedReceptionId],
   );

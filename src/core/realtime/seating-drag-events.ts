@@ -15,9 +15,11 @@ export const seatingDragLeaseSchema = z.object({
   ...presenceFields,
   token: z.string(),
   weddingId: z.string(),
+  receptionId: z.string().nullable().optional(),
 });
 export const seatingDragSnapshotSchema = z.object({
   weddingId: z.string(),
+  receptionId: z.string().nullable().optional(),
   revision: z.number().int().nonnegative(),
   leases: z.array(z.object(presenceFields)),
 });
@@ -26,6 +28,7 @@ export type SeatingDragSnapshot = z.infer<typeof seatingDragSnapshotSchema>;
 export type SeatingDragPresence = SeatingDragSnapshot["leases"][number];
 export const seatingDragPointerSchema = z.object({
   weddingId: z.string(),
+  receptionId: z.string().nullable().optional(),
   connectionId: z.string(),
   dragId: z.string(),
   anchor: z.string().regex(/^(queue|board|table:[a-f0-9-]{36})$/i),

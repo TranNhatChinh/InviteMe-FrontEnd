@@ -29,9 +29,13 @@ export function useSeatingCollaboration(
   weddingId: string,
   onAbort: () => void,
   onError: (error?: unknown) => void,
+  receptionId?: string,
 ) {
   const { realtime } = useRuntime();
-  const store = useMemo(() => createSeatingCollaborationStore(weddingId), [weddingId]);
+  const store = useMemo(
+    () => createSeatingCollaborationStore(receptionId ? `${weddingId}:${receptionId}` : weddingId),
+    [weddingId, receptionId],
+  );
   const leases = useStore(store, (state) => state.leases);
   const active = useRef<Operation | null>(null);
   const heartbeat = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
@@ -47,7 +51,20 @@ export function useSeatingCollaboration(
       }>(async ({ operation, point, sequence: packetSequence }) => {
         if (!operation?.lease || operation.cancelled) return;
         const position = readSeatingPointer(point);
-        if (position)
+        if (!position) return;
+        if (receptionId) {
+          await realtime.sendReceptionSeatingPointer(
+            weddingId,
+            receptionId,
+            operation.lease.token,
+            position.anchor,
+            position.x,
+            position.y,
+            packetSequence,
+            operation.target?.tableId ?? null,
+            operation.target?.seatNumber ?? null,
+          );
+        } else {
           await realtime.sendSeatingPointer(
             weddingId,
             operation.lease.token,
@@ -58,15 +75,19 @@ export function useSeatingCollaboration(
             operation.target?.tableId ?? null,
             operation.target?.seatNumber ?? null,
           );
+        }
       }),
-    [realtime, weddingId],
+    [realtime, weddingId, receptionId],
   );
 
   const release = useCallback(
     (lease: SeatingDragLease) => {
-      void realtime.invokeSeating("EndSeatingDrag", weddingId, lease.token).catch(() => undefined);
+      const promise = receptionId
+        ? realtime.invokeSeating("EndReceptionSeatingDrag", weddingId, receptionId, lease.token)
+        : realtime.invokeSeating("EndSeatingDrag", weddingId, lease.token);
+      void promise.catch(() => undefined);
     },
-    [realtime, weddingId],
+    [realtime, weddingId, receptionId],
   );
   const cancel = useCallback(
     (notify = true, force = false) => {
@@ -89,8 +110,10 @@ export function useSeatingCollaboration(
   useEffect(() => {
     let disposed = false;
     const load = () => {
-      void realtime
-        .invokeSeating("GetSeatingDrags", weddingId)
+      const request = receptionId
+        ? realtime.invokeSeating("GetReceptionSeatingDrags", weddingId, receptionId)
+        : realtime.invokeSeating("GetSeatingDrags", weddingId);
+      void request
         .then((snapshot) => {
           if (!disposed) store.getState().replace(seatingDragSnapshotSchema.parse(snapshot));
         })
@@ -98,16 +121,19 @@ export function useSeatingCollaboration(
           if (!disposed && realtime.getStatus() === "connected") onError(error);
         });
     };
+    const matchesReception = (incomingReceptionId?: string | null) =>
+      (incomingReceptionId ?? undefined) === receptionId;
     const stopSnapshots = realtime.onSeatingDrags((snapshot) => {
+      if (!matchesReception(snapshot.receptionId)) return;
       store.getState().replace(snapshot);
       for (const lease of snapshot.leases) {
         const pointer = realtime.getSeatingPointer(lease.connectionId, lease.dragId);
         if (pointer) store.getState().updateTarget(pointer);
       }
     });
-    const stopPointers = realtime.onSeatingPointer((pointer) =>
-      store.getState().updateTarget(pointer),
-    );
+    const stopPointers = realtime.onSeatingPointer((pointer) => {
+      if (matchesReception(pointer.receptionId)) store.getState().updateTarget(pointer);
+    });
     const stopResync = realtime.onResync(load);
     const stopStatus = realtime.subscribe(() => {
       if (realtime.getStatus() !== "connected") {
@@ -142,8 +168,11 @@ export function useSeatingCollaboration(
       document.removeEventListener("pointermove", onPointerMove, true);
       document.removeEventListener("visibilitychange", onHidden);
       cancel(false, true);
+      if (receptionId && realtime.getStatus() === "connected") {
+        void realtime.invokeSeating("LeaveReceptionSeating", weddingId, receptionId).catch(() => undefined);
+      }
     };
-  }, [realtime, weddingId, store, cancel, onError, pointerSender]);
+  }, [realtime, weddingId, receptionId, store, cancel, onError, pointerSender]);
 
   function begin(ids: string[], initialPointer?: PointerPoint) {
     if (active.current?.saving) return active.current;
@@ -153,9 +182,10 @@ export function useSeatingCollaboration(
       ids: [...ids],
       cancelled: false,
       saving: false,
-      pending: realtime
-        .invokeSeating("StartSeatingDrag", weddingId, ids)
-        .then((value) => seatingDragLeaseSchema.parse(value)),
+      pending: (receptionId
+        ? realtime.invokeSeating("StartReceptionSeatingDrag", weddingId, receptionId, ids)
+        : realtime.invokeSeating("StartSeatingDrag", weddingId, ids)
+      ).then((value) => seatingDragLeaseSchema.parse(value)),
     };
     active.current = operation;
     void operation.pending
@@ -168,7 +198,10 @@ export function useSeatingCollaboration(
         if (pointer.current)
           pointerSender.push({ operation, point: pointer.current, sequence: ++sequence.current });
         heartbeat.current = setInterval(() => {
-          void realtime.invokeSeating("RenewSeatingDrag", weddingId, lease.token).catch((error: unknown) => {
+          const renew = receptionId
+            ? realtime.invokeSeating("RenewReceptionSeatingDrag", weddingId, receptionId, lease.token)
+            : realtime.invokeSeating("RenewSeatingDrag", weddingId, lease.token);
+          void renew.catch((error: unknown) => {
             if (active.current === operation && !operation.saving) {
               cancel();
               onError(error);
@@ -197,7 +230,11 @@ export function useSeatingCollaboration(
     const lease = await operation.pending;
     if (operation.cancelled) throw new Error("SEATING_DRAG_CANCELLED");
     try {
-      await realtime.invokeSeating("RenewSeatingDrag", weddingId, lease.token);
+      if (receptionId) {
+        await realtime.invokeSeating("RenewReceptionSeatingDrag", weddingId, receptionId, lease.token);
+      } else {
+        await realtime.invokeSeating("RenewSeatingDrag", weddingId, lease.token);
+      }
       if (operation.cancelled) throw new Error("SEATING_DRAG_CANCELLED");
       operation.saving = true;
       await pointerSender.flush();
@@ -225,13 +262,22 @@ export function useSeatingCollaboration(
       void operation.pending
         .then((lease) => {
           if (!operation.cancelled && !operation.saving && lastTarget.current === key)
-            return realtime.invokeSeating(
-              "TargetSeatingDrag",
-              weddingId,
-              lease.token,
-              next?.tableId ?? null,
-              next?.seatNumber ?? null,
-            );
+            return receptionId
+              ? realtime.invokeSeating(
+                  "TargetReceptionSeatingDrag",
+                  weddingId,
+                  receptionId,
+                  lease.token,
+                  next?.tableId ?? null,
+                  next?.seatNumber ?? null,
+                )
+              : realtime.invokeSeating(
+                  "TargetSeatingDrag",
+                  weddingId,
+                  lease.token,
+                  next?.tableId ?? null,
+                  next?.seatNumber ?? null,
+                );
         })
         .catch((error: unknown) => {
           if (active.current === operation) {

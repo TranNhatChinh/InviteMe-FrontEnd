@@ -67,6 +67,19 @@ export class RealtimeClient {
     if (this.connection !== connection || this.generation !== generation)
       throw new Error("SEATING_REALTIME_DISCONNECTED");
   }
+  async sendReceptionSeatingPointer(
+    weddingId: string,
+    receptionId: string,
+    ...args: unknown[]
+  ): Promise<void> {
+    const connection = this.connection;
+    const generation = this.generation;
+    if (!connection || this.status !== "connected" || weddingId !== this.activeWedding)
+      throw new Error("SEATING_REALTIME_DISCONNECTED");
+    await connection.send("MoveReceptionSeatingPointerWithTarget", weddingId, receptionId, ...args);
+    if (this.connection !== connection || this.generation !== generation)
+      throw new Error("SEATING_REALTIME_DISCONNECTED");
+  }
   onSeatingDrags(listener: (snapshot: SeatingDragSnapshot) => void) {
     this.dragListeners.add(listener);
     return () => {
@@ -80,7 +93,14 @@ export class RealtimeClient {
       | "RenewSeatingDrag"
       | "TargetSeatingDrag"
       | "EndSeatingDrag"
-      | "MoveSeatingPointer",
+      | "MoveSeatingPointer"
+      | "GetReceptionSeatingDrags"
+      | "LeaveReceptionSeating"
+      | "StartReceptionSeatingDrag"
+      | "RenewReceptionSeatingDrag"
+      | "TargetReceptionSeatingDrag"
+      | "EndReceptionSeatingDrag"
+      | "MoveReceptionSeatingPointer",
     weddingId: string,
     ...args: unknown[]
   ): Promise<T> {

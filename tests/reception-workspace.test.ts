@@ -131,3 +131,118 @@ test("invitation routes, Studio links and durable history/backup identities stay
     "/weddings/wedding-a/receptions/bride/studio",
   );
 });
+
+test("seating navigation, query keys, and API paths stay reception-scoped", async () => {
+  const {
+    seatingKey,
+    seatingPublicationKey,
+    getSeatingPlan,
+    getSeatingPublication,
+    setSeatingPublication,
+    changeSeatingPlan,
+    generateSeatingPreview,
+    applySeatingGeneration,
+    previewSeatingArrangement,
+    applySeatingArrangement,
+  } = await import("../src/features/guests/api/planning-seating.api");
+
+  assert.equal(
+    receptionSelectionHref("/weddings/wedding-a/receptions/groom/seating", "wedding-a", "bride"),
+    "/weddings/wedding-a/receptions/bride/seating",
+  );
+  assert.equal(
+    receptionSelectionHref("/weddings/wedding-a/seating", "wedding-a", "groom"),
+    "/weddings/wedding-a/receptions/groom/seating",
+  );
+  assert.equal(
+    receptionSelectionHref("/weddings/wedding-a/receptions/groom/seating", "wedding-a", null),
+    "/weddings/wedding-a/seating",
+  );
+
+  assert.deepEqual(seatingKey("wedding-a", "groom"), ["planning-seating", "wedding-a", "groom"]);
+  assert.deepEqual(seatingKey("wedding-a", "bride"), ["planning-seating", "wedding-a", "bride"]);
+  assert.deepEqual(seatingPublicationKey("wedding-a", "groom"), [
+    "seating-publication",
+    "wedding-a",
+    "groom",
+  ]);
+
+  const seen: string[] = [];
+  const fakeApi = {
+    request: async (path: string) => {
+      seen.push(path);
+      if (path.endsWith("/publication") || path.endsWith("/publish")) {
+        return { published: false, publishedAt: null, publishedBy: null };
+      }
+      if (path.endsWith("/generate-preview")) {
+        return {
+          sourceVersion: 1,
+          sourceFingerprint: "fp",
+          algorithmVersion: "1",
+          tables: [],
+          assignments: [],
+          unassigned: [],
+          warnings: [],
+        };
+      }
+      if (path.endsWith("/arrange-preview")) {
+        return {
+          sourceVersion: 1,
+          sourceFingerprint: "fp",
+          algorithmVersion: "1",
+          assignments: [],
+          newlyAssignedCount: 0,
+          preservedCount: 0,
+          unassigned: [],
+          warnings: [],
+        };
+      }
+      return {
+        weddingId: "wedding-a",
+        version: 1,
+        tables: [],
+        guests: [],
+        places: [],
+        assignments: [],
+      };
+    },
+  } as unknown as Parameters<typeof getSeatingPlan>[0];
+
+  await getSeatingPlan(fakeApi, "wedding-a", undefined, "groom");
+  await getSeatingPublication(fakeApi, "wedding-a", undefined, "groom");
+  await setSeatingPublication(fakeApi, "wedding-a", true, "groom");
+  await changeSeatingPlan(fakeApi, "wedding-a", 1, { action: "DELETE_TABLE", tableId: "t1" }, undefined, "groom");
+  await generateSeatingPreview(
+    fakeApi,
+    "wedding-a",
+    { expectedVersion: 1, tableCapacity: 10, tablesPerRow: { bride: 2, groom: 2 } },
+    undefined,
+    "groom",
+  );
+  await applySeatingGeneration(
+    fakeApi,
+    "wedding-a",
+    {
+      expectedVersion: 1,
+      tableCapacity: 10,
+      tablesPerRow: { bride: 2, groom: 2 },
+      sourceFingerprint: "fp",
+      algorithmVersion: "1",
+      draft: { tables: [], assignments: [] },
+    },
+    "groom",
+  );
+  await previewSeatingArrangement(fakeApi, "wedding-a", { expectedVersion: 1 }, undefined, "groom");
+  await applySeatingArrangement(fakeApi, "wedding-a", { expectedVersion: 1 }, "groom");
+
+  assert.deepEqual(seen, [
+    "/weddings/wedding-a/receptions/groom/guest-planning/seating-plan",
+    "/weddings/wedding-a/receptions/groom/guest-planning/seating-plan/publication",
+    "/weddings/wedding-a/receptions/groom/guest-planning/seating-plan/publish",
+    "/weddings/wedding-a/receptions/groom/guest-planning/seating-plan",
+    "/weddings/wedding-a/receptions/groom/guest-planning/seating-plan/generate-preview",
+    "/weddings/wedding-a/receptions/groom/guest-planning/seating-plan/generate-apply",
+    "/weddings/wedding-a/receptions/groom/guest-planning/seating-plan/arrange-preview",
+    "/weddings/wedding-a/receptions/groom/guest-planning/seating-plan/arrange-apply",
+  ]);
+});
