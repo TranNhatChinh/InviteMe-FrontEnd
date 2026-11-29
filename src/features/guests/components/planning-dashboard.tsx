@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/core/api/api-error";
+import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { useRuntime } from "@/core/config/runtime";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
@@ -93,12 +94,18 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
       setEditingGuest(false);
       setNotice(guest.possibleDuplicate ? t("createdWithDuplicateWarning") : t("created"));
       await Promise.all([
+        cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-groups", weddingId] }),
       ]);
     },
     onError: (error) => {
+      const quota = sharedGuestQuotaError(error, language);
+      if (quota) {
+        setNotice(quota);
+        return;
+      }
       setNotice(
         error instanceof ApiError &&
           error.status === 400 &&
@@ -123,11 +130,17 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
       setEditingGuest(false);
       setNotice(t("updated"));
       await Promise.all([
+        cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId, selected] }),
       ]);
     },
     onError: async (error) => {
+      const quota = sharedGuestQuotaError(error, language);
+      if (quota) {
+        setNotice(quota);
+        return;
+      }
       if (error instanceof ApiError && error.status === 409) {
         setNotice(t("updatedElsewhere"));
         await Promise.all([
@@ -153,6 +166,7 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
       setEditingGuest(false);
       setNotice(t("archivedSuccessfully"));
       await Promise.all([
+        cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
       ]);
@@ -184,11 +198,17 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
       setPage(1);
       setNotice(t("restoredSuccessfully"));
       await Promise.all([
+        cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
       ]);
     },
     onError: async (error) => {
+      const quota = sharedGuestQuotaError(error, language);
+      if (quota) {
+        setNotice(quota);
+        return;
+      }
       setNotice(
         error instanceof ApiError && error.status === 409
           ? t("restoredElsewhere")
@@ -210,6 +230,7 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
     if (attempt.current?.serialized !== serialized)
       attempt.current = { serialized, key: crypto.randomUUID() };
     const result = await importGuests(api, weddingId, body, attempt.current.key);
+    await cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
     setNotice(
       `${t("imported", { guests: formatNumber(result.createdGuestCount, language), people: formatNumber(result.createdPlaceCount, language) })} · Cập nhật ${result.updatedGuestCount} khách · Không thay đổi ${result.noChangeCount} dòng · Bỏ qua ${result.skippedCount} dòng · ${result.tasks.length} việc cần xử lý.`,
     );

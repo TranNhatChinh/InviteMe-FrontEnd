@@ -166,5 +166,13 @@
   "smsAiUnavailable": "Chưa tạo được lời nhắn bằng AI. Hãy thử lại hoặc nhập nội dung thủ công.",
   "smsComposeDescription": "Viết lời cảm ơn ngắn để gửi trực tiếp đến khách. Bạn có thể chỉnh sửa nội dung do AI gợi ý.",
   "smsNeedsLetter": "Hãy tạo mẫu thư cảm ơn trước khi gửi SMS.",
-  "smsWeddingTitle": "Tên đám cưới"
+  "smsWeddingTitle": "Tên đám cưới",
+  "receptionFilter": "Chọn khách theo tiệc",
+  "allReceptions": "Tất cả tiệc và khách hiện tại",
+  "receptionTypes": {
+    "GROOM": "Nhà trai",
+    "BRIDE": "Nhà gái",
+    "JOINT": "Tiệc chung",
+    "UNCLASSIFIED": "Chưa phân loại"
+  }
 }

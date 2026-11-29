@@ -11,6 +11,7 @@ import { CoupleSeatingPreview } from "./couple-seating-preview";
 import { defaultGroups, findGroup } from "../utils/group-catalog";
 import { readCoupleFile } from "../utils/read-couple-file";
 import { ApiError } from "@/core/api/api-error";
+import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import {
   importBody,
   type PlanningImportCommit,
@@ -278,13 +279,14 @@ export function CoupleImport({
         if (e.status === 409) setChecked(null);
       }
       setError(
-        Object.keys(issues).length
-          ? t("errors.savedNone")
-          : e instanceof ApiError && e.status === 409
-            ? "Danh sách hoặc quota đã đổi. Kiểm tra lại ngay bên dưới; file và lựa chọn vẫn được giữ."
-            : e instanceof ApiError && e.status === 403
-              ? "Bạn không còn đủ quyền hoặc quota để import. Kiểm tra quyền và kiểm tra lại danh sách."
-              : t("errors.retry"),
+        sharedGuestQuotaError(e, language) ??
+          (Object.keys(issues).length
+            ? t("errors.savedNone")
+            : e instanceof ApiError && e.status === 409
+              ? "Danh sách hoặc quota đã đổi. Kiểm tra lại ngay bên dưới; file và lựa chọn vẫn được giữ."
+              : e instanceof ApiError && e.status === 403
+                ? "Bạn không còn đủ quyền hoặc quota để import. Kiểm tra quyền và kiểm tra lại danh sách."
+                : t("errors.retry")),
       );
     } finally {
       setSaving(false);

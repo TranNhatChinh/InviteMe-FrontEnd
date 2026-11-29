@@ -1,4 +1,6 @@
 "use client";
+import { useReceptionScope } from "@/shared/layout/reception-scope-context";
+import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -16,6 +18,8 @@ import { InvitationCover } from "./invitation-cover";
 import { findTemplate } from "../templates/catalog";
 
 export function SavedInvitation({ weddingId }: { weddingId: string }) {
+  const scope = useReceptionScope();
+  const base = invitationWorkspaceBase(weddingId, scope);
   const { t } = useTranslation("invitations");
   const { api } = useRuntime();
   const { can, isOwner } = usePermission();
@@ -149,9 +153,7 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
                 )}
               {can("WEDDING_EDIT") && (
                 <Button asChild variant="outline">
-                  <Link href={`/weddings/${encodeURIComponent(weddingId)}/studio`}>
-                    {t("saved.edit")}
-                  </Link>
+                  <Link href={`${base}/studio`}>{t("saved.edit")}</Link>
                 </Button>
               )}
               {can("WEDDING_EDIT") && (
@@ -165,9 +167,7 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
       ) : (
         <div className="p-5 sm:p-7 lg:p-8">
           {can("WEDDING_EDIT") && (
-            <Button onClick={() => setStartOpen(true)}>
-              {t("saved.startDesign")}
-            </Button>
+            <Button onClick={() => setStartOpen(true)}>{t("saved.startDesign")}</Button>
           )}
         </div>
       )}
@@ -182,13 +182,13 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
             {
               title: "saved.fromTemplate",
               description: "saved.fromTemplateDescription",
-              href: `/weddings/${encodeURIComponent(weddingId)}/invitation-templates`,
+              href: `${base}/invitation-templates`,
               Icon: LayoutTemplate,
             },
             {
               title: "saved.haveDesign",
               description: "saved.haveDesignDescription",
-              href: `/weddings/${encodeURIComponent(weddingId)}/studio?import=1`,
+              href: `${base}/studio?import=1`,
               Icon: Upload,
             },
           ].map(({ title, description, href, Icon }) => (

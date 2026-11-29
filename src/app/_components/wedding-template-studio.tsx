@@ -1,4 +1,6 @@
 "use client";
+import { useReceptionScope } from "@/shared/layout/reception-scope-context";
+import { invitationWorkspaceBase, invitationStorageScope } from "@/shared/lib/invitation-scope";
 import { ApiError } from "@/core/api/api-error";
 import { GiftSettingsPanel, GiftPreviewPanel } from "@/features/gifts";
 import { AuthGuard, useCurrentUser } from "@/features/auth";
@@ -39,6 +41,7 @@ export function WeddingTemplateStudio({
   wording?: boolean;
   imported?: boolean;
 }) {
+  const scope = useReceptionScope();
   const { t } = useTranslation("screens");
   return (
     <AuthGuard>
@@ -58,7 +61,7 @@ export function WeddingTemplateStudio({
             initialTemplate={template ?? false}
             initialPreview={preview}
             initialWording={wording}
-            backHref={`/weddings/${encodeURIComponent(weddingId)}/invitations`}
+            backHref={`${invitationWorkspaceBase(weddingId, scope)}/invitations`}
             wordingPanel={({ onPreview }) => (
               <PermissionGuard
                 permission="INVITATION_SEND"
@@ -134,6 +137,7 @@ function StudioSession({
   weddingId: string;
   snapshot: Awaited<ReturnType<typeof getInvitationDesign>>;
 } & React.ComponentProps<typeof TemplateStudio>) {
+  const scope = useReceptionScope();
   const { t } = useTranslation("screens");
   const { api } = useRuntime();
   const { can, isOwner } = usePermission();
@@ -244,7 +248,7 @@ function StudioSession({
           }))
         }
         initialDocument={initial}
-        backup={user ? { scope: `wedding:${user.id}:${weddingId}` } : undefined}
+        backup={user ? { scope: invitationStorageScope(user.id, weddingId, scope) } : undefined}
         onSave={
           can("INVITATION_SEND")
             ? async (serialized) => {

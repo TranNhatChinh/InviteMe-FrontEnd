@@ -546,8 +546,8 @@ export function PlanningImportReview({
 
           const warningMessages = checked?.reasons.length
             ? checked.reasons.map(
-                (reason) => reasonTitles[reason] ?? importReasonLabels[reason] ?? "Cần lưu ý",
-              )
+              (reason) => reasonTitles[reason] ?? importReasonLabels[reason] ?? "Cần lưu ý",
+            )
             : row.warnings;
 
           const isGroupInvalid = row.values[4] && !findGroup(row.values[4], defaultGroups);
@@ -720,8 +720,8 @@ export function PlanningImportReview({
                                   {updateValue(
                                     field,
                                     decision?.updateValues?.[field] ??
-                                      target?.differences.find((diff) => diff.field === field)
-                                        ?.incoming,
+                                    target?.differences.find((diff) => diff.field === field)
+                                      ?.incoming,
                                   )}
                                 </strong>
                               </p>

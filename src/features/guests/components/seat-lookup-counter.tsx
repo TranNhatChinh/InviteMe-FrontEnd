@@ -1,4 +1,5 @@
 "use client";
+import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -52,16 +53,24 @@ function apiErrorMessage(
   action: "lookup" | "check-in" | "search" | "walk-in",
   t: (key: string) => string,
 ) {
+  const quotaError = sharedGuestQuotaError(error);
+  if (quotaError) return quotaError;
   const actionKey = action.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
   if (!(error instanceof ApiError)) return t(`reception.errors.${actionKey}.network`);
   if (error.status === 401) return t("reception.errors.unauthenticated");
-  if (error.status === 403) return action === "walk-in" ? t("reception.errors.walkInPermissionRequired") : t("reception.errors.forbidden");
+  if (error.status === 403)
+    return action === "walk-in"
+      ? t("reception.errors.walkInPermissionRequired")
+      : t("reception.errors.forbidden");
   if (error.status === 404) return t("reception.errors.notFound");
   if (error.backendCode === "RSVP_DECLINED") return t("reception.errors.rsvpDeclined");
-  if (error.backendCode === "RSVP_PLACE_NOT_ATTENDING") return t("reception.errors.rsvpPlaceNotAttending");
-  if (error.backendCode === "RSVP_CONFIRMATION_REQUIRED") return t("reception.errors.rsvpConfirmationRequired");
+  if (error.backendCode === "RSVP_PLACE_NOT_ATTENDING")
+    return t("reception.errors.rsvpPlaceNotAttending");
+  if (error.backendCode === "RSVP_CONFIRMATION_REQUIRED")
+    return t("reception.errors.rsvpConfirmationRequired");
   if (error.backendCode === "WALK_INS_DISABLED") return t("reception.errors.walkInsDisabled");
-  if (error.backendCode === "WALK_IN_DUPLICATE_GUEST") return t("reception.errors.walkInDuplicateGuest");
+  if (error.backendCode === "WALK_IN_DUPLICATE_GUEST")
+    return t("reception.errors.walkInDuplicateGuest");
   if (error.backendCode === "CAPACITY_EXCEEDED" || error.backendCode === "WALK_IN_OVER_CAPACITY")
     return t("reception.errors.capacityExceeded");
   if (error.backendCode === "PLACE_NOT_IN_INVITATION") return t("reception.errors.placeChanged");
@@ -86,7 +95,10 @@ function attendanceLabel(
   if (latestOutcome === "CHECKED_IN" && seat.checkInMethod === "COUNTER_VERIFIED")
     return t("reception.status.counterVerified");
   if (latestOutcome === "CHECKED_IN") return t("reception.status.checkedIn");
-  if ((latestOutcome === "ALREADY_CHECKED_IN" || seat.checkedInAt) && seat.checkInMethod === "COUNTER_VERIFIED")
+  if (
+    (latestOutcome === "ALREADY_CHECKED_IN" || seat.checkedInAt) &&
+    seat.checkInMethod === "COUNTER_VERIFIED"
+  )
     return t("reception.status.counterVerified");
   if (latestOutcome === "ALREADY_CHECKED_IN" || seat.checkedInAt)
     return t("reception.status.alreadyCheckedIn");
@@ -141,8 +153,12 @@ export function SeatLookupCounter({
   const { can, isOwner } = usePermission();
   const mayCreateWalkIn = isOwner || can("WALK_IN_MANAGE");
   const allowWalkIns = walkInSettings?.allowWalkIns ?? false;
-  const canCreateWalkIn = mayCreateWalkIn && allowWalkIns && walkInSettings !== null &&
-    !walkInSettingsLoading && !walkInSettingsFailed;
+  const canCreateWalkIn =
+    mayCreateWalkIn &&
+    allowWalkIns &&
+    walkInSettings !== null &&
+    !walkInSettingsLoading &&
+    !walkInSettingsFailed;
   const walkInGateMessage = walkInSettingsLoading
     ? t("reception.walkInSettingsLoading")
     : walkInSettingsFailed || walkInSettings === null
@@ -308,8 +324,12 @@ export function SeatLookupCounter({
 
   function togglePlace(placeId: string, checked: boolean) {
     const seat = guest?.seats.find((item) => item.placeId === placeId);
-    if (!seat || seat.status === "UNUSED" ||
-        (seat.status === "PENDING" && guest?.rsvpCheckInPolicy === "REQUIRED")) return;
+    if (
+      !seat ||
+      seat.status === "UNUSED" ||
+      (seat.status === "PENDING" && guest?.rsvpCheckInPolicy === "REQUIRED")
+    )
+      return;
     setSelectedIds((current) =>
       checked ? [...new Set([...current, placeId])] : current.filter((item) => item !== placeId),
     );
@@ -353,8 +373,13 @@ export function SeatLookupCounter({
               seats: current.seats.map((seat) => {
                 const place = result.places.find((item) => item.placeId === seat.placeId);
                 return place
-                  ? { ...seat, checkedInAt: place.checkedInAt, checkInKind: place.kind,
-                      checkInMethod: place.checkInMethod, originalRsvpStatus: place.originalRsvpStatus }
+                  ? {
+                      ...seat,
+                      checkedInAt: place.checkedInAt,
+                      checkInKind: place.kind,
+                      checkInMethod: place.checkInMethod,
+                      originalRsvpStatus: place.originalRsvpStatus,
+                    }
                   : seat;
               }),
             }
@@ -454,12 +479,16 @@ export function SeatLookupCounter({
 
   function startCompanionWalkIn(result: ReceptionGuest) {
     const canAddCompanion = result.seats.some(
-      (seat) => seat.status === "USED" || (seat.status === "PENDING" && result.rsvpCheckInPolicy === "OPTIONAL"),
+      (seat) =>
+        seat.status === "USED" ||
+        (seat.status === "PENDING" && result.rsvpCheckInPolicy === "OPTIONAL"),
     );
     if (!canAddCompanion) {
-      setError(result.seats.some((seat) => seat.status === "UNUSED")
-        ? t("reception.declinedBlocked")
-        : t("reception.policyRequired"));
+      setError(
+        result.seats.some((seat) => seat.status === "UNUSED")
+          ? t("reception.declinedBlocked")
+          : t("reception.policyRequired"),
+      );
       return;
     }
     setWalkInGuestId(result.guestId);
@@ -497,9 +526,12 @@ export function SeatLookupCounter({
       try {
         const candidates = await searchReceptionGuests(api, weddingId, recipientName);
         const candidateName = normalizeGuestName(recipientName);
-        const duplicates = candidates.filter((candidate) =>
-          normalizeGuestName(candidate.recipientName) === candidateName ||
-          candidate.seats.some((seat) => seat.personName && normalizeGuestName(seat.personName) === candidateName),
+        const duplicates = candidates.filter(
+          (candidate) =>
+            normalizeGuestName(candidate.recipientName) === candidateName ||
+            candidate.seats.some(
+              (seat) => seat.personName && normalizeGuestName(seat.personName) === candidateName,
+            ),
         );
         if (duplicates.length > 0) {
           setSearchText(recipientName);
@@ -729,14 +761,16 @@ export function SeatLookupCounter({
           <Button
             type="button"
             className={buttonClassName}
-            disabled={
-              selectedIds.length === 0 || checkInPending
-            }
+            disabled={selectedIds.length === 0 || checkInPending}
           >
             <Check aria-hidden="true" />
             {checkInPending
               ? t("reception.recording")
-              : t(selectedPending ? "reception.verifiedCheckInAction" : "reception.normalCheckInAction")}
+              : t(
+                  selectedPending
+                    ? "reception.verifiedCheckInAction"
+                    : "reception.normalCheckInAction",
+                )}
           </Button>
         }
         title={t("reception.confirmTitle")}
@@ -976,10 +1010,14 @@ export function SeatLookupCounter({
                           type="button"
                           variant="outline"
                           onClick={() => startCompanionWalkIn(result)}
-                          disabled={!result.seats.some((seat) =>
-                            seat.status === "USED" ||
-                            (seat.status === "PENDING" && result.rsvpCheckInPolicy === "OPTIONAL"),
-                          )}
+                          disabled={
+                            !result.seats.some(
+                              (seat) =>
+                                seat.status === "USED" ||
+                                (seat.status === "PENDING" &&
+                                  result.rsvpCheckInPolicy === "OPTIONAL"),
+                            )
+                          }
                         >
                           <UserPlus aria-hidden="true" />
                           {t("reception.addCompanion")}
@@ -994,16 +1032,19 @@ export function SeatLookupCounter({
               <div className={styles.searchEmpty}>
                 <p>{t("reception.noSearchMatchHint")}</p>
                 {canCreateWalkIn ? (
-                  <Button type="button" variant="outline" className="mt-3" onClick={() => {
-                    setWalkInGuestId(null);
-                    setMode("WALK_IN");
-                  }}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-3"
+                    onClick={() => {
+                      setWalkInGuestId(null);
+                      setMode("WALK_IN");
+                    }}
+                  >
                     {t("reception.createWalkIn")}
                   </Button>
                 ) : (
-                  <p className={styles.policyNotice}>
-                    {walkInGateMessage}
-                  </p>
+                  <p className={styles.policyNotice}>{walkInGateMessage}</p>
                 )}
               </div>
             )}
@@ -1254,8 +1295,12 @@ export function SeatLookupCounter({
                             className={styles.attendeeCheckbox}
                             checked={selectedIds.includes(seat.placeId)}
                             onChange={(event) => togglePlace(seat.placeId, event.target.checked)}
-                            disabled={checkedIn || checkInPending || seat.status === "UNUSED" ||
-                              (seat.status === "PENDING" && guest.rsvpCheckInPolicy === "REQUIRED")}
+                            disabled={
+                              checkedIn ||
+                              checkInPending ||
+                              seat.status === "UNUSED" ||
+                              (seat.status === "PENDING" && guest.rsvpCheckInPolicy === "REQUIRED")
+                            }
                             aria-label={t("reception.selectPersonForCheckIn", {
                               name: seat.personName ?? t("guestNumber", { number: seat.position }),
                             })}
@@ -1315,17 +1360,34 @@ export function SeatLookupCounter({
                                   />
                                 </label>
                                 <div className={styles.undoActions}>
-                                  <Button type="button" variant="ghost" disabled={voidPending}
-                                    onClick={() => { setVoidingPlaceId(null); setVoidReason(""); }}>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={voidPending}
+                                    onClick={() => {
+                                      setVoidingPlaceId(null);
+                                      setVoidReason("");
+                                    }}
+                                  >
                                     {t("reception.goBack")}
                                   </Button>
                                   <ConfirmDialog
-                                    trigger={<Button type="button" variant="outline" disabled={voidPending || !voidReason.trim()}>
-                                      {t("reception.undoCheckIn")}
-                                    </Button>}
+                                    trigger={
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={voidPending || !voidReason.trim()}
+                                      >
+                                        {t("reception.undoCheckIn")}
+                                      </Button>
+                                    }
                                     title={t("reception.undoTitle")}
                                     description={t("reception.undoDescription")}
-                                    notice={<p className={styles.confirmationNotice}>{voidReason.trim()}</p>}
+                                    notice={
+                                      <p className={styles.confirmationNotice}>
+                                        {voidReason.trim()}
+                                      </p>
+                                    }
                                     cancelLabel={t("reception.goBack")}
                                     confirmLabel={t("reception.undoConfirm")}
                                     onConfirm={() => void confirmVoidCheckIn(seat.placeId)}
@@ -1333,8 +1395,16 @@ export function SeatLookupCounter({
                                 </div>
                               </>
                             ) : (
-                              <Button type="button" variant="ghost" size="sm" disabled={voidPending}
-                                onClick={() => { setVoidingPlaceId(seat.placeId); setVoidReason(""); }}>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={voidPending}
+                                onClick={() => {
+                                  setVoidingPlaceId(seat.placeId);
+                                  setVoidReason("");
+                                }}
+                              >
                                 {t("reception.undoCheckIn")}
                               </Button>
                             )}

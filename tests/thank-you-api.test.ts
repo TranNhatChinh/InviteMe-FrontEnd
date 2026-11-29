@@ -55,7 +55,7 @@ test("one thank-you send applies the same approved template to the entire explic
     ["EMAIL"],
     "stable-key",
   );
-  assert.deepEqual(request.body, {
+  assert.deepEqual(JSON.parse(JSON.stringify(request.body)), {
     templateId: "one-approved-template",
     guestIds: guests,
     channels: ["EMAIL"],

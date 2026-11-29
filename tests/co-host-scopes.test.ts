@@ -28,10 +28,11 @@ test("wedding-wide grants never send stale group IDs", () => {
 
 test("check-in cannot be assigned to guest groups", () => {
   assert.equal(
-    scopeValidationMessage([
-      { permission: "CHECKIN_MANAGE", weddingWide: false, groupIds: ["group-a"] },
-    ]),
-    "Quyền check-in chỉ được cấp cho toàn bộ wedding. Hãy xác nhận phạm vi này.",
+    scopeValidationMessage(
+      [{ permission: "CHECKIN_MANAGE", weddingWide: false, groupIds: ["group-a"] }],
+      (key) => key,
+    ),
+    "validation.checkInWeddingWide",
   );
   assert.equal(
     scopeValidationMessage([{ permission: "CHECKIN_MANAGE", weddingWide: true, groupIds: [] }]),

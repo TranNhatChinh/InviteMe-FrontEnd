@@ -1,4 +1,5 @@
 "use client";
+import { useStudioUnsaved, confirmStudioNavigation } from "@/shared/hooks/use-studio-unsaved";
 
 import { Editor, Element, Frame, useEditor } from "@craftjs/core";
 import Moveable from "react-moveable";
@@ -128,6 +129,8 @@ function Workspace({
       background: (state.nodes.ROOT?.data.props.background as string | undefined) ?? "#fffaf1",
     };
   });
+  const [savedSerialized, setSavedSerialized] = useState(serialized);
+  useStudioUnsaved(!!onSave && serialized !== savedSerialized);
   const { replay } = useContext(RevealReplayContext);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState<"draft" | "publish" | null>(null);
@@ -594,7 +597,9 @@ function Workspace({
         setGiftWarning(giftError);
         return;
       }
+      const savedNodes = query.serialize();
       await persist(JSON.stringify(doc));
+      setSavedSerialized(savedNodes);
       setMessage(publish ? t("invitations:saved.publishSuccess") : t("status.draftSaved"));
     } catch (error) {
       setMessage(
@@ -656,15 +661,24 @@ function Workspace({
           ? [
               {
                 label: adminLayout?.backLabel ?? t("header.backWedding"),
-                onSelect: () => router.push(backHref),
+                onSelect: () => {
+                  if (confirmStudioNavigation()) router.push(backHref);
+                },
               },
             ]
           : []),
         {
           label: adminLayout ? t("header.adminHome") : t("library.weddingList"),
-          onSelect: () => router.push(adminLayout ? "/admin" : "/weddings"),
+          onSelect: () => {
+            if (confirmStudioNavigation()) router.push(adminLayout ? "/admin" : "/weddings");
+          },
         },
-        { label: t("header.home"), onSelect: () => router.push("/") },
+        {
+          label: t("header.home"),
+          onSelect: () => {
+            if (confirmStudioNavigation()) router.push("/");
+          },
+        },
       ]}
     />
   );

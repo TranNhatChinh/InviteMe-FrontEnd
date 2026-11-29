@@ -16,6 +16,17 @@
   "discardChanges": "Discard changes",
   "continueEditing": "Continue editing",
   "seating": {
+    "headerTitle": "Seating plan",
+    "back": "Back",
+    "reception": {
+      "GROOM": "Groom reception",
+      "BRIDE": "Bride reception",
+      "JOINT": "Joint reception",
+      "UNCLASSIFIED": "Unclassified reception"
+    },
+    "publicationPlanRequired": "Publishing seats for guests requires Basic or above.",
+    "viewPlans": "View plans",
+    "retryPublicationPlan": "Could not load plan entitlements. Retry",
     "lockBy": "Being edited by {{name}}",
     "family": "Family",
     "groupPrefix": "Group",

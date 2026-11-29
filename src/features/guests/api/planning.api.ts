@@ -6,6 +6,7 @@ import { groupKind, groupLabels } from "@/shared/lib/planning-groups";
 const group = groupKind.transform((id) => ({ id, name: groupLabels[id] }));
 export const planningGuestSchema = z.object({
   id: z.string(),
+  receptionId: z.uuid().nullable().optional(),
   version: z.number(),
   recipientName: z.string(),
   honorific: z.string().nullable(),

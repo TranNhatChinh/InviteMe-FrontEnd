@@ -1,4 +1,5 @@
 "use client";
+import { env } from "@/core/config/env";
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,6 +40,7 @@ import {
   previewThankYouSms,
   getThankYouBatch,
   listAllThankYouGuests,
+  listThankYouReceptions,
   listThankYouTemplates,
   previewThankYouTemplate,
   queueThankYouTemplateMessages,
@@ -46,7 +48,13 @@ import {
   type ThankYouTemplate,
 } from "../api/thank-you.api";
 
-type SendAttempt = { templateId: string; guestIds: string[]; channels: string[]; key: string; smsContent?: string };
+type SendAttempt = {
+  templateId: string;
+  guestIds: string[];
+  channels: string[];
+  key: string;
+  smsContent?: string;
+};
 type Preview = { templateId: string; version: number; guestId: string; content: string };
 
 export function ThankYouPermissionFallback() {
@@ -84,13 +92,18 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const { isOwner } = usePermission();
   const plan = useWeddingPlan(weddingId);
   const client = useQueryClient();
+  const [receptionFilter, setReceptionFilter] = useState("");
   const [selectedGuestIds, setSelectedGuestIds] = useState<string[]>([]);
   const [includeGiftAmount, setIncludeGiftAmount] = useState(false);
   const [sendChannels, setSendChannels] = useState<string[]>(["EMAIL"]);
   const [editorChannel, setEditorChannel] = useState<"EMAIL" | "SMS">("EMAIL");
   const [smsContent, setSmsContent] = useState("Cảm ơn bạn đã dành tình cảm cho chúng mình!");
   const [smsGuestId, setSmsGuestId] = useState("");
-  const [smsShownPreview, setSmsShownPreview] = useState<{ content: string; guestId: string; rendered?: { content: string; encoding: string; units: number; segments: number } } | null>(null);
+  const [smsShownPreview, setSmsShownPreview] = useState<{
+    content: string;
+    guestId: string;
+    rendered?: { content: string; encoding: string; units: number; segments: number };
+  } | null>(null);
   const [activeTemplateId, setActiveTemplateId] = useState("");
   const [edits, setEdits] = useState<{ id: string; content: string } | null>(null);
   const [previewGuestId, setPreviewGuestId] = useState("");
@@ -105,9 +118,15 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const templateKey = ["thank-you-templates", weddingId] as const;
 
   const guests = useQuery({
-    queryKey: ["thank-you-guests", weddingId, "all"],
-    queryFn: ({ signal }) => listAllThankYouGuests(api, weddingId, signal),
+    queryKey: ["thank-you-guests", weddingId, receptionFilter || "all"],
+    queryFn: ({ signal }) =>
+      listAllThankYouGuests(api, weddingId, signal, receptionFilter || undefined),
     staleTime: 60_000,
+  });
+  const receptions = useQuery({
+    queryKey: ["thank-you-receptions", weddingId],
+    queryFn: ({ signal }) => listThankYouReceptions(api, weddingId, signal),
+    enabled: env.multiReception,
   });
   const recipients = useMemo(
     () => (guests.data ?? []).map((guest) => ({ ...guest, groupName: guest.group?.name })),
@@ -129,7 +148,9 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     edits && edits.id === activeTemplate?.id ? edits.content : (activeTemplate?.content ?? "");
   const dirty = Boolean(activeTemplate && content !== activeTemplate.content);
   const previewGuests = selectedGuests.length ? selectedGuests : recipients;
-  const effectiveSmsGuest = previewGuests.some((guest) => guest.id === smsGuestId) ? smsGuestId : "";
+  const effectiveSmsGuest = previewGuests.some((guest) => guest.id === smsGuestId)
+    ? smsGuestId
+    : "";
   const recipientById = useMemo(
     () => new Map(recipients.map((guest) => [guest.id, guest])),
     [recipients],
@@ -150,8 +171,12 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   });
   const smsPreview = useQuery({
     queryKey: ["thank-you-sms-preview", weddingId, selectedGuestIds, smsContent],
-    queryFn: ({ signal }) => previewThankYouSms(api, weddingId, selectedGuestIds, smsContent, signal),
-    enabled: (sendChannels.includes("SMS") || editorChannel === "SMS") && selectedGuestIds.length > 0 && smsContent.trim().length > 0,
+    queryFn: ({ signal }) =>
+      previewThankYouSms(api, weddingId, selectedGuestIds, smsContent, signal),
+    enabled:
+      (sendChannels.includes("SMS") || editorChannel === "SMS") &&
+      selectedGuestIds.length > 0 &&
+      smsContent.trim().length > 0,
     retry: false,
     staleTime: 0,
   });
@@ -182,14 +207,18 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   });
   const generateSms = useMutation({
     mutationFn: () => generateThankYouSms(api, weddingId, selectedGuestIds),
-    onSuccess: (result) => { setSmsContent(result.content); setError(""); },
+    onSuccess: (result) => {
+      setSmsContent(result.content);
+      setError("");
+    },
     onError: showError,
   });
   const previewSingleSms = useMutation({
     mutationFn: ({ guestId, content }: { guestId: string; content: string }) =>
       previewThankYouSms(api, weddingId, [guestId], content),
     onSuccess: (items, input) => {
-      if (items[0]) setSmsShownPreview({ content: input.content, guestId: input.guestId, rendered: items[0] });
+      if (items[0])
+        setSmsShownPreview({ content: input.content, guestId: input.guestId, rendered: items[0] });
       setError("");
     },
     onError: showError,
@@ -255,7 +284,12 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
       client.invalidateQueries({ queryKey: ["thank-you-batch", weddingId, batchId] }),
     onError: showError,
   });
-  const busy = generate.isPending || generateSms.isPending || save.isPending || preparingSend || send.isPending;
+  const busy =
+    generate.isPending ||
+    generateSms.isPending ||
+    save.isPending ||
+    preparingSend ||
+    send.isPending;
   const locked = busy || Boolean(uncertainSend);
   const planUnavailable = plan.isError || (!plan.isPending && !plan.data);
   const generationGate =
@@ -281,7 +315,12 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     selectedGuestIds.length > 0 &&
     selectedGuestIds.length <= MAX_MESSAGE_RECIPIENTS &&
     sendChannels.length > 0 &&
-    (!sendChannels.includes("SMS") || (Boolean(smsContent.trim()) && !smsPreview.isFetching && smsPreview.isSuccess && smsPreview.data.length === selectedGuestIds.length && smsPreview.data.every((item) => item.hasPhone && item.segments <= 3))) &&
+    (!sendChannels.includes("SMS") ||
+      (Boolean(smsContent.trim()) &&
+        !smsPreview.isFetching &&
+        smsPreview.isSuccess &&
+        smsPreview.data.length === selectedGuestIds.length &&
+        smsPreview.data.every((item) => item.hasPhone && item.segments <= 3))) &&
     !missingContacts.length;
 
   function selectTemplate(template: ThankYouTemplate) {
@@ -365,6 +404,31 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
           </span>
         </a>
       </header>
+      {env.multiReception && (
+        <label className="block text-sm">
+          {t("receptionFilter")}
+          <select
+            className="ml-3 rounded-lg border bg-background p-2"
+            value={receptionFilter}
+            disabled={!!uncertainSend || preparingSend || confirmOpen}
+            onChange={(event) => {
+              setReceptionFilter(event.target.value);
+              setSelectedGuestIds([]);
+              setSmsGuestId("");
+              setPreviewContent(null);
+            }}
+          >
+            <option value="">{t("allReceptions")}</option>
+            {receptions.data
+              ?.filter((r) => r.status === "ACTIVE")
+              .map((r) => (
+                <option key={r.id} value={r.id}>
+                  {t(`receptionTypes.${r.type}`)}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
       {error && (
         <div
           role="alert"
@@ -414,10 +478,24 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(340px,0.9fr)]">
         <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
           <div className="border-b p-4 sm:px-6">
-            <div role="group" aria-label={t("composeChannel")} className="inline-flex w-full rounded-xl bg-muted/50 p-1 sm:w-auto">
+            <div
+              role="group"
+              aria-label={t("composeChannel")}
+              className="inline-flex w-full rounded-xl bg-muted/50 p-1 sm:w-auto"
+            >
               {(["EMAIL", "SMS"] as const).map((channel) => (
-                <button key={channel} type="button" aria-pressed={editorChannel === channel} onClick={() => setEditorChannel(channel)} className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium transition-colors sm:flex-none ${editorChannel === channel ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
-                  {channel === "EMAIL" ? <Mail className="size-4" /> : <MessageSquareText className="size-4" />}
+                <button
+                  key={channel}
+                  type="button"
+                  aria-pressed={editorChannel === channel}
+                  onClick={() => setEditorChannel(channel)}
+                  className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium transition-colors sm:flex-none ${editorChannel === channel ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  {channel === "EMAIL" ? (
+                    <Mail className="size-4" />
+                  ) : (
+                    <MessageSquareText className="size-4" />
+                  )}
                   {channel === "EMAIL" ? "Email" : "SMS"}
                 </button>
               ))}
@@ -425,163 +503,330 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
             <p className="mt-2 text-xs text-muted-foreground">{t("composeChannelHint")}</p>
           </div>
           <div hidden={editorChannel !== "EMAIL"}>
-          <div className="border-b bg-muted/30 p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-display text-2xl">{t("composeTitle")}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{t("composeDescription")}</p>
-              </div>
-              <Button
-                type="button"
-                disabled={
-                  locked ||
-                  conflict ||
-                  plan.isPending ||
-                  planUnavailable ||
-                  Boolean(generationGate?.locked)
-                }
-                onClick={() => {
-                  if (planUnavailable || !plan.data || generationGate?.locked) return;
-                  if (dirty && !window.confirm(t("discardEdits"))) return;
-                  generate.mutate({ guestIds: [...selectedGuestIds], includeGiftAmount });
-                }}
-              >
-                {generate.isPending ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
-                {generate.isPending
-                  ? t("generating")
-                  : activeTemplate
-                    ? t("generateAgain")
-                    : t("generateButton")}
-              </Button>
-            </div>
-            {aiQuotaText && (
-              <p className="mt-3 text-xs text-muted-foreground" role="status">
-                {aiQuotaText}
-              </p>
-            )}
-            <details className="mt-4">
-              <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-medium text-muted-foreground">
-                {t("contentOptions")}
-                {includeGiftAmount && (
-                  <span className="text-primary-hover">{t("giftOptionEnabled")}</span>
-                )}
-                <ChevronDown className="size-3.5" />
-              </summary>
-              <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 size-4 shrink-0 accent-primary-hover"
-                  checked={includeGiftAmount}
-                  disabled={locked}
-                  onChange={(event) => setIncludeGiftAmount(event.target.checked)}
-                />
-                <span className="text-xs leading-relaxed text-muted-foreground">
-                  {t("includeGiftAmount")}
-                </span>
-              </label>
-            </details>
-          </div>
-          <div className="space-y-5 p-5 sm:p-6">
-            {templates.isPending ? (
-              <p role="status" className="py-12 text-center text-sm text-muted-foreground">
-                {t("loadingTemplates")}
-              </p>
-            ) : templates.isError ? (
-              <div role="alert" className="text-sm text-destructive">
-                <p>{t("templatesFailed")}</p>
+            <div className="border-b bg-muted/30 p-5 sm:p-6">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-2xl">{t("composeTitle")}</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">{t("composeDescription")}</p>
+                </div>
                 <Button
                   type="button"
-                  variant="outline"
-                  className="mt-3"
-                  onClick={() => void templates.refetch()}
+                  disabled={
+                    locked ||
+                    conflict ||
+                    plan.isPending ||
+                    planUnavailable ||
+                    Boolean(generationGate?.locked)
+                  }
+                  onClick={() => {
+                    if (planUnavailable || !plan.data || generationGate?.locked) return;
+                    if (dirty && !window.confirm(t("discardEdits"))) return;
+                    generate.mutate({ guestIds: [...selectedGuestIds], includeGiftAmount });
+                  }}
                 >
-                  {t("reloadTemplate")}
+                  {generate.isPending ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
+                  {generate.isPending
+                    ? t("generating")
+                    : activeTemplate
+                      ? t("generateAgain")
+                      : t("generateButton")}
                 </Button>
               </div>
-            ) : activeTemplate ? (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-sm font-medium">
-                    <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs ${activeTemplate.status === "APPROVED" ? "bg-primary/20 text-primary-hover" : "bg-muted text-muted-foreground"}`}
-                    >
-                      {activeTemplate.status === "APPROVED" && <ShieldCheck className="size-3.5" />}
-                      {t(`statuses.${activeTemplate.status}`)}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {t("version", { version: activeTemplate.version })}
-                    </span>
-                  </div>
-                  {activeTemplate.usedFallback && (
-                    <span className="text-xs text-muted-foreground">{t("fallback")}</span>
+              {aiQuotaText && (
+                <p className="mt-3 text-xs text-muted-foreground" role="status">
+                  {aiQuotaText}
+                </p>
+              )}
+              <details className="mt-4">
+                <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-medium text-muted-foreground">
+                  {t("contentOptions")}
+                  {includeGiftAmount && (
+                    <span className="text-primary-hover">{t("giftOptionEnabled")}</span>
                   )}
+                  <ChevronDown className="size-3.5" />
+                </summary>
+                <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 shrink-0 accent-primary-hover"
+                    checked={includeGiftAmount}
+                    disabled={locked}
+                    onChange={(event) => setIncludeGiftAmount(event.target.checked)}
+                  />
+                  <span className="text-xs leading-relaxed text-muted-foreground">
+                    {t("includeGiftAmount")}
+                  </span>
+                </label>
+              </details>
+            </div>
+            <div className="space-y-5 p-5 sm:p-6">
+              {templates.isPending ? (
+                <p role="status" className="py-12 text-center text-sm text-muted-foreground">
+                  {t("loadingTemplates")}
+                </p>
+              ) : templates.isError ? (
+                <div role="alert" className="text-sm text-destructive">
+                  <p>{t("templatesFailed")}</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-3"
+                    onClick={() => void templates.refetch()}
+                  >
+                    {t("reloadTemplate")}
+                  </Button>
                 </div>
-                <div className="rounded-xl border bg-background/40 p-4 text-sm leading-8" aria-label={t("templateContent")}>
-                  {content.split(/(\{\{GuestName\}\}|\{\{GiftThanks\}\})/).map((part, index, parts) =>
-                    part === "{{GuestName}}" || part === "{{GiftThanks}}" ? (
-                      <span key={index} className="inline-block rounded-md bg-primary/15 px-2 text-xs font-medium text-primary-hover">
-                        {t(part === "{{GuestName}}" ? "guestNameLabel" : "giftThanksLabel")}
+              ) : activeTemplate ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-sm font-medium">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs ${activeTemplate.status === "APPROVED" ? "bg-primary/20 text-primary-hover" : "bg-muted text-muted-foreground"}`}
+                      >
+                        {activeTemplate.status === "APPROVED" && (
+                          <ShieldCheck className="size-3.5" />
+                        )}
+                        {t(`statuses.${activeTemplate.status}`)}
                       </span>
-                    ) : (
-                      <textarea
-                        key={index}
-                        aria-label={t("letterPart", { number: Math.floor(index / 2) + 1 })}
-                        className="block min-h-12 w-full resize-y border-0 bg-transparent p-0 text-sm leading-8 focus:outline-none focus:ring-0"
-                        rows={Math.max(1, Math.min(12, part.split("\n").length + Math.floor(part.length / 90)))}
-                        value={part}
-                        readOnly={activeTemplate.status === "APPROVED" || locked}
+                      <span className="text-xs text-muted-foreground">
+                        {t("version", { version: activeTemplate.version })}
+                      </span>
+                    </div>
+                    {activeTemplate.usedFallback && (
+                      <span className="text-xs text-muted-foreground">{t("fallback")}</span>
+                    )}
+                  </div>
+                  <div
+                    className="rounded-xl border bg-background/40 p-4 text-sm leading-8"
+                    aria-label={t("templateContent")}
+                  >
+                    {content
+                      .split(/(\{\{GuestName\}\}|\{\{GiftThanks\}\})/)
+                      .map((part, index, parts) =>
+                        part === "{{GuestName}}" || part === "{{GiftThanks}}" ? (
+                          <span
+                            key={index}
+                            className="inline-block rounded-md bg-primary/15 px-2 text-xs font-medium text-primary-hover"
+                          >
+                            {t(part === "{{GuestName}}" ? "guestNameLabel" : "giftThanksLabel")}
+                          </span>
+                        ) : (
+                          <textarea
+                            key={index}
+                            aria-label={t("letterPart", { number: Math.floor(index / 2) + 1 })}
+                            className="block min-h-12 w-full resize-y border-0 bg-transparent p-0 text-sm leading-8 focus:outline-none focus:ring-0"
+                            rows={Math.max(
+                              1,
+                              Math.min(12, part.split("\n").length + Math.floor(part.length / 90)),
+                            )}
+                            value={part}
+                            readOnly={activeTemplate.status === "APPROVED" || locked}
+                            onChange={(event) => {
+                              const next = [...parts];
+                              next[index] = event.target.value;
+                              setEdits({ id: activeTemplate.id, content: next.join("") });
+                              setPreviewContent(null);
+                            }}
+                          />
+                        ),
+                      )}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>{t("personalizationHint")}</span>
+                    <span>{content.length}/3.000</span>
+                  </div>
+                  {activeTemplate.includesGiftAmount && (
+                    <p className="rounded-xl bg-muted p-3 text-xs leading-relaxed text-muted-foreground">
+                      {t("giftPlaceholderHint")}
+                    </p>
+                  )}
+                  {activeTemplate.status === "DRAFT" ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={!dirty || locked || conflict}
+                        onClick={() => save.mutate({ template: activeTemplate, value: content })}
+                      >
+                        {save.isPending ? <LoaderCircle className="animate-spin" /> : <Save />}
+                        {t("saveChanges")}
+                      </Button>
+                      <span className="text-xs text-muted-foreground">{t("approvalOnSend")}</span>
+                    </div>
+                  ) : (
+                    <p className="flex items-center gap-2 rounded-xl bg-primary/10 p-3 text-sm text-primary-hover">
+                      <Check className="size-4 shrink-0" />
+                      {t("approvedReusable")}
+                    </p>
+                  )}
+                  <div className="border-t pt-5">
+                    <h3 className="flex items-center gap-2 text-sm font-medium">
+                      <Eye className="size-4 text-primary-hover" />
+                      {t("previewTitle")}
+                    </h3>
+                    <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                      <select
+                        className="h-11 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm"
+                        aria-label={t("previewGuest")}
+                        value={effectivePreviewGuest}
+                        disabled={locked}
                         onChange={(event) => {
-                          const next = [...parts];
-                          next[index] = event.target.value;
-                          setEdits({ id: activeTemplate.id, content: next.join("") });
+                          setPreviewGuestId(event.target.value);
                           setPreviewContent(null);
                         }}
-                      />
-                    ),
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <span>{t("personalizationHint")}</span>
-                  <span>{content.length}/3.000</span>
-                </div>
-                {activeTemplate.includesGiftAmount && (
-                  <p className="rounded-xl bg-muted p-3 text-xs leading-relaxed text-muted-foreground">{t("giftPlaceholderHint")}</p>
-                )}
-                {activeTemplate.status === "DRAFT" ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled={!dirty || locked || conflict}
-                      onClick={() => save.mutate({ template: activeTemplate, value: content })}
-                    >
-                      {save.isPending ? <LoaderCircle className="animate-spin" /> : <Save />}
-                      {t("saveChanges")}
-                    </Button>
-                    <span className="text-xs text-muted-foreground">
-                      {t("approvalOnSend")}
-                    </span>
+                      >
+                        <option value="">{t("illustrativeGuest")}</option>
+                        {previewGuests.map((guest) => (
+                          <option key={guest.id} value={guest.id}>
+                            {guest.recipientName}
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={dirty || locked || conflict || preview.isPending}
+                        onClick={() => {
+                          if (effectivePreviewGuest) {
+                            preview.mutate({
+                              template: activeTemplate,
+                              guestId: effectivePreviewGuest,
+                            });
+                          } else {
+                            setPreviewContent({
+                              templateId: activeTemplate.id,
+                              version: activeTemplate.version,
+                              guestId: "",
+                              content: activeTemplate.content
+                                .replaceAll("{{GuestName}}", t("illustrativeGuest"))
+                                .replaceAll("{{GiftThanks}}", ""),
+                            });
+                          }
+                        }}
+                      >
+                        {preview.isPending ? <LoaderCircle className="animate-spin" /> : <Eye />}
+                        {t("preview")}
+                      </Button>
+                    </div>
+                    {currentPreview && !dirty && (
+                      <div
+                        aria-live="polite"
+                        className="mt-4 whitespace-pre-wrap rounded-xl border border-primary/20 bg-muted/30 p-5 text-sm leading-8"
+                      >
+                        {!currentPreview.guestId && (
+                          <p className="mb-2 text-xs font-medium text-primary-hover">
+                            {t("illustrativePreview")}
+                          </p>
+                        )}
+                        {currentPreview.content}
+                      </div>
+                    )}
                   </div>
-                ) : (
-                  <p className="flex items-center gap-2 rounded-xl bg-primary/10 p-3 text-sm text-primary-hover">
-                    <Check className="size-4 shrink-0" />
-                    {t("approvedReusable")}
+                </>
+              ) : (
+                <div className="flex min-h-64 flex-col items-center justify-center rounded-xl bg-muted/20 px-6 py-10 text-center">
+                  <HeartHandshake className="mb-4 size-10 text-primary-hover/60" />
+                  <h3 className="font-display text-xl">{t("emptyTitle")}</h3>
+                  <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
+                    {t("emptyTemplates")}
                   </p>
-                )}
-                <div className="border-t pt-5">
+                </div>
+              )}
+              {templates.data && templates.data.items.length > 1 && (
+                <details className="border-t pt-4">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
+                    <History className="size-4 text-muted-foreground" />
+                    {t("savedTemplates", { count: templates.data.items.length })}
+                    <ChevronDown className="ml-auto size-4" />
+                  </summary>
+                  <div className="mt-3 grid max-h-64 gap-2 overflow-auto sm:grid-cols-2">
+                    {templates.data.items.map((template) => (
+                      <button
+                        type="button"
+                        key={template.id}
+                        disabled={locked}
+                        onClick={() => selectTemplate(template)}
+                        className={`rounded-xl border p-3 text-left transition-colors hover:bg-muted/40 ${template.id === activeTemplate?.id ? "border-primary bg-primary/10" : ""}`}
+                      >
+                        <span className="block text-xs font-medium text-primary-hover">
+                          {t(`statuses.${template.status}`)} ·{" "}
+                          {formatDate(template.createdAt, language, {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </span>
+                        <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">
+                          {template.content
+                            .replaceAll("{{GuestName}}", t("guestNameLabel"))
+                            .replaceAll("{{GiftThanks}}", t("giftThanksLabel"))}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </div>
+          </div>
+          {editorChannel === "SMS" && (
+            <div>
+              <div className="border-b bg-muted/30 p-5 sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-2xl">{t("smsTitle")}</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {t("smsComposeDescription")}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    disabled={
+                      locked || plan.isPending || planUnavailable || Boolean(generationGate?.locked)
+                    }
+                    onClick={() => generateSms.mutate()}
+                  >
+                    {generateSms.isPending ? (
+                      <LoaderCircle className="animate-spin" />
+                    ) : (
+                      <Sparkles />
+                    )}
+                    {t("smsGenerate")}
+                  </Button>
+                </div>
+                {aiQuotaText && <p className="mt-3 text-xs text-muted-foreground">{aiQuotaText}</p>}
+              </div>
+              <div className="space-y-4 p-5 sm:p-6">
+                <label htmlFor="thank-you-sms" className="text-sm font-medium">
+                  {t("smsTitle")}
+                </label>
+                <textarea
+                  id="thank-you-sms"
+                  value={smsContent}
+                  maxLength={500}
+                  disabled={locked}
+                  onChange={(event) => {
+                    setSmsContent(event.target.value);
+                    setSmsShownPreview(null);
+                  }}
+                  className="min-h-24 w-full rounded-xl border bg-background p-3 text-sm"
+                />
+                <p className="text-right text-xs text-muted-foreground">
+                  {t("smsDraftLength", { count: smsContent.length })}
+                </p>
+                <p className="text-xs text-muted-foreground">{t("smsHint")}</p>
+                <div className="border-t pt-4">
                   <h3 className="flex items-center gap-2 text-sm font-medium">
                     <Eye className="size-4 text-primary-hover" />
-                    {t("previewTitle")}
+                    {t("smsPreviewTitle")}
                   </h3>
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                     <select
+                      aria-label={t("smsPreviewGuest")}
                       className="h-11 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm"
-                      aria-label={t("previewGuest")}
-                      value={effectivePreviewGuest}
+                      value={effectiveSmsGuest}
                       disabled={locked}
                       onChange={(event) => {
-                        setPreviewGuestId(event.target.value);
-                        setPreviewContent(null);
+                        setSmsGuestId(event.target.value);
+                        setSmsShownPreview(null);
                       }}
                     >
                       <option value="">{t("illustrativeGuest")}</option>
@@ -594,117 +839,71 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={
-                        dirty || locked || conflict || preview.isPending
-                      }
+                      disabled={locked || !smsContent.trim() || previewSingleSms.isPending}
                       onClick={() => {
-                        if (effectivePreviewGuest) {
-                          preview.mutate({ template: activeTemplate, guestId: effectivePreviewGuest });
-                        } else {
-                          setPreviewContent({
-                            templateId: activeTemplate.id,
-                            version: activeTemplate.version,
-                            guestId: "",
-                            content: activeTemplate.content
-                              .replaceAll("{{GuestName}}", t("illustrativeGuest"))
-                              .replaceAll("{{GiftThanks}}", ""),
+                        if (effectiveSmsGuest)
+                          previewSingleSms.mutate({
+                            guestId: effectiveSmsGuest,
+                            content: smsContent,
                           });
-                        }
+                        else setSmsShownPreview({ content: smsContent, guestId: "" });
                       }}
                     >
-                      {preview.isPending ? <LoaderCircle className="animate-spin" /> : <Eye />}
+                      {previewSingleSms.isPending ? (
+                        <LoaderCircle className="animate-spin" />
+                      ) : (
+                        <Eye />
+                      )}
                       {t("preview")}
                     </Button>
                   </div>
-                  {currentPreview && !dirty && (
-                    <div
-                      aria-live="polite"
-                      className="mt-4 whitespace-pre-wrap rounded-xl border border-primary/20 bg-muted/30 p-5 text-sm leading-8"
-                    >
-                      {!currentPreview.guestId && <p className="mb-2 text-xs font-medium text-primary-hover">{t("illustrativePreview")}</p>}
-                      {currentPreview.content}
-                    </div>
+                  {smsPreview.isFetching && (
+                    <p role="status" className="mt-2 text-xs">
+                      {t("smsChecking")}
+                    </p>
+                  )}
+                  {smsPreview.isError && (
+                    <p role="alert" className="mt-2 text-xs text-destructive">
+                      {t("smsPreviewError")}
+                    </p>
+                  )}
+                  {smsShownPreview &&
+                    smsShownPreview.content === smsContent &&
+                    smsShownPreview.guestId === effectiveSmsGuest &&
+                    (() => {
+                      const item = smsShownPreview.rendered;
+                      return (
+                        <div className="mt-4 whitespace-pre-wrap break-words rounded-xl border border-primary/20 bg-muted/30 p-5 text-sm leading-7">
+                          {!effectiveSmsGuest && (
+                            <p className="mb-2 text-xs font-medium text-primary-hover">
+                              {t("illustrativePreview")}
+                            </p>
+                          )}
+                          {item?.content ??
+                            `${t("illustrativeGuest")} ${t("smsIllustrativeGreeting")} ${smsContent}\n— ${t("smsWeddingTitle")}`}{" "}
+                          {item && (
+                            <p className="mt-2 text-xs">
+                              {item.encoding} · {item.units} ·{" "}
+                              {t("smsSegments", { count: item.segments })}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  {smsPreview.data?.some((item) => item.segments > 3 || !item.hasPhone) && (
+                    <p role="alert" className="mt-2 text-xs text-destructive">
+                      {t("smsInvalidGuests", {
+                        names: smsPreview.data
+                          .filter((item) => item.segments > 3 || !item.hasPhone)
+                          .map((item) => item.guestName)
+                          .join(", "),
+                      })}
+                    </p>
                   )}
                 </div>
-              </>
-            ) : (
-              <div className="flex min-h-64 flex-col items-center justify-center rounded-xl bg-muted/20 px-6 py-10 text-center">
-                <HeartHandshake className="mb-4 size-10 text-primary-hover/60" />
-                <h3 className="font-display text-xl">{t("emptyTitle")}</h3>
-                <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
-                  {t("emptyTemplates")}
-                </p>
               </div>
-            )}
-            {templates.data && templates.data.items.length > 1 && (
-              <details className="border-t pt-4">
-                <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-medium">
-                  <History className="size-4 text-muted-foreground" />
-                  {t("savedTemplates", { count: templates.data.items.length })}
-                  <ChevronDown className="ml-auto size-4" />
-                </summary>
-                <div className="mt-3 grid max-h-64 gap-2 overflow-auto sm:grid-cols-2">
-                  {templates.data.items.map((template) => (
-                    <button
-                      type="button"
-                      key={template.id}
-                      disabled={locked}
-                      onClick={() => selectTemplate(template)}
-                      className={`rounded-xl border p-3 text-left transition-colors hover:bg-muted/40 ${template.id === activeTemplate?.id ? "border-primary bg-primary/10" : ""}`}
-                    >
-                      <span className="block text-xs font-medium text-primary-hover">
-                        {t(`statuses.${template.status}`)} ·{" "}
-                        {formatDate(template.createdAt, language, {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
-                      </span>
-                      <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">
-                        {template.content.replaceAll("{{GuestName}}", t("guestNameLabel")).replaceAll("{{GiftThanks}}", t("giftThanksLabel"))}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </details>
-            )}
-          </div>
-          </div>
-            {editorChannel === "SMS" && (
-              <div>
-                <div className="border-b bg-muted/30 p-5 sm:p-6">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div><h2 className="font-display text-2xl">{t("smsTitle")}</h2><p className="mt-1 text-sm text-muted-foreground">{t("smsComposeDescription")}</p></div>
-                  <Button type="button" disabled={locked || plan.isPending || planUnavailable || Boolean(generationGate?.locked)} onClick={() => generateSms.mutate()}>
-                    {generateSms.isPending ? <LoaderCircle className="animate-spin" /> : <Sparkles />}{t("smsGenerate")}
-                  </Button>
-                  </div>
-                  {aiQuotaText && <p className="mt-3 text-xs text-muted-foreground">{aiQuotaText}</p>}
-                </div>
-                <div className="space-y-4 p-5 sm:p-6">
-                <label htmlFor="thank-you-sms" className="text-sm font-medium">{t("smsTitle")}</label>
-                <textarea id="thank-you-sms" value={smsContent} maxLength={500} disabled={locked} onChange={(event) => { setSmsContent(event.target.value); setSmsShownPreview(null); }} className="min-h-24 w-full rounded-xl border bg-background p-3 text-sm" />
-                <p className="text-right text-xs text-muted-foreground">{t("smsDraftLength", { count: smsContent.length })}</p>
-                <p className="text-xs text-muted-foreground">{t("smsHint")}</p>
-                <div className="border-t pt-4">
-                  <h3 className="flex items-center gap-2 text-sm font-medium"><Eye className="size-4 text-primary-hover" />{t("smsPreviewTitle")}</h3>
-                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                    <select aria-label={t("smsPreviewGuest")} className="h-11 min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm" value={effectiveSmsGuest} disabled={locked} onChange={(event) => { setSmsGuestId(event.target.value); setSmsShownPreview(null); }}>
-                      <option value="">{t("illustrativeGuest")}</option>
-                      {previewGuests.map(guest => <option key={guest.id} value={guest.id}>{guest.recipientName}</option>)}
-                    </select>
-                    <Button type="button" variant="outline" disabled={locked || !smsContent.trim() || previewSingleSms.isPending} onClick={() => { if (effectiveSmsGuest) previewSingleSms.mutate({ guestId: effectiveSmsGuest, content: smsContent }); else setSmsShownPreview({ content: smsContent, guestId: "" }); }}>{previewSingleSms.isPending ? <LoaderCircle className="animate-spin" /> : <Eye />}{t("preview")}</Button>
-                  </div>
-                  {smsPreview.isFetching && <p role="status" className="mt-2 text-xs">{t("smsChecking")}</p>}
-                  {smsPreview.isError && <p role="alert" className="mt-2 text-xs text-destructive">{t("smsPreviewError")}</p>}
-                  {smsShownPreview && smsShownPreview.content === smsContent && smsShownPreview.guestId === effectiveSmsGuest && (() => {
-                    const item = smsShownPreview.rendered;
-                    return <div className="mt-4 whitespace-pre-wrap break-words rounded-xl border border-primary/20 bg-muted/30 p-5 text-sm leading-7">{!effectiveSmsGuest && <p className="mb-2 text-xs font-medium text-primary-hover">{t("illustrativePreview")}</p>}{item?.content ?? `${t("illustrativeGuest")} ${t("smsIllustrativeGreeting")} ${smsContent}\n— ${t("smsWeddingTitle")}`} {item && <p className="mt-2 text-xs">{item.encoding} · {item.units} · {t("smsSegments", { count: item.segments })}</p>}</div>;
-                  })()}
-                  {smsPreview.data?.some(item => item.segments > 3 || !item.hasPhone) && <p role="alert" className="mt-2 text-xs text-destructive">{t("smsInvalidGuests", { names: smsPreview.data.filter(item => item.segments > 3 || !item.hasPhone).map(item => item.guestName).join(", ") })}</p>}
-                </div>
-                </div>
-              </div>
-            )}
+            </div>
+          )}
         </section>
         <aside className="space-y-5 xl:sticky xl:top-6">
           <section
@@ -801,9 +1000,20 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                 </Button>
               </div>
             )}
-            <Button type="button" className="w-full" disabled={!canSend} onClick={() => setConfirmOpen(true)}>
-              {send.isPending || preparingSend ? <LoaderCircle className="animate-spin" /> : <Send />}
-              {send.isPending || preparingSend ? t("queueing") : t("sendButton", { count: selectedGuestIds.length })}
+            <Button
+              type="button"
+              className="w-full"
+              disabled={!canSend}
+              onClick={() => setConfirmOpen(true)}
+            >
+              {send.isPending || preparingSend ? (
+                <LoaderCircle className="animate-spin" />
+              ) : (
+                <Send />
+              )}
+              {send.isPending || preparingSend
+                ? t("queueing")
+                : t("sendButton", { count: selectedGuestIds.length })}
             </Button>
             {!activeTemplate && (
               <p className="mt-3 text-center text-xs text-muted-foreground">
@@ -813,18 +1023,59 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
           </section>
         </aside>
       </div>
-      <Modal open={confirmOpen} onClose={() => { if (!preparingSend) setConfirmOpen(false); }} title={t("reviewSendTitle")} description={t("reviewSendDescription")}>
+      <Modal
+        open={confirmOpen}
+        onClose={() => {
+          if (!preparingSend) setConfirmOpen(false);
+        }}
+        title={t("reviewSendTitle")}
+        description={t("reviewSendDescription")}
+      >
         <div className="space-y-4">
-          <p className="text-sm">{t("confirmSend", { count: selectedGuestIds.length, channels: sendChannels.join(" + ") })}</p>
+          <p className="text-sm">
+            {t("confirmSend", {
+              count: selectedGuestIds.length,
+              channels: sendChannels.join(" + "),
+            })}
+          </p>
           <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl border bg-muted/30 p-4 text-sm leading-7">
-            {content.replaceAll("{{GuestName}}", t("illustrativeGuest")).replaceAll("{{GiftThanks}}", t("giftThanksPreview"))}
+            {content
+              .replaceAll("{{GuestName}}", t("illustrativeGuest"))
+              .replaceAll("{{GiftThanks}}", t("giftThanksPreview"))}
           </div>
           <p className="text-xs text-muted-foreground">{t("reviewPersonalization")}</p>
-          {sendChannels.includes("SMS") && smsPreview.data && <div className="rounded-xl border p-3 text-sm"><strong>{t("smsTitle")}</strong><p className="mt-2 whitespace-pre-wrap break-all">{(smsPreview.data.find(x => x.guestId === smsGuestId) ?? smsPreview.data[0])?.content}</p><p className="mt-2 text-xs">{t("smsMaxSegments", { count: Math.max(...smsPreview.data.map(x => x.segments)) })}</p></div>}
-          <div className="max-h-28 overflow-y-auto rounded-xl border p-3 text-sm">{selectedGuests.map((guest) => guest.recipientName).join(", ")}</div>
+          {sendChannels.includes("SMS") && smsPreview.data && (
+            <div className="rounded-xl border p-3 text-sm">
+              <strong>{t("smsTitle")}</strong>
+              <p className="mt-2 whitespace-pre-wrap break-all">
+                {
+                  (smsPreview.data.find((x) => x.guestId === smsGuestId) ?? smsPreview.data[0])
+                    ?.content
+                }
+              </p>
+              <p className="mt-2 text-xs">
+                {t("smsMaxSegments", {
+                  count: Math.max(...smsPreview.data.map((x) => x.segments)),
+                })}
+              </p>
+            </div>
+          )}
+          <div className="max-h-28 overflow-y-auto rounded-xl border p-3 text-sm">
+            {selectedGuests.map((guest) => guest.recipientName).join(", ")}
+          </div>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" disabled={preparingSend} onClick={() => setConfirmOpen(false)}>{t("cancelSend")}</Button>
-            <Button type="button" disabled={preparingSend} onClick={() => void confirmAndSend()}>{preparingSend ? <LoaderCircle className="animate-spin" /> : <Send />}{t("confirmApproveAndSend")}</Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={preparingSend}
+              onClick={() => setConfirmOpen(false)}
+            >
+              {t("cancelSend")}
+            </Button>
+            <Button type="button" disabled={preparingSend} onClick={() => void confirmAndSend()}>
+              {preparingSend ? <LoaderCircle className="animate-spin" /> : <Send />}
+              {t("confirmApproveAndSend")}
+            </Button>
           </div>
         </div>
       </Modal>

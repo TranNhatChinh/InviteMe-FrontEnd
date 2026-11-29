@@ -18,11 +18,13 @@ export function ArrangeSeatingDialog({
   disabled,
   onApply,
   saveError,
+  receptionId,
 }: {
   plan: SeatingPlan;
   disabled: boolean;
   onApply: (input: ArrangeSeatingInput) => Promise<boolean>;
   saveError?: string;
+  receptionId?: string;
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "arrangement" });
   const { api } = useRuntime();
@@ -51,6 +53,7 @@ export function ArrangeSeatingDialog({
         plan.weddingId,
         { expectedVersion: plan.version },
         controller.signal,
+        receptionId,
       );
       if (!controller.signal.aborted) setResult({ source, proposal });
     } catch (e) {

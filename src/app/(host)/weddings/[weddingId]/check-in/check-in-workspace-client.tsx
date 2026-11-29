@@ -1,4 +1,7 @@
 "use client";
+import { useReceptionScope } from "@/shared/layout/reception-scope-context";
+import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
+import { SharedGuestQuota } from "@/features/plans";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -45,6 +48,7 @@ export function CheckInWorkspaceClient({
 }) {
   const { t } = useTranslation("guests");
   const router = useRouter();
+  const scope = useReceptionScope();
   const { can } = usePermission();
   const canManageCheckIn = can("CHECKIN_MANAGE");
   const canViewOverview = can("RSVP_VIEW");
@@ -60,12 +64,13 @@ export function CheckInWorkspaceClient({
 
   function selectView(view: CheckInView) {
     setActiveView(view);
-    const path = `/weddings/${encodeURIComponent(weddingId)}/check-in`;
+    const path = `${invitationWorkspaceBase(weddingId, scope)}/check-in`;
     router.replace(view === "overview" ? `${path}?view=overview` : path, { scroll: false });
   }
 
   return (
     <div className="space-y-5">
+      <SharedGuestQuota weddingId={weddingId} />
       {canManageCheckIn && canViewOverview && (
         <div
           role="tablist"

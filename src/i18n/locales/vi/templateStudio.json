@@ -88,6 +88,7 @@
     "interval": "Kiểm tra thay đổi mỗi 30 giây.",
     "local": "Đã lưu trên thiết bị",
     "count_other": "{{count}} bản",
+    "count_one": "{{count}} bản",
     "empty": "Chưa có bản sao lưu.",
     "untitled": "Thiết kế thiệp",
     "latest": "Gần nhất",

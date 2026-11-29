@@ -34,9 +34,10 @@ export async function moveSeatingWithRetry(
   move: Move,
   token: string,
   renewLease: () => Promise<unknown>,
+  receptionId?: string,
 ) {
   try {
-    return await changeSeatingPlan(api, weddingId, source.version, move, token);
+    return await changeSeatingPlan(api, weddingId, source.version, move, token, receptionId);
   } catch (error) {
     if (
       !(error instanceof ApiError) ||
@@ -44,9 +45,9 @@ export async function moveSeatingWithRetry(
       error.backendCode !== "CONCURRENCY_CONFLICT"
     )
       throw error;
-    const latest = await getSeatingPlan(api, weddingId);
+    const latest = await getSeatingPlan(api, weddingId, undefined, receptionId);
     if (!canRetrySeatingMove(source, latest, move)) throw error;
     await renewLease();
-    return changeSeatingPlan(api, weddingId, latest.version, move, token);
+    return changeSeatingPlan(api, weddingId, latest.version, move, token, receptionId);
   }
 }

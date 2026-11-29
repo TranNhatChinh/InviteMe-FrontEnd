@@ -22,6 +22,12 @@ const errors: Record<number, [ApiErrorCode, string]> = {
 
 /** One spreadsheet-row problem from a guest import: the code is translated, the message is the BE fallback. */
 export type ApiRowIssue = { rowNumber: number; field: string; code: string; message: string };
+export type ApiEntitlement = {
+  feature: string;
+  limit: number | null;
+  used: number;
+  requested: number;
+};
 
 export class ApiError extends Error {
   constructor(
@@ -31,6 +37,7 @@ export class ApiError extends Error {
     public readonly fieldErrors: Record<string, string[]> = {},
     public readonly backendCode?: string,
     public readonly rowIssues: ApiRowIssue[] = [],
+    public readonly entitlement?: ApiEntitlement,
   ) {
     super(message);
     this.name = "ApiError";
@@ -97,7 +104,35 @@ export function normalizeHttpError(status: number, body: unknown): ApiError {
     }
     for (const key of Object.keys(body.errors)) fieldErrors[key] = ["Please check this value."];
   }
-  return new ApiError(status, code, message, fieldErrors, backendCode);
+  let entitlement: ApiEntitlement | undefined;
+  if (
+    status === 403 &&
+    backendCode === "PLAN_LIMIT_REACHED" &&
+    body &&
+    typeof body === "object" &&
+    "feature" in body &&
+    typeof body.feature === "string" &&
+    body.feature.length <= 64 &&
+    "limit" in body &&
+    (body.limit === null ||
+      (typeof body.limit === "number" && Number.isSafeInteger(body.limit) && body.limit >= 0)) &&
+    "used" in body &&
+    typeof body.used === "number" &&
+    Number.isSafeInteger(body.used) &&
+    body.used >= 0 &&
+    "requested" in body &&
+    typeof body.requested === "number" &&
+    Number.isSafeInteger(body.requested) &&
+    body.requested >= 0
+  ) {
+    entitlement = {
+      feature: body.feature,
+      limit: body.limit,
+      used: body.used,
+      requested: body.requested,
+    };
+  }
+  return new ApiError(status, code, message, fieldErrors, backendCode, [], entitlement);
 }
 
 export function isAbortError(error: unknown): boolean {

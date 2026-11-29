@@ -14,6 +14,9 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import type { WeddingPermission } from "@/core/auth/auth.types";
 import { useRuntime } from "@/core/config/runtime";
+import { env } from "@/core/config/env";
+import { ReceptionSelector, useSelectedReception } from "./reception-selector";
+import { isReceptionSection, receptionPath } from "../lib/reception-navigation";
 import { getWeddingSetup } from "../api/wedding.api";
 import { weddingKeys } from "../api/wedding.keys";
 import { getWebsite } from "../api/website.api";
@@ -36,6 +39,7 @@ type WeddingSection = {
 
 const navigationGroups: { label: string }[] = [
   { label: "Không gian cưới" },
+  ...(env.multiReception ? [{ label: "Tiệc đang chọn" }] : []),
   { label: "Khách mời & RSVP" },
   { label: "Tiệc cưới" },
   { label: "Quản lý" },
@@ -217,6 +221,7 @@ function haveSameSidebarGroups(
 }
 
 export function WeddingNavigation({ weddingId }: { weddingId: string }) {
+  const selectedReceptionId = useSelectedReception(weddingId);
   const { t } = useTranslation("navigation");
   const { language } = useLocale();
   const { api } = useRuntime();
@@ -248,10 +253,17 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
       navigationGroups
         .map((group) => ({
           label: group.label,
+          content:
+            group.label === "Tiệc đang chọn" ? (
+              <ReceptionSelector weddingId={weddingId} />
+            ) : undefined,
           items: available
             .filter((section) => section.group === group.label)
             .map((section) => ({
-              href: `${weddingPath}/${section.slug}`,
+              href:
+                env.multiReception && selectedReceptionId && isReceptionSection(section.slug)
+                  ? `${receptionPath(weddingId, selectedReceptionId)}/${section.slug}`
+                  : `${weddingPath}/${section.slug}`,
               label: section.label,
               icon: section.icon,
               locked: Boolean(
@@ -262,8 +274,8 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
               ),
             })),
         }))
-        .filter((group) => group.items.length > 0),
-    [available, plan.data, plan.isError, weddingPath],
+        .filter((group) => group.items.length > 0 || group.content),
+    [available, plan.data, plan.isError, weddingPath, weddingId, selectedReceptionId],
   );
   const status = wedding.data
     ? statusPresentation(website.data?.status ?? wedding.data.status, website.data !== undefined, t)

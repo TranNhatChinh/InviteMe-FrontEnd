@@ -1,4 +1,6 @@
 "use client";
+import { useReceptionScope } from "@/shared/layout/reception-scope-context";
+import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
 
 import Link from "next/link";
 import { useState } from "react";
@@ -27,7 +29,8 @@ export function InvitationTemplatePicker({ weddingId }: { weddingId: string }) {
   });
   const [demo, setDemo] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
-  const base = `/weddings/${encodeURIComponent(weddingId)}`;
+  const scope = useReceptionScope();
+  const base = invitationWorkspaceBase(weddingId, scope);
   const catalog = (templates.data ?? []).flatMap((item) => {
     try {
       return [

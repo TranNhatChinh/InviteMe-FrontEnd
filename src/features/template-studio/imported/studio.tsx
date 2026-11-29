@@ -1,4 +1,7 @@
 "use client";
+import { useReceptionScope } from "@/shared/layout/reception-scope-context";
+import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
+import { useStudioUnsaved, confirmStudioNavigation } from "@/shared/hooks/use-studio-unsaved";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
@@ -55,6 +58,8 @@ export function ImportedStudio({
   const { t } = useTranslation("invitations", { keyPrefix: "imported" });
   const { api } = useRuntime();
   const router = useRouter();
+  const scope = useReceptionScope();
+  const workspaceBase = invitationWorkspaceBase(weddingId, scope);
   const backupKey = props.backup ? `inviteme-import:${props.backup.scope}` : null;
   const [history, setHistory] = useState<{
     past: InvitationDocument[];
@@ -99,6 +104,7 @@ export function ImportedStudio({
   const replacement = useRef<string | null>(null);
   const serialized = JSON.stringify(document);
   const dirty = serialized !== saved;
+  useStudioUnsaved(!!props.onSave && dirty);
   useEffect(() => {
     if (!backupKey || !pages.length) return;
     try {
@@ -267,11 +273,15 @@ export function ImportedStudio({
           items={[
             {
               label: t("back"),
-              onSelect: () => router.push(props.backHref ?? `/weddings/${weddingId}/invitations`),
+              onSelect: () =>
+                confirmStudioNavigation() &&
+                router.push(props.backHref ?? `/weddings/${weddingId}/invitations`),
             },
             {
               label: t("templates"),
-              onSelect: () => router.push(`/weddings/${weddingId}/invitation-templates`),
+              onSelect: () => {
+                if (confirmStudioNavigation()) router.push(`${workspaceBase}/invitation-templates`);
+              },
             },
           ]}
         />

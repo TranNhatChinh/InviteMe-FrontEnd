@@ -28,9 +28,14 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { PanelLeft, Pencil, Plus, X } from "lucide-react";
+import { ArrowLeft, PanelLeft, Pencil, Plus, UsersRound, X } from "lucide-react";
+import { BrandLogo } from "@/shared/components/brand-logo";
+// eslint-disable-next-line architecture/boundaries -- The seating header identifies its current reception using the public Wedding API.
+import { listReceptions } from "@/features/weddings";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
+// eslint-disable-next-line architecture/boundaries -- Seating publication follows the shared Wedding plan entitlement.
+import { planEntitlementState, useWeddingPlan } from "@/features/plans";
 import { REALTIME_EVENTS } from "@/core/realtime/realtime-events";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
@@ -218,7 +223,13 @@ function recipient(g: PlanningGuest) {
   return `${g.honorific ? `${g.honorific.toLocaleLowerCase("vi")} ` : ""}${g.recipientName}`;
 }
 
-export function PlanningSeating({ weddingId }: { weddingId: string }) {
+export function PlanningSeating({
+  weddingId,
+  receptionId,
+}: {
+  weddingId: string;
+  receptionId?: string;
+}) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [view, setView] = useState<"floor" | "list">("floor");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -226,9 +237,19 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
   const canvasDraft = useRef<CanvasLayout | undefined>(undefined);
   const { t } = useTranslation("guestPlanning");
   const { api, realtime } = useRuntime();
+  const receptions = useQuery({
+    queryKey: ["receptions", weddingId],
+    queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
+    enabled: Boolean(receptionId),
+  });
+  const receptionType = receptions.data?.find((row) => row.id === receptionId)?.type;
   const { can, scope, isWeddingWide } = usePermission();
   const editable = can("SEATING_EDIT") && can("SEATING_VIEW");
   const canPublishSeating = isWeddingWide("SEATING_EDIT");
+  const weddingPlan = useWeddingPlan(weddingId, canPublishSeating);
+  const publicationLocked = weddingPlan.data
+    ? planEntitlementState(weddingPlan.data, "publicSeatLookup").locked
+    : false;
   const isAllGroupsSeating = isWeddingWide("SEATING_EDIT");
   const allowedGroupIds = useMemo(
     () =>
@@ -236,16 +257,16 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
     [isAllGroupsSeating, scope],
   );
   const cache = useQueryClient();
-  const key = seatingKey(weddingId);
+  const key = seatingKey(weddingId, receptionId);
   const planQuery = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => getSeatingPlan(api, weddingId, signal),
+    queryFn: ({ signal }) => getSeatingPlan(api, weddingId, signal, receptionId),
     enabled: can("SEATING_VIEW"),
     refetchOnWindowFocus: true,
   });
   const publication = useQuery({
-    queryKey: seatingPublicationKey(weddingId),
-    queryFn: ({ signal }) => getSeatingPublication(api, weddingId, signal),
+    queryKey: seatingPublicationKey(weddingId, receptionId),
+    queryFn: ({ signal }) => getSeatingPublication(api, weddingId, signal, receptionId),
     enabled: can("SEATING_VIEW"),
   });
   const [publishing, setPublishing] = useState(false);
@@ -255,10 +276,14 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
     setPublicationError("");
     setPublishing(true);
     try {
-      await setSeatingPublication(api, weddingId, !publication.data.published);
-      await cache.invalidateQueries({ queryKey: seatingPublicationKey(weddingId) });
-    } catch {
-      setPublicationError(t("seating.publicationFailed"));
+      await setSeatingPublication(api, weddingId, !publication.data.published, receptionId);
+      await cache.invalidateQueries({ queryKey: seatingPublicationKey(weddingId, receptionId) });
+    } catch (error) {
+      setPublicationError(
+        error instanceof ApiError && error.backendCode === "PLAN_LIMIT_REACHED"
+          ? t("seating.publicationPlanRequired")
+          : t("seating.publicationFailed"),
+      );
     } finally {
       setPublishing(false);
     }
@@ -336,7 +361,12 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
     },
     [t],
   );
-  const collaboration = useSeatingCollaboration(weddingId, abortDrag, collaborationError);
+  const collaboration = useSeatingCollaboration(
+    weddingId,
+    abortDrag,
+    collaborationError,
+    receptionId,
+  );
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: tableCoordinates }),
@@ -348,10 +378,10 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
   );
   useEffect(() => {
     const invalidate = () => {
-      void cache.invalidateQueries({ queryKey: seatingKey(weddingId) });
+      void cache.invalidateQueries({ queryKey: seatingKey(weddingId, receptionId) });
     };
     const invalidatePublication = () => {
-      void cache.invalidateQueries({ queryKey: seatingPublicationKey(weddingId) });
+      void cache.invalidateQueries({ queryKey: seatingPublicationKey(weddingId, receptionId) });
     };
     const stopEvent = realtime.on(REALTIME_EVENTS.seating, invalidate);
     const stopPublication = realtime.onPlanningChange((change) => {
@@ -372,7 +402,7 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
       stopPublication();
       stopResync();
     };
-  }, [realtime, cache, weddingId, t]);
+  }, [realtime, cache, weddingId, receptionId, t]);
 
   const isStaleConnectionError =
     status === "connected" && failure && message === t("seating.connectionLost");
@@ -473,11 +503,32 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
       const latest =
         input.action === "MOVE_PLACES"
           ? await collaboration.run(input.placeIds, (token) =>
-              moveSeatingWithRetry(api, weddingId, source, input, token, () =>
-                realtime.invokeSeating("RenewSeatingDrag", weddingId, token),
+              moveSeatingWithRetry(
+                api,
+                weddingId,
+                source,
+                input,
+                token,
+                () =>
+                  receptionId
+                    ? realtime.invokeSeating(
+                        "RenewReceptionSeatingDrag",
+                        weddingId,
+                        receptionId,
+                        token,
+                      )
+                    : realtime.invokeSeating("RenewSeatingDrag", weddingId, token),
+                receptionId,
               ),
             )
-          : await changeSeatingPlan(api, weddingId, expectedVersion ?? source.version, input);
+          : await changeSeatingPlan(
+              api,
+              weddingId,
+              expectedVersion ?? source.version,
+              input,
+              undefined,
+              receptionId,
+            );
       onChanged?.(latest);
       cache.setQueryData<SeatingPlan>(key, (current) =>
         current && current.version > latest.version ? current : latest,
@@ -526,18 +577,23 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
   async function saveGenerationDraft() {
     if (!generationDraft || savingRef.current) return;
     const saved = await applyProposal(() =>
-      applySeatingGeneration(api, weddingId, {
-        ...generationDraftInput(generationDraft.plan, generationDraft.input),
-        canvasLayout: canvasDraft.current && {
-          ...canvasDraft.current,
-          tables: Object.fromEntries(
-            generationDraft.plan.tables.flatMap(({ id }) => {
-              const position = canvasDraft.current?.tables[id];
-              return position ? [[id, position]] : [];
-            }),
-          ),
+      applySeatingGeneration(
+        api,
+        weddingId,
+        {
+          ...generationDraftInput(generationDraft.plan, generationDraft.input),
+          canvasLayout: canvasDraft.current && {
+            ...canvasDraft.current,
+            tables: Object.fromEntries(
+              generationDraft.plan.tables.flatMap(({ id }) => {
+                const position = canvasDraft.current?.tables[id];
+                return position ? [[id, position]] : [];
+              }),
+            ),
+          },
         },
-      }),
+        receptionId,
+      ),
     );
     if (saved) {
       setObjects(null);
@@ -546,7 +602,7 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
     }
   }
   function applyArrangement(input: ArrangeSeatingInput) {
-    return applyProposal(() => applySeatingArrangement(api, weddingId, input));
+    return applyProposal(() => applySeatingArrangement(api, weddingId, input, receptionId));
   }
   async function applyProposal(operation: () => Promise<SeatingPlan>) {
     if (
@@ -809,10 +865,22 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
           data-seating-studio
           className="fixed inset-0 z-30 flex h-dvh flex-col overflow-auto bg-background lg:overflow-hidden [&>*]:shrink-0"
         >
-          <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b bg-card px-2 py-2 sm:px-4">
-            <Button variant="ghost" size="icon" className="justify-self-start" asChild>
+          <header className="relative isolate flex min-h-20 flex-wrap items-center gap-x-5 gap-y-3 overflow-hidden border-b border-primary/15 bg-gradient-to-r from-card via-background to-primary/5 px-4 py-3 sm:px-7">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-72 bg-[url('/images/hero/botanical-flower.webp')] bg-contain bg-right bg-no-repeat opacity-20"
+            />
+            <BrandLogo
+              size="sm"
+              className="hidden border-r border-primary/15 pr-5 sm:inline-flex"
+            />
+            <Button variant="ghost" size="sm" className="rounded-full bg-primary/5" asChild>
               <Link
-                href={`/weddings/${weddingId}/overview`}
+                href={
+                  receptionId
+                    ? `/weddings/${weddingId}/receptions/${receptionId}`
+                    : `/weddings/${weddingId}/overview`
+                }
                 aria-label={t("studio.exit")}
                 title={t("studio.exit")}
                 onClick={(event) => {
@@ -820,21 +888,21 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
                     event.preventDefault();
                 }}
               >
-                <X aria-hidden="true" className="size-5" />
+                <ArrowLeft aria-hidden="true" className="size-4" />
+                {t("seating.back")}
               </Link>
             </Button>
-            <h1 className="text-center text-base font-semibold sm:text-lg">{t("seating.title")}</h1>
-            <Button variant="ghost" size="sm" className="justify-self-end" asChild>
-              <Link
-                href={`/weddings/${weddingId}/guests`}
-                onClick={(event) => {
-                  if (saving || (generationDraft && !window.confirm(t("studio.exitDraft"))))
-                    event.preventDefault();
-                }}
-              >
-                {t("seating.guestList")}
-              </Link>
-            </Button>
+            <div className="min-w-0 border-l border-primary/15 pl-5">
+              <h1 className="font-display text-xl font-semibold leading-tight sm:text-3xl">
+                {t("seating.headerTitle")}
+              </h1>
+              {receptionType && (
+                <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                  <UsersRound className="size-3.5" aria-hidden="true" />
+                  {t(`seating.reception.${receptionType}`)}
+                </span>
+              )}
+            </div>
           </header>
           <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm">
             <span>
@@ -846,7 +914,12 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
               <Button
                 size="sm"
                 variant="outline"
-                disabled={publishing || !!generationDraft}
+                disabled={
+                  publishing ||
+                  !!generationDraft ||
+                  (!publication.data.published &&
+                    (weddingPlan.isPending || weddingPlan.isError || publicationLocked))
+                }
                 onClick={() => void togglePublication()}
               >
                 {publishing
@@ -856,6 +929,29 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
                     : t("seating.publish")}
               </Button>
             )}
+            {editable && canPublishSeating && !publication.data?.published && publicationLocked && (
+              <span className="text-sm text-muted-foreground">
+                {t("seating.publicationPlanRequired")}{" "}
+                <Link
+                  className="font-medium text-primary underline"
+                  href={`/weddings/${encodeURIComponent(weddingId)}/plan`}
+                >
+                  {t("seating.viewPlans")}
+                </Link>
+              </span>
+            )}
+            {editable &&
+              canPublishSeating &&
+              !publication.data?.published &&
+              weddingPlan.isError && (
+                <button
+                  type="button"
+                  className="text-sm text-primary underline"
+                  onClick={() => void weddingPlan.refetch()}
+                >
+                  {t("seating.retryPublicationPlan")}
+                </button>
+              )}
             {editable && !canPublishSeating && (
               <span className="text-xs text-muted-foreground">
                 {t("seating.publishPermission")}
@@ -1121,6 +1217,7 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
                       <GenerateSeatingDialog
                         plan={plan}
                         disabled={saving}
+                        receptionId={receptionId}
                         onPreview={(value, config) => {
                           if (value.sourceVersion !== plan.version) return;
                           canvasDraft.current = undefined;
@@ -1151,6 +1248,7 @@ export function PlanningSeating({ weddingId }: { weddingId: string }) {
                         disabled={saving}
                         onApply={applyArrangement}
                         saveError={failure ? message : undefined}
+                        receptionId={receptionId}
                       />
                     )}
                   {editable && tableSlot && (

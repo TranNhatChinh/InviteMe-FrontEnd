@@ -5,6 +5,9 @@ export { WeddingAccessProvider } from "./components/wedding-access-provider";
 export { WeddingSetupForm } from "./components/wedding-setup-form";
 export { WeddingOverview } from "./components/wedding-overview";
 export { WeddingNavigation } from "./components/wedding-navigation";
+export { ReceptionManagement } from "./components/reception-management";
+export { ReceptionSelectionGate } from "./components/reception-selection-gate";
+export { ReceptionWorkspaceProvider } from "./components/reception-workspace-provider";
 export { StoryBuilderV4Renderer } from "./components/story-builder-v4-renderer";
 export { StoryTemplateDevicePreview } from "./components/story-template-device-preview";
 export {
@@ -45,3 +48,5 @@ export {
   uploadWeddingMedia,
 } from "./api/website.api";
 export { getWeddings, getWeddingAccess } from "./api/wedding.api";
+
+export { listReceptions, receptionLabels } from "./api/reception.api";
