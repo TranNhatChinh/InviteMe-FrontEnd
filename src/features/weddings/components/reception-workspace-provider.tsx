@@ -56,7 +56,8 @@ export function ReceptionWorkspaceProvider({
     return () => {
       changed();
       resync();
-      void workspace.queryClient.cancelQueries().finally(() => workspace.queryClient.clear());
+      // Query observers cancel unused requests themselves. The client belongs only to this
+      // scope; do not clear it here: Strict Mode can reattach observers before cleanup finishes.
     };
   }, [parent.realtime, workspace]);
   if (!env.multiReception) return <p>Trang này hiện chưa khả dụng.</p>;
