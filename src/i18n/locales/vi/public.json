@@ -175,6 +175,14 @@
     "shareFailed": "Không thể chia sẻ liên kết trên thiết bị này.",
     "websiteTitle": "Website cưới",
     "countdownHeading": "NGÀY VUI ĐANG ĐẾN GẦN",
+    "countdownTargetEvent": "Đếm ngược đến {{event}}",
+    "receptionTypes": {
+      "GROOM": "Tiệc nhà trai",
+      "BRIDE": "Tiệc nhà gái",
+      "JOINT": "Tiệc chung",
+      "UNCLASSIFIED": "Tiệc cưới",
+      "MAIN": "Lễ cưới"
+    },
     "weddingDayArrived": "NGÀY VUI ĐÃ ĐẾN",
     "memorableDay": "MỘT NGÀY ĐÁNG NHỚ",
     "todayWeddingMessage": "Hôm nay là ngày vui của chúng mình!",

@@ -254,9 +254,16 @@
       "strong": "Strong"
     },
     "countdownOptionsTitle": "Countdown options",
-    "countdownOptionsHelp": "The template controls presentation only. Couples choose the groom's reception, bride's reception, joint reception, or a manually entered date in the Builder.",
+    "countdownOptionsHelp": "Set the default target for new websites. Couples can still choose another reception or enter a date in the Builder.",
+    "countdownDefaultTarget": "Default countdown target",
+    "countdownDefaultTargets": {
+      "jointFirst": "Prefer the joint reception, then the next upcoming reception",
+      "nextUpcoming": "Choose the next upcoming reception",
+      "coupleChooses": "Let the couple choose in the Builder"
+    },
+    "countdownPreviewSample": "{{event}} · sample",
     "countdownShowSeconds": "Show seconds",
-    "countdownCompletedMessage": "Message when the wedding day arrives",
+    "countdownCompletedMessage": "Message when the reception arrives",
     "wishesOptionsTitle": "Wishes options",
     "wishesOptionsHelp": "Set the initial number of wishes and enable interactions on new websites.",
     "wishesDisplayLimit": "Initial wishes to show",

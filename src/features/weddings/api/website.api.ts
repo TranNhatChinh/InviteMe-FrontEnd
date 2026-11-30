@@ -96,9 +96,10 @@ export const weddingEventSchema = z.object({
   id: z.string(), title: z.string(), description: z.string().nullable().optional(), startsAt: z.string().nullable().optional(),
   endsAt: z.string().nullable().optional(), timeZoneId: z.string(), venueName: z.string().nullable().optional(),
   address: z.string().nullable().optional(), mapUrl: z.string().nullable().optional(), sortOrder: z.number().int(),
+  receptionType: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED", "MAIN"]).nullable().optional(),
 }).strict();
 export type WeddingEvent = z.infer<typeof weddingEventSchema>;
-export type WeddingEventInput = Omit<WeddingEvent, "id">;
+export type WeddingEventInput = Omit<WeddingEvent, "id" | "receptionType">;
 const weddingEventsPath = (id: string) => `/weddings/${encodeURIComponent(id)}/events`;
 export const listWeddingEvents = (api: ApiClient, id: string) =>
   api.request(weddingEventsPath(id), { schema: z.array(weddingEventSchema) });

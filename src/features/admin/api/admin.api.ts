@@ -16,6 +16,7 @@ const templateDefaultContentSchema = z.object({
   overlayStrength: z.enum(["none", "soft", "strong"]).optional(),
   showSeconds: z.boolean().optional(),
   completedMessage: z.string().max(200).optional(),
+  defaultEventTarget: z.enum(["joint-first", "next-upcoming", "couple-chooses"]).optional(),
   displayLimit: z.union([z.literal(0), z.literal(3), z.literal(6), z.literal(9), z.literal(12)]).optional(),
   allowLikes: z.boolean().optional(),
   allowComments: z.boolean().optional(),
@@ -45,7 +46,7 @@ const templateSectionSchema = z.object({
     : section.type === "rsvp"
       ? new Set(["title", "intro", "submitLabel"])
       : section.type === "countdown"
-        ? new Set(["title", "intro", "showSeconds", "completedMessage"])
+        ? new Set(["title", "intro", "showSeconds", "completedMessage", "defaultEventTarget"])
         : section.type === "wishes"
           ? new Set(["title", "intro", "displayLimit", "allowLikes", "allowComments"])
           : new Set(["title", "intro"]);

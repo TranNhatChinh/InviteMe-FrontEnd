@@ -175,6 +175,14 @@
     "shareFailed": "This device can't share the link.",
     "websiteTitle": "Wedding website",
     "countdownHeading": "THE WEDDING DAY IS GETTING CLOSER",
+    "countdownTargetEvent": "Countdown to {{event}}",
+    "receptionTypes": {
+      "GROOM": "Groom reception",
+      "BRIDE": "Bride reception",
+      "JOINT": "Joint reception",
+      "UNCLASSIFIED": "Wedding reception",
+      "MAIN": "Wedding ceremony"
+    },
     "weddingDayArrived": "THE DAY IS HERE",
     "memorableDay": "A DAY TO REMEMBER",
     "todayWeddingMessage": "Today is our special day!",

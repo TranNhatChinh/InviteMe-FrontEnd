@@ -1,5 +1,5 @@
 "use client";
-import { listReceptions, receptionKeys } from "../api/reception.api";
+import { listReceptions, receptionKeys, type Reception } from "../api/reception.api";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useId, useSyncExternalStore, type CSSProperties } from "react";
 import Link from "next/link";
@@ -193,6 +193,7 @@ const errText = (error: unknown, t: (key: string, options?: Record<string, unkno
       WEBSITE_DRAFT_INVALID: "draftInvalid",
       WEBSITE_DRAFT_REQUIRED: "draftRequired",
       WEBSITE_DOCUMENT_INVALID: "documentInvalid",
+      WEBSITE_EVENT_REFERENCE_INVALID: "countdownEventInvalid",
       WEBSITE_UNAVAILABLE: "unavailable",
       WEBSITE_NOT_PUBLISHED: "notPublished",
       WEBSITE_MEDIA_TEMPORARY: "mediaTemporary",
@@ -305,6 +306,7 @@ function V4TemplateGallery({ weddingId, setup, templates, siteVersion, currentDo
 }) {
   const { t } = useTranslation("weddingEditor");
   const { api } = useRuntime(); const queryClient = useQueryClient();
+  const receptionsQuery = useQuery({ queryKey: receptionKeys.list(weddingId), queryFn: ({ signal }) => listReceptions(api, weddingId, signal), staleTime: 30_000 });
   const sectionLabel = (type: SectionType) => t(`builderV4.sectionNames.${type}`);
   const localizedCategory = (value?: string | null) => {
     if (!value || value === "uncategorized") return t("builderV4.category.default");
@@ -332,9 +334,10 @@ function V4TemplateGallery({ weddingId, setup, templates, siteVersion, currentDo
     if (legacyDocument && !window.confirm(t("builderV4.legacy.confirmCreate", "Create a V4 draft from this template? The old website remains available until you publish the new one."))) return;
     setBusy(true); setMessage("");
     try {
+      const receptions: Reception[] = receptionsQuery.data ?? await listReceptions(api, weddingId).catch(() => []);
       const initial = preparedDocument ?? (currentDocument
-        ? applyStoryBuilderV4Template(template, currentDocument, setup)
-        : createStoryBuilderV4Document(template, setup, legacyDocument));
+        ? applyStoryBuilderV4Template(template, currentDocument, setup, receptions)
+        : createStoryBuilderV4Document(template, setup, legacyDocument, { receptions }));
       const saved = await saveWebsite(api, weddingId, expectedVersion, initial);
       queryClient.setQueryData(["website", weddingId], saved);
       onCreated(saved);
@@ -388,13 +391,13 @@ function V4TemplateGallery({ weddingId, setup, templates, siteVersion, currentDo
         </article>;
       })}
     </div>}
-    {selectedTemplate && <TemplatePreviewDialog template={selectedTemplate} setup={setup} siteVersion={siteVersion} currentDocument={currentDocument} recoveryDraftNeedsSave={recoveryDraftNeedsSave} oldDocument={legacyDocument} error={message} viewport={viewport} setViewport={setViewport} busy={busy} locked={Boolean(premiumLocked(selectedTemplate) || premiumUnknown(selectedTemplate))} canUpgrade={Boolean(premiumLocked(selectedTemplate))} weddingId={weddingId} onClose={() => { setSelectedTemplate(null); setMessage(""); }} onChoose={(version, document) => void createDraft(selectedTemplate, version, document)} />}
-    <TemplateCompareDialog open={compareOpen} onClose={() => setCompareOpen(false)} templates={compareTemplates} setup={setup} currentDocument={currentDocument} oldDocument={legacyDocument} viewport={viewport} setViewport={setViewport} onOpenTemplate={template => { setCompareOpen(false); setSelectedTemplate(template); }} />
+    {selectedTemplate && <TemplatePreviewDialog template={selectedTemplate} setup={setup} receptions={receptionsQuery.data ?? []} siteVersion={siteVersion} currentDocument={currentDocument} recoveryDraftNeedsSave={recoveryDraftNeedsSave} oldDocument={legacyDocument} error={message} viewport={viewport} setViewport={setViewport} busy={busy} locked={Boolean(premiumLocked(selectedTemplate) || premiumUnknown(selectedTemplate))} canUpgrade={Boolean(premiumLocked(selectedTemplate))} weddingId={weddingId} onClose={() => { setSelectedTemplate(null); setMessage(""); }} onChoose={(version, document) => void createDraft(selectedTemplate, version, document)} />}
+    <TemplateCompareDialog open={compareOpen} onClose={() => setCompareOpen(false)} templates={compareTemplates} setup={setup} receptions={receptionsQuery.data ?? []} currentDocument={currentDocument} oldDocument={legacyDocument} viewport={viewport} setViewport={setViewport} onOpenTemplate={template => { setCompareOpen(false); setSelectedTemplate(template); }} />
   </main>;
 }
 
-function TemplateCompareDialog({ open, onClose, templates, setup, currentDocument, oldDocument, viewport, setViewport, onOpenTemplate }: {
-  open: boolean; onClose: () => void; templates: StoryTemplateSummaryV4[]; setup: WeddingSetup; currentDocument?: StoryBuilderV4Document; oldDocument?: unknown;
+function TemplateCompareDialog({ open, onClose, templates, setup, receptions, currentDocument, oldDocument, viewport, setViewport, onOpenTemplate }: {
+  open: boolean; onClose: () => void; templates: StoryTemplateSummaryV4[]; setup: WeddingSetup; receptions: readonly Reception[]; currentDocument?: StoryBuilderV4Document; oldDocument?: unknown;
   viewport: Viewport; setViewport: (viewport: Viewport) => void; onOpenTemplate: (template: StoryTemplateSummaryV4) => void;
 }) {
   const { t } = useTranslation("weddingEditor");
@@ -411,7 +414,7 @@ function TemplateCompareDialog({ open, onClose, templates, setup, currentDocumen
     </div>
     <div className="grid gap-5 lg:grid-cols-2">
       {templates.map(template => {
-        const document = currentDocument ? applyStoryBuilderV4Template(template, currentDocument, setup) : createStoryBuilderV4Document(template, setup, oldDocument);
+        const document = currentDocument ? applyStoryBuilderV4Template(template, currentDocument, setup, receptions) : createStoryBuilderV4Document(template, setup, oldDocument, { receptions });
         const preview = templateGalleryPreview(document);
         const width = viewport === "mobile" ? "72%" : viewport === "tablet" ? "88%" : "100%";
         return <article key={template.key} className="min-w-0 overflow-hidden rounded-xl border border-border bg-background">
@@ -429,8 +432,8 @@ function TemplateCompareDialog({ open, onClose, templates, setup, currentDocumen
 
 // Gallery may be opened before a document exists; GET supplies the optimistic concurrency version.
 // Keeping this query inside the gallery makes template selection use the latest server version.
-function TemplatePreviewDialog({ template, setup, siteVersion, currentDocument, recoveryDraftNeedsSave, oldDocument, error, viewport, setViewport, busy, locked, canUpgrade, weddingId, onClose, onChoose }: {
-  template: StoryTemplateSummaryV4; setup: WeddingSetup; siteVersion: number; currentDocument?: StoryBuilderV4Document; recoveryDraftNeedsSave: boolean; oldDocument?: unknown; error: string; viewport: Viewport; setViewport: (v: Viewport) => void;
+function TemplatePreviewDialog({ template, setup, receptions, siteVersion, currentDocument, recoveryDraftNeedsSave, oldDocument, error, viewport, setViewport, busy, locked, canUpgrade, weddingId, onClose, onChoose }: {
+  template: StoryTemplateSummaryV4; setup: WeddingSetup; receptions: readonly Reception[]; siteVersion: number; currentDocument?: StoryBuilderV4Document; recoveryDraftNeedsSave: boolean; oldDocument?: unknown; error: string; viewport: Viewport; setViewport: (v: Viewport) => void;
   busy: boolean; locked: boolean; canUpgrade: boolean; weddingId: string; onClose: () => void; onChoose: (expectedVersion: number, document?: StoryBuilderV4Document) => void;
 }) {
   const { t } = useTranslation("weddingEditor");
@@ -446,10 +449,10 @@ function TemplatePreviewDialog({ template, setup, siteVersion, currentDocument, 
     ? currentDocument
     : recoveryDraftNeedsSave ? currentDocument : remoteCurrentDocument ?? currentDocument;
   const previewSource = latestCurrentDocument ?? currentDocument;
-  const preparedDocument = previewSource ? applyStoryBuilderV4Template(template, previewSource, setup) : undefined;
+  const preparedDocument = previewSource ? applyStoryBuilderV4Template(template, previewSource, setup, receptions) : undefined;
   const preview = preparedDocument
     ? preparedDocument
-    : createStoryBuilderV4Document(template, setup, oldDocument);
+    : createStoryBuilderV4Document(template, setup, oldDocument, { receptions });
   const impact = previewSource && preparedDocument ? summarizeStoryBuilderV4TemplateChange(previewSource, preparedDocument) : undefined;
   const currentTemplateName = typeof record(previewSource?.templateSnapshot).name === "string" ? String(record(previewSource?.templateSnapshot).name) : t("builderV4.gallery.currentTemplate", "current template");
   const draftIsUnavailable = Boolean(currentDocument && site && !remoteCurrentDocument && !recoveryDraftNeedsSave);
@@ -583,7 +586,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
   const hasCountdownSection = Boolean(doc?.pages.some(page => page.sections.some(section => section.type === "countdown")));
   const hasGiftSection = Boolean(doc?.pages.some(page => page.sections.some(section => section.type === "gift")));
   const weddingEventsQuery = useQuery({ queryKey: ["wedding-events", weddingId], queryFn: () => listWeddingEvents(api, weddingId), enabled: hasEventsSection || hasCountdownSection, staleTime: 30_000 });
-  const receptionsQuery = useQuery({ queryKey: receptionKeys.list(weddingId), queryFn: ({ signal }) => listReceptions(api, weddingId, signal), enabled: hasEventsSection || hasCountdownSection, staleTime: 0, refetchOnMount: "always" });
+  const receptionsQuery = useQuery({ queryKey: receptionKeys.list(weddingId), queryFn: ({ signal }) => listReceptions(api, weddingId, signal), staleTime: 0, refetchOnMount: "always" });
   const giftAccountsQuery = useQuery({ queryKey: ["gift-accounts", weddingId], queryFn: ({ signal }) => getGiftAccounts(api, weddingId, signal), enabled: hasGiftSection, staleTime: 0, refetchOnMount: "always" });
   const templateQuery = useQuery({ queryKey: ["story-templates"], queryFn: () => listStoryTemplates(api), staleTime: 60_000 });
   const mediaLibrary = useQuery({ queryKey: ["wedding-media", weddingId], queryFn: () => listWeddingMedia(api, weddingId), enabled: mediaPickerOpen });
@@ -1160,7 +1163,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
     const totalSections = doc?.pages.reduce((total, page) => total + page.sections.length, 0) ?? 0;
     if (!doc || !currentPage || currentPage.sections.length >= 24 || totalSections >= 80) return false;
     const templateSection = currentTemplate?.config.sections.find(item => item.type === type);
-    const nextSection = createV4Section(type, doc.content, setup, templateSection?.defaultContent, templateSection?.style);
+    const nextSection = createV4Section(type, doc.content, setup, templateSection?.defaultContent, templateSection?.style, receptionsQuery.data ?? []);
     if (variant) nextSection.variant = variant as typeof nextSection.variant;
     if (type === "hero" && currentPage.sections.some(item => item.type === "hero")) return false;
     mutate(copy => {
@@ -1343,7 +1346,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
   if (!isOwner) return <div className="mx-auto max-w-3xl p-8"><FeatureLimitNotice title={t("builderV4.errors.ownerOnlyTitle")} description={t("builderV4.errors.ownerOnlyDescription")} status="unavailable" variant="full" /></div>;
   const viewportWidth = viewport === "desktop" ? 1120 : viewport === "tablet" ? 768 : 390;
   const renderedDocument = clone(doc);
-  const mainWeddingEvent: WeddingEvent = { id: "main", title: t("builderV4.inspector.weddingEventFallback"), startsAt: setup.eventDateTime, timeZoneId: setup.timeZoneId, venueName: setup.venueName, address: setup.venueAddress, sortOrder: 0 };
+  const mainWeddingEvent: WeddingEvent = { id: "main", title: t("builderV4.inspector.weddingEventFallback"), startsAt: setup.eventDateTime, timeZoneId: setup.timeZoneId, venueName: setup.venueName, address: setup.venueAddress, sortOrder: 0, receptionType: "MAIN" };
   const receptionEvents: WeddingEvent[] = (receptionsQuery.data ?? [])
     .filter(reception => reception.status === "ACTIVE")
     .map((reception, index) => ({
@@ -1355,6 +1358,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
       venueName: reception.venueName,
       address: reception.venueAddress,
       sortOrder: 100 + index,
+      receptionType: reception.type,
     }));
   const eventById = new Map([[mainWeddingEvent.id, mainWeddingEvent], ...(weddingEventsQuery.data ?? []).map(event => [event.id, event] as const), ...receptionEvents.map(event => [event.id, event] as const)]);
   for (const page of renderedDocument.pages) for (const section of page.sections) {
@@ -1369,10 +1373,13 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
         const targetEvent = eventById.get(targetEventId);
         section.content.targetDate = targetEvent?.startsAt ?? undefined;
         section.content.timeZoneId = targetEvent?.timeZoneId ?? setup.timeZoneId;
+          section.content.targetEventType = targetEvent?.receptionType ?? undefined;
+        if (targetEvent?.startsAt) section.content.targetEventLabel = targetEvent.title;
+        else delete section.content.targetEventLabel;
       }
       else if (section.bindings?.some(binding => binding.target === "countdown.targetDate" && (binding.mode === undefined || binding.mode === "dynamic")))
-        { section.content.targetDate = setup.eventDateTime || undefined; section.content.timeZoneId = setup.timeZoneId; }
-      else section.content.timeZoneId ??= setup.timeZoneId;
+        { section.content.targetDate = setup.eventDateTime || undefined; section.content.timeZoneId = setup.timeZoneId; section.content.targetEventLabel = mainWeddingEvent.title; section.content.targetEventType = "MAIN"; }
+      else { section.content.timeZoneId ??= setup.timeZoneId; delete section.content.targetEventLabel; delete section.content.targetEventType; }
       continue;
     }
     if (section.type !== "events") continue;
@@ -1458,6 +1465,8 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
         const targetSection = copy.pages.find(page => page.id === selectedPageId)?.sections.find(section => section.id === currentSection.id);
         if (targetSection?.type !== "countdown") return;
         const content = { ...targetSection.content };
+        delete content.targetEventLabel;
+        delete content.targetEventType;
         const nextBindings = (targetSection.bindings ?? []).filter(binding => binding.target !== "countdown.targetDate");
         if (sourceId === "main") {
           delete content.targetEventId;
@@ -2413,6 +2422,7 @@ function Inspector({ section, page, sectionName, onSection, onContent, onNested,
               <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("builderV4.inspector.targetDateSection")}</legend>
               <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">{t("builderV4.inspector.countDownTo")}
                 <select className={inputClass} value={targetEventId} onChange={event => changeTarget(event.target.value)}>
+                  {targetEventId === "main" && <option value="main">{t("builderV4.inspector.setupSyncMainDate")}</option>}
 
                   {countdownEvents.filter(event => event.id !== "main").map(event => <option key={event.id} value={event.id} disabled={!event.startsAt}>{event.title}{event.startsAt ? ` · ${formatLocal(event.startsAt, event.timeZoneId)}` : ` · ${t("builderV4.inspector.noDateTime")}`}</option>)}
                   {targetEventId !== "main" && targetEventId !== "manual" && !targetEvent && <option value={targetEventId}>{t("builderV4.inspector.missingEvent")}</option>}
