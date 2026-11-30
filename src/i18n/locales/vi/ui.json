@@ -110,7 +110,8 @@
     "actionFailed": "Thao tác thất bại.",
     "draftSaved": "Đã lưu bản nháp.",
     "title": "Mẫu website cưới",
-    "description": "Quản lý bố cục, các phần, màu sắc và phông chữ dùng chung. Nội dung riêng của từng cặp đôi được chỉnh trong trình biên tập website.",
+    "description": "Quản lý bố cục, section, màu sắc, phông chữ và nội dung mặc định dùng chung cho mẫu website.",
+    "versioningHelp": "Xuất bản tạo phiên bản mới cho website mới. Website đang dùng mẫu tiếp tục giữ phiên bản đã chọn; chủ tiệc chỉ chuyển sang bản mới khi chủ động cập nhật trong Builder. Ngày giờ và địa điểm từng tiệc do chủ tiệc chọn.",
     "create": "Tạo mẫu",
     "loading": "Đang tải mẫu website",
     "status": {
@@ -253,7 +254,7 @@
       "strong": "Đậm"
     },
     "countdownOptionsTitle": "Tùy chọn đếm ngược",
-    "countdownOptionsHelp": "Mặc định cho website mới; ngày đích vẫn lấy từ sự kiện của đám cưới.",
+    "countdownOptionsHelp": "Mẫu chỉ định kiểu hiển thị. Chủ tiệc chọn tiệc nhà trai, tiệc nhà gái, tiệc chung hoặc ngày giờ tự nhập trong Builder.",
     "countdownShowSeconds": "Hiện số giây",
     "countdownCompletedMessage": "Thông điệp khi đến ngày cưới",
     "wishesOptionsTitle": "Tùy chọn lời chúc",

@@ -137,6 +137,34 @@ export const storyTemplateSummarySchema = z.object({
   key: z.string(), version: z.number(), name: z.string(), config: storyTemplateConfigSchema,
 }).strict();
 
+export function resolveStoryTemplateForDocument(
+  document: Pick<StoryBuilderV4Document, "templateKey" | "templateVersion" | "templateSnapshot">,
+  publishedTemplates: readonly StoryTemplateSummaryV4[] | undefined,
+): StoryTemplateSummaryV4 | undefined {
+  const published = publishedTemplates?.find(item => item.key === document.templateKey);
+  const parsedSnapshot = storyTemplateConfigSchema.safeParse(document.templateSnapshot);
+  const hasCompatibleSnapshot = parsedSnapshot.success && parsedSnapshot.data.key === document.templateKey;
+
+  if (published && document.templateVersion !== undefined && document.templateVersion < published.version && hasCompatibleSnapshot) {
+    return {
+      key: document.templateKey,
+      name: parsedSnapshot.data.name,
+      version: document.templateVersion,
+      config: parsedSnapshot.data,
+    };
+  }
+  if (published) return published;
+  if (hasCompatibleSnapshot) {
+    return {
+      key: document.templateKey,
+      name: parsedSnapshot.data.name,
+      version: document.templateVersion ?? 1,
+      config: parsedSnapshot.data,
+    };
+  }
+  return undefined;
+}
+
 const sectionCommon = {
   id: z.string().min(1).max(100), visible: z.boolean().optional(), title: z.string().max(150).optional(),
   intro: z.string().max(1000).optional(), navigationLabel: z.string().max(100).optional(),

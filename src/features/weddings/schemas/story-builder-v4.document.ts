@@ -46,7 +46,7 @@ function legacySharedContent(raw: unknown, setup: WeddingSetup) {
       ...(text(event.mapUrl) ? { mapUrl: text(event.mapUrl) } : {}),
     };
   });
-  if (!events.length && setup.eventDateTime) events.push({
+  if (raw && !events.length && setup.eventDateTime) events.push({
     id: "main-event", title: "Lễ cưới", startsAt: setup.eventDateTime, timeZoneId: setup.timeZoneId,
     ...(setup.venueName ? { venueName: setup.venueName } : {}), ...(setup.venueAddress ? { address: setup.venueAddress } : {}),
   });
@@ -94,8 +94,8 @@ function sectionContent(type: StorySectionType, content: ReturnType<typeof legac
   switch (type) {
     case "hero": return { title: title || "Ngày vui của chúng mình", subtitle: "Trân trọng mời bạn cùng chung vui", ctaLabel: "Xem ngày vui", ...(content.heroImageUrl ? { imageUrl: content.heroImageUrl } : {}) };
     case "couple": return { title: "Cặp đôi", ...(content.groom ? { groom: structuredClone(content.groom) } : {}), ...(content.bride ? { bride: structuredClone(content.bride) } : {}) };
-    case "countdown": return { title: "Đếm ngược đến ngày vui", ...(setup.eventDateTime ? { targetDate: setup.eventDateTime } : {}) };
-    case "events": return { title: "Sự kiện cưới", ...(content.events?.length && content.events[0]?.id !== "main-event" ? { events: structuredClone(content.events) } : { eventIds: ["main"] }) };
+    case "countdown": return { title: "Đếm ngược đến ngày vui", ...(content.events?.[0]?.startsAt ? { targetDate: content.events?.[0]?.startsAt } : {}) };
+    case "events": return { title: "Sự kiện cưới", events: structuredClone(content.events ?? []) };
     case "weddingParty": return { title: "Dàn phù dâu & phù rể", groom: [], bride: [] };
     case "loveStory": return { title: "Chuyện tình của chúng mình", ...(content.loveStory ? { intro: content.loveStory.intro, items: structuredClone(content.loveStory.items) } : { items: [] }) };
     case "gallery": return { title: "Album ảnh", images: structuredClone(content.gallery ?? []) };
@@ -156,13 +156,8 @@ function makeSection(
   const content = withTemplateDefaults(type, sectionContent(type, shared, setup, title) as Record<string, unknown>, defaultContent, showTemplateTitle);
   const base = { id: id(), type, variant, visible: true, content, ...(style ? { style } : {}) };
   if (type === "hero") return { ...base, type, variant: variant as "floral", bindings: [{ target: "heroImageUrl", source: "wedding.coverImageUrl", mode: "dynamic" }] } as StoryBuilderV4Section;
-  if (type === "events") return { ...base, type, variant: variant as "cards", bindings: [
-    { target: "mainEvent.startsAt", source: "wedding.mainEventAt", mode: "dynamic" },
-    { target: "mainEvent.timeZoneId", source: "wedding.timeZoneId", mode: "dynamic" },
-    { target: "mainEvent.venueName", source: "wedding.venueName", mode: "dynamic" },
-    { target: "mainEvent.address", source: "wedding.venueAddress", mode: "dynamic" },
-  ] } as StoryBuilderV4Section;
-  if (type === "countdown") return { ...base, type, variant: variant as "classic", bindings: [{ target: "countdown.targetDate", source: "wedding.mainEventAt", mode: "dynamic" }] } as StoryBuilderV4Section;
+  if (type === "events") return { ...base, type, variant: variant as "cards" } as StoryBuilderV4Section;
+  if (type === "countdown") return { ...base, type, variant: variant as "classic", bindings: [] } as StoryBuilderV4Section;
   return base as StoryBuilderV4Section;
 }
 

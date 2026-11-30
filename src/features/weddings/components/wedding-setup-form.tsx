@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarDays, Check, Flower2, MapPin, Sparkles } from "lucide-react";
+import { ArrowLeft, Check, Flower2, Sparkles } from "lucide-react";
 import { z } from "zod";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -26,9 +26,6 @@ import {
 } from "../api/wedding.api";
 import { useWeddingSetup } from "../hooks/use-wedding-setup";
 import {
-  WEDDING_TIME_ZONE,
-  isoToLocalDateTime,
-  localDateTimeToIso,
   slugFromWeddingName,
   createWeddingSlugSchema,
   type WeddingSetup,
@@ -50,38 +47,18 @@ function createFormSchema(t: (key: string) => string) {
   return z.object({
     name: z.string().trim().min(1, t("validation.nameRequired")).max(200, t("validation.nameMax")),
     slug: slugSchema,
-    eventDateTime: z.string().min(1, t("validation.dateRequired")),
-    venueName: z
-      .string()
-      .trim()
-      .min(1, t("validation.venueRequired"))
-      .max(200, t("validation.venueMax")),
-    venueAddress: z
-      .string()
-      .trim()
-      .min(1, t("validation.addressRequired"))
-      .max(2000, t("validation.addressMax")),
   });
 }
 type FormValues = z.infer<ReturnType<typeof createFormSchema>>;
 const EMPTY_VALUES: FormValues = {
   name: "",
   slug: "",
-  eventDateTime: "",
-  venueName: "",
-  venueAddress: "",
 };
 
 function formValuesFrom(wedding: WeddingSetup): FormValues {
   return {
     name: wedding.name,
     slug: wedding.slug,
-    eventDateTime: isoToLocalDateTime(
-      wedding.eventDateTime,
-      wedding.timeZoneId || WEDDING_TIME_ZONE,
-    ),
-    venueName: wedding.venueName ?? "",
-    venueAddress: wedding.venueAddress ?? "",
   };
 }
 
@@ -173,8 +150,6 @@ export function WeddingSetupForm({
   const { reset } = form;
   const slugValue = useWatch({ control: form.control, name: "slug" });
   const watchedName = useWatch({ control: form.control, name: "name" });
-  const watchedEventDate = useWatch({ control: form.control, name: "eventDateTime" });
-  const watchedVenue = useWatch({ control: form.control, name: "venueName" });
   const hasUnsavedChanges = form.formState.isDirty || Boolean(pendingCover);
 
   useEffect(() => {
@@ -204,12 +179,6 @@ export function WeddingSetupForm({
         name: "name",
         Slug: "slug",
         slug: "slug",
-        EventDateTime: "eventDateTime",
-        eventDateTime: "eventDateTime",
-        VenueName: "venueName",
-        venueName: "venueName",
-        VenueAddress: "venueAddress",
-        venueAddress: "venueAddress",
       };
       for (const key of Object.keys(error.fieldErrors)) {
         const field = fields[key];
@@ -269,24 +238,9 @@ export function WeddingSetupForm({
       setServerError(coverValidation);
       return;
     }
-    let eventDateTime: string;
-    try {
-      eventDateTime = localDateTimeToIso(
-        values.eventDateTime,
-        setup.data?.timeZoneId || WEDDING_TIME_ZONE,
-      );
-    } catch {
-      form.setError("eventDateTime", {
-        message: t("validation.invalidDateTime"),
-      });
-      return;
-    }
     const commonInput = {
       name: values.name,
       slug: values.slug.trim().toLowerCase(),
-      eventDateTime,
-      venueName: values.venueName,
-      venueAddress: values.venueAddress,
     };
     setMutationBusy(true);
     let createdDuringSubmit: WeddingSetup | null = null;
@@ -412,6 +366,7 @@ export function WeddingSetupForm({
           <h1 className="mt-2 font-display text-3xl tracking-tight sm:text-4xl">{created.name}</h1>
           <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
             {t("weddingSavedDescription")}
+            <span className="mt-2 block">{t("receptionSetupHint")}</span>
           </p>
           {serverError && (
             <p
@@ -456,6 +411,13 @@ export function WeddingSetupForm({
             )}
           </div>
           <div className="mt-7 flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => router.push(`/weddings/${created.id}/receptions`)}
+            >
+              {t("configureReceptions")}
+            </Button>
             <Button
               type="button"
               className="min-h-11 rounded-xl px-5"
@@ -581,98 +543,6 @@ export function WeddingSetupForm({
 
             <section
               className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"
-              aria-labelledby="wedding-time-heading"
-            >
-              <div className="flex items-start gap-3 border-b border-border pb-4">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-primary-hover">
-                  <CalendarDays className="size-5" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary-hover">
-                    {t("stepTiming")}
-                  </p>
-                  <h2 id="wedding-time-heading" className="mt-1 font-display text-xl">
-                    {t("weddingDay")}
-                  </h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {t("timeZone", { zone: initial?.timeZoneId || WEDDING_TIME_ZONE })}
-                  </p>
-                </div>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField
-                  control={form.control}
-                  name="eventDateTime"
-                  label={t("eventDateRequired")}
-                >
-                  {(field) => (
-                    <Input
-                      {...field}
-                      required
-                      aria-required="true"
-                      type="datetime-local"
-                      value={String(field.value ?? "")}
-                      className="h-12 rounded-xl bg-card"
-                    />
-                  )}
-                </FormField>
-              </div>
-            </section>
-
-            <section
-              className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"
-              aria-labelledby="wedding-venue-heading"
-            >
-              <div className="flex items-start gap-3 border-b border-border pb-4">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-primary-hover">
-                  <MapPin className="size-5" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary-hover">
-                    {t("stepVenue")}
-                  </p>
-                  <h2 id="wedding-venue-heading" className="mt-1 font-display text-xl">
-                    {t("venueSection")}
-                  </h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{t("venueDescription")}</p>
-                </div>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField control={form.control} name="venueName" label={t("venueNameRequired")}>
-                  {(field) => (
-                    <Input
-                      {...field}
-                      required
-                      aria-required="true"
-                      value={String(field.value ?? "")}
-                      maxLength={200}
-                      className="h-12 rounded-xl bg-card"
-                      placeholder="White Palace"
-                    />
-                  )}
-                </FormField>
-                <FormField
-                  control={form.control}
-                  name="venueAddress"
-                  label={t("venueAddressRequired")}
-                >
-                  {(field) => (
-                    <Input
-                      {...field}
-                      required
-                      aria-required="true"
-                      value={String(field.value ?? "")}
-                      maxLength={2000}
-                      className="h-12 rounded-xl bg-card"
-                      placeholder={t("cityPlaceholder")}
-                    />
-                  )}
-                </FormField>
-              </div>
-            </section>
-
-            <section
-              className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"
               aria-labelledby="wedding-cover-heading"
             >
               <div className="flex items-start gap-3 border-b border-border pb-4">
@@ -780,24 +650,7 @@ export function WeddingSetupForm({
                   /wedding/{slugValue || "duong-dan-cua-ban"}
                 </p>
               </div>
-              <div className="space-y-4 p-5">
-                <p className="flex items-start gap-3 text-sm leading-5 text-muted-foreground">
-                  <CalendarDays
-                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  {watchedEventDate
-                    ? watchedEventDate.replace("T", " · ")
-                    : t("eventDateNotSelected")}
-                </p>
-                <p className="flex items-start gap-3 text-sm leading-5 text-muted-foreground">
-                  <MapPin
-                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  {watchedVenue?.trim() || t("venueNotEntered")}
-                </p>
-              </div>
+              <p className="p-5 text-sm text-muted-foreground">{t("receptionSetupHint")}</p>
             </section>
             <p className="rounded-2xl border border-border bg-white/65 p-4 text-xs leading-5 text-muted-foreground">
               {t("workspacePreviewNote")}

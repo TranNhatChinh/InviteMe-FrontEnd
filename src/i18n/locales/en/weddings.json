@@ -170,7 +170,7 @@
   "capacityDescription": "You can adjust this as plans change.",
   "maxGuestCapacityRequired": "Maximum guest capacity *",
   "maxGuests": "Up to {{count}} guests",
-  "stepCover": "04 · Cover image",
+  "stepCover": "02 · Cover image",
   "coverSection": "A moment that feels like you",
   "coverDescription": "The image appears on the overview. You can add or replace it later.",
   "viewOnlyNotice": "You can view these wedding details but don't have permission to edit them.",
@@ -288,5 +288,7 @@
     "saveFailed": "Couldn't save the details. Review the information and try again.",
     "createdButCoverFailed": "Wedding “{{name}}” was created, but its cover image couldn't be uploaded. {{error}}",
     "detailsSavedCoverFailed": "Wedding details were saved, but the cover image couldn't upload. Your selected image is still here; press Save changes to try again. {{error}}"
-  }
+  },
+  "receptionSetupHint": "Set the date and venue for each reception. Edit website events in Website Builder.",
+  "configureReceptions": "Set up receptions"
 }

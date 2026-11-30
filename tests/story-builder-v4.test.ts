@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyStoryBuilderV4Template, createStoryBuilderV4Document, createV4Section, summarizeStoryBuilderV4TemplateChange } from "../src/features/weddings/schemas/story-builder-v4.document";
 import { describeV4ValidationIssues, moveV4Page } from "../src/features/weddings/schemas/story-builder-v4.helpers";
-import { storyBuilderV4DocumentSchema, storyTemplateSummarySchema, type StoryTemplateSummaryV4 } from "../src/features/weddings/schemas/story-builder-v4.schema";
+import { resolveStoryTemplateForDocument, storyBuilderV4DocumentSchema, storyTemplateSummarySchema, type StoryTemplateSummaryV4 } from "../src/features/weddings/schemas/story-builder-v4.schema";
 import type { WeddingSetup } from "../src/features/weddings/schemas/wedding.schema";
 
 const setup: WeddingSetup = {
@@ -105,6 +105,25 @@ test("V4 document rejects external image URLs that the backend cannot publish", 
   assert.equal(storyBuilderV4DocumentSchema.safeParse(document).success, false);
 });
 
+test("existing V4 websites keep their saved template snapshot after Admin publishes a newer version", () => {
+  const document = createStoryBuilderV4Document(template, setup);
+  const previousPalette = { ...template.config.palettes[0]!, id: "old-blush", label: "Old Blush" };
+  document.templateVersion = 1;
+  document.templateSnapshot = { ...template.config, palettes: [previousPalette] };
+  document.appearance.paletteId = "old-blush";
+  const currentAdminVersion = {
+    ...template,
+    version: 3,
+    config: { ...template.config, palettes: [{ ...template.config.palettes[0]!, id: "new-blush", label: "New Blush" }] },
+  };
+
+  const resolved = resolveStoryTemplateForDocument(document, [currentAdminVersion]);
+
+  assert.equal(resolved?.version, 1);
+  assert.equal(resolved?.config.palettes[0]?.id, "old-blush");
+  assert.equal(resolveStoryTemplateForDocument({ ...document, templateVersion: 3 }, [currentAdminVersion])?.version, 3);
+});
+
 test("page reordering keeps the home page first and moves other pages by one position", () => {
   const document = createStoryBuilderV4Document(template, setup);
   const page = (id: string, slug: string) => ({
@@ -136,4 +155,17 @@ test("template catalog accepts existing backend category labels", () => {
     const result = storyTemplateSummarySchema.parse({ ...template, config: { ...template.config, category } });
     assert.equal(result.config.category, category);
   }
+});
+
+test("new websites manage dates and venues independently from legacy Setup", () => {
+ const document = createStoryBuilderV4Document(template, setup);
+ assert.equal(document.content.events?.length ?? 0, 0);
+ const event = createV4Section("events", document.content, setup);
+ const countdown = createV4Section("countdown", document.content, setup);
+ assert.equal(event.bindings?.length ?? 0, 0);
+ assert.equal(countdown.bindings?.length ?? 0, 0);
+ assert.ok(event.type === "events");
+ assert.equal(event.content.eventIds, undefined);
+ assert.ok(countdown.type === "countdown");
+ assert.equal(countdown.content.targetDate, undefined);
 });
