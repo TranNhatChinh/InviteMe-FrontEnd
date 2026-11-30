@@ -1249,7 +1249,14 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
   async function uploadImage(file: File): Promise<string | null> {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) throw new Error(t("builderV4.errors.invalidImage"));
     setBusy(true); setError("");
-    try { const result = await uploadWeddingMedia(api, weddingId, file); void cache.invalidateQueries({ queryKey: ["wedding-media", weddingId] }); return mediaUrl(result.url) ?? result.url; }
+    try {
+      const result = await uploadWeddingMedia(api, weddingId, file);
+      void cache.invalidateQueries({ queryKey: ["wedding-media", weddingId] });
+      // Persist the canonical media path. `mediaUrl` is only for rendering and may add the API host,
+      // which is not part of the Website Builder document contract.
+      const path = new URL(result.url, window.location.origin).pathname;
+      return path.startsWith("/media/") ? path : result.url;
+    }
     catch (cause) { setError(errText(cause, t)); throw cause; }
     finally { setBusy(false); }
   }
