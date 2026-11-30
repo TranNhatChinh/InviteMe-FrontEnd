@@ -219,7 +219,7 @@ function GuestUtilityBar({
   </nav>;
 }
 
-function Countdown({ target, timeZoneId, variant, showSeconds, completedMessage }: { target: string; timeZoneId: string; variant: string; showSeconds: boolean; completedMessage: string }) {
+function Countdown({ target, timeZoneId, variant, showSeconds, completedMessage, eventLabel, eventType }: { target: string; timeZoneId: string; variant: string; showSeconds: boolean; completedMessage: string; eventLabel?: string; eventType?: string }) {
   const { t, i18n } = useTranslation("public");
   const [now, setNow] = useState<number | null>(null);
   const targetMs = Date.parse(target);
@@ -253,8 +253,11 @@ function Countdown({ target, timeZoneId, variant, showSeconds, completedMessage 
   };
   const sameDay = now !== null && localDay(targetMs) === localDay(now);
   const completeText = completedMessage.trim() || (sameDay ? t("storyBuilder.todayWeddingMessage") : t("storyBuilder.pastWeddingMessage"));
+  const localizedEvent = eventType ? t(`storyBuilder.receptionTypes.${eventType}`, { defaultValue: eventLabel ?? eventType }) : eventLabel;
+  const eventHeading = localizedEvent ? <p className="mb-3 text-center text-xs font-semibold uppercase tracking-[0.18em] text-[var(--site-accent)]">{t("storyBuilder.countdownTargetEvent", { event: localizedEvent })}</p> : null;
   if (complete) return <div className={`story-countdown__panel story-countdown__panel--complete story-countdown__panel--${variant} relative mt-6 overflow-hidden rounded-[1.5rem] border border-[var(--site-rule)] bg-[var(--site-primary)]/10 px-5 py-7 text-center sm:px-8`}>
     <span aria-hidden="true" className="story-countdown__ornament">✦</span>
+    {eventHeading}
     <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[var(--site-accent)]">{sameDay ? t("storyBuilder.weddingDayArrived") : t("storyBuilder.memorableDay")}</p>
     <p className="mt-3 font-serif text-xl leading-8 text-[var(--site-text)] sm:text-2xl" style={{ fontFamily: "var(--site-heading)" }}>{completeText}</p>
     {targetDateLabel && <p className="mt-3 text-xs tracking-wide text-[var(--site-text)] opacity-65"><CalendarDays className="mr-1.5 inline size-3.5 align-[-2px]" aria-hidden="true" />{targetDateLabel}</p>}
@@ -281,13 +284,15 @@ function Countdown({ target, timeZoneId, variant, showSeconds, completedMessage 
   </div>;
   if (variant === "banner") return <div className="story-countdown__panel story-countdown__panel--banner relative mt-6 overflow-hidden rounded-[1.5rem] border border-[var(--site-rule)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--site-primary)_38%,var(--site-background)),var(--site-background)_75%)] px-4 py-5 sm:px-7 sm:py-7">
     <span aria-hidden="true" className="story-countdown__ornament">✦</span>
+    {eventHeading}
     <p className="mb-4 text-center text-[10px] font-semibold uppercase tracking-[0.24em] text-[var(--site-accent)]">{t("storyBuilder.countdownHeading")}</p>
     {unitList}
     {targetDateLabel && <p className="mt-4 text-center text-xs tracking-wide text-[var(--site-text)] opacity-70"><CalendarDays className="mr-1.5 inline size-3.5 align-[-2px]" aria-hidden="true" />{targetDateLabel}</p>}
   </div>;
-  if (variant === "inline") return <div className="story-countdown__panel story-countdown__panel--inline mt-6 border-y border-[var(--site-rule)] py-4 sm:py-5">{unitList}{targetDateLabel && <p className="mt-3 text-center text-xs tracking-wide text-[var(--site-text)] opacity-65"><CalendarDays className="mr-1.5 inline size-3.5 align-[-2px]" aria-hidden="true" />{targetDateLabel}</p>}</div>;
+  if (variant === "inline") return <div className="story-countdown__panel story-countdown__panel--inline mt-6 border-y border-[var(--site-rule)] py-4 sm:py-5">{eventHeading}{unitList}{targetDateLabel && <p className="mt-3 text-center text-xs tracking-wide text-[var(--site-text)] opacity-65"><CalendarDays className="mr-1.5 inline size-3.5 align-[-2px]" aria-hidden="true" />{targetDateLabel}</p>}</div>;
   return <div className="story-countdown__panel story-countdown__panel--classic relative mt-6 rounded-[1.35rem] border border-[var(--site-rule)] bg-[var(--site-primary)]/10 p-3 sm:p-5">
     <span aria-hidden="true" className="story-countdown__ornament">✦</span>
+    {eventHeading}
     {unitList}
     {targetDateLabel && <p className="mt-4 text-center text-xs tracking-wide text-[var(--site-text)] opacity-65"><CalendarDays className="mr-1.5 inline size-3.5 align-[-2px]" aria-hidden="true" />{targetDateLabel}</p>}
   </div>;
@@ -513,7 +518,7 @@ function SectionView({ section, family, sectionIndex, slug, weddingId, ctaTarget
     }
     case "countdown":
       body = <div className={`story-countdown story-countdown--${section.variant}`}>
-        {content.targetDate ? <Countdown target={text(content.targetDate)} timeZoneId={text(content.timeZoneId)} variant={section.variant} showSeconds={content.showSeconds === true} completedMessage={text(content.completedMessage)} /> : <p className="mt-4 rounded-xl border border-dashed border-[var(--site-rule)] px-4 py-5 text-center text-sm opacity-65">{t("storyBuilder.weddingDateEmpty")}</p>}
+        {content.targetDate ? <Countdown target={text(content.targetDate)} timeZoneId={text(content.timeZoneId)} variant={section.variant} showSeconds={content.showSeconds === true} completedMessage={text(content.completedMessage)} eventLabel={text(content.targetEventLabel) || undefined} eventType={text(content.targetEventType) || undefined} /> : <p className="mt-4 rounded-xl border border-dashed border-[var(--site-rule)] px-4 py-5 text-center text-sm opacity-65">{t("storyBuilder.weddingDateEmpty")}</p>}
       </div>;
       break;
     case "loveStory": {

@@ -254,9 +254,16 @@
       "strong": "Đậm"
     },
     "countdownOptionsTitle": "Tùy chọn đếm ngược",
-    "countdownOptionsHelp": "Mẫu chỉ định kiểu hiển thị. Chủ tiệc chọn tiệc nhà trai, tiệc nhà gái, tiệc chung hoặc ngày giờ tự nhập trong Builder.",
+    "countdownOptionsHelp": "Đặt mốc mặc định cho website mới. Chủ tiệc vẫn có thể đổi tiệc hoặc nhập ngày giờ khác trong Builder.",
+    "countdownDefaultTarget": "Mốc đếm ngược mặc định",
+    "countdownDefaultTargets": {
+      "jointFirst": "Ưu tiên tiệc chung, nếu không có chọn tiệc sắp tới",
+      "nextUpcoming": "Chọn tiệc sắp diễn ra gần nhất",
+      "coupleChooses": "Để chủ tiệc tự chọn trong Builder"
+    },
+    "countdownPreviewSample": "{{event}} · minh họa",
     "countdownShowSeconds": "Hiện số giây",
-    "countdownCompletedMessage": "Thông điệp khi đến ngày cưới",
+    "countdownCompletedMessage": "Thông điệp khi tiệc đã đến",
     "wishesOptionsTitle": "Tùy chọn lời chúc",
     "wishesOptionsHelp": "Đặt số lời chúc hiển thị ban đầu và bật tương tác cho website mới.",
     "wishesDisplayLimit": "Số lời chúc ban đầu",

@@ -1,5 +1,6 @@
 import { storyBuilderV4DocumentSchema, type StoryBuilderV4Document, type StoryBuilderV4Section, type StorySectionType, type StoryTemplateSummaryV4 } from "./story-builder-v4.schema";
 import type { WeddingSetup } from "./wedding.schema";
+import type { Reception } from "../api/reception.api";
 
 type AnyRecord = Record<string, unknown>;
 const asRecord = (value: unknown): AnyRecord => value && typeof value === "object" && !Array.isArray(value) ? value as AnyRecord : {};
@@ -10,6 +11,27 @@ const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(
 type TemplateSectionV4 = StoryTemplateSummaryV4["config"]["sections"][number];
 type TemplateDefaultContent = NonNullable<TemplateSectionV4["defaultContent"]>;
 type TemplateSectionStyle = NonNullable<TemplateSectionV4["style"]>;
+type CountdownDefaultEventTarget = "joint-first" | "next-upcoming" | "couple-chooses";
+
+function preferredCountdownReceptionId(policy: CountdownDefaultEventTarget | undefined, receptions: readonly Reception[] = []): string | undefined {
+  if (policy === "couple-chooses") return undefined;
+  const upcoming = receptions
+    .filter(reception => reception.status === "ACTIVE" && reception.startsAt && Number.isFinite(Date.parse(reception.startsAt)) && Date.parse(reception.startsAt) > Date.now())
+    .sort((left, right) => Date.parse(left.startsAt!) - Date.parse(right.startsAt!));
+  if (!upcoming.length) return undefined;
+  if ((policy ?? "joint-first") === "joint-first") {
+    const joint = upcoming.find(reception => reception.type === "JOINT");
+    if (joint) return `reception:${joint.id}`;
+  }
+  return `reception:${upcoming[0]!.id}`;
+}
+
+function applyCountdownReceptionDefault<T extends StoryBuilderV4Section>(section: T, defaults: TemplateDefaultContent | null | undefined, receptions: readonly Reception[] = []): T {
+  if (section.type !== "countdown" || section.content.targetEventId) return section;
+  const targetEventId = preferredCountdownReceptionId(defaults?.defaultEventTarget, receptions);
+  if (!targetEventId) return section;
+  return { ...section, content: { ...section.content, targetEventId, targetDate: undefined } } as T;
+}
 
 function personFrom(value: unknown) {
   const source = asRecord(value);
@@ -165,13 +187,13 @@ export function createStoryBuilderV4Document(
   template: StoryTemplateSummaryV4,
   setup: WeddingSetup,
   oldDocument?: unknown,
-  options: { showTemplateDefaults?: boolean } = {},
+  options: { showTemplateDefaults?: boolean; receptions?: readonly Reception[] } = {},
 ): StoryBuilderV4Document {
   const shared = legacySharedContent(oldDocument, setup);
   const homeTitle = text(asRecord(oldDocument).title) || setup.name || "Trang chủ";
-  const sections = template.config.sections.map(section => makeSection(
+  const sections = template.config.sections.map(section => applyCountdownReceptionDefault(makeSection(
     section.type as StorySectionType, section.variant, shared, setup, homeTitle, section.defaultContent, options.showTemplateDefaults, section.style,
-  ));
+  ), section.defaultContent, options.receptions));
   const hasHero = sections.some(section => section.type === "hero");
   const safeSections = hasHero ? sections : [makeSection("hero", "floral", shared, setup, homeTitle), ...sections];
   const document = {
@@ -199,6 +221,7 @@ export function applyStoryBuilderV4Template(
   template: StoryTemplateSummaryV4,
   current: StoryBuilderV4Document,
   setup: WeddingSetup,
+  receptions: readonly Reception[] = [],
 ): StoryBuilderV4Document {
   const supportedTypes = new Set<StorySectionType>(["hero", "couple", "countdown", "loveStory", "events", "weddingParty", "gallery", "rsvp", "wishes", "gift"]);
   const layouts = template.config.sections.map(item => {
@@ -214,7 +237,7 @@ export function applyStoryBuilderV4Template(
       const existing = existingIndex >= 0 ? unmatched.splice(existingIndex, 1)[0] : undefined;
       if (existing) return { ...existing, variant: layout.variant, style: layout.style ?? undefined } as StoryBuilderV4Section;
       const created = makeSection(layout.type, layout.variant, current.content as ReturnType<typeof legacySharedContent>, setup, page.title, layout.defaultContent, false, layout.style);
-      return created;
+      return applyCountdownReceptionDefault(created, layout.defaultContent, receptions);
     });
 
     // Keep sections not present in the chosen template so their content remains recoverable.
@@ -284,7 +307,8 @@ export function createV4Section(
   setup: WeddingSetup,
   defaultContent?: TemplateDefaultContent | null,
   style?: TemplateSectionStyle | null,
+  receptions: readonly Reception[] = [],
 ): StoryBuilderV4Section {
   const variants: Record<StorySectionType, string> = { hero: "floral", couple: "alternating", countdown: "classic", loveStory: "timeline", events: "cards", weddingParty: "classic", gallery: "grid", rsvp: "default", wishes: "default", gift: "default" };
-  return makeSection(type, variants[type], shared as ReturnType<typeof legacySharedContent>, setup, "", defaultContent, false, style);
+  return applyCountdownReceptionDefault(makeSection(type, variants[type], shared as ReturnType<typeof legacySharedContent>, setup, "", defaultContent, false, style), defaultContent, receptions);
 }

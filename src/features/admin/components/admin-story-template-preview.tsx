@@ -14,6 +14,14 @@ import {
   type StoryTemplateSummaryV4,
 } from "@/features/weddings";
 import type { StoryTemplateConfig } from "../api/admin.api";
+import type { Reception } from "@/features/weddings/api/reception.api";
+
+const previewWeddingId = "00000000-0000-4000-8000-000000000001";
+const previewReceptions: Reception[] = [
+  { id: "00000000-0000-4000-8000-000000000011", weddingId: previewWeddingId, type: "GROOM", status: "ACTIVE", startsAt: "2027-08-10T16:00:00+07:00", endsAt: null, timezone: "Asia/Ho_Chi_Minh", venueName: "Nhà hàng tiệc cưới", venueAddress: "Thành phố Hồ Chí Minh", rsvpDeadline: null, maxCapacity: null, version: 1 },
+  { id: "00000000-0000-4000-8000-000000000012", weddingId: previewWeddingId, type: "BRIDE", status: "ACTIVE", startsAt: "2027-08-11T16:00:00+07:00", endsAt: null, timezone: "Asia/Ho_Chi_Minh", venueName: "Trung tâm hội nghị", venueAddress: "Thành phố Hồ Chí Minh", rsvpDeadline: null, maxCapacity: null, version: 1 },
+  { id: "00000000-0000-4000-8000-000000000013", weddingId: previewWeddingId, type: "JOINT", status: "ACTIVE", startsAt: "2027-08-12T16:00:00+07:00", endsAt: null, timezone: "Asia/Ho_Chi_Minh", venueName: "Sảnh tiệc chung", venueAddress: "Thành phố Hồ Chí Minh", rsvpDeadline: null, maxCapacity: null, version: 1 },
+];
 
 type Props = {
   config: StoryTemplateConfig;
@@ -29,7 +37,7 @@ const viewportOptions = [
 ] as const;
 
 export function AdminStoryTemplatePreview({ config, version, viewport, onViewportChange }: Props) {
-  const { t } = useTranslation("ui");
+  const { t, i18n } = useTranslation("ui");
   const [expanded, setExpanded] = useState(false);
   const preview = useMemo(() => {
     try {
@@ -39,14 +47,35 @@ export function AdminStoryTemplatePreview({ config, version, viewport, onViewpor
         version,
         config,
       };
+      const document = createStoryBuilderV4Document(template, storyTemplatePreviewSetup, storyTemplatePreviewContent, { showTemplateDefaults: true, receptions: previewReceptions });
+      const countdown = config.sections.find(section => section.type === "countdown");
+      const policy = countdown?.defaultContent?.defaultEventTarget ?? "joint-first";
+      const previewCountdown = document.pages.flatMap(page => page.sections).find(section => section.type === "countdown");
+      const selectedId = previewCountdown?.type === "countdown" ? previewCountdown.content.targetEventId : undefined;
+      const selectedReception = previewReceptions.find(reception => `reception:${reception.id}` === selectedId)
+        ?? previewReceptions.find(reception => reception.type === (policy === "next-upcoming" ? "GROOM" : "JOINT"));
+      const receptionLabels = i18n.language.startsWith("en")
+        ? { GROOM: "Groom reception", BRIDE: "Bride reception", JOINT: "Joint reception" }
+        : { GROOM: "Tiệc nhà trai", BRIDE: "Tiệc nhà gái", JOINT: "Tiệc chung" };
+      for (const section of document.pages.flatMap(page => page.sections)) {
+        if (section.type !== "countdown" || !selectedReception) continue;
+        section.content.targetDate = selectedReception.startsAt ?? undefined;
+        section.content.timeZoneId = selectedReception.timezone;
+        const label = receptionLabels[selectedReception.type as keyof typeof receptionLabels];
+        section.content.targetEventLabel = policy === "couple-chooses"
+          ? t("storyTemplates.countdownPreviewSample", { event: label })
+          : label;
+        if (policy === "couple-chooses") delete section.content.targetEventType;
+        else section.content.targetEventType = selectedReception.type;
+      }
       return {
-        document: createStoryBuilderV4Document(template, storyTemplatePreviewSetup, storyTemplatePreviewContent, { showTemplateDefaults: true }),
+        document,
         error: false,
       };
     } catch {
       return { document: null, error: true };
     }
-  }, [config, version]);
+  }, [config, i18n.language, t, version]);
   const { document, error: previewError } = preview;
   const fallback = (
     <div className="grid min-h-96 place-content-center px-6 text-center">

@@ -95,6 +95,7 @@ const storyTemplateConfigSectionSchema = z.object({
     overlayStrength: z.enum(["none", "soft", "strong"]).optional(),
     showSeconds: z.boolean().optional(),
     completedMessage: z.string().max(200).optional(),
+    defaultEventTarget: z.enum(["joint-first", "next-upcoming", "couple-chooses"]).optional(),
     displayLimit: z.union([z.literal(0), z.literal(3), z.literal(6), z.literal(9), z.literal(12)]).optional(),
     allowLikes: z.boolean().optional(),
     allowComments: z.boolean().optional(),
@@ -110,7 +111,7 @@ const storyTemplateConfigSectionSchema = z.object({
     : section.type === "rsvp"
       ? new Set(["title", "intro", "submitLabel"])
       : section.type === "countdown"
-        ? new Set(["title", "intro", "showSeconds", "completedMessage"])
+        ? new Set(["title", "intro", "showSeconds", "completedMessage", "defaultEventTarget"])
         : section.type === "wishes"
           ? new Set(["title", "intro", "displayLimit", "allowLikes", "allowComments"])
           : new Set(["title", "intro"]);
@@ -173,7 +174,7 @@ const sectionCommon = {
 };
 const heroContent = z.object({ title: z.string().max(150).optional(), intro: z.string().max(500).optional(), eyebrow: z.string().max(120).optional(), subtitle: z.string().max(500).optional(), ctaLabel: z.string().max(60).optional(), imageUrl: imageUrlSchema.optional(), imageAlt: z.string().max(200).optional(), imageFocus: z.object({ x: z.number().int().min(0).max(100), y: z.number().int().min(0).max(100) }).strict().optional(), overlayStrength: z.enum(["none", "soft", "strong"]).optional(), slides: z.array(imageItemSchema).max(3).optional() }).strict();
 const coupleContent = z.object({ title: z.string().max(150).optional(), intro: z.string().max(1000).optional(), groom: personSchema.optional(), bride: personSchema.optional() }).strict();
-const countdownContent = z.object({ title: z.string().max(150).optional(), intro: z.string().max(500).optional(), targetDate: z.iso.datetime({ offset: true }).optional(), targetEventId: z.string().max(100).optional(), timeZoneId: z.string().max(100).optional(), showSeconds: z.boolean().optional(), completedMessage: z.string().max(200).optional() }).strict();
+const countdownContent = z.object({ title: z.string().max(150).optional(), intro: z.string().max(500).optional(), targetDate: z.iso.datetime({ offset: true }).nullish().or(z.literal("")), targetEventId: z.string().max(100).optional(), targetEventLabel: z.string().max(150).optional(), targetEventType: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED", "MAIN"]).optional(), timeZoneId: z.string().max(100).optional(), showSeconds: z.boolean().optional(), completedMessage: z.string().max(200).optional() }).strict();
 const loveStoryContent = z.object({ title: z.string().max(150).optional(), intro: z.string().max(500).optional(), items: z.array(storyItemSchema).max(20).optional() }).strict();
 const eventsContent = z.object({ title: z.string().max(150).optional(), intro: z.string().max(500).optional(), events: z.array(eventSchema).max(20).optional(), eventIds: z.array(z.string().min(1).max(100)).max(20).optional() }).strict();
 const weddingPartyContent = z.object({ title: z.string().max(150).optional(), intro: z.string().max(500).optional(), groom: z.array(weddingPartyMemberSchema).max(12).optional(), bride: z.array(weddingPartyMemberSchema).max(12).optional() }).strict();

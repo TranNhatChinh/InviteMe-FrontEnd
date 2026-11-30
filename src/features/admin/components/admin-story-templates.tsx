@@ -74,7 +74,7 @@ function createEmptyTemplate(): StoryTemplateConfig {
     sections: [
       { type: "hero", variant: "floral", defaultContent: { eyebrow: "SAVE THE DATE", subtitle: "Một lời mời dành cho những người thân yêu.", ctaLabel: "Xem ngày vui", overlayStrength: "soft" } },
       { type: "couple", variant: "alternating", defaultContent: { intro: "Hai cá tính, một hành trình chung." } },
-      { type: "countdown", variant: "banner", defaultContent: { showSeconds: false, completedMessage: "Hôm nay là ngày chúng mình mong đợi." } },
+      { type: "countdown", variant: "banner", defaultContent: { showSeconds: false, completedMessage: "Hôm nay là ngày chúng mình mong đợi.", defaultEventTarget: "joint-first" } },
       { type: "loveStory", variant: "photo-journal", defaultContent: { intro: "Những khoảnh khắc bình dị tạo nên câu chuyện của chúng mình." } },
       { type: "events", variant: "cards" },
       { type: "weddingParty", variant: "editorial" },
@@ -1000,6 +1000,18 @@ export function AdminStoryTemplates() {
                               <summary className="cursor-pointer text-xs font-medium text-foreground">{t("storyTemplates.countdownOptionsTitle")}</summary>
                               <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("storyTemplates.countdownOptionsHelp")}</p>
                               <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                <label className="grid gap-1 text-xs text-muted-foreground sm:col-span-2">
+                                  {t("storyTemplates.countdownDefaultTarget")}
+                                  <select
+                                    value={section.defaultContent?.defaultEventTarget ?? "joint-first"}
+                                    onChange={(event) => updateDefaultContent(index, "defaultEventTarget", event.target.value)}
+                                    className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                                  >
+                                    <option value="joint-first">{t("storyTemplates.countdownDefaultTargets.jointFirst")}</option>
+                                    <option value="next-upcoming">{t("storyTemplates.countdownDefaultTargets.nextUpcoming")}</option>
+                                    <option value="couple-chooses">{t("storyTemplates.countdownDefaultTargets.coupleChooses")}</option>
+                                  </select>
+                                </label>
                                 <label className="flex min-h-10 items-center gap-2 text-sm text-foreground">
                                   <input type="checkbox" checked={section.defaultContent?.showSeconds ?? false} onChange={(event) => updateDefaultContent(index, "showSeconds", event.target.checked)} className="size-4 accent-primary" />
                                   <span>{t("storyTemplates.countdownShowSeconds")}</span>

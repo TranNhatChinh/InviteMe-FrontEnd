@@ -1062,6 +1062,7 @@
       "ownerRequired": "Only the wedding owner can edit or publish this website.",
       "draftInvalid": "The server rejected this draft. Review the highlighted issues or reload the latest version and try again.",
       "documentInvalid": "Some content doesn't match the template structure. Open the publish review to find the page and field that needs attention.",
+      "countdownEventInvalid": "The reception selected for the countdown is unavailable or has no date and time. Choose another target in this section's settings.",
       "versionConflict": "This website changed in another session. Reload the latest version before continuing.",
       "saveFailed": "Couldn't save the website. Please try again.",
       "publishFailed": "Couldn't publish the website. Please try again.",

@@ -1062,6 +1062,7 @@
       "ownerRequired": "Chỉ chủ tiệc mới có quyền chỉnh sửa hoặc xuất bản website này.",
       "draftInvalid": "Máy chủ chưa chấp nhận bản nháp. Hãy xem các lỗi được đánh dấu; nếu không có lỗi nào, tải lại bản mới nhất rồi thử lại.",
       "documentInvalid": "Một phần nội dung không khớp với cấu trúc mẫu. Hãy mở kiểm tra xuất bản để xem trang và trường cần sửa.",
+      "countdownEventInvalid": "Tiệc được chọn cho phần đếm ngược không còn khả dụng hoặc chưa có ngày giờ. Hãy chọn tiệc khác trong cài đặt phần này.",
       "versionConflict": "Website đã được cập nhật ở phiên khác. Hãy tải bản mới nhất trước khi tiếp tục.",
       "saveFailed": "Không lưu được website. Vui lòng thử lại.",
       "publishFailed": "Không thể xuất bản website. Vui lòng thử lại.",
