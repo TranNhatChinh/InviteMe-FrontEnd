@@ -170,7 +170,7 @@
   "capacityDescription": "Có thể điều chỉnh khi kế hoạch thay đổi.",
   "maxGuestCapacityRequired": "Số lượng khách tối đa *",
   "maxGuests": "{{count}} khách tối đa",
-  "stepCover": "04 · Ảnh bìa",
+  "stepCover": "02 · Ảnh bìa",
   "coverSection": "Một dấu ấn của hai bạn",
   "coverDescription": "Ảnh sẽ xuất hiện tại trang tổng quan. Có thể thêm hoặc thay sau.",
   "viewOnlyNotice": "Bạn có quyền xem thông tin lễ cưới nhưng không có quyền chỉnh sửa.",
@@ -288,5 +288,7 @@
     "saveFailed": "Chưa thể lưu thông tin. Vui lòng kiểm tra dữ liệu và thử lại.",
     "createdButCoverFailed": "Đã tạo lễ cưới “{{name}}” nhưng chưa tải được ảnh. {{error}}",
     "detailsSavedCoverFailed": "Thông tin đã lưu nhưng ảnh chưa tải lên được. Ảnh vẫn được giữ; nhấn Lưu thay đổi để thử lại. {{error}}"
-  }
+  },
+  "receptionSetupHint": "Thiết lập thời gian và địa điểm trong từng tiệc. Nội dung sự kiện trên website được chỉnh trong Website Builder.",
+  "configureReceptions": "Thiết lập tiệc"
 }

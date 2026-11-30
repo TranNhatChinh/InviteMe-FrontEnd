@@ -110,7 +110,8 @@
     "actionFailed": "Action failed.",
     "draftSaved": "Draft saved.",
     "title": "Wedding Story Templates",
-    "description": "Manage the Story structure: sections, variants, colors and fonts. Couples edit their content in the Story Editor.",
+    "description": "Manage shared layouts, sections, colors, fonts, and default content for website templates.",
+    "versioningHelp": "Publishing creates a new version for new websites. Existing websites keep their selected version until the couple updates the template in the Builder. Couples choose each event's date and venue themselves.",
     "create": "Create template",
     "loading": "Loading Story Templates",
     "status": {
@@ -253,7 +254,7 @@
       "strong": "Strong"
     },
     "countdownOptionsTitle": "Countdown options",
-    "countdownOptionsHelp": "Defaults for new websites; the target date still comes from the wedding event.",
+    "countdownOptionsHelp": "The template controls presentation only. Couples choose the groom's reception, bride's reception, joint reception, or a manually entered date in the Builder.",
     "countdownShowSeconds": "Show seconds",
     "countdownCompletedMessage": "Message when the wedding day arrives",
     "wishesOptionsTitle": "Wishes options",

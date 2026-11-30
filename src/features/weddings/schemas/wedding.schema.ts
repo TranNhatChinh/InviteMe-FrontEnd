@@ -67,25 +67,21 @@ const weddingInputShape = z.object({
     .min(1, "weddings:validation.nameRequired")
     .max(200, "weddings:validation.nameMax"),
   slug: weddingSlugSchema,
-  eventDateTime: z.iso.datetime({ offset: true }),
-  venueName: z
-    .string()
-    .trim()
-    .min(1, "weddings:validation.venueRequired")
-    .max(200, "weddings:validation.venueMax"),
-  venueAddress: z
-    .string()
-    .trim()
-    .min(1, "weddings:validation.addressRequired")
-    .max(2000, "weddings:validation.addressMax"),
+  eventDateTime: z.iso.datetime({ offset: true }).nullable().optional(),
+  venueName: z.string().trim().max(200, "weddings:validation.venueMax").nullable().optional(),
+  venueAddress: z.string().trim().max(2000, "weddings:validation.addressMax").nullable().optional(),
   capacity: z.number().int().positive("weddings:validation.capacityPositive").nullable().optional(),
   rsvpDeadline: z.iso.datetime({ offset: true }).nullable().optional(),
 });
 
 function deadlineMustNotFollowEvent<
-  T extends { eventDateTime: string; rsvpDeadline?: string | null },
+  T extends { eventDateTime?: string | null; rsvpDeadline?: string | null },
 >(value: T, ctx: z.RefinementCtx) {
-  if (value.rsvpDeadline && Date.parse(value.rsvpDeadline) > Date.parse(value.eventDateTime))
+  if (
+    value.eventDateTime &&
+    value.rsvpDeadline &&
+    Date.parse(value.rsvpDeadline) > Date.parse(value.eventDateTime)
+  )
     ctx.addIssue({
       code: "custom",
       path: ["rsvpDeadline"],

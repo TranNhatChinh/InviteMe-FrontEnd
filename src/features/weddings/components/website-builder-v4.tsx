@@ -1,4 +1,5 @@
 "use client";
+import { listReceptions, receptionKeys } from "../api/reception.api";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useId, useSyncExternalStore, type CSSProperties } from "react";
 import Link from "next/link";
@@ -18,7 +19,7 @@ import { useLanguage, useLocale } from "@/i18n/language-context";
 import { FeatureLimitNotice, useWeddingPlan } from "@/features/plans";
 import { applyStoryBuilderV4Template, createStoryBuilderV4Document, createV4Section, isStoryBuilderV4Document, summarizeStoryBuilderV4TemplateChange } from "../schemas/story-builder-v4.document";
 import { describeV4Issue, describeV4ValidationIssues, isImageFilename, moveV4Page } from "../schemas/story-builder-v4.helpers";
-import { storyBuilderV4DocumentSchema, storyTemplateConfigSchema, type StoryBuilderV4Document, type StoryBuilderV4Section, type StorySectionType, type StoryTemplateSummaryV4 } from "../schemas/story-builder-v4.schema";
+import { resolveStoryTemplateForDocument, storyBuilderV4DocumentSchema, type StoryBuilderV4Document, type StoryBuilderV4Section, type StorySectionType, type StoryTemplateSummaryV4 } from "../schemas/story-builder-v4.schema";
 import type { Website } from "../api/website.api";
 import { createWeddingEvent, deleteWeddingEvent, deleteWeddingMedia, getWebsite, getWebsiteVersion, listStoryTemplates, listWeddingEvents, listWeddingMedia, listWebsiteVersions, mediaUrl, publishWebsite, restoreWebsiteVersion, saveWebsite, updateWeddingEvent, unpublishWebsite, uploadWeddingMedia, type WebsiteVersion, type WeddingEvent, type WeddingEventInput } from "../api/website.api";
 import { isoToLocalDateTime, localDateTimeToIso, type WeddingSetup } from "../schemas/wedding.schema";
@@ -582,25 +583,16 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
   const hasCountdownSection = Boolean(doc?.pages.some(page => page.sections.some(section => section.type === "countdown")));
   const hasGiftSection = Boolean(doc?.pages.some(page => page.sections.some(section => section.type === "gift")));
   const weddingEventsQuery = useQuery({ queryKey: ["wedding-events", weddingId], queryFn: () => listWeddingEvents(api, weddingId), enabled: hasEventsSection || hasCountdownSection, staleTime: 30_000 });
+  const receptionsQuery = useQuery({ queryKey: receptionKeys.list(weddingId), queryFn: ({ signal }) => listReceptions(api, weddingId, signal), enabled: hasEventsSection || hasCountdownSection, staleTime: 0, refetchOnMount: "always" });
   const giftAccountsQuery = useQuery({ queryKey: ["gift-accounts", weddingId], queryFn: ({ signal }) => getGiftAccounts(api, weddingId, signal), enabled: hasGiftSection, staleTime: 0, refetchOnMount: "always" });
   const templateQuery = useQuery({ queryKey: ["story-templates"], queryFn: () => listStoryTemplates(api), staleTime: 60_000 });
   const mediaLibrary = useQuery({ queryKey: ["wedding-media", weddingId], queryFn: () => listWeddingMedia(api, weddingId), enabled: mediaPickerOpen });
   const templateKey = doc?.templateKey;
-  const templateSnapshot = doc?.templateSnapshot;
   const templateVersion = doc?.templateVersion;
+  const templateSnapshot = doc?.templateSnapshot;
   const currentTemplate = useMemo(() => {
-    const published = templateQuery.data?.find(item => item.key === templateKey);
-    if (published) return published;
-    if (!templateSnapshot) return undefined;
-    const snapshot = storyTemplateConfigSchema.safeParse(templateSnapshot);
-    if (!snapshot.success || snapshot.data.key !== templateKey) return undefined;
-    return {
-      key: templateKey,
-      name: snapshot.data.name,
-      version: templateVersion ?? 1,
-      config: snapshot.data,
-    } satisfies StoryTemplateSummaryV4;
-  }, [templateQuery.data, templateKey, templateSnapshot, templateVersion]);
+    return templateKey ? resolveStoryTemplateForDocument({ templateKey, templateVersion, templateSnapshot }, templateQuery.data) : undefined;
+  }, [templateQuery.data, templateKey, templateVersion, templateSnapshot]);
   const templateNotInNewSelections = Boolean(
     doc && templateQuery.isSuccess && !templateQuery.data.some(item => item.key === doc.templateKey),
   );
@@ -1345,7 +1337,19 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
   const viewportWidth = viewport === "desktop" ? 1120 : viewport === "tablet" ? 768 : 390;
   const renderedDocument = clone(doc);
   const mainWeddingEvent: WeddingEvent = { id: "main", title: t("builderV4.inspector.weddingEventFallback"), startsAt: setup.eventDateTime, timeZoneId: setup.timeZoneId, venueName: setup.venueName, address: setup.venueAddress, sortOrder: 0 };
-  const eventById = new Map([[mainWeddingEvent.id, mainWeddingEvent], ...(weddingEventsQuery.data ?? []).map(event => [event.id, event] as const)]);
+  const receptionEvents: WeddingEvent[] = (receptionsQuery.data ?? [])
+    .filter(reception => reception.status === "ACTIVE")
+    .map((reception, index) => ({
+      id: `reception:${reception.id}`,
+      title: t(`builderV4.inspector.receptionTypes.${reception.type}`),
+      startsAt: reception.startsAt,
+      endsAt: reception.endsAt,
+      timeZoneId: reception.timezone,
+      venueName: reception.venueName,
+      address: reception.venueAddress,
+      sortOrder: 100 + index,
+    }));
+  const eventById = new Map([[mainWeddingEvent.id, mainWeddingEvent], ...(weddingEventsQuery.data ?? []).map(event => [event.id, event] as const), ...receptionEvents.map(event => [event.id, event] as const)]);
   for (const page of renderedDocument.pages) for (const section of page.sections) {
     if (section.type === "hero") {
       const binding = section.bindings?.find(item => item.target === "heroImageUrl");
@@ -1366,7 +1370,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
     }
     if (section.type !== "events") continue;
     const content = section.content;
-    const ids = content.eventIds ?? (content.events?.length ? null : ["main"]);
+    const ids = content.eventIds ?? null;
     if (ids) content.events = ids.map(eventId => eventById.get(eventId)).filter((event): event is WeddingEvent => Boolean(event)).map(event => ({
       id: event.id, title: event.title, timeZoneId: event.timeZoneId,
       ...(event.description ? { description: event.description } : {}), ...(event.startsAt ? { startsAt: event.startsAt } : {}),
@@ -1430,7 +1434,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
     pageIndex={pageIndex}
     sectionIndex={sectionIndex}
     weddingId={weddingId}
-    selectedEventIds={currentSection?.type === "events" ? currentSection.content.eventIds ?? (currentSection.content.events?.length ? [] : ["main"]) : []}
+    selectedEventIds={currentSection?.type === "events" ? currentSection.content.eventIds ?? [] : []}
     onEventIds={ids => currentSection?.type === "events" && editContent(currentSection.id, "eventIds", ids)}
     onFocusStoryItem={(sectionId, itemId) => {
       window.requestAnimationFrame(() => {
@@ -1464,9 +1468,9 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
       });
     }}
     countdownEvents={[...eventById.values()]}
-    countdownEventsLoading={weddingEventsQuery.isLoading}
-    countdownEventsError={weddingEventsQuery.isError}
-    onReloadCountdownEvents={() => void weddingEventsQuery.refetch()}
+    countdownEventsLoading={weddingEventsQuery.isLoading || receptionsQuery.isLoading}
+    countdownEventsError={weddingEventsQuery.isError || receptionsQuery.isError}
+    onReloadCountdownEvents={() => { void Promise.all([weddingEventsQuery.refetch(), receptionsQuery.refetch()]); }}
   />;
   function openGuestExperienceSettings() {
     setExperienceSettingsOpen(true);
@@ -2402,11 +2406,12 @@ function Inspector({ section, page, sectionName, onSection, onContent, onNested,
               <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("builderV4.inspector.targetDateSection")}</legend>
               <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">{t("builderV4.inspector.countDownTo")}
                 <select className={inputClass} value={targetEventId} onChange={event => changeTarget(event.target.value)}>
-                  <option value="main">{t("builderV4.inspector.mainDateSetup")}</option>
+
                   {countdownEvents.filter(event => event.id !== "main").map(event => <option key={event.id} value={event.id} disabled={!event.startsAt}>{event.title}{event.startsAt ? ` · ${formatLocal(event.startsAt, event.timeZoneId)}` : ` · ${t("builderV4.inspector.noDateTime")}`}</option>)}
                   {targetEventId !== "main" && targetEventId !== "manual" && !targetEvent && <option value={targetEventId}>{t("builderV4.inspector.missingEvent")}</option>}
                   <option value="manual">{t("builderV4.inspector.manualDateTime")}</option>
                 </select>
+                <span className="text-xs font-normal leading-5 text-muted-foreground">{t("builderV4.inspector.countdownReceptionHint")}</span>
               </label>
               {targetEventId === "manual" ? <DateTimeField label={t("builderV4.fields.targetDate")} presencePath={builderFieldPath(section.id, "countdown", "content", "targetDate")} value={String(content.targetDate ?? "")} timeZone={setup.timeZoneId ?? undefined} error={contentError("targetDate")} onChange={value => onContent("targetDate", value)} /> : <div className="rounded-lg border border-primary/10 bg-background px-3 py-2.5"><p className="text-xs font-medium text-foreground">{targetEventId === "main" ? t("builderV4.inspector.setupSyncMainDate") : targetEvent?.title ?? t("builderV4.inspector.selectedEvent")}</p><p className="mt-1 text-xs text-muted-foreground">{formatLocal(targetValue)} · {t("builderV4.inspector.timezone")} {targetZone ?? "Asia/Ho_Chi_Minh"}</p>{!targetValue && <p className="mt-1 text-xs text-amber-700">{t("builderV4.inspector.completeEventDate")}</p>}</div>}
               {countdownEventsError && <div className="flex items-center justify-between gap-2 rounded-lg bg-destructive/5 p-2.5 text-xs text-destructive"><span>{t("builderV4.inspector.eventListFailed")}</span><Button type="button" size="sm" variant="outline" onClick={onReloadCountdownEvents}>{t("builderV4.inspector.retry")}</Button></div>}
@@ -2418,7 +2423,17 @@ function Inspector({ section, page, sectionName, onSection, onContent, onNested,
         })()}
         {section.type === "loveStory" && <div className="space-y-4">{field("Giới thiệu", "intro", "", true)}<StoryMomentsEditor sectionId={section.id} items={list("items") as StoryMoment[]} onChange={items => onContent("items", items)} onUpload={onUpload} onChooseMedia={onChooseMedia} getError={(index, key) => contentError("items", index, key)} onFocusItem={itemId => onFocusStoryItem(section.id, itemId)} /></div>}
         {section.type === "gallery" && <div className="space-y-4">{field("Giới thiệu album", "intro", "", true)}<GalleryImagesEditor sectionId={section.id} images={list("images") as GalleryItem[]} onChange={images => onContent("images", images)} onAppend={onAppendGalleryImages} onUpload={onUpload} onChooseMedia={onChooseMedia} getError={(index, key) => contentError("images", index, key)} onFocusItem={itemId => onFocusStoryItem(section.id, itemId)} /></div>}
-        {section.type === "events" && <><Field label={t("builderV4.fields.intro")} presencePath={builderFieldPath(section.id, "events", "content", "intro")} value={String(content.intro ?? "")} multiline error={contentError("intro")} onChange={value => onContent("intro", value)} /><WeddingEventPicker weddingId={weddingId} setup={setup} selectedIds={selectedEventIds} onChange={onEventIds} presencePrefix={builderFieldPath(section.id, "events", "event")} /><details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-xs font-medium text-muted-foreground">{t("builderV4.inspector.oldWebsiteEvents")}</summary><p className="mt-2 text-xs leading-5 text-muted-foreground">{t("builderV4.inspector.eventLegacyData")}</p>{list("events").map(event => <p key={String(event.id)} className="mt-2 text-sm">{String(event.title ?? t("builderV4.inspector.noEvent"))}</p>)}</details></>}
+        {section.type === "events" && <><Field label={t("builderV4.fields.intro")} presencePath={builderFieldPath(section.id, "events", "content", "intro")} value={String(content.intro ?? "")} multiline error={contentError("intro")} onChange={value => onContent("intro", value)} /><WeddingEventPicker weddingId={weddingId} setup={setup} selectedIds={selectedEventIds} onChange={onEventIds} presencePrefix={builderFieldPath(section.id, "events", "event")} /><details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-xs font-medium text-muted-foreground">{t("builderV4.inspector.oldWebsiteEvents")}</summary><p className="mt-2 text-xs leading-5 text-muted-foreground">{t("builderV4.inspector.eventLegacyData")}</p>{list("events").map((event, index) => {
+  const update = (key: string, value: unknown) => onContent("events", list("events").map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item));
+  return <fieldset key={String(event.id)} className="mt-3 space-y-3 rounded-lg border border-border p-3">
+    <Field label={t("builderV4.inspector.eventTitle")} value={String(event.title ?? "")} onChange={value => update("title", value)} />
+    <DateTimeField label={t("builderV4.inspector.eventDate")} value={String(event.startsAt ?? "")} timeZone={String(event.timeZoneId ?? setup.timeZoneId)} onChange={value => update("startsAt", value)} />
+    <Field label={t("builderV4.inspector.venue")} value={String(event.venueName ?? "")} onChange={value => update("venueName", value)} />
+    <Field label={t("builderV4.inspector.address")} value={String(event.address ?? "")} onChange={value => update("address", value)} />
+    <Field label={t("builderV4.inspector.mapUrl")} value={String(event.mapUrl ?? "")} onChange={value => update("mapUrl", value)} />
+    <Button type="button" variant="outline" size="sm" onClick={() => onContent("events", list("events").filter((_, itemIndex) => itemIndex !== index))}>{t("builderV4.inspector.delete")}</Button>
+  </fieldset>;
+})}</details></>}
         {section.type === "weddingParty" && <>{field("Giới thiệu", "intro", "", true)}{(["groom", "bride"] as const).map((side, sideIndex) => { const members = list(side); return <fieldset key={side} className="space-y-3 border-t border-border pt-4"><legend className="px-1 text-xs font-semibold text-muted-foreground">{sideIndex === 0 ? t("builderV4.inspector.groomsmen") : t("builderV4.inspector.bridesmaids")}</legend>{members.map((member, index) => <div key={String(member.id)} className="space-y-3 rounded-xl border border-border p-3"><div className="flex items-center justify-between"><span className="text-sm font-medium">{t("builderV4.inspector.memberNumber", { number: index + 1 })}</span><button type="button" className="min-h-10 px-2 text-sm text-destructive" onClick={() => onContent(side, members.filter((_, i) => i !== index))}>{t("builderV4.inspector.delete")}</button></div><Field label="Họ tên" presencePath={builderFieldPath(section.id, "weddingParty", side, String(member.id), "name")} value={String(member.name ?? "")} error={contentError(side, index, "name")} onChange={value => onContent(side, members.map((item, i) => i === index ? { ...item, name: value } : item))} /><Field label="Vai trò" presencePath={builderFieldPath(section.id, "weddingParty", side, String(member.id), "role")} value={String(member.role ?? "")} placeholder={side === "groom" ? t("builderV4.placeholders.groomFriend") : t("builderV4.placeholders.brideFriend")} error={contentError(side, index, "role")} onChange={value => onContent(side, members.map((item, i) => i === index ? { ...item, role: value } : item))} /><Field label="Lời giới thiệu" presencePath={builderFieldPath(section.id, "weddingParty", side, String(member.id), "bio")} value={String(member.bio ?? "")} multiline error={contentError(side, index, "bio")} onChange={value => onContent(side, members.map((item, i) => i === index ? { ...item, bio: value } : item))} /><ImageField label="Ảnh thành viên" presencePath={builderFieldPath(section.id, "weddingParty", side, String(member.id), "photoUrl")} value={String(member.photoUrl ?? "")} error={contentError(side, index, "photoUrl")} onChange={value => onContent(side, members.map((item, i) => i === index ? { ...item, photoUrl: value } : item))} onUpload={onUpload} onChooseMedia={onChooseMedia} /><div className="flex gap-2"><Button type="button" size="sm" variant="outline" disabled={index === 0} onClick={() => onContent(side, moveItem(members, index, -1))}><ChevronUp className="mr-1 size-3.5" />{t("builderV4.inspector.moveUp")}</Button><Button type="button" size="sm" variant="outline" disabled={index === members.length - 1} onClick={() => onContent(side, moveItem(members, index, 1))}><ChevronDown className="mr-1 size-3.5" />{t("builderV4.inspector.moveDown")}</Button></div></div>)}<Button type="button" size="sm" variant="outline" disabled={members.length >= 12} onClick={() => onContent(side, [...members, { id: id(), name: "", role: "" }])}><Plus className="mr-1 size-3.5" />{sideIndex === 0 ? t("builderV4.inspector.addGroomsman") : t("builderV4.inspector.addBridesmaid")}</Button></fieldset>; })}</>}
         {section.type === "rsvp" && <>{field("Tiêu đề", "title")}{field("Mô tả", "intro", "", true)}{field("Nhãn nút", "submitLabel")}</>}
         {section.type === "wishes" && <>{field("Tiêu đề", "title")}{field("Mô tả", "intro", "", true)}<label className="grid gap-1.5 text-sm"><span className="font-medium">{t("builderV4.inspector.wishesInitialCount")}</span><select className={inputClass} value={typeof content.displayLimit === "number" ? String(content.displayLimit) : "3"} onChange={event => onContent("displayLimit", Number(event.target.value))}><option value="3">{t("builderV4.inspector.wishesCompact", { count: 3 })}</option><option value="6">{t("builderV4.inspector.wishesCount", { count: 6 })}</option><option value="9">{t("builderV4.inspector.wishesCount", { count: 9 })}</option><option value="12">{t("builderV4.inspector.wishesCount", { count: 12 })}</option><option value="0">{t("builderV4.inspector.allWishes")}</option></select><span className="text-xs text-muted-foreground">{t("builderV4.inspector.showMoreAnytime")}</span></label><fieldset className="space-y-3 border-t border-border pt-4"><legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("builderV4.inspector.wishesInteractions")}</legend><label className="flex min-h-11 items-center justify-between gap-3 text-sm"><span><span className="block font-medium text-foreground">{t("builderV4.inspector.allowLikes")}</span><span className="block text-xs text-muted-foreground">{t("builderV4.inspector.allowLikesHint")}</span></span><input type="checkbox" checked={content.allowLikes === true} onChange={event => onContent("allowLikes", event.target.checked)} /></label><label className="flex min-h-11 items-center justify-between gap-3 text-sm"><span><span className="block font-medium text-foreground">{t("builderV4.inspector.allowComments")}</span><span className="block text-xs text-muted-foreground">{t("builderV4.inspector.allowCommentsHint")}</span></span><input type="checkbox" checked={content.allowComments === true} onChange={event => onContent("allowComments", event.target.checked)} /></label></fieldset></>}
@@ -2504,17 +2519,20 @@ function WeddingEventPicker({ weddingId, setup, selectedIds, onChange, presenceP
   const [editingId, setEditingId] = useState<string | null>(null); const [formOpen, setFormOpen] = useState(false);
   const [title, setTitle] = useState(""); const [description, setDescription] = useState(""); const [startsAt, setStartsAt] = useState("");
   const [venueName, setVenueName] = useState(""); const [address, setAddress] = useState(""); const [mapUrl, setMapUrl] = useState("");
+  const [eventTimezone, setEventTimezone] = useState(setup.timeZoneId);
+  const [endsAt, setEndsAt] = useState("");
   const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");
-  const main: WeddingEvent = { id: "main", title: t("builderV4.events.main", "Main wedding event"), startsAt: setup.eventDateTime, timeZoneId: setup.timeZoneId, venueName: setup.venueName, address: setup.venueAddress, sortOrder: 0 };
-  const rows = [main, ...(events.data ?? [])];
-  const resetForm = () => { setEditingId(null); setTitle(""); setDescription(""); setStartsAt(""); setVenueName(""); setAddress(""); setMapUrl(""); setFormOpen(false); };
-  const beginEdit = (item: WeddingEvent) => { setEditingId(item.id); setTitle(item.title); setDescription(item.description ?? ""); setStartsAt(item.startsAt ?? ""); setVenueName(item.venueName ?? ""); setAddress(item.address ?? ""); setMapUrl(item.mapUrl ?? ""); setFormOpen(true); setMessage(""); };
+  const rows = events.data ?? [];
+  const inputClass = "h-10 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm";
+  const receptions = useQuery({ queryKey: receptionKeys.list(weddingId), queryFn: ({ signal }) => listReceptions(api, weddingId, signal), staleTime: 30_000 });
+  const resetForm = () => { setEditingId(null); setTitle(""); setDescription(""); setStartsAt(""); setEndsAt(""); setEventTimezone(setup.timeZoneId); setVenueName(""); setAddress(""); setMapUrl(""); setFormOpen(false); };
+  const beginEdit = (item: WeddingEvent) => { setEditingId(item.id); setTitle(item.title); setDescription(item.description ?? ""); setStartsAt(item.startsAt ?? ""); setEndsAt(item.endsAt ?? ""); setEventTimezone(item.timeZoneId); setVenueName(item.venueName ?? ""); setAddress(item.address ?? ""); setMapUrl(item.mapUrl ?? ""); setFormOpen(true); setMessage(""); };
   const toggle = (eventId: string, checked: boolean) => onChange(checked ? [...new Set([...selectedIds, eventId])] : selectedIds.filter(item => item !== eventId));
   async function saveEvent() {
     if (busy) return;
     setMessage(""); setBusy(true);
-    const input: WeddingEventInput = { title, description: description || null, startsAt: startsAt || null, endsAt: null,
-      timeZoneId: setup.timeZoneId || "Asia/Ho_Chi_Minh", venueName: venueName || null, address: address || null,
+    const input: WeddingEventInput = { title, description: description || null, startsAt: startsAt || null, endsAt: endsAt || null,
+      timeZoneId: eventTimezone || "Asia/Ho_Chi_Minh", venueName: venueName || null, address: address || null,
       mapUrl: mapUrl || null, sortOrder: (events.data?.length ?? 0) + 1 };
     try {
       const saved = editingId ? await updateWeddingEvent(api, weddingId, editingId, input) : await createWeddingEvent(api, weddingId, input);
@@ -2535,12 +2553,24 @@ function WeddingEventPicker({ weddingId, setup, selectedIds, onChange, presenceP
     <div><p className="text-sm font-medium">{t("builderV4.inspector.chooseEvents", "Choose events to display")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{t("builderV4.inspector.eventPickerHint", "The main date and venue sync from Wedding Setup. You can add a family ceremony, reception, or gathering.")}</p></div>
     {events.isPending && <p className="text-xs text-muted-foreground">{t("builderV4.inspector.loadingEvents", "Loading events…")}</p>}
     {events.isError && <div role="alert" className="rounded-lg bg-destructive/5 p-3 text-xs text-destructive">{t("builderV4.inspector.loadEventsFailed", "Could not load events.")} <button type="button" className="underline" onClick={() => void events.refetch()}>{t("builderV4.inspector.retry", "Retry")}</button></div>}
+    <label className="grid gap-1.5 text-xs text-muted-foreground">{t("builderV4.inspector.copyReception")}
+      <select className={inputClass} value="" onChange={event => {
+        const reception = receptions.data?.find(item => item.id === event.target.value);
+        if (!reception) return;
+        resetForm();
+        setTitle(t(`builderV4.inspector.receptionTypes.${reception.type}`));
+        setStartsAt(reception.startsAt ?? ""); setEndsAt(reception.endsAt ?? ""); setEventTimezone(reception.timezone); setVenueName(reception.venueName ?? ""); setAddress(reception.venueAddress ?? "");
+        setFormOpen(true);
+      }}><option value="">{t("builderV4.inspector.chooseReception")}</option>{(receptions.data ?? []).filter(item => item.status === "ACTIVE").map(item => <option key={item.id} value={item.id}>{t("builderV4.inspector.receptionTypes." + item.type)}{item.startsAt ? " · " + new Date(item.startsAt).toLocaleDateString(i18n.language.startsWith("en") ? "en-US" : "vi-VN") : ""}{item.venueName ? " · " + item.venueName : ""}</option>)}</select>
+      <span>{t("builderV4.inspector.copyReceptionHint")}</span>
+    </label>
+    {receptions.isError && <Button type="button" size="sm" variant="outline" onClick={() => void receptions.refetch()}>{t("builderV4.inspector.retry")}</Button>}
     <div className="space-y-2">{rows.map((item, index) => { const checkboxId = `${checkboxPrefix}-event-${index}`; return <div key={item.id} className="flex items-start gap-3 rounded-lg bg-muted/35 p-3">
       <input id={checkboxId} type="checkbox" className="mt-1 accent-primary" checked={selectedIds.includes(item.id)} onChange={event => toggle(item.id, event.target.checked)} />
       <div className="min-w-0 flex-1"><label htmlFor={checkboxId} className="block cursor-pointer text-sm font-medium">{item.title}{item.id === "main" ? " · Wedding Setup" : ""}</label><span className="mt-1 block text-xs leading-5 text-muted-foreground">{[item.startsAt ? new Date(item.startsAt).toLocaleString(i18n.language.startsWith("en") ? "en-US" : "vi-VN") : "", item.venueName, item.address].filter(Boolean).join(" · ") || t("builderV4.inspector.noEventDetails", "No date or venue yet")}</span></div>
       {item.id !== "main" && <span className="flex shrink-0 gap-2"><button type="button" className="text-xs text-primary underline" onClick={() => beginEdit(item)}>{t("builderV4.inspector.edit", "Edit")}</button><button type="button" className="text-xs text-destructive underline" onClick={() => void removeEvent(item)}>{t("builderV4.inspector.delete", "Delete")}</button></span>}
     </div>; })}</div>
-    {!formOpen ? <Button type="button" size="sm" variant="outline" onClick={() => { resetForm(); setFormOpen(true); }}><Plus className="mr-1.5 size-3.5" />{t("builderV4.inspector.addEvent", "Add event")}</Button> : <fieldset className="space-y-3 border-t border-border pt-3"><legend className="px-1 text-xs font-semibold">{editingId ? t("builderV4.inspector.editEvent", "Edit event") : t("builderV4.inspector.newEvent", "New event")}</legend><Field label={t("builderV4.inspector.eventTitle", "Event name")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "title")} value={title} onChange={setTitle} placeholder={t("builderV4.placeholders.eventExamples", "Family ceremony, reception…")} /><Field label={t("builderV4.inspector.eventDescription", "Description")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "description")} value={description} multiline onChange={setDescription} /><DateTimeField label={t("builderV4.inspector.eventDate", "Date and time")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "startsAt")} value={startsAt} timeZone={setup.timeZoneId} onChange={value => setStartsAt(value ?? "")} /><Field label={t("builderV4.inspector.venue", "Venue")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "venueName")} value={venueName} onChange={setVenueName} /><Field label={t("builderV4.inspector.address", "Address")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "address")} value={address} onChange={setAddress} /><Field label={t("builderV4.inspector.mapUrl", "HTTPS map link")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "mapUrl")} value={mapUrl} onChange={setMapUrl} /><div className="flex gap-2"><Button type="button" size="sm" disabled={busy || !title.trim()} onClick={() => void saveEvent()}>{busy ? t("builderV4.save.saving", "Saving…") : t("builderV4.inspector.saveEvent", "Save event")}</Button><Button type="button" size="sm" variant="outline" disabled={busy} onClick={resetForm}>{t("builderV4.actions.cancel")}</Button></div></fieldset>}
+    {!formOpen ? <Button type="button" size="sm" variant="outline" onClick={() => { resetForm(); setFormOpen(true); }}><Plus className="mr-1.5 size-3.5" />{t("builderV4.inspector.addEvent", "Add event")}</Button> : <fieldset className="space-y-3 border-t border-border pt-3"><legend className="px-1 text-xs font-semibold">{editingId ? t("builderV4.inspector.editEvent", "Edit event") : t("builderV4.inspector.newEvent", "New event")}</legend><Field label={t("builderV4.inspector.eventTitle", "Event name")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "title")} value={title} onChange={setTitle} placeholder={t("builderV4.placeholders.eventExamples", "Family ceremony, reception…")} /><Field label={t("builderV4.inspector.eventDescription", "Description")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "description")} value={description} multiline onChange={setDescription} /><DateTimeField label={t("builderV4.inspector.eventDate", "Date and time")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "startsAt")} value={startsAt} timeZone={eventTimezone} onChange={value => setStartsAt(value ?? "")} /><Field label={t("builderV4.inspector.venue", "Venue")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "venueName")} value={venueName} onChange={setVenueName} /><Field label={t("builderV4.inspector.address", "Address")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "address")} value={address} onChange={setAddress} /><Field label={t("builderV4.inspector.mapUrl", "HTTPS map link")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "mapUrl")} value={mapUrl} onChange={setMapUrl} /><div className="flex gap-2"><Button type="button" size="sm" disabled={busy || !title.trim()} onClick={() => void saveEvent()}>{busy ? t("builderV4.save.saving", "Saving…") : t("builderV4.inspector.saveEvent", "Save event")}</Button><Button type="button" size="sm" variant="outline" disabled={busy} onClick={resetForm}>{t("builderV4.actions.cancel")}</Button></div></fieldset>}
     {message && <p role="alert" className="text-xs text-destructive">{message}</p>}
   </div>;
 }

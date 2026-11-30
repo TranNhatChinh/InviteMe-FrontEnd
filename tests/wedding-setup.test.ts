@@ -233,3 +233,7 @@ test("wedding API sends typed create/update, slug and cover requests", async () 
   assert.match(deleteRequest.path, /cover-image\?expectedVersion=14/);
   assert.equal(deleteRequest.options.method, "DELETE");
 });
+
+test("creates a wedding without a date or venue", () => {
+  assert.equal(weddingCreateInputSchema.safeParse({ name: "Minh & Lan", slug: "minh-lan", coverImageUrl: null }).success, true);
+});

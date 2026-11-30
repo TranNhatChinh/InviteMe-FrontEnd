@@ -496,6 +496,10 @@ export function AdminStoryTemplates() {
         }
       />
 
+      <p role="note" className="rounded-lg border border-primary/15 bg-primary/[0.04] px-4 py-3 text-sm leading-6 text-muted-foreground">
+        {t("storyTemplates.versioningHelp")}
+      </p>
+
       {permissions.data && !canManage && (
         <p className="border-l-2 border-primary px-4 py-2 text-sm text-muted-foreground">
           {adminT("templatesReadOnly")}
