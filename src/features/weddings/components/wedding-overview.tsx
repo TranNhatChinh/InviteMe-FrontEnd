@@ -26,7 +26,7 @@ import { getWeddingSetup } from "../api/wedding.api";
 import { weddingKeys } from "../api/wedding.keys";
 import { resolveWeddingMediaUrl } from "./wedding-cover-uploader";
 import { useLocale } from "@/i18n/language-context";
-import { formatDate, formatNumber } from "@/i18n/format";
+import { formatDate } from "@/i18n/format";
 
 function formatWeddingDate(
   value: string | null,
@@ -285,20 +285,6 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
           label={t("venue")}
           value={data.venueName || t("notSet")}
           detail={data.venueAddress || t("addressNotSet")}
-        />
-        <OverviewDetail
-          icon={Users}
-          label={t("capacity")}
-          value={
-            data.capacity === null
-              ? t("notSet")
-              : t("guestCapacity", { count: formatNumber(data.capacity, language) })
-          }
-        />
-        <OverviewDetail
-          icon={CalendarDays}
-          label={t("rsvpDeadline")}
-          value={formatWeddingDate(data.rsvpDeadline, data.timeZoneId, language, t)}
         />
         <OverviewDetail
           icon={ArrowUpRight}

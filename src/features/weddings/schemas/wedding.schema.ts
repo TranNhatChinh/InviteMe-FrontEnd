@@ -78,15 +78,14 @@ const weddingInputShape = z.object({
     .trim()
     .min(1, "weddings:validation.addressRequired")
     .max(2000, "weddings:validation.addressMax"),
-  capacity: z.number().int().positive("weddings:validation.capacityPositive"),
-  rsvpDeadline: z.iso.datetime({ offset: true }),
+  capacity: z.number().int().positive("weddings:validation.capacityPositive").nullable().optional(),
+  rsvpDeadline: z.iso.datetime({ offset: true }).nullable().optional(),
 });
 
-function deadlineMustNotFollowEvent<T extends { eventDateTime: string; rsvpDeadline: string }>(
-  value: T,
-  ctx: z.RefinementCtx,
-) {
-  if (Date.parse(value.rsvpDeadline) > Date.parse(value.eventDateTime))
+function deadlineMustNotFollowEvent<
+  T extends { eventDateTime: string; rsvpDeadline?: string | null },
+>(value: T, ctx: z.RefinementCtx) {
+  if (value.rsvpDeadline && Date.parse(value.rsvpDeadline) > Date.parse(value.eventDateTime))
     ctx.addIssue({
       code: "custom",
       path: ["rsvpDeadline"],

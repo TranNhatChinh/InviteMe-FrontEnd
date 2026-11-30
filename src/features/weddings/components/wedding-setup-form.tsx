@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarDays, Check, Flower2, MapPin, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, Check, Flower2, MapPin, Sparkles } from "lucide-react";
 import { z } from "zod";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -47,52 +47,29 @@ function createFormSchema(t: (key: string) => string) {
     pattern: t("validation.slugPattern"),
     reserved: t("validation.slugReserved"),
   });
-  return z
-    .object({
-      name: z
-        .string()
-        .trim()
-        .min(1, t("validation.nameRequired"))
-        .max(200, t("validation.nameMax")),
-      slug: slugSchema,
-      eventDateTime: z.string().min(1, t("validation.dateRequired")),
-      rsvpDeadline: z.string().min(1, t("validation.deadlineRequired")),
-      venueName: z
-        .string()
-        .trim()
-        .min(1, t("validation.venueRequired"))
-        .max(200, t("validation.venueMax")),
-      venueAddress: z
-        .string()
-        .trim()
-        .min(1, t("validation.addressRequired"))
-        .max(2000, t("validation.addressMax")),
-      capacity: z
-        .string()
-        .regex(/^[1-9]\d*$/, t("validation.capacityPositive"))
-        .refine(
-          (value) => Number.isSafeInteger(Number(value)) && Number(value) <= 2_147_483_647,
-          t("validation.capacityMax"),
-        ),
-    })
-    .superRefine((value, ctx) => {
-      if (value.rsvpDeadline && value.eventDateTime && value.rsvpDeadline > value.eventDateTime)
-        ctx.addIssue({
-          code: "custom",
-          path: ["rsvpDeadline"],
-          message: t("validation.deadlineAfterEvent"),
-        });
-    });
+  return z.object({
+    name: z.string().trim().min(1, t("validation.nameRequired")).max(200, t("validation.nameMax")),
+    slug: slugSchema,
+    eventDateTime: z.string().min(1, t("validation.dateRequired")),
+    venueName: z
+      .string()
+      .trim()
+      .min(1, t("validation.venueRequired"))
+      .max(200, t("validation.venueMax")),
+    venueAddress: z
+      .string()
+      .trim()
+      .min(1, t("validation.addressRequired"))
+      .max(2000, t("validation.addressMax")),
+  });
 }
 type FormValues = z.infer<ReturnType<typeof createFormSchema>>;
 const EMPTY_VALUES: FormValues = {
   name: "",
   slug: "",
   eventDateTime: "",
-  rsvpDeadline: "",
   venueName: "",
   venueAddress: "",
-  capacity: "",
 };
 
 function formValuesFrom(wedding: WeddingSetup): FormValues {
@@ -103,10 +80,8 @@ function formValuesFrom(wedding: WeddingSetup): FormValues {
       wedding.eventDateTime,
       wedding.timeZoneId || WEDDING_TIME_ZONE,
     ),
-    rsvpDeadline: isoToLocalDateTime(wedding.rsvpDeadline, wedding.timeZoneId || WEDDING_TIME_ZONE),
     venueName: wedding.venueName ?? "",
     venueAddress: wedding.venueAddress ?? "",
-    capacity: wedding.capacity === null ? "" : String(wedding.capacity),
   };
 }
 
@@ -200,7 +175,6 @@ export function WeddingSetupForm({
   const watchedName = useWatch({ control: form.control, name: "name" });
   const watchedEventDate = useWatch({ control: form.control, name: "eventDateTime" });
   const watchedVenue = useWatch({ control: form.control, name: "venueName" });
-  const watchedCapacity = useWatch({ control: form.control, name: "capacity" });
   const hasUnsavedChanges = form.formState.isDirty || Boolean(pendingCover);
 
   useEffect(() => {
@@ -232,14 +206,10 @@ export function WeddingSetupForm({
         slug: "slug",
         EventDateTime: "eventDateTime",
         eventDateTime: "eventDateTime",
-        RsvpDeadline: "rsvpDeadline",
-        rsvpDeadline: "rsvpDeadline",
         VenueName: "venueName",
         venueName: "venueName",
         VenueAddress: "venueAddress",
         venueAddress: "venueAddress",
-        Capacity: "capacity",
-        capacity: "capacity",
       };
       for (const key of Object.keys(error.fieldErrors)) {
         const field = fields[key];
@@ -300,14 +270,9 @@ export function WeddingSetupForm({
       return;
     }
     let eventDateTime: string;
-    let rsvpDeadline: string;
     try {
       eventDateTime = localDateTimeToIso(
         values.eventDateTime,
-        setup.data?.timeZoneId || WEDDING_TIME_ZONE,
-      );
-      rsvpDeadline = localDateTimeToIso(
-        values.rsvpDeadline,
         setup.data?.timeZoneId || WEDDING_TIME_ZONE,
       );
     } catch {
@@ -322,13 +287,7 @@ export function WeddingSetupForm({
       eventDateTime,
       venueName: values.venueName,
       venueAddress: values.venueAddress,
-      capacity: Number(values.capacity),
-      rsvpDeadline,
     };
-    if (Date.parse(rsvpDeadline) > Date.parse(eventDateTime)) {
-      form.setError("rsvpDeadline", { message: t("validation.deadlineAfterEvent") });
-      return;
-    }
     setMutationBusy(true);
     let createdDuringSubmit: WeddingSetup | null = null;
     let weddingDetailsSaved = Boolean(weddingId && setup.data && !form.formState.isDirty);
@@ -657,22 +616,6 @@ export function WeddingSetupForm({
                     />
                   )}
                 </FormField>
-                <FormField
-                  control={form.control}
-                  name="rsvpDeadline"
-                  label={t("rsvpDeadlineRequired")}
-                >
-                  {(field) => (
-                    <Input
-                      {...field}
-                      required
-                      aria-required="true"
-                      type="datetime-local"
-                      value={String(field.value ?? "")}
-                      className="h-12 rounded-xl bg-card"
-                    />
-                  )}
-                </FormField>
               </div>
             </section>
 
@@ -726,47 +669,6 @@ export function WeddingSetupForm({
                   )}
                 </FormField>
               </div>
-            </section>
-
-            <section
-              className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"
-              aria-labelledby="wedding-capacity-heading"
-            >
-              <div className="flex items-start gap-3 border-b border-border pb-4">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-primary-hover">
-                  <Users className="size-5" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-primary-hover">
-                    {t("stepGuests")}
-                  </p>
-                  <h2 id="wedding-capacity-heading" className="mt-1 font-display text-xl">
-                    {t("capacitySection")}
-                  </h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{t("capacityDescription")}</p>
-                </div>
-              </div>
-              <FormField
-                control={form.control}
-                name="capacity"
-                label={t("maxGuestCapacityRequired")}
-              >
-                {(field) => (
-                  <Input
-                    {...field}
-                    required
-                    aria-required="true"
-                    value={String(field.value ?? "")}
-                    type="number"
-                    min={1}
-                    max={2_147_483_647}
-                    step={1}
-                    inputMode="numeric"
-                    className="h-12 max-w-xs rounded-xl bg-card"
-                    placeholder="200"
-                  />
-                )}
-              </FormField>
             </section>
 
             <section
@@ -894,15 +796,6 @@ export function WeddingSetupForm({
                     aria-hidden="true"
                   />
                   {watchedVenue?.trim() || t("venueNotEntered")}
-                </p>
-                <p className="flex items-start gap-3 text-sm leading-5 text-muted-foreground">
-                  <Users
-                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  {watchedCapacity
-                    ? t("maxGuests", { count: watchedCapacity })
-                    : t("capacityNotSet")}
                 </p>
               </div>
             </section>

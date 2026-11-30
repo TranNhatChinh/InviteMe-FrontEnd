@@ -301,9 +301,6 @@ export function WeddingList({ requestedPlan }: { requestedPlan?: string } = {}) 
           </div>
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 xl:gap-6">
             {weddings.data.items.map((wedding) => {
-              const capacity = wedding.maxCapacity;
-              const participantRatio =
-                capacity > 0 ? Math.min(100, (wedding.participantCount / capacity) * 100) : 0;
               return (
                 <article
                   key={wedding.id}
@@ -359,30 +356,9 @@ export function WeddingList({ requestedPlan }: { requestedPlan?: string } = {}) 
                         </span>
                         <span className="font-semibold text-foreground">
                           {formatNumber(wedding.participantCount, language)}
-                          {capacity > 0
-                            ? ` / ${formatNumber(capacity, language)}`
-                            : ` ${t("people")}`}
+                          {` ${t("people")}`}
                         </span>
                       </div>
-                      {capacity > 0 ? (
-                        <div
-                          className="mt-2 h-1.5 overflow-hidden rounded-full bg-brand-soft/60"
-                          role="progressbar"
-                          aria-label={t("confirmedGuests")}
-                          aria-valuemin={0}
-                          aria-valuemax={capacity}
-                          aria-valuenow={Math.min(wedding.participantCount, capacity)}
-                        >
-                          <div
-                            className="h-full rounded-full bg-primary-hover transition-[width]"
-                            style={{ width: `${participantRatio}%` }}
-                          />
-                        </div>
-                      ) : (
-                        <p className="mt-1 text-[11px] text-muted-foreground">
-                          {t("capacityNotSet")}
-                        </p>
-                      )}
                     </div>
                     <Link
                       href={

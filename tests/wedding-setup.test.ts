@@ -45,6 +45,20 @@ test("validates wedding slug format and RSVP deadline", () => {
   );
 });
 
+test("new Wedding setup does not require reception capacity or RSVP deadline", () => {
+  const input = {
+    name: "Minh & Lan",
+    slug: "minh-lan",
+    eventDateTime: "2027-06-18T18:00:00+07:00",
+    venueName: "Hall",
+    venueAddress: "Address",
+    coverImageUrl: null,
+  };
+  const parsed = weddingCreateInputSchema.parse(input);
+  assert.equal(parsed.capacity, undefined);
+  assert.equal(parsed.rsvpDeadline, undefined);
+});
+
 test("converts form date-time in the wedding timezone without shifting the day", () => {
   const iso = localDateTimeToIso("2026-12-20T11:00", "Asia/Ho_Chi_Minh");
   assert.equal(iso, "2026-12-20T11:00:00+07:00");
