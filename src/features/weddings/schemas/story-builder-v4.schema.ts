@@ -67,6 +67,7 @@ const eventSchema = z.object({
   venueName: z.string().max(150).nullable().optional(),
   address: z.string().max(300).nullable().optional(),
   mapUrl: httpsUrlSchema.nullable().optional(),
+  receptionType: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED", "MAIN"]).nullable().optional(),
 }).strict();
 const storyItemSchema = z.object({
   id: z.string().min(1).max(100), title: z.string().min(1).max(150), date: z.string().max(50).optional(),
