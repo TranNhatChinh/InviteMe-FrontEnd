@@ -7,6 +7,8 @@ export type MessageRecipient = {
   groupName?: string | null;
   email?: string | null;
   phone?: string | null;
+  linkedProfileCount?: number;
+  thankYouSendStatus?: string | null;
 };
 
 type RecipientPage<T> = {
