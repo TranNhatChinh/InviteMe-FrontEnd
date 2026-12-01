@@ -82,18 +82,33 @@ export function ReceptionWorkspaceProvider({
   return (
     <RuntimeContext value={workspace.runtime}>
       <QueryClientProvider client={workspace.queryClient}>
-        <ReceptionScopeContext value={workspace.scope}>
-          {reception.data && pathname !== receptionPath(weddingId, receptionId) && (
-            <p className="mb-4 text-sm text-muted-foreground">
-              Tiệc đang chọn:{" "}
-              <Link
-                className="font-semibold text-primary hover:underline"
-                href={receptionPath(weddingId, receptionId)}
-              >
-                {receptionLabels[reception.data.type]}
-              </Link>
-            </p>
-          )}
+        <ReceptionScopeContext
+          value={
+            reception.data
+              ? {
+                  ...workspace.scope,
+                  type: reception.data.type,
+                  startsAt: reception.data.startsAt,
+                  timezone: reception.data.timezone,
+                  venueName: reception.data.venueName,
+                  venueAddress: reception.data.venueAddress,
+                }
+              : workspace.scope
+          }
+        >
+          {reception.data &&
+            pathname !== receptionPath(weddingId, receptionId) &&
+            !pathname.endsWith("/invitations") && (
+              <p className="mb-4 text-sm text-muted-foreground">
+                Tiệc đang chọn:{" "}
+                <Link
+                  className="font-semibold text-primary hover:underline"
+                  href={receptionPath(weddingId, receptionId)}
+                >
+                  {receptionLabels[reception.data.type]}
+                </Link>
+              </p>
+            )}
           {children}
         </ReceptionScopeContext>
       </QueryClientProvider>

@@ -2,7 +2,7 @@
 
 import { use } from "react";
 import { useTranslation } from "react-i18next";
-import { InvitationManagement } from "@/app/_components/invitation-management";
+import { InvitationEntry } from "@/app/_components/invitation-entry";
 import { PermissionGuard } from "@/shared/components/permission-guard";
 import { EmptyState } from "@/shared/feedback/empty-state";
 export default function Page({ params }: { params: Promise<{ weddingId: string }> }) {
@@ -23,7 +23,7 @@ export default function Page({ params }: { params: Promise<{ weddingId: string }
         <p className="max-w-2xl text-sm text-muted-foreground">
           {t("pages.invitations.description")}
         </p>
-        <InvitationManagement weddingId={weddingId} />
+        <InvitationEntry weddingId={weddingId} />
       </section>
     </PermissionGuard>
   );
