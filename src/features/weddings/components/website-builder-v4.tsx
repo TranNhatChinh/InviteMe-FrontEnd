@@ -582,6 +582,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
   const [dropSectionId, setDropSectionId] = useState<string | null>(null);
   const [pageName, setPageName] = useState(""); const [pageSlug, setPageSlug] = useState("");
   const [status, setStatus] = useState(initialSite.status);
+  const [hasUnpublishedChanges, setHasUnpublishedChanges] = useState(initialSite.hasUnpublishedChanges);
   const hasEventsSection = Boolean(doc?.pages.some(page => page.sections.some(section => section.type === "events")));
   const hasCountdownSection = Boolean(doc?.pages.some(page => page.sections.some(section => section.type === "countdown")));
   const hasGiftSection = Boolean(doc?.pages.some(page => page.sections.some(section => section.type === "gift")));
@@ -590,6 +591,10 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
   const giftAccountsQuery = useQuery({ queryKey: ["gift-accounts", weddingId], queryFn: ({ signal }) => getGiftAccounts(api, weddingId, signal), enabled: hasGiftSection, staleTime: 0, refetchOnMount: "always" });
   const templateQuery = useQuery({ queryKey: ["story-templates"], queryFn: () => listStoryTemplates(api), staleTime: 60_000 });
   const mediaLibrary = useQuery({ queryKey: ["wedding-media", weddingId], queryFn: () => listWeddingMedia(api, weddingId), enabled: mediaPickerOpen });
+  useEffect(() => {
+    if (!receptionsQuery.dataUpdatedAt) return;
+    void cache.invalidateQueries({ queryKey: ["website", weddingId] });
+  }, [cache, receptionsQuery.dataUpdatedAt, weddingId]);
   const templateKey = doc?.templateKey;
   const templateVersion = doc?.templateVersion;
   const templateSnapshot = doc?.templateSnapshot;
@@ -721,6 +726,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
     versionRef.current = remote.version;
     setVersion(remote.version);
     setStatus(remote.status);
+    setHasUnpublishedChanges(remote.hasUnpublishedChanges);
     docRef.current = merged.document;
     setDoc(merged.document);
     setMergeConflicts(merged.conflicts);
@@ -734,10 +740,12 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
   }
 
   useEffect(() => {
+    setHasUnpublishedChanges(initialSite.hasUnpublishedChanges);
+    setStatus(initialSite.status);
     if (initialSite.version > versionRef.current) reconcileRemoteSite(initialSite);
     // The website query is the authoritative notification channel; each version is reconciled once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialSite.version, initialSite.document]);
+  }, [initialSite.version, initialSite.document, initialSite.hasUnpublishedChanges, initialSite.status]);
 
   useEffect(() => {
     const sessionKey = `inviteme:builder:${weddingId}:session`;
@@ -1023,7 +1031,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
           const local = docRef.current ?? candidate;
           const merged = mergeStoryDocuments(baseline, local, latest.document);
           baseDocumentRef.current = latest.document; remoteDocumentRef.current = latest.document;
-          versionRef.current = latest.version; setVersion(latest.version); setStatus(latest.status);
+          versionRef.current = latest.version; setVersion(latest.version); setStatus(latest.status); setHasUnpublishedChanges(latest.hasUnpublishedChanges);
           cache.setQueryData(["website", weddingId], latest);
           docRef.current = merged.document; setDoc(merged.document); setMergeConflicts(merged.conflicts);
           const needsSave = !sameDocument(merged.document, latest.document);
@@ -1050,7 +1058,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
       saved = true;
       const savedDocument = isStoryBuilderV4Document(result.document) ? result.document : candidate;
       baseDocumentRef.current = savedDocument; remoteDocumentRef.current = savedDocument;
-      versionRef.current = result.version; setVersion(result.version); setStatus(result.status);
+      versionRef.current = result.version; setVersion(result.version); setStatus(result.status); setHasUnpublishedChanges(result.hasUnpublishedChanges);
       cache.setQueryData(["website", weddingId], result);
       const liveDocument = docRef.current ?? candidate;
       const rebased = sameDocument(liveDocument, candidate)
@@ -1212,7 +1220,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
   }
   async function chooseOtherTemplate() {
     if (busy || conflict || saveState === "saving") return;
-    let currentSite: Website = { ...initialSite, document: docRef.current, version: versionRef.current, status };
+    let currentSite: Website = { ...initialSite, document: docRef.current, version: versionRef.current, status, hasUnpublishedChanges };
     let needsSave = false;
     if (dirtyRef.current && docRef.current) {
       const saved = await persistRef.current(docRef.current, true);
@@ -1277,12 +1285,12 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
       let currentVersion = versionRef.current;
       if (dirtyRef.current) {
         const saved = await saveWebsite(api, weddingId, currentVersion, publishDocument);
-        currentVersion = saved.version; versionRef.current = currentVersion; setVersion(currentVersion); cache.setQueryData(["website", weddingId], saved);
+        currentVersion = saved.version; versionRef.current = currentVersion; setVersion(currentVersion); setStatus(saved.status); setHasUnpublishedChanges(saved.hasUnpublishedChanges); cache.setQueryData(["website", weddingId], saved);
         if (JSON.stringify(docRef.current) !== JSON.stringify(publishDocument)) { setError(t("builderV4.errors.pendingChanges")); return; }
         dirtyRef.current = false; setDirty(false); setSaveState("saved");
       }
       const result = await publishWebsite(api, weddingId, currentVersion);
-      versionRef.current = result.version; setVersion(result.version); setStatus(result.status); cache.setQueryData(["website", weddingId], result);
+      versionRef.current = result.version; setVersion(result.version); setStatus(result.status); setHasUnpublishedChanges(result.hasUnpublishedChanges); cache.setQueryData(["website", weddingId], result);
       setPublishReviewOpen(false);
     } catch (cause) { setError(errText(cause, t)); void cache.invalidateQueries({ queryKey: ["website", weddingId] }); }
     finally { saveInFlight.current = false; setBusy(false); }
@@ -1320,20 +1328,20 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
   }
   async function unpublish() {
     if (!isOwner || busy) return; setBusy(true); setError("");
-    try { const result = await unpublishWebsite(api, weddingId, versionRef.current); versionRef.current = result.version; setVersion(result.version); setStatus(result.status); cache.setQueryData(["website", weddingId], result); }
+    try { const result = await unpublishWebsite(api, weddingId, versionRef.current); versionRef.current = result.version; setVersion(result.version); setStatus(result.status); setHasUnpublishedChanges(result.hasUnpublishedChanges); cache.setQueryData(["website", weddingId], result); }
     catch (cause) { setError(errText(cause, t)); } finally { setBusy(false); }
   }
   async function reloadLatest() {
     const latest = await getWebsite(api, weddingId);
     if (!isStoryBuilderV4Document(latest.document)) { setError(t("builderV4.errors.versionInvalid")); return; }
-    docRef.current = latest.document; baseDocumentRef.current = latest.document; remoteDocumentRef.current = latest.document; setDoc(latest.document); setVersion(latest.version); versionRef.current = latest.version; setStatus(latest.status); setConflict(false); setMergeConflicts([]); setDirty(false); dirtyRef.current = false; setSaveState("saved"); setUndoStack([]); setRedoStack([]);
+    docRef.current = latest.document; baseDocumentRef.current = latest.document; remoteDocumentRef.current = latest.document; setDoc(latest.document); setVersion(latest.version); versionRef.current = latest.version; setStatus(latest.status); setHasUnpublishedChanges(latest.hasUnpublishedChanges); setConflict(false); setMergeConflicts([]); setDirty(false); dirtyRef.current = false; setSaveState("saved"); setUndoStack([]); setRedoStack([]);
     setSelectedPageId(latest.document.pages[0]?.id ?? ""); setSelectedSectionId(latest.document.pages[0]?.sections[0]?.id ?? ""); cache.setQueryData(["website", weddingId], latest);
   }
   function applyRestoredWebsite(result: Website) {
     if (!isStoryBuilderV4Document(result.document)) { setError(t("builderV4.errors.versionInvalid")); return; }
     docRef.current = result.document; baseDocumentRef.current = result.document; remoteDocumentRef.current = result.document;
     versionRef.current = result.version;
-    setDoc(result.document); setVersion(result.version); setStatus(result.status); setConflict(false); setMergeConflicts([]);
+    setDoc(result.document); setVersion(result.version); setStatus(result.status); setHasUnpublishedChanges(result.hasUnpublishedChanges); setConflict(false); setMergeConflicts([]);
     dirtyRef.current = false; setDirty(false); setSaveState("saved"); setError(""); setShowFieldErrors(false);
     setUndoStack([]); setRedoStack([]); setRecoveredRecovery(false);
     setSelectedPageId(result.document.pages[0]?.id ?? ""); setSelectedSectionId(result.document.pages[0]?.sections[0]?.id ?? "");
@@ -1386,7 +1394,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
     const content = section.content;
     const ids = content.eventIds ?? null;
     if (ids) content.events = ids.map(eventId => eventById.get(eventId)).filter((event): event is WeddingEvent => Boolean(event)).map(event => ({
-      id: event.id, title: event.title, timeZoneId: event.timeZoneId,
+      id: event.id, title: event.title, timeZoneId: event.timeZoneId, ...(event.receptionType ? { receptionType: event.receptionType } : {}),
       ...(event.description ? { description: event.description } : {}), ...(event.startsAt ? { startsAt: event.startsAt } : {}),
       ...(event.endsAt ? { endsAt: event.endsAt } : {}), ...(event.venueName ? { venueName: event.venueName } : {}),
       ...(event.address ? { address: event.address } : {}), ...(event.mapUrl ? { mapUrl: event.mapUrl } : {}), sortOrder: event.sortOrder,
@@ -1398,7 +1406,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
   const publishBlockedReason = busy ? t("builderV4.publish.busy", "Website action in progress.") : offline ? t("builderV4.publish.offline", "You're offline. Reconnect before publishing.") : conflict ? t("builderV4.publish.resolveConflict", "Resolve the content conflict before publishing.") : premiumLocked ? t("builderV4.save.premiumLocked", "Your current plan doesn't include this website template.") : premiumUnknown ? t("builderV4.save.premiumUnknown", "Plan access for this Premium template couldn't be verified.") : !recoveryLoaded ? t("builderV4.save.restoring", "Restoring your saved edits on this device.") : "";
   const publishActionDisabled = Boolean(publishBlockedReason);
   const saveActionLabel = saveState === "saving" ? t("builderV4.status.saving") : dirty ? t("builderV4.actions.save") : t("builderV4.actions.saveDone");
-  const saveStatusLabel = offline ? t("builderV4.status.offline") : conflict ? t("builderV4.status.conflict") : saveState === "saving" ? t("builderV4.status.savingWebsite", "Saving website…") : dirty && saveState === "error" ? t("builderV4.status.saveError") : dirty ? t("builderV4.status.dirty") : t("builderV4.status.saved");
+  const saveStatusLabel = offline ? t("builderV4.status.offline") : conflict ? t("builderV4.status.conflict") : saveState === "saving" ? t("builderV4.status.savingWebsite", "Saving website…") : dirty && saveState === "error" ? t("builderV4.status.saveError") : dirty ? t("builderV4.status.dirty") : status === "PUBLISHED" && hasUnpublishedChanges ? t("builderV4.status.needsRepublish") : t("builderV4.status.saved");
   const paletteValue = doc.appearance.paletteId ?? currentTemplate?.config.palettes[0]?.id ?? "";
   const currentGuestExperience: GuestExperienceSettings = {
     tools: doc.appearance.guestExperience?.tools ?? [],
@@ -1511,7 +1519,7 @@ function V4Studio({ weddingId, initialSite, initialDirty, setup, onChooseOtherTe
       }
     }}>
     <header className="z-20 flex h-14 min-h-14 shrink-0 flex-nowrap items-center gap-2 border-b border-border bg-background px-3 sm:gap-3 sm:px-5">
-      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3"><Link href={`/weddings/${encodeURIComponent(weddingId)}`} className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={t("builderV4.actions.exit")}><ArrowLeft className="size-4" /></Link><div className="min-w-0"><div className="flex items-center gap-2"><h1 className="truncate text-sm font-semibold sm:text-base">{setup.name}</h1><span title={status === "PUBLISHED" ? t("builderV4.status.published") : t("builderV4.status.draft")} aria-label={status === "PUBLISHED" ? t("builderV4.status.published") : t("builderV4.status.draft")} className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] max-[420px]:size-2 max-[420px]:rounded-full max-[420px]:p-0 ${status === "PUBLISHED" ? "bg-emerald-50 text-emerald-800" : "bg-muted text-muted-foreground"}`}><span className="max-[420px]:hidden">{status === "PUBLISHED" ? t("builderV4.status.published") : t("builderV4.status.draft")}</span><span aria-hidden="true" className="hidden size-1.5 rounded-full bg-current max-[420px]:inline" /></span></div><p aria-live="polite" className="truncate text-xs text-muted-foreground">{saveStatusLabel}</p></div>
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3"><Link href={`/weddings/${encodeURIComponent(weddingId)}`} className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label={t("builderV4.actions.exit")}><ArrowLeft className="size-4" /></Link><div className="min-w-0"><div className="flex items-center gap-2"><h1 className="truncate text-sm font-semibold sm:text-base">{setup.name}</h1><span title={status === "PUBLISHED" ? t("builderV4.status.published") : t("builderV4.status.draft")} aria-label={status === "PUBLISHED" ? t("builderV4.status.published") : t("builderV4.status.draft")} className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] max-[420px]:size-2 max-[420px]:rounded-full max-[420px]:p-0 ${status === "PUBLISHED" ? "bg-emerald-50 text-emerald-800" : "bg-muted text-muted-foreground"}`}><span className="max-[420px]:hidden">{status === "PUBLISHED" ? t("builderV4.status.published") : t("builderV4.status.draft")}</span><span aria-hidden="true" className="hidden size-1.5 rounded-full bg-current max-[420px]:inline" /></span></div><p aria-live="polite" className={`truncate text-xs ${status === "PUBLISHED" && hasUnpublishedChanges && !dirty ? "text-amber-800" : "text-muted-foreground"}`}>{saveStatusLabel}</p></div>
       </div>
       <div role="group" aria-label={t("builderV4.actions.commonWebsiteActions", "Common website actions")} className="relative flex shrink-0 items-center gap-1 sm:gap-1.5" ref={toolbarActionsRef}>
         <button type="button" aria-label={t("builderV4.actions.undo")} title={`${t("builderV4.actions.undo")} · Ctrl/⌘+Z`} disabled={!undoStack.length || busy} className="hidden size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-35 min-[640px]:inline-flex" onClick={() => history("undo")}><Undo2 className="size-4" /></button>
@@ -2539,12 +2547,23 @@ function WeddingEventPicker({ weddingId, setup, selectedIds, onChange, presenceP
   const [eventTimezone, setEventTimezone] = useState(setup.timeZoneId);
   const [endsAt, setEndsAt] = useState("");
   const [busy, setBusy] = useState(false); const [message, setMessage] = useState("");
-  const rows = events.data ?? [];
   const inputClass = "h-10 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm";
   const receptions = useQuery({ queryKey: receptionKeys.list(weddingId), queryFn: ({ signal }) => listReceptions(api, weddingId, signal), staleTime: 30_000 });
+  const receptionRows: WeddingEvent[] = (receptions.data ?? [])
+    .filter(item => item.status === "ACTIVE" && item.type !== "UNCLASSIFIED")
+    .map((item, index) => ({
+      id: `reception:${item.id}`, title: t(`builderV4.inspector.receptionTypes.${item.type}`),
+      startsAt: item.startsAt, endsAt: item.endsAt, timeZoneId: item.timezone,
+      venueName: item.venueName, address: item.venueAddress, mapUrl: null,
+      sortOrder: 100 + index, receptionType: item.type,
+    }));
+  const rows: WeddingEvent[] = [...(events.data ?? []), ...receptionRows];
   const resetForm = () => { setEditingId(null); setTitle(""); setDescription(""); setStartsAt(""); setEndsAt(""); setEventTimezone(setup.timeZoneId); setVenueName(""); setAddress(""); setMapUrl(""); setFormOpen(false); };
   const beginEdit = (item: WeddingEvent) => { setEditingId(item.id); setTitle(item.title); setDescription(item.description ?? ""); setStartsAt(item.startsAt ?? ""); setEndsAt(item.endsAt ?? ""); setEventTimezone(item.timeZoneId); setVenueName(item.venueName ?? ""); setAddress(item.address ?? ""); setMapUrl(item.mapUrl ?? ""); setFormOpen(true); setMessage(""); };
   const toggle = (eventId: string, checked: boolean) => onChange(checked ? [...new Set([...selectedIds, eventId])] : selectedIds.filter(item => item !== eventId));
+  const missingSelectedIds = events.isSuccess && receptions.isSuccess
+    ? selectedIds.filter(id => !rows.some(item => item.id === id))
+    : [];
   async function saveEvent() {
     if (busy) return;
     setMessage(""); setBusy(true);
@@ -2560,34 +2579,42 @@ function WeddingEventPicker({ weddingId, setup, selectedIds, onChange, presenceP
     finally { setBusy(false); }
   }
   async function removeEvent(item: WeddingEvent) {
-    if (item.id === "main" || !window.confirm(t("builderV4.inspector.deleteEventConfirm", "Delete event “{{title}}”?", { title: item.title }))) return;
+    if (item.id === "main" || item.id.startsWith("reception:") || !window.confirm(t("builderV4.inspector.deleteEventConfirm", "Delete event “{{title}}”?", { title: item.title }))) return;
     setMessage(""); setBusy(true);
     try { await deleteWeddingEvent(api, weddingId, item.id); onChange(selectedIds.filter(id => id !== item.id)); await cache.invalidateQueries({ queryKey: ["wedding-events", weddingId] }); }
     catch (error) { setMessage(errText(error, t)); }
     finally { setBusy(false); }
   }
   return <div className="space-y-3 rounded-xl border border-border p-3">
-    <div><p className="text-sm font-medium">{t("builderV4.inspector.chooseEvents", "Choose events to display")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{t("builderV4.inspector.eventPickerHint", "The main date and venue sync from Wedding Setup. You can add a family ceremony, reception, or gathering.")}</p></div>
+    <div><p className="text-sm font-medium">{t("builderV4.inspector.chooseEvents", "Choose events to display")}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{t("builderV4.inspector.eventPickerHint", "Select configured receptions to keep this schedule linked to Wedding Setup. Custom events remain independent.")}</p></div>
     {events.isPending && <p className="text-xs text-muted-foreground">{t("builderV4.inspector.loadingEvents", "Loading events…")}</p>}
     {events.isError && <div role="alert" className="rounded-lg bg-destructive/5 p-3 text-xs text-destructive">{t("builderV4.inspector.loadEventsFailed", "Could not load events.")} <button type="button" className="underline" onClick={() => void events.refetch()}>{t("builderV4.inspector.retry", "Retry")}</button></div>}
-    <label className="grid gap-1.5 text-xs text-muted-foreground">{t("builderV4.inspector.copyReception")}
-      <select className={inputClass} value="" onChange={event => {
-        const reception = receptions.data?.find(item => item.id === event.target.value);
-        if (!reception) return;
-        resetForm();
-        setTitle(t(`builderV4.inspector.receptionTypes.${reception.type}`));
-        setStartsAt(reception.startsAt ?? ""); setEndsAt(reception.endsAt ?? ""); setEventTimezone(reception.timezone); setVenueName(reception.venueName ?? ""); setAddress(reception.venueAddress ?? "");
-        setFormOpen(true);
-      }}><option value="">{t("builderV4.inspector.chooseReception")}</option>{(receptions.data ?? []).filter(item => item.status === "ACTIVE").map(item => <option key={item.id} value={item.id}>{t("builderV4.inspector.receptionTypes." + item.type)}{item.startsAt ? " · " + new Date(item.startsAt).toLocaleDateString(i18n.language.startsWith("en") ? "en-US" : "vi-VN") : ""}{item.venueName ? " · " + item.venueName : ""}</option>)}</select>
-      <span>{t("builderV4.inspector.copyReceptionHint")}</span>
-    </label>
-    {receptions.isError && <Button type="button" size="sm" variant="outline" onClick={() => void receptions.refetch()}>{t("builderV4.inspector.retry")}</Button>}
-    <div className="space-y-2">{rows.map((item, index) => { const checkboxId = `${checkboxPrefix}-event-${index}`; return <div key={item.id} className="flex items-start gap-3 rounded-lg bg-muted/35 p-3">
+    {receptions.isPending && <p className="text-xs text-muted-foreground">{t("builderV4.inspector.loadingReceptions")}</p>}
+    {receptions.isError && <div role="alert" className="rounded-lg bg-destructive/5 p-3 text-xs text-destructive">{t("builderV4.inspector.loadReceptionsFailed")} <button type="button" className="underline" onClick={() => void receptions.refetch()}>{t("builderV4.inspector.retry", "Retry")}</button></div>}
+    <div className="space-y-2">{rows.map((item, index) => { const checkboxId = `${checkboxPrefix}-event-${index}`; const linkedReception = item.id.startsWith("reception:"); return <div key={item.id} className="flex items-start gap-3 rounded-lg bg-muted/35 p-3">
       <input id={checkboxId} type="checkbox" className="mt-1 accent-primary" checked={selectedIds.includes(item.id)} onChange={event => toggle(item.id, event.target.checked)} />
-      <div className="min-w-0 flex-1"><label htmlFor={checkboxId} className="block cursor-pointer text-sm font-medium">{item.title}{item.id === "main" ? " · Wedding Setup" : ""}</label><span className="mt-1 block text-xs leading-5 text-muted-foreground">{[item.startsAt ? new Date(item.startsAt).toLocaleString(i18n.language.startsWith("en") ? "en-US" : "vi-VN") : "", item.venueName, item.address].filter(Boolean).join(" · ") || t("builderV4.inspector.noEventDetails", "No date or venue yet")}</span></div>
-      {item.id !== "main" && <span className="flex shrink-0 gap-2"><button type="button" className="text-xs text-primary underline" onClick={() => beginEdit(item)}>{t("builderV4.inspector.edit", "Edit")}</button><button type="button" className="text-xs text-destructive underline" onClick={() => void removeEvent(item)}>{t("builderV4.inspector.delete", "Delete")}</button></span>}
+      <div className="min-w-0 flex-1"><label htmlFor={checkboxId} className="block cursor-pointer text-sm font-medium">{item.title}{item.id === "main" ? ` · ${t("builderV4.inspector.weddingSetupSource")}` : ""}</label><span className="mt-1 block text-xs leading-5 text-muted-foreground">{[item.startsAt ? new Date(item.startsAt).toLocaleString(i18n.language.startsWith("en") ? "en-US" : "vi-VN") : "", item.venueName, item.address].filter(Boolean).join(" · ") || t("builderV4.inspector.noEventDetails", "No date or venue yet")}</span>{linkedReception && <span className="mt-1 block text-xs leading-5 text-primary">{t("builderV4.inspector.linkedReceptionHint")}</span>}</div>
+      {!linkedReception && item.id !== "main" && <span className="flex shrink-0 gap-2"><button type="button" className="text-xs text-primary underline" onClick={() => beginEdit(item)}>{t("builderV4.inspector.edit", "Edit")}</button><button type="button" className="text-xs text-destructive underline" onClick={() => void removeEvent(item)}>{t("builderV4.inspector.delete", "Delete")}</button></span>}
     </div>; })}</div>
+    {missingSelectedIds.map((eventId, index) => <div key={eventId} className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50/60 p-3">
+      <input id={`${checkboxPrefix}-missing-${index}`} type="checkbox" className="mt-1 accent-primary" checked onChange={() => toggle(eventId, false)} />
+      <label htmlFor={`${checkboxPrefix}-missing-${index}`} className="cursor-pointer text-xs leading-5 text-amber-950">{t("builderV4.inspector.unavailableSelectedEvent")}</label>
+    </div>)}
     {!formOpen ? <Button type="button" size="sm" variant="outline" onClick={() => { resetForm(); setFormOpen(true); }}><Plus className="mr-1.5 size-3.5" />{t("builderV4.inspector.addEvent", "Add event")}</Button> : <fieldset className="space-y-3 border-t border-border pt-3"><legend className="px-1 text-xs font-semibold">{editingId ? t("builderV4.inspector.editEvent", "Edit event") : t("builderV4.inspector.newEvent", "New event")}</legend><Field label={t("builderV4.inspector.eventTitle", "Event name")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "title")} value={title} onChange={setTitle} placeholder={t("builderV4.placeholders.eventExamples", "Family ceremony, reception…")} /><Field label={t("builderV4.inspector.eventDescription", "Description")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "description")} value={description} multiline onChange={setDescription} /><DateTimeField label={t("builderV4.inspector.eventDate", "Date and time")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "startsAt")} value={startsAt} timeZone={eventTimezone} onChange={value => setStartsAt(value ?? "")} /><Field label={t("builderV4.inspector.venue", "Venue")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "venueName")} value={venueName} onChange={setVenueName} /><Field label={t("builderV4.inspector.address", "Address")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "address")} value={address} onChange={setAddress} /><Field label={t("builderV4.inspector.mapUrl", "HTTPS map link")} presencePath={builderFieldPath(presencePrefix ?? "event", editingId ?? "new", "mapUrl")} value={mapUrl} onChange={setMapUrl} /><div className="flex gap-2"><Button type="button" size="sm" disabled={busy || !title.trim()} onClick={() => void saveEvent()}>{busy ? t("builderV4.save.saving", "Saving…") : t("builderV4.inspector.saveEvent", "Save event")}</Button><Button type="button" size="sm" variant="outline" disabled={busy} onClick={resetForm}>{t("builderV4.actions.cancel")}</Button></div></fieldset>}
+    <details className="rounded-lg border border-border p-3">
+      <summary className="cursor-pointer text-xs font-medium text-muted-foreground">{t("builderV4.inspector.copyReception")}</summary>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("builderV4.inspector.copyReceptionHint")}</p>
+      <label className="mt-2 grid gap-1.5 text-xs text-muted-foreground">{t("builderV4.inspector.chooseReception")}
+        <select className={inputClass} value="" onChange={event => {
+          const reception = receptions.data?.find(item => item.id === event.target.value);
+          if (!reception) return;
+          resetForm();
+          setTitle(t(`builderV4.inspector.receptionTypes.${reception.type}`));
+          setStartsAt(reception.startsAt ?? ""); setEndsAt(reception.endsAt ?? ""); setEventTimezone(reception.timezone); setVenueName(reception.venueName ?? ""); setAddress(reception.venueAddress ?? "");
+          setFormOpen(true);
+        }}><option value="">{t("builderV4.inspector.chooseReception")}</option>{(receptions.data ?? []).filter(item => item.status === "ACTIVE" && item.type !== "UNCLASSIFIED").map(item => <option key={item.id} value={item.id}>{t("builderV4.inspector.receptionTypes." + item.type)}{item.startsAt ? " · " + new Date(item.startsAt).toLocaleDateString(i18n.language.startsWith("en") ? "en-US" : "vi-VN") : ""}{item.venueName ? " · " + item.venueName : ""}</option>)}</select>
+      </label>
+    </details>
     {message && <p role="alert" className="text-xs text-destructive">{message}</p>}
   </div>;
 }
