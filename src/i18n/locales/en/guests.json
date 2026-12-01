@@ -117,6 +117,9 @@
     }
   },
   "checkIn": {
+    "details": "Arrival breakdown",
+    "metricsHint": "Attendance categories can overlap; do not add these cards together.",
+    "refresh": "Refresh",
     "permissionTitle": "Guest reception access required",
     "permissionDescription": "You need permission to manage guest arrivals or view the arrival overview for this wedding.",
     "viewsLabel": "Guest reception views",
@@ -410,6 +413,21 @@
     "saveForGuest": "Save for guest"
   },
   "reception": {
+    "currentReception": "Checking in guests for",
+    "changeReception": "Change reception",
+    "receptionTypes": {
+      "GROOM": "Groom’s reception",
+      "BRIDE": "Bride’s reception",
+      "JOINT": "Joint reception",
+      "UNCLASSIFIED": "Wedding reception"
+    },
+    "capacityReview": "Confirmed reservations have reached capacity",
+    "capacityNumbers": "Capacity: {{maxCapacity}} · Arrived: {{arrived}} · Committed: {{committed}} · Selected: {{requested}}",
+    "capacityHelp": "There is room based on recorded arrivals. Check seating arrangements and enter a reason before confirming again. The server will recheck capacity.",
+    "capacityReason": "Reason for admitting these guests",
+    "pauseReturn": "Keep this screen",
+    "resumeReturn": "Resume automatic return",
+    "returnPaused": "Automatic return paused",
     "errors": {
       "lookup": {
         "network": "Couldn't look up the guest. Check your connection and try again.",

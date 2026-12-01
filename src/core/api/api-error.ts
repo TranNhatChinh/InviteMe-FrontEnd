@@ -38,6 +38,13 @@ export class ApiError extends Error {
     public readonly backendCode?: string,
     public readonly rowIssues: ApiRowIssue[] = [],
     public readonly entitlement?: ApiEntitlement,
+    public readonly capacity?: {
+      maxCapacity: number;
+      arrived: number;
+      committed: number;
+      requested: number;
+      canOverride: boolean;
+    },
   ) {
     super(message);
     this.name = "ApiError";
@@ -132,7 +139,32 @@ export function normalizeHttpError(status: number, body: unknown): ApiError {
       requested: body.requested,
     };
   }
-  return new ApiError(status, code, message, fieldErrors, backendCode, [], entitlement);
+  let capacity: ApiError["capacity"];
+  if (
+    body &&
+    typeof body === "object" &&
+    (backendCode === "CAPACITY_COMMITTED_EXCEEDED" || backendCode === "CAPACITY_EXCEEDED")
+  ) {
+    const values = body as Record<string, unknown>;
+    if (
+      ["maxCapacity", "arrived", "committed", "requested"].every(
+        (key) =>
+          typeof values[key] === "number" &&
+          Number.isSafeInteger(values[key]) &&
+          (values[key] as number) >= 0,
+      ) &&
+      typeof values.canOverride === "boolean"
+    ) {
+      capacity = {
+        maxCapacity: values.maxCapacity as number,
+        arrived: values.arrived as number,
+        committed: values.committed as number,
+        requested: values.requested as number,
+        canOverride: values.canOverride,
+      };
+    }
+  }
+  return new ApiError(status, code, message, fieldErrors, backendCode, [], entitlement, capacity);
 }
 
 export function isAbortError(error: unknown): boolean {

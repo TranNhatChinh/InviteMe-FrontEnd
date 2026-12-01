@@ -4,6 +4,8 @@ import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
 import { SharedGuestQuota } from "@/features/plans";
 
 import { useState } from "react";
+import Link from "next/link";
+import { useLocale } from "@/i18n/language-context";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -49,9 +51,10 @@ export function CheckInWorkspaceClient({
   const { t } = useTranslation("guests");
   const router = useRouter();
   const scope = useReceptionScope();
+  const { language } = useLocale();
   const { can } = usePermission();
   const canManageCheckIn = can("CHECKIN_MANAGE");
-  const canViewOverview = can("RSVP_VIEW");
+  const canViewOverview = canManageCheckIn || can("RSVP_VIEW");
   const [activeView, setActiveView] = useState<CheckInView>(initialView);
 
   if (!canManageCheckIn && !canViewOverview) return <CheckInPermissionFallback />;
@@ -70,6 +73,36 @@ export function CheckInWorkspaceClient({
 
   return (
     <div className="space-y-5">
+      {scope && (
+        <section
+          className="rounded-xl border bg-card p-4"
+          aria-label={t("reception.currentReception")}
+        >
+          <Link
+            href={`/weddings/${encodeURIComponent(weddingId)}/receptions`}
+            className="float-right rounded-lg border px-3 py-2 text-sm"
+          >
+            {t("reception.changeReception")}
+          </Link>
+          <p className="text-xs text-muted-foreground">{t("reception.currentReception")}</p>
+          <h2 className="mt-1 text-lg font-semibold">
+            {t(`reception.receptionTypes.${scope.type ?? "UNCLASSIFIED"}`)}
+          </h2>
+          <p className="mt-1 break-words text-sm text-muted-foreground">
+            {scope.startsAt && Number.isFinite(Date.parse(scope.startsAt)) && (
+              <time dateTime={scope.startsAt}>
+                {new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-US", {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                  timeZone: scope.timezone ?? "Asia/Ho_Chi_Minh",
+                }).format(new Date(scope.startsAt))}
+                {" · "}
+              </time>
+            )}
+            {[scope.venueName, scope.venueAddress].filter(Boolean).join(" · ")}
+          </p>
+        </section>
+      )}
       <SharedGuestQuota weddingId={weddingId} />
       {canManageCheckIn && canViewOverview && (
         <div
@@ -108,7 +141,7 @@ export function CheckInWorkspaceClient({
           </PlanEntitlementGate>
         ) : canManageCheckIn ? (
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">
-            <CheckInDeskWorkspace weddingId={weddingId} />
+            <CheckInDeskWorkspace key={scope?.receptionId ?? weddingId} weddingId={weddingId} />
           </PlanEntitlementGate>
         ) : (
           <CheckInPermissionFallback />

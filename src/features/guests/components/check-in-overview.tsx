@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useRuntime } from "@/core/config/runtime";
 import { ErrorState } from "@/shared/feedback/error-state";
@@ -13,11 +14,29 @@ import { formatNumber } from "@/i18n/format";
 export function CheckInOverview({ weddingId }: { weddingId: string }) {
   const { t } = useTranslation("guests");
   const { language } = useLocale();
-  const { api } = useRuntime();
+  const { api, realtime } = useRuntime();
   const summary = useQuery({
     queryKey: ["check-in-summary", weddingId],
     queryFn: ({ signal }) => getCheckInSummary(api, weddingId, signal),
   });
+  const { refetch } = summary;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void refetch(), 350);
+    };
+    const offChange = realtime.onPlanningChange((change) => {
+      if (["GuestCheckedIn", "GuestCheckInVoided", "PlanningWalkInAdded"].includes(change.type))
+        refresh();
+    });
+    const offResync = realtime.onResync(refresh);
+    return () => {
+      clearTimeout(timer);
+      offChange();
+      offResync();
+    };
+  }, [realtime, refetch]);
 
   if (summary.isPending) return <LoadingState label={t("checkIn.loading")} />;
   if (summary.isError)
@@ -39,16 +58,44 @@ export function CheckInOverview({ weddingId }: { weddingId: string }) {
   return (
     <section className="space-y-6">
       <PageHeader title={t("checkIn.title")} description={t("checkIn.description")} />
-      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {stats.map((item) => (
-          <div key={item.label} className="rounded-xl border bg-card p-4">
-            <dt className="text-sm text-muted-foreground">{item.label}</dt>
-            <dd className="mt-2 text-3xl font-semibold tabular-nums">
-              {formatNumber(item.value, language)}
-            </dd>
-          </div>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
+        <p>{t("checkIn.metricsHint")}</p>
+        <button
+          type="button"
+          className="min-h-10 rounded-lg border px-4"
+          disabled={summary.isFetching}
+          onClick={() => void refetch()}
+        >
+          {t("checkIn.refresh")}
+        </button>
+      </div>
+      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {stats
+          .filter((_, index) => [0, 1, 5, 8].includes(index))
+          .map((item) => (
+            <div key={item.label} className="rounded-xl border bg-card p-4">
+              <dt className="text-sm text-muted-foreground">{item.label}</dt>
+              <dd className="mt-2 text-3xl font-semibold tabular-nums">
+                {formatNumber(item.value, language)}
+              </dd>
+            </div>
+          ))}
       </dl>
+      <details className="rounded-xl border bg-card p-4">
+        <summary className="cursor-pointer font-medium">{t("checkIn.details")}</summary>
+        <dl className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {stats
+            .filter((_, index) => [2, 3, 4, 6, 7].includes(index))
+            .map((item) => (
+              <div key={item.label}>
+                <dt className="text-sm text-muted-foreground">{item.label}</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums">
+                  {formatNumber(item.value, language)}
+                </dd>
+              </div>
+            ))}
+        </dl>
+      </details>
       <section className="space-y-3 rounded-xl border bg-card p-4">
         <h2 className="text-lg font-semibold">{t("checkIn.bySide")}</h2>
         {!data.bySide.length ? (

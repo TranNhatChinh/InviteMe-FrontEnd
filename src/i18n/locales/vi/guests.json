@@ -117,6 +117,9 @@
     }
   },
   "checkIn": {
+    "details": "Chi tiết phân loại khách đã đến",
+    "metricsHint": "Các chỉ số phân loại có thể trùng nhau; không cộng các thẻ thành tổng số khách.",
+    "refresh": "Làm mới",
     "permissionTitle": "Cần quyền truy cập mục đón khách",
     "permissionDescription": "Bạn cần được cấp quyền quản lý quầy đón khách hoặc xem tổng quan khách đã đến trong đám cưới này.",
     "viewsLabel": "Các mục đón khách",
@@ -415,6 +418,21 @@
     "saveForGuest": "Lưu thay khách"
   },
   "reception": {
+    "currentReception": "Đang đón khách cho",
+    "changeReception": "Đổi tiệc",
+    "receptionTypes": {
+      "GROOM": "Tiệc nhà trai",
+      "BRIDE": "Tiệc nhà gái",
+      "JOINT": "Tiệc chung",
+      "UNCLASSIFIED": "Tiệc cưới"
+    },
+    "capacityReview": "Số suất đã xác nhận chạm giới hạn",
+    "capacityNumbers": "Sức chứa: {{maxCapacity}} · Đã đến: {{arrived}} · Đã cam kết: {{committed}} · Đang chọn: {{requested}}",
+    "capacityHelp": "Vẫn còn chỗ theo số người đã đến. Hãy kiểm tra việc bố trí chỗ và nhập lý do trước khi xác nhận tiếp. Máy chủ sẽ kiểm tra lại sức chứa.",
+    "capacityReason": "Lý do tiếp nhận khách",
+    "pauseReturn": "Giữ màn hình",
+    "resumeReturn": "Tiếp tục tự quay lại",
+    "returnPaused": "Đã tạm dừng tự quay lại",
     "errors": {
       "lookup": {
         "network": "Không tra cứu được khách. Kiểm tra kết nối rồi thử lại.",
