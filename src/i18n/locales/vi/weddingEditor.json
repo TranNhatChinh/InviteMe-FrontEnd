@@ -143,6 +143,28 @@
     "previewFailed": "Không tải được ảnh hiện tại. Bạn có thể chọn ảnh mới để thay thế."
   },
   "dashboard": {
+    "chooseWedding": "Đám cưới đang theo dõi",
+    "chooseReception": "Tiệc đang theo dõi",
+    "minutes": "Phút",
+    "lessThanMinute": "Sắp bắt đầu · Còn dưới 1 phút",
+    "retryReception": "Tải lại lịch tiệc",
+    "setupReception": "Thiết lập lịch tiệc",
+    "receptionTimeZone": "Múi giờ: {{zone}}",
+    "receptionTypes": {
+      "GROOM": "Tiệc nhà trai",
+      "BRIDE": "Tiệc nhà gái",
+      "JOINT": "Tiệc chung",
+      "UNCLASSIFIED": "Tiệc cưới"
+    },
+    "receptionStates": {
+      "upcoming": "Tiệc sắp diễn ra",
+      "ongoing": "Tiệc đang diễn ra",
+      "started": "Đã đến giờ bắt đầu",
+      "ended": "Tiệc đã kết thúc",
+      "missing": "Chưa thiết lập thời gian tiệc",
+      "loading": "Đang tải lịch tiệc…",
+      "unavailable": "Chưa tải được lịch tiệc. Vui lòng thử lại."
+    },
     "greeting": {
       "morning": "Chào buổi sáng",
       "afternoon": "Chào buổi chiều",
@@ -162,7 +184,7 @@
     "websiteStatus": "Trạng thái website",
     "ready": "Sẵn sàng",
     "sendInvitations": "Gửi thiệp",
-    "countdown": "Đếm ngược ngày cưới",
+    "countdown": "Đếm ngược đến tiệc",
     "countdownTitle": "Thời khắc thiêng liêng",
     "pastTitle": "Ngày vui đã diễn ra trọn vẹn!",
     "pastDescription": "Hãy tiếp tục gửi lời cảm ơn và lưu giữ khoảnh khắc.",
@@ -530,7 +552,12 @@
       "unavailableSelectedEvent": "Lịch này không còn tồn tại trong Setup. Bỏ chọn để xóa khỏi lịch website.",
       "receptionEvent": "Tiệc cưới",
       "copyReceptionHint": "Tạo một sự kiện riêng bằng cách sao chép thông tin tiệc tại thời điểm này. Các lần sửa tiệc sau đó sẽ không tự đồng bộ.",
-      "receptionTypes": {"GROOM":"Tiệc nhà trai","BRIDE":"Tiệc nhà gái","JOINT":"Tiệc chung","UNCLASSIFIED":"Tiệc cũ"},
+      "receptionTypes": {
+        "GROOM": "Tiệc nhà trai",
+        "BRIDE": "Tiệc nhà gái",
+        "JOINT": "Tiệc chung",
+        "UNCLASSIFIED": "Tiệc cũ"
+      },
       "eventPickerHint": "Chọn trực tiếp tiệc đã thiết lập để lịch tự đồng bộ ngày giờ và địa điểm. Sự kiện riêng bạn tạo sẽ được quản lý độc lập.",
       "loadingEvents": "Đang tải lịch trình…",
       "loadEventsFailed": "Không tải được lịch trình.",

@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -8,68 +8,31 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Armchair,
-  CalendarDays,
   ClipboardList,
   Flower2,
-  MapPin,
   PencilLine,
   ScanLine,
   Send,
   Users,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { getWeddingSetup } from "../api/wedding.api";
 import { weddingKeys } from "../api/wedding.keys";
+// eslint-disable-next-line architecture/boundaries -- Reuse account identity to share the dashboard reception selection.
+import { useCurrentUser } from "@/features/auth";
+import { useDashboardReception } from "../hooks/use-dashboard-reception";
+import { OverviewReceptionHeader, OverviewReceptionSchedule } from "./overview-reception-schedule";
+import { OverviewWebsiteCard } from "./overview-website-card";
 import { resolveWeddingMediaUrl } from "./wedding-cover-uploader";
-import { useLocale } from "@/i18n/language-context";
-import { formatDate } from "@/i18n/format";
 
-function formatWeddingDate(
-  value: string | null,
-  timeZone: string,
-  language: "vi" | "en",
-  t: (key: string) => string,
-) {
-  if (!value) return t("notSet");
-  return formatDate(value, language, { dateStyle: "long", timeStyle: "short", timeZone });
-}
-
-function weddingStatusLabel(status: string, t: (key: string) => string) {
-  if (status === "DRAFT") return t("statusDraft");
-  if (status === "PUBLISHED") return t("statusPublished");
-  return status;
-}
-
-function OverviewDetail({
-  icon: Icon,
-  label,
-  value,
-  detail,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-  detail?: string;
-}) {
-  return (
-    <article className="rounded-2xl border border-[#e8ddd2] bg-white/80 p-5 shadow-sm sm:p-6">
-      <span className="mb-4 flex size-10 items-center justify-center rounded-xl bg-[#f6ece8] text-[#8b5960]">
-        <Icon className="size-5" aria-hidden="true" />
-      </span>
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        {label}
-      </p>
-      <p className="mt-2 break-words font-medium leading-6 text-[#49383a]">{value}</p>
-      {detail && (
-        <p className="mt-1 break-words text-sm leading-5 text-muted-foreground">{detail}</p>
-      )}
-    </article>
-  );
-}
+const subscribeOverviewClock = (callback: () => void) => {
+  const id = setInterval(callback, 60_000);
+  return () => clearInterval(id);
+};
+const getOverviewClock = () => Math.floor(Date.now() / 60_000) * 60_000;
 
 function WeddingOverviewSkeleton() {
   const { t } = useTranslation("weddings");
@@ -114,11 +77,13 @@ function WeddingOverviewSkeleton() {
 
 export function WeddingOverview({ weddingId }: { weddingId: string }) {
   const { t } = useTranslation("weddings");
-  const { language } = useLocale();
   const [coverFailed, setCoverFailed] = useState(false);
   const searchParams = useSearchParams();
   const { api } = useRuntime();
   const { can, access } = usePermission();
+  const { user } = useCurrentUser();
+  const now = useSyncExternalStore(subscribeOverviewClock, getOverviewClock, () => null);
+  const reception = useDashboardReception(weddingId, user?.id ?? user?.email, now);
   const canEditSetup = access?.isOwner === true && can("WEDDING_EDIT");
   const wedding = useQuery({
     queryKey: weddingKeys.detail(weddingId),
@@ -198,15 +163,12 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
             <h1 className="mt-5 break-words font-display text-3xl leading-tight tracking-tight text-[#49383a] sm:text-4xl lg:text-[2.75rem]">
               {data.name}
             </h1>
-            <div className="mt-6 space-y-3 border-l-2 border-[#d8b7ad] pl-4">
-              <p className="flex items-start gap-3 text-sm leading-6 text-[#604e4f] sm:text-base">
-                <CalendarDays className="mt-1 size-4 shrink-0 text-[#986d70]" aria-hidden="true" />
-                {formatWeddingDate(data.eventDateTime, data.timeZoneId, language, t)}
-              </p>
-              <p className="flex items-start gap-3 text-sm leading-6 text-[#604e4f] sm:text-base">
-                <MapPin className="mt-1 size-4 shrink-0 text-[#986d70]" aria-hidden="true" />
-                {data.venueName || t("venueNotSet")}
-              </p>
+            <div className="mt-6">
+              <OverviewReceptionHeader
+                reception={reception}
+                weddingId={weddingId}
+                canEdit={canEditSetup}
+              />
             </div>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               {canEditSetup && (
@@ -259,40 +221,17 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#e8ddd2] pb-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#8b5960]">
-            {t("savedInformation")}
-          </p>
-          <h2 className="mt-1 font-display text-2xl tracking-tight text-[#49383a]">
-            {t("weddingDetails")}
-          </h2>
-        </div>
-        <span className="rounded-full border border-[#e8ddd2] bg-white/75 px-3 py-1.5 text-xs font-medium text-muted-foreground">
-          {t("weddingStatus", { status: weddingStatusLabel(data.status, t) })}
-        </span>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <OverviewDetail
-          icon={CalendarDays}
-          label={t("eventDateTime")}
-          value={formatWeddingDate(data.eventDateTime, data.timeZoneId, language, t)}
-          detail={t("timeZone", { zone: data.timeZoneId })}
-        />
-        <OverviewDetail
-          icon={MapPin}
-          label={t("venue")}
-          value={data.venueName || t("notSet")}
-          detail={data.venueAddress || t("addressNotSet")}
-        />
-        <OverviewDetail
-          icon={ArrowUpRight}
-          label={t("plannedUrl")}
-          value={`/wedding/${data.slug}`}
-          detail={t("publicPageMustBePublished")}
-        />
-      </div>
+      <OverviewReceptionSchedule
+        reception={reception}
+        weddingId={weddingId}
+        canEdit={canEditSetup}
+      />
+      <OverviewWebsiteCard
+        key={weddingId}
+        weddingId={weddingId}
+        slug={data.slug}
+        isOwner={access?.isOwner === true}
+      />
       {!access?.isOwner && access && (
         <section className="space-y-5 rounded-2xl border border-[#e8ddd2] bg-white/80 p-5 sm:p-6">
           <div>
@@ -310,7 +249,7 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
                   return (
                     <Link
                       key={area.slug}
-                      href={`/weddings/${encodeURIComponent(weddingId)}/${area.slug}`}
+                      href={`${reception.base}/${area.slug}`}
                       className="group rounded-xl border border-[#eee5de] bg-[#fffdfa] p-4 transition hover:border-[#cdb6a5] hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span className="flex size-10 items-center justify-center rounded-lg bg-[#f6ece8] text-[#8b5960]">
