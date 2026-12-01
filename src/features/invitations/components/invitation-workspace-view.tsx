@@ -11,6 +11,7 @@ import {
   LoaderCircle,
   Mail,
   MessageSquareText,
+  Plus,
   RefreshCw,
   Send,
   Sparkles,
@@ -24,12 +25,14 @@ import { formatNumber } from "@/i18n/format";
 import { MessageRecipientPicker } from "@/shared/components/message-recipient-picker";
 import { MAX_MESSAGE_RECIPIENTS, type MessageRecipient } from "@/shared/lib/message-recipients";
 import { Button, buttonVariants } from "@/shared/ui/button";
+import { SmsTemplateEditor } from "./sms-template-editor";
 import {
   countSmsSegments,
   MAX_SMS_SEGMENTS,
   MAX_SMS_UNICODE_UNITS,
   PREFERRED_SMS_SEGMENTS,
 } from "../utils/sms-segments";
+import { hasSmsTemplateTokens, toPersonalizedSmsTemplate, type SmsTemplateValues } from "../utils/sms-template";
 import type {
   InvitationBatch,
   InvitationChannel,
@@ -138,6 +141,32 @@ type Props = {
 
 type Pane = "COMPOSE" | "PREVIEW" | "RECIPIENTS";
 
+function renderSmsPreviewContent(content: string, rsvpLink: string, defaultLabel: string) {
+  const linkIndex = content.lastIndexOf(rsvpLink);
+  if (linkIndex < 0) return content;
+  const beforeLink = content.slice(0, linkIndex);
+  const lineBreak = beforeLink.lastIndexOf("\n");
+  const ctaPrefix = beforeLink.slice(lineBreak + 1);
+  const prose = beforeLink.slice(0, lineBreak < 0 ? beforeLink.length : lineBreak).replace(/\n$/, "");
+  const label = ctaPrefix.replace(/^[\s.,;—-]+/, "").replace(/[:：]\s*$/, "").trim() || defaultLabel;
+  const afterLink = content.slice(linkIndex + rsvpLink.length);
+  return (
+    <>
+      {prose && <span className="whitespace-pre-wrap">{prose}{"\n"}</span>}
+      <a
+        href={rsvpLink}
+        target="_blank"
+        rel="noreferrer"
+        className="my-1 inline-flex max-w-full flex-col items-start rounded-xl bg-primary px-3 py-1.5 font-medium text-primary-foreground underline-offset-2 hover:underline"
+      >
+        {label}
+        <span className="max-w-full break-all text-[10px] font-normal opacity-90">{rsvpLink}</span>
+      </a>
+      {afterLink && <span className="whitespace-pre-wrap">{afterLink}</span>}
+    </>
+  );
+}
+
 export function InvitationWorkspaceView(props: Props) {
   const { t } = useTranslation("invitations");
   const { t: tPlans } = useTranslation("plans");
@@ -159,6 +188,18 @@ export function InvitationWorkspaceView(props: Props) {
   const emailReadyCount = selectedRecipients.filter((guest) => Boolean(guest.email?.trim())).length;
   const smsReadyCount = selectedRecipients.filter((guest) => Boolean(guest.phone?.trim())).length;
   const smsEstimate = countSmsSegments(props.smsContent);
+  const smsTemplateMode = hasSmsTemplateTokens(props.smsContent);
+  const smsTemplateValues: SmsTemplateValues | undefined = props.preview?.smsTemplateValues
+    ? {
+        GuestName: props.preview.smsTemplateValues.guestName,
+        CoupleNames: props.preview.smsTemplateValues.coupleNames,
+        WeddingTitle: props.preview.smsTemplateValues.weddingTitle,
+        ReceptionName: props.preview.smsTemplateValues.receptionName,
+        EventDateTime: props.preview.smsTemplateValues.eventDateTime,
+        VenueName: props.preview.smsTemplateValues.venueName,
+        VenueAddress: props.preview.smsTemplateValues.venueAddress,
+      }
+    : undefined;
   const smsCopyLimit =
     props.smsPreflight?.recommendedCopyLimit ?? props.draft?.smsCopyLimit ?? MAX_SMS_UNICODE_UNITS;
   const previewSmsSegments = props.preview
@@ -400,7 +441,7 @@ export function InvitationWorkspaceView(props: Props) {
                   <div className="grid min-w-0 gap-2">
                     <details className="w-full min-w-0 rounded-lg bg-primary/5 px-3 py-2">
                       <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-medium marker:hidden">
-                        <Sparkles className="size-3.5 text-primary-hover" />
+                        <Sparkles aria-hidden="true" className="size-3.5 text-primary-hover" />
                         {t("aiInstructions")}
                       </summary>
                       <textarea
@@ -435,7 +476,7 @@ export function InvitationWorkspaceView(props: Props) {
                       {props.generatePending ? (
                         <LoaderCircle className="animate-spin" />
                       ) : (
-                        <Sparkles />
+                        <Sparkles aria-hidden="true" />
                       )}
                       {t("generateEmailWithAi")}
                     </Button>
@@ -453,47 +494,87 @@ export function InvitationWorkspaceView(props: Props) {
                 </>
               ) : (
                 <>
-                  <label className="block space-y-1.5 text-sm font-medium">
-                    <span className="flex items-center justify-between gap-3">
-                      <span>{t("smsContent")}</span>
-                      <span className={`text-xs font-normal ${props.smsContent.length > smsCopyLimit ? "text-amber-800" : "text-muted-foreground"}`}>
-                        {t("smsUtf16Counter", { current: props.smsContent.length, limit: smsCopyLimit })}
-                      </span>
-                    </span>
-                    <textarea
-                      className="min-h-36 w-full resize-y rounded-lg border bg-background p-3 font-normal leading-relaxed outline-none transition focus-visible:ring-2 focus-visible:ring-ring"
-                      maxLength={10000}
-                      disabled={props.generateSmsPending}
-                      value={props.smsContent}
-                      onChange={(event) => props.onUpdateField("smsContent", event.target.value)}
-                      placeholder={t("smsContentPlaceholder")}
-                    />
-                  </label>
-                  <div
-                    className={`text-right text-xs ${smsEstimate.segments > MAX_SMS_SEGMENTS ? "text-destructive" : smsEstimate.segments > PREFERRED_SMS_SEGMENTS ? "text-amber-800" : "text-muted-foreground"}`}
-                    aria-live="polite"
-                  >
-                    {t("smsDraftSegments", {
-                      units: smsEstimate.units,
-                      encoding: smsEstimate.encoding,
-                      segments: smsEstimate.segments,
-                    })}
-                    {smsEstimate.segments > MAX_SMS_SEGMENTS
-                      ? ` · ${t("smsOverLimit")}`
-                      : smsEstimate.segments > PREFERRED_SMS_SEGMENTS
-                        ? ` · ${t("smsDraftPreferredLimit")}`
-                        : ""}
-                  </div>
-                  {props.smsContent.length > smsCopyLimit && (
-                    <p role="status" className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-950">
-                      {t("smsCopyWillBeShortened", { limit: smsCopyLimit })}
-                    </p>
+                  {smsTemplateMode ? (
+                    <>
+                      <div className="grid min-w-0 gap-1 sm:flex sm:items-center sm:justify-between sm:gap-3">
+                        <span className="text-sm font-medium">{t("smsContent")}</span>
+                        {props.preview && (
+                          <span className={`inline-flex max-w-full flex-wrap items-center gap-x-1 rounded-full px-2.5 py-1 text-xs ${hasSmsOverLimit ? "bg-destructive/10 text-destructive" : hasSmsPreferredLimit ? "bg-amber-50 text-amber-900" : "bg-muted text-muted-foreground"}`}>
+                            {t("smsCurrentGuestLength", {
+                              name: props.preview.recipientName,
+                              units: props.preview.smsUnits ?? 0,
+                              encoding: props.preview.smsEncoding ?? "UCS-2",
+                              segments: props.preview.smsSegments ?? 0,
+                            })}
+                          </span>
+                        )}
+                      </div>
+                      <SmsTemplateEditor
+                        value={props.smsContent}
+                        onChange={(value) => props.onUpdateField("smsContent", value)}
+                        sampleValues={smsTemplateValues}
+                        defaultButtonLabel={t("smsRsvpButtonDefault")}
+                        disabled={props.generateSmsPending || props.savePending}
+                      />
+                      {!props.preview && (
+                        <p className="text-xs text-muted-foreground">{t("smsSelectGuestLength")}</p>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <label className="block space-y-1.5 text-sm font-medium">
+                        <span className="flex items-center justify-between gap-3">
+                          <span>{t("smsContent")}</span>
+                          <span className={`text-xs font-normal ${props.smsContent.length > smsCopyLimit ? "text-amber-800" : "text-muted-foreground"}`}>
+                            {t("smsUtf16Counter", { current: props.smsContent.length, limit: smsCopyLimit })}
+                          </span>
+                        </span>
+                        <textarea
+                          className="min-h-36 w-full resize-y rounded-lg border bg-background p-3 font-normal leading-relaxed outline-none transition focus-visible:ring-2 focus-visible:ring-ring"
+                          maxLength={10000}
+                          disabled={props.generateSmsPending}
+                          value={props.smsContent}
+                          onChange={(event) => props.onUpdateField("smsContent", event.target.value)}
+                          placeholder={t("smsContentPlaceholder")}
+                        />
+                      </label>
+                      <div
+                        className={`text-right text-xs ${smsEstimate.segments > MAX_SMS_SEGMENTS ? "text-destructive" : smsEstimate.segments > PREFERRED_SMS_SEGMENTS ? "text-amber-800" : "text-muted-foreground"}`}
+                        aria-live="polite"
+                      >
+                        {t("smsDraftSegments", {
+                          units: smsEstimate.units,
+                          encoding: smsEstimate.encoding,
+                          segments: smsEstimate.segments,
+                        })}
+                        {smsEstimate.segments > MAX_SMS_SEGMENTS
+                          ? ` · ${t("smsDraftOverLimit")}`
+                          : smsEstimate.segments > PREFERRED_SMS_SEGMENTS
+                            ? ` · ${t("smsDraftPreferredLimit")}`
+                            : ""}
+                      </div>
+                      {props.smsContent.length > smsCopyLimit && (
+                        <p role="status" className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-950">
+                          {t("smsCopyWillBeShortened")}
+                        </p>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-9 justify-center"
+                        disabled={props.generateSmsPending || props.savePending}
+                        onClick={() => props.onUpdateField("smsContent", toPersonalizedSmsTemplate(props.smsContent, t("smsRsvpButtonDefault")))}
+                      >
+                        <Plus />
+                        {t("smsEnablePersonalization")}
+                      </Button>
+                    </>
                   )}
                   <p className="text-xs text-muted-foreground">{t("smsAiCopyLimit")}</p>
                   <div className="grid min-w-0 gap-2">
                     <details className="w-full min-w-0 rounded-lg bg-primary/5 px-3 py-2">
                       <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-medium marker:hidden">
-                        <Sparkles className="size-3.5 text-primary-hover" />
+                        <Sparkles aria-hidden="true" className="size-3.5 text-primary-hover" />
                         {t("aiInstructions")}
                       </summary>
                       <textarea
@@ -523,9 +604,9 @@ export function InvitationWorkspaceView(props: Props) {
                       }}
                     >
                       {props.generateSmsPending ? (
-                        <LoaderCircle className="animate-spin" />
+                          <LoaderCircle aria-hidden="true" className="animate-spin" />
                       ) : (
-                        <Sparkles />
+                          <Sparkles aria-hidden="true" />
                       )}
                       {t("generateSmsSuggestion")}
                     </Button>
@@ -691,7 +772,9 @@ export function InvitationWorkspaceView(props: Props) {
                 </div>
                 <div className="flex min-h-[19rem] flex-col justify-end bg-white px-1 pb-2 pt-4">
                   <p className="max-w-[94%] whitespace-pre-wrap break-words rounded-2xl rounded-bl-sm bg-slate-100 px-3 py-2.5 text-[13px] leading-relaxed text-slate-900">
-                    {props.preview.smsContent}
+                    {smsTemplateMode && props.preview.smsTemplateValues
+                      ? renderSmsPreviewContent(props.preview.smsContent, props.preview.rsvpLink, t("smsRsvpButtonDefault"))
+                      : props.preview.smsContent}
                   </p>
                   <p
                     className={`mt-2 text-[11px] ${hasSmsOverLimit ? "text-destructive" : hasSmsPreferredLimit ? "text-amber-800" : "text-muted-foreground"}`}

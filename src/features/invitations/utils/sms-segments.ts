@@ -2,7 +2,7 @@ const GSM_BASIC = new Set(Array.from("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩ�
 const GSM_EXTENSION = new Set(Array.from("\f^{}\\[~]|€"));
 
 export const PREFERRED_SMS_SEGMENTS = 3;
-export const MAX_SMS_SEGMENTS = 5;
+export const MAX_SMS_SEGMENTS = 6;
 export const MAX_SMS_UNICODE_UNITS = MAX_SMS_SEGMENTS * 67;
 
 export function countSmsSegments(content: string) {
