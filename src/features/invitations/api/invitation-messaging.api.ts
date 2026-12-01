@@ -11,7 +11,7 @@ export const invitationDraftSchema = z.object({
   smsContent: z.string(),
   smsUsedFallback: z.boolean(),
   smsCopyWasShortened: z.boolean().optional(),
-  smsCopyLimit: z.number().int().min(0).max(60).optional(),
+  smsCopyLimit: z.number().int().min(0).max(268).optional(),
 });
 export const invitationPreviewSchema = z.object({
   guestId: z.string(),
@@ -31,7 +31,7 @@ export const invitationPreviewSchema = z.object({
 });
 export const invitationSmsPreflightSchema = z.object({
   recipientCount: z.number().int().nonnegative(),
-  recommendedCopyLimit: z.number().int().min(0).max(60),
+  recommendedCopyLimit: z.number().int().min(0).max(268),
   maximumSegments: z.number().int().nonnegative(),
   shortenedCount: z.number().int().nonnegative(),
   unsendableCount: z.number().int().nonnegative(),

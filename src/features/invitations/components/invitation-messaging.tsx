@@ -312,7 +312,7 @@ export function InvitationMessaging({
       setReviewedPreview(null);
       setSaveMessage(
         next.smsCopyWasShortened
-          ? t("smsGeneratedShortened", { limit: next.smsCopyLimit ?? 60 })
+          ? t("smsGeneratedShortened", { limit: next.smsCopyLimit ?? 268 })
           : t("smsGeneratedEmailUnchanged"),
       );
       void queryClient.invalidateQueries({
