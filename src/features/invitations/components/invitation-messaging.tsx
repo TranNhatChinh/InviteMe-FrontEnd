@@ -32,6 +32,7 @@ import {
 import { z } from "zod";
 import { useTranslation } from "react-i18next";
 import { MAX_SMS_UNICODE_UNITS } from "../utils/sms-segments";
+import { hasSmsTemplateTokens, isValidSmsTemplate } from "../utils/sms-template";
 // eslint-disable-next-line architecture/boundaries -- Invitation batch controls use the wedding plan's email and SMS quotas.
 import { useWeddingPlan } from "@/features/plans";
 import { useLocale } from "@/i18n/language-context";
@@ -133,8 +134,11 @@ function validateTemplate(
   )
     errors.push(t("validation.emailCopyRules"));
   if (!smsContent.trim() || smsContent.length > 10000) errors.push(t("validation.smsLength"));
-  if (/\{\{|\}\}|https?:\/\/|<[^>]*>|\bQR\b|mã QR/i.test(smsContent))
+  if (hasSmsTemplateTokens(smsContent)) {
+    if (!isValidSmsTemplate(smsContent)) errors.push(t("validation.smsTemplateRules"));
+  } else if (/\{\{|\}\}|https?:\/\/|<[^>]*>|\bQR\b|mã QR/i.test(smsContent)) {
     errors.push(t("validation.smsCopyRules"));
+  }
   return [...new Set(errors)];
 }
 
@@ -331,7 +335,6 @@ export function InvitationMessaging({
       });
     },
     onError: async (error) => {
-      setSaveMessage(friendlyError(error, t));
       if (error instanceof ApiError && error.status === 409) {
         const latest = await queryClient.fetchQuery({
           queryKey: draftKey(weddingId),
@@ -706,7 +709,10 @@ export function InvitationMessaging({
           testError={testMutation.error ? friendlyError(testMutation.error, t) : ""}
           onUpdateField={updateField}
           onGenerateEmail={() => generateMutation.mutate()}
-          onGenerateSms={() => generateSmsMutation.mutate()}
+          onGenerateSms={() => {
+            setSaveMessage("");
+            generateSmsMutation.mutate();
+          }}
           onSendTest={() => testMutation.mutate()}
           composeChannel={composeChannel}
           onComposeChannelChange={setComposeChannel}

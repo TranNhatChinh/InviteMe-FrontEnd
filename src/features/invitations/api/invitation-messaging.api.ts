@@ -29,6 +29,15 @@ export const invitationPreviewSchema = z.object({
   smsUnits: z.number().int().nonnegative().optional(),
   smsSegments: z.number().int().nonnegative().optional(),
   smsCopyWasShortened: z.boolean().optional(),
+  smsTemplateValues: z.object({
+    guestName: z.string(),
+    coupleNames: z.string(),
+    weddingTitle: z.string(),
+    receptionName: z.string().nullable(),
+    eventDateTime: z.string().nullable(),
+    venueName: z.string().nullable(),
+    venueAddress: z.string().nullable(),
+  }).nullable().optional(),
 });
 export const invitationSmsPreflightSchema = z.object({
   recipientCount: z.number().int().nonnegative(),
