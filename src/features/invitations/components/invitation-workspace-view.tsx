@@ -24,7 +24,12 @@ import { formatNumber } from "@/i18n/format";
 import { MessageRecipientPicker } from "@/shared/components/message-recipient-picker";
 import { MAX_MESSAGE_RECIPIENTS, type MessageRecipient } from "@/shared/lib/message-recipients";
 import { Button, buttonVariants } from "@/shared/ui/button";
-import { countSmsSegments } from "../utils/sms-segments";
+import {
+  countSmsSegments,
+  MAX_SMS_SEGMENTS,
+  MAX_SMS_UNICODE_UNITS,
+  PREFERRED_SMS_SEGMENTS,
+} from "../utils/sms-segments";
 import type {
   InvitationBatch,
   InvitationChannel,
@@ -154,12 +159,16 @@ export function InvitationWorkspaceView(props: Props) {
   const emailReadyCount = selectedRecipients.filter((guest) => Boolean(guest.email?.trim())).length;
   const smsReadyCount = selectedRecipients.filter((guest) => Boolean(guest.phone?.trim())).length;
   const smsEstimate = countSmsSegments(props.smsContent);
-  const smsCopyLimit = props.smsPreflight?.recommendedCopyLimit ?? props.draft?.smsCopyLimit ?? 268;
+  const smsCopyLimit =
+    props.smsPreflight?.recommendedCopyLimit ?? props.draft?.smsCopyLimit ?? MAX_SMS_UNICODE_UNITS;
   const previewSmsSegments = props.preview
     ? (props.preview.smsSegments ?? countSmsSegments(props.preview.smsContent).segments)
     : undefined;
-  const hasSmsOverLimit = previewSmsSegments !== undefined && previewSmsSegments > 4;
-  const hasSmsPreferredLimit = previewSmsSegments === 4;
+  const hasSmsOverLimit = previewSmsSegments !== undefined && previewSmsSegments > MAX_SMS_SEGMENTS;
+  const hasSmsPreferredLimit =
+    previewSmsSegments !== undefined &&
+    previewSmsSegments > PREFERRED_SMS_SEGMENTS &&
+    previewSmsSegments <= MAX_SMS_SEGMENTS;
   const sendAllowed = props.canSend && !(props.channels.includes("SMS") && hasSmsOverLimit);
   const queueing = props.sendPending;
   const activeChannelQuota = props.quotaIssue?.quota;
@@ -461,7 +470,7 @@ export function InvitationWorkspaceView(props: Props) {
                     />
                   </label>
                   <div
-                    className={`text-right text-xs ${smsEstimate.segments > 4 ? "text-destructive" : smsEstimate.segments === 4 ? "text-amber-800" : "text-muted-foreground"}`}
+                    className={`text-right text-xs ${smsEstimate.segments > MAX_SMS_SEGMENTS ? "text-destructive" : smsEstimate.segments > PREFERRED_SMS_SEGMENTS ? "text-amber-800" : "text-muted-foreground"}`}
                     aria-live="polite"
                   >
                     {t("smsDraftSegments", {
@@ -469,9 +478,9 @@ export function InvitationWorkspaceView(props: Props) {
                       encoding: smsEstimate.encoding,
                       segments: smsEstimate.segments,
                     })}
-                    {smsEstimate.segments > 4
+                    {smsEstimate.segments > MAX_SMS_SEGMENTS
                       ? ` · ${t("smsOverLimit")}`
-                      : smsEstimate.segments === 4
+                      : smsEstimate.segments > PREFERRED_SMS_SEGMENTS
                         ? ` · ${t("smsDraftPreferredLimit")}`
                         : ""}
                   </div>
@@ -973,7 +982,9 @@ export function InvitationWorkspaceView(props: Props) {
                       {t("smsResolveShortened", { count: props.smsPreflight.shortenedCount })}
                     </p>
                   )}
-                  {props.smsPreflight.maximumSegments === 4 && props.smsPreflight.unsendableCount === 0 && (
+                  {props.smsPreflight.maximumSegments > PREFERRED_SMS_SEGMENTS &&
+                    props.smsPreflight.maximumSegments <= MAX_SMS_SEGMENTS &&
+                    props.smsPreflight.unsendableCount === 0 && (
                     <p className="mt-1 text-amber-900">{t("smsPreferredLimit")}</p>
                   )}
                   {props.smsPreflight.unsendableCount > props.smsPreflight.shortenedCount && (
@@ -1252,7 +1263,9 @@ export function InvitationWorkspaceView(props: Props) {
                         {t("smsShortenedRecipients", { count: props.smsPreflight.shortenedCount })}
                       </p>
                     )}
-                    {props.smsPreflight.maximumSegments === 4 && props.smsPreflight.unsendableCount === 0 && (
+                    {props.smsPreflight.maximumSegments > PREFERRED_SMS_SEGMENTS &&
+                      props.smsPreflight.maximumSegments <= MAX_SMS_SEGMENTS &&
+                      props.smsPreflight.unsendableCount === 0 && (
                       <p className="mt-1 text-amber-900">{t("smsPreferredLimit")}</p>
                     )}
                     {props.smsPreflight.unsendableCount > 0 && (

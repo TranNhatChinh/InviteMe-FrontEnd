@@ -2,7 +2,7 @@
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { invitationStorageScope } from "@/shared/lib/invitation-scope";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Clock3, History, LoaderCircle, RefreshCw } from "lucide-react";
 import { ApiError } from "@/core/api/api-error";
@@ -31,6 +31,7 @@ import {
 } from "@/shared/lib/message-recipients";
 import { z } from "zod";
 import { useTranslation } from "react-i18next";
+import { MAX_SMS_UNICODE_UNITS } from "../utils/sms-segments";
 // eslint-disable-next-line architecture/boundaries -- Invitation batch controls use the wedding plan's email and SMS quotas.
 import { useWeddingPlan } from "@/features/plans";
 import { useLocale } from "@/i18n/language-context";
@@ -192,6 +193,7 @@ export function InvitationMessaging({
   const [conflictDraft, setConflictDraft] = useState<InvitationDraft | null>(null);
   const [saveMessage, setSaveMessage] = useState("");
   const [previewGuestId, setPreviewGuestId] = useState("");
+  const previewAutoSelectedFor = useRef("");
   const [composeChannel, setComposeChannel] = useState<InvitationChannel>("EMAIL");
   const [recipientMode, setRecipientMode] = useState<"GUESTS" | "GROUP">("GUESTS");
   const [groupId, setGroupId] = useState("");
@@ -250,6 +252,15 @@ export function InvitationMessaging({
       })),
     [recipientsQuery.data],
   );
+  useEffect(() => {
+    if (!canViewGuests || !recipientsQuery.isSuccess || previewAutoSelectedFor.current === weddingId)
+      return;
+    previewAutoSelectedFor.current = weddingId;
+    const currentRecipientExists = allRecipients.some((recipient) => recipient.id === previewGuestId);
+    if (currentRecipientExists) return;
+    const sampleRecipient = allRecipients.find((recipient) => recipient.email?.trim()) ?? allRecipients[0];
+    setPreviewGuestId(sampleRecipient?.id ?? "");
+  }, [allRecipients, canViewGuests, previewGuestId, recipientsQuery.isSuccess, weddingId]);
   const smsPreflightQuery = useQuery({
     queryKey: [
       "invitation-messaging",
@@ -312,7 +323,7 @@ export function InvitationMessaging({
       setReviewedPreview(null);
       setSaveMessage(
         next.smsCopyWasShortened
-          ? t("smsGeneratedShortened", { limit: next.smsCopyLimit ?? 268 })
+          ? t("smsGeneratedShortened", { limit: next.smsCopyLimit ?? MAX_SMS_UNICODE_UNITS })
           : t("smsGeneratedEmailUnchanged"),
       );
       void queryClient.invalidateQueries({
