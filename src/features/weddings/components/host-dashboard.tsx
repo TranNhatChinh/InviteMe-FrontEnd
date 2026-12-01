@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import Image from "next/image";
@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { gsap } from "gsap";
 import { useWeddings } from "../hooks/use-weddings";
+import { useDashboardReception } from "../hooks/use-dashboard-reception";
 import { Button } from "@/shared/ui/button";
 import { resolveWeddingMediaUrl } from "./wedding-cover-uploader";
 import { formatDate } from "@/i18n/format";
@@ -31,11 +32,13 @@ function computeGreeting(hour: number) {
 let currentGreeting = computeGreeting(new Date().getHours());
 
 function subscribeToClock(callback: () => void) {
+  currentNow = Date.now();
+  currentGreeting = computeGreeting(new Date().getHours());
   const timer = setInterval(() => {
     currentNow = Date.now();
     currentGreeting = computeGreeting(new Date().getHours());
     callback();
-  }, 60000);
+  }, 1000);
   return () => clearInterval(timer);
 }
 
@@ -51,6 +54,7 @@ const DASHBOARD_LIST_PARAMS = { page: 1, pageSize: 20 } as const;
 
 interface HostDashboardProps {
   user?: {
+    id?: string;
     displayName?: string;
     email?: string;
   } | null;
@@ -61,24 +65,47 @@ export function HostDashboard({ user }: HostDashboardProps) {
   const { language } = useLocale();
   const { data: weddingsData, isPending } = useWeddings(DASHBOARD_LIST_PARAMS);
   const containerRef = useRef<HTMLDivElement>(null);
+  const accountKey = user?.id ?? user?.email ?? "";
+  const [weddingSelection, setWeddingSelection] = useState<{ account: string; id: string } | null>(
+    null,
+  );
+  const [failedCover, setFailedCover] = useState<string | null>(null);
 
   const weddings = weddingsData?.items ?? [];
-  const primaryWedding = weddings[0] ?? null;
+  const primaryWedding =
+    (weddingSelection?.account === accountKey
+      ? weddings.find((wedding) => wedding.id === weddingSelection.id)
+      : undefined) ??
+    weddings[0] ??
+    null;
+  const coverUrl = primaryWedding?.coverImageUrl
+    ? resolveWeddingMediaUrl(primaryWedding.coverImageUrl)
+    : null;
 
   // Time-aware greeting & live clock via useSyncExternalStore
   const greeting = useSyncExternalStore(subscribeToClock, getGreetingSnapshot, () => "hello");
   const now = useSyncExternalStore(subscribeToClock, getNowSnapshot, () => null);
 
-  // Countdown to primary wedding
-  const countdown = useMemo(() => {
-    if (!primaryWedding?.weddingDate || now === null) return null;
-    const target = new Date(primaryWedding.weddingDate).getTime();
-    const diff = target - now;
-    if (diff <= 0) return { days: 0, hours: 0, isPast: true };
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-    const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-    return { days, hours, isPast: false };
-  }, [primaryWedding, now]);
+  const reception = useDashboardReception(primaryWedding?.id, user?.id ?? user?.email, now);
+  const selected = reception.selected;
+  const canOpenReception = Boolean(selected) && !reception.isError && !reception.isPending;
+  const receptionName = selected ? t(`dashboard.receptionTypes.${selected.type}`) : "";
+  const receptionDate =
+    canOpenReception && selected?.startsAt && Number.isFinite(Date.parse(selected.startsAt))
+      ? formatDate(selected.startsAt, language, {
+          dateStyle: "full",
+          timeStyle: "short",
+          timeZone: selected.timezone,
+        })
+      : "";
+  const countdown =
+    reception.remaining === null
+      ? null
+      : {
+          days: Math.floor(reception.remaining / 1440),
+          hours: Math.floor((reception.remaining % 1440) / 60),
+          minutes: reception.remaining % 60,
+        };
 
   // GSAP entrance animation
   useEffect(() => {
@@ -117,14 +144,21 @@ export function HostDashboard({ user }: HostDashboardProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Button asChild className="rounded-full px-6 py-5 font-medium shadow-md shadow-primary/20 gap-2">
+            <Button
+              asChild
+              className="rounded-full px-6 py-5 font-medium shadow-md shadow-primary/20 gap-2"
+            >
               <Link href="/weddings/new">
                 <Plus className="size-4" />
                 <span>{t("dashboard.createWedding")}</span>
               </Link>
             </Button>
             {primaryWedding && (
-              <Button asChild variant="outline" className="rounded-full px-6 py-5 font-medium gap-2">
+              <Button
+                asChild
+                variant="outline"
+                className="rounded-full px-6 py-5 font-medium gap-2"
+              >
                 <Link href={`/weddings/${primaryWedding.id}/plan`}>
                   <Crown className="size-4 text-amber-500" />
                   <span>{t("dashboard.plan")}</span>
@@ -142,24 +176,47 @@ export function HostDashboard({ user }: HostDashboardProps) {
         <section className="dash-fade-in grid gap-6 lg:grid-cols-12 items-stretch">
           {/* Main banner */}
           <div className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-sm lg:col-span-8 flex flex-col justify-between p-6 sm:p-8">
-            {primaryWedding.coverImageUrl && resolveWeddingMediaUrl(primaryWedding.coverImageUrl) && (
-              <div className="absolute inset-0 z-0 opacity-15 overflow-hidden">
+            {coverUrl && failedCover !== coverUrl && (
+              <div aria-hidden="true" className="absolute inset-0 z-0 opacity-15 overflow-hidden">
                 <Image
-                  src={resolveWeddingMediaUrl(primaryWedding.coverImageUrl) as string}
-                  alt={primaryWedding.title}
+                  src={coverUrl}
+                  alt=""
+                  onError={() => setFailedCover(coverUrl)}
                   fill
                   className="object-cover"
                 />
               </div>
             )}
             <div className="relative z-10 space-y-4">
+              {weddings.length > 1 && (
+                <label className="grid w-full max-w-sm gap-2 text-xs font-medium text-muted-foreground">
+                  <span className="sr-only">
+                    {t("dashboard.chooseWedding", {
+                      defaultValue: language === "vi" ? "Chọn đám cưới" : "Choose a wedding",
+                    })}
+                  </span>
+                  <select
+                    value={primaryWedding.id}
+                    onChange={(event) =>
+                      setWeddingSelection({ account: accountKey, id: event.target.value })
+                    }
+                    className="min-h-11 w-full min-w-0 rounded-xl border border-primary/20 bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {weddings.map((wedding) => (
+                      <option key={wedding.id} value={wedding.id}>
+                        {wedding.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-xs font-semibold text-primary">
                   <Heart className="size-3 fill-current" />
-                  <span>{t("dashboard.ongoing")}</span>
+                  <span>{t(`dashboard.receptionStates.${reception.timing}`)}</span>
                 </span>
                 <Link
-                  href={`/weddings/${primaryWedding.id}`}
+                  href={`/weddings/${primaryWedding.id}/overview`}
                   className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
                   <span>{t("dashboard.openHub")}</span>
@@ -172,9 +229,19 @@ export function HostDashboard({ user }: HostDashboardProps) {
                   {primaryWedding.title}
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {primaryWedding.weddingDate
-                    ? formatDate(primaryWedding.weddingDate, language, { dateStyle: "full" })
-                    : t("dashboard.dateNotSet")}
+                  {receptionDate ? (
+                    <>
+                      <span className="block font-medium text-foreground">{receptionName}</span>
+                      <span>{receptionDate}</span>
+                    </>
+                  ) : (
+                    t(`dashboard.receptionStates.${reception.timing}`)
+                  )}
+                  {canOpenReception && selected?.venueName && (
+                    <span className="mt-1 block">
+                      {[selected.venueName, selected.venueAddress].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
@@ -182,7 +249,9 @@ export function HostDashboard({ user }: HostDashboardProps) {
             {/* Metrics footer */}
             <div className="relative z-10 mt-8 grid grid-cols-2 sm:grid-cols-3 gap-4 border-t border-border/60 pt-6">
               <div>
-                <div className="text-xs text-muted-foreground">{t("dashboard.confirmedGuests")}</div>
+                <div className="text-xs text-muted-foreground">
+                  {t("dashboard.confirmedGuests")}
+                </div>
                 <div className="mt-1 font-serif text-2xl font-bold text-foreground">
                   {primaryWedding.participantCount} / {primaryWedding.maxCapacity || "∞"}
                 </div>
@@ -195,12 +264,19 @@ export function HostDashboard({ user }: HostDashboardProps) {
                 </div>
               </div>
               <div className="col-span-2 sm:col-span-1 flex items-center justify-end">
-                <Button asChild variant="outline" className="rounded-full text-xs gap-1.5">
-                  <Link href={`/weddings/${primaryWedding.id}/invitations`}>
+                {canOpenReception ? (
+                  <Button asChild variant="outline" className="rounded-full text-xs gap-1.5">
+                    <Link href={`${reception.base}/invitations`}>
+                      <Send className="size-3.5" />
+                      {t("dashboard.sendInvitations")}
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button disabled variant="outline" className="rounded-full text-xs gap-1.5">
                     <Send className="size-3.5" />
-                    <span>{t("dashboard.sendInvitations")}</span>
-                  </Link>
-                </Button>
+                    {t("dashboard.sendInvitations")}
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -212,45 +288,102 @@ export function HostDashboard({ user }: HostDashboardProps) {
                 <Clock className="size-4" />
                 <span>{t("dashboard.countdown")}</span>
               </div>
-              <h3 className="font-serif text-lg font-medium text-foreground">{t("dashboard.countdownTitle")}</h3>
-            </div>
-
-            <div className="my-6">
-              {countdown ? (
-                countdown.isPast ? (
-                  <div className="rounded-2xl bg-muted/60 p-4 text-center">
-                    <p className="font-serif text-lg font-medium text-foreground">{t("dashboard.pastTitle")}</p>
-                    <p className="text-xs text-muted-foreground mt-1">{t("dashboard.pastDescription")}</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3 text-center">
-                    <div className="rounded-2xl border border-primary/20 bg-card p-4 shadow-sm">
-                      <div className="font-serif text-4xl font-bold text-primary">{countdown.days}</div>
-                      <div className="text-xs text-muted-foreground mt-1 uppercase tracking-wider font-semibold">
-                        {t("dashboard.daysLeft")}
-                      </div>
-                    </div>
-                    <div className="rounded-2xl border border-primary/20 bg-card p-4 shadow-sm">
-                      <div className="font-serif text-4xl font-bold text-foreground">{countdown.hours}</div>
-                      <div className="text-xs text-muted-foreground mt-1 uppercase tracking-wider font-semibold">
-                        {t("dashboard.hours")}
-                      </div>
-                    </div>
-                  </div>
-                )
-              ) : (
-                <div className="rounded-2xl bg-muted/40 p-4 text-center text-xs text-muted-foreground">
-                  {t("dashboard.noDateHint")}
-                </div>
+              <label
+                htmlFor="dashboard-reception"
+                className="block text-sm font-medium text-foreground"
+              >
+                {t("dashboard.chooseReception")}
+              </label>
+              <select
+                id="dashboard-reception"
+                value={selected?.id ?? ""}
+                onChange={(event) => reception.choose(event.target.value)}
+                disabled={reception.isPending || reception.isError || reception.active.length === 0}
+                className="min-h-11 w-full min-w-0 rounded-xl border bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {reception.active.length === 0 && (
+                  <option value="">{t("dashboard.receptionStates.missing")}</option>
+                )}
+                {reception.active.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {t(`dashboard.receptionTypes.${row.type}`)}
+                  </option>
+                ))}
+              </select>
+              {receptionDate && (
+                <p className="text-xs leading-5 text-muted-foreground">
+                  {receptionDate}
+                  <span className="block">
+                    {t("dashboard.receptionTimeZone", { zone: selected?.timezone })}
+                  </span>
+                </p>
               )}
             </div>
 
-            <Button asChild variant="outline" className="w-full rounded-full text-xs">
-              <Link href={`/weddings/${primaryWedding.id}/guests`}>
-                <Users className="size-3.5 mr-1.5" />
-                <span>{t("dashboard.viewGuests")}</span>
-              </Link>
-            </Button>
+            <div className="my-6" aria-live="off">
+              {reception.isError ? (
+                <div role="alert" className="rounded-2xl bg-muted/50 p-4 text-center text-sm">
+                  <p>{t("dashboard.receptionStates.unavailable")}</p>
+                  <Button variant="outline" className="mt-3 min-h-10" onClick={reception.refetch}>
+                    {t("dashboard.retryReception")}
+                  </Button>
+                </div>
+              ) : countdown ? (
+                <>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    {[
+                      [countdown.days, "daysLeft"],
+                      [countdown.hours, "hours"],
+                      [countdown.minutes, "minutes"],
+                    ].map(([value, label]) => (
+                      <div
+                        key={label}
+                        className="min-w-0 rounded-2xl border border-primary/20 bg-card px-2 py-4"
+                      >
+                        <div className="font-serif text-3xl font-bold tabular-nums text-primary sm:text-4xl">
+                          {value}
+                        </div>
+                        <div className="mt-1 text-xs font-semibold uppercase text-muted-foreground">
+                          {t(`dashboard.${label}`)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {reception.remaining === 0 && (
+                    <p className="mt-3 text-center text-sm text-primary">
+                      {t("dashboard.lessThanMinute")}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p
+                  role="status"
+                  className="rounded-2xl bg-muted/40 p-4 text-center text-sm text-muted-foreground"
+                >
+                  {t(`dashboard.receptionStates.${reception.timing}`)}
+                </p>
+              )}
+              {reception.timing === "missing" && primaryWedding.isOwner && (
+                <Link
+                  className="mt-3 inline-flex min-h-10 items-center text-sm text-primary underline"
+                  href={`/weddings/${primaryWedding.id}/receptions`}
+                >
+                  {t("dashboard.setupReception")}
+                </Link>
+              )}
+            </div>
+            {canOpenReception ? (
+              <Button asChild variant="outline" className="min-h-11 w-full rounded-full text-xs">
+                <Link href={`${reception.base}/guests`}>
+                  <Users className="mr-1.5 size-3.5" />
+                  {t("dashboard.viewGuests")}
+                </Link>
+              </Button>
+            ) : (
+              <Button disabled variant="outline" className="min-h-11 w-full rounded-full text-xs">
+                {t("dashboard.viewGuests")}
+              </Button>
+            )}
           </div>
         </section>
       ) : (
@@ -259,7 +392,9 @@ export function HostDashboard({ user }: HostDashboardProps) {
           <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
             <Heart className="size-8" />
           </div>
-          <h2 className="mt-4 font-serif text-2xl font-normal text-foreground">{t("dashboard.emptyTitle")}</h2>
+          <h2 className="mt-4 font-serif text-2xl font-normal text-foreground">
+            {t("dashboard.emptyTitle")}
+          </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
             {t("dashboard.emptyDescription")}
           </p>
@@ -299,7 +434,9 @@ export function HostDashboard({ user }: HostDashboardProps) {
                 <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
                   <Heart className="size-5" />
                 </div>
-                <h3 className="font-serif text-base font-semibold text-foreground">{t("dashboard.steps.website.title")}</h3>
+                <h3 className="font-serif text-base font-semibold text-foreground">
+                  {t("dashboard.steps.website.title")}
+                </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {t("dashboard.steps.website.description")}
                 </p>
@@ -319,7 +456,9 @@ export function HostDashboard({ user }: HostDashboardProps) {
                 <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
                   <Users className="size-5" />
                 </div>
-                <h3 className="font-serif text-base font-semibold text-foreground">{t("dashboard.steps.guests.title")}</h3>
+                <h3 className="font-serif text-base font-semibold text-foreground">
+                  {t("dashboard.steps.guests.title")}
+                </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {t("dashboard.steps.guests.description")}
                 </p>
@@ -339,7 +478,9 @@ export function HostDashboard({ user }: HostDashboardProps) {
                 <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
                   <UtensilsCrossed className="size-5" />
                 </div>
-                <h3 className="font-serif text-base font-semibold text-foreground">{t("dashboard.steps.seating.title")}</h3>
+                <h3 className="font-serif text-base font-semibold text-foreground">
+                  {t("dashboard.steps.seating.title")}
+                </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {t("dashboard.steps.seating.description")}
                 </p>
@@ -359,7 +500,9 @@ export function HostDashboard({ user }: HostDashboardProps) {
                 <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
                   <Send className="size-5" />
                 </div>
-                <h3 className="font-serif text-base font-semibold text-foreground">{t("dashboard.steps.invitations.title")}</h3>
+                <h3 className="font-serif text-base font-semibold text-foreground">
+                  {t("dashboard.steps.invitations.title")}
+                </h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   {t("dashboard.steps.invitations.description")}
                 </p>
@@ -386,29 +529,33 @@ export function HostDashboard({ user }: HostDashboardProps) {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {weddings.slice(1).map((w) => (
-              <Link
-                key={w.id}
-                href={`/weddings/${w.id}`}
-                className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:shadow-sm"
-              >
-                <div>
-                  <h3 className="font-serif text-base font-semibold text-foreground group-hover:text-primary transition-colors">
-                    {w.title}
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {w.weddingDate ? formatDate(w.weddingDate, language, { dateStyle: "medium" }) : t("dashboard.noDate")}
-                  </p>
-                </div>
+            {weddings
+              .filter((w) => w.id !== primaryWedding?.id)
+              .map((w) => (
+                <Link
+                  key={w.id}
+                  href={`/weddings/${w.id}`}
+                  className="group flex flex-col justify-between rounded-2xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:shadow-sm"
+                >
+                  <div>
+                    <h3 className="font-serif text-base font-semibold text-foreground group-hover:text-primary transition-colors">
+                      {w.title}
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {w.weddingDate
+                        ? formatDate(w.weddingDate, language, { dateStyle: "medium" })
+                        : t("dashboard.noDate")}
+                    </p>
+                  </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-3 text-xs text-muted-foreground">
-                  <span>{t("dashboard.guestCount", { count: w.participantCount })}</span>
-                  <span className="inline-flex items-center gap-1 text-primary">
-                    {t("dashboard.details")} <ArrowRight className="size-3" />
-                  </span>
-                </div>
-              </Link>
-            ))}
+                  <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-3 text-xs text-muted-foreground">
+                    <span>{t("dashboard.guestCount", { count: w.participantCount })}</span>
+                    <span className="inline-flex items-center gap-1 text-primary">
+                      {t("dashboard.details")} <ArrowRight className="size-3" />
+                    </span>
+                  </div>
+                </Link>
+              ))}
           </div>
         </section>
       )}

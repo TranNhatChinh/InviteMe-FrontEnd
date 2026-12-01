@@ -143,6 +143,28 @@
     "previewFailed": "Couldn't load the current image. You can choose a new one to replace it."
   },
   "dashboard": {
+    "chooseWedding": "Wedding to follow",
+    "chooseReception": "Reception to follow",
+    "minutes": "Minutes",
+    "lessThanMinute": "Starting soon · Less than a minute",
+    "retryReception": "Reload schedule",
+    "setupReception": "Set up reception schedule",
+    "receptionTimeZone": "Time zone: {{zone}}",
+    "receptionTypes": {
+      "GROOM": "Groom’s reception",
+      "BRIDE": "Bride’s reception",
+      "JOINT": "Joint reception",
+      "UNCLASSIFIED": "Wedding reception"
+    },
+    "receptionStates": {
+      "upcoming": "Upcoming reception",
+      "ongoing": "Reception in progress",
+      "started": "Start time reached",
+      "ended": "Reception ended",
+      "missing": "Reception time is not set",
+      "loading": "Loading reception schedule…",
+      "unavailable": "Could not load the reception schedule. Please retry."
+    },
     "greeting": {
       "morning": "Good morning",
       "afternoon": "Good afternoon",
@@ -162,7 +184,7 @@
     "websiteStatus": "Website status",
     "ready": "Ready",
     "sendInvitations": "Send invitations",
-    "countdown": "Wedding countdown",
+    "countdown": "Countdown to reception",
     "countdownTitle": "The big moment",
     "pastTitle": "Your wedding day has come and gone!",
     "pastDescription": "Keep sending thank-you notes and treasuring the memories.",
@@ -530,7 +552,12 @@
       "unavailableSelectedEvent": "This event is no longer in Setup. Uncheck it to remove it from the website schedule.",
       "receptionEvent": "Wedding reception",
       "copyReceptionHint": "Create an independent event using a one-time copy of the reception details. Later reception edits will not sync to it.",
-      "receptionTypes": {"GROOM":"Groom reception","BRIDE":"Bride reception","JOINT":"Joint reception","UNCLASSIFIED":"Legacy reception"},
+      "receptionTypes": {
+        "GROOM": "Groom reception",
+        "BRIDE": "Bride reception",
+        "JOINT": "Joint reception",
+        "UNCLASSIFIED": "Legacy reception"
+      },
       "eventPickerHint": "Select configured receptions directly to keep their date, time, and venue in sync. Custom events remain independent.",
       "loadingEvents": "Loading events…",
       "loadEventsFailed": "Could not load events.",

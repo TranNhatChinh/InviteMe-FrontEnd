@@ -1,4 +1,43 @@
 {
+  "overviewSchedule": {
+    "title": "Lịch các tiệc cưới",
+    "description": "Thời gian và địa điểm được lấy từ lịch riêng của từng tiệc.",
+    "following": "Tiệc đang theo dõi",
+    "selected": "Đang theo dõi",
+    "follow": "Theo dõi tiệc này",
+    "open": "Mở tiệc",
+    "manage": "Quản lý lịch tiệc",
+    "setup": "Thiết lập tiệc cưới",
+    "loading": "Đang tải lịch tiệc…",
+    "error": "Chưa tải được lịch tiệc. Không thể xác định thời gian và địa điểm lúc này.",
+    "retry": "Tải lại lịch tiệc",
+    "empty": "Chưa có tiệc cưới được thiết lập.",
+    "missingStart": "Chưa có giờ bắt đầu",
+    "missingVenue": "Chưa có địa điểm",
+    "missingAddress": "Chưa có địa chỉ",
+    "endsAt": "Kết thúc: {{time}}",
+    "types": {
+      "GROOM": "Tiệc nhà trai",
+      "BRIDE": "Tiệc nhà gái",
+      "JOINT": "Tiệc chung",
+      "UNCLASSIFIED": "Tiệc cưới"
+    }
+  },
+  "overviewWebsite": {
+    "copyError": "Chưa sao chép được liên kết. Vui lòng thử lại.",
+    "title": "Website đám cưới",
+    "loading": "Đang kiểm tra trạng thái…",
+    "error": "Chưa xác định được trạng thái",
+    "published": "Đã xuất bản",
+    "changes": "Có thay đổi chưa công khai",
+    "draft": "Website chưa công khai",
+    "publishHint": "Khách chỉ xem được website sau khi bạn xuất bản trong Website Builder.",
+    "builder": "Chỉnh sửa website",
+    "view": "Xem website",
+    "copy": "Sao chép liên kết",
+    "copied": "Đã sao chép liên kết website.",
+    "retry": "Thử lại"
+  },
   "websiteEditor": {
     "published": "Đang công khai",
     "unpublished": "Đã tạm ẩn",

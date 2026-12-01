@@ -1,4 +1,43 @@
 {
+  "overviewSchedule": {
+    "title": "Wedding receptions",
+    "description": "Each reception uses its own schedule and venue.",
+    "following": "Reception to follow",
+    "selected": "Following",
+    "follow": "Follow this reception",
+    "open": "Open reception",
+    "manage": "Manage reception schedule",
+    "setup": "Set up a reception",
+    "loading": "Loading reception schedule…",
+    "error": "The reception schedule could not be loaded. Time and venue are currently unavailable.",
+    "retry": "Reload schedule",
+    "empty": "No wedding receptions have been set up yet.",
+    "missingStart": "Start time not set",
+    "missingVenue": "Venue not set",
+    "missingAddress": "Address not set",
+    "endsAt": "Ends: {{time}}",
+    "types": {
+      "GROOM": "Groom’s reception",
+      "BRIDE": "Bride’s reception",
+      "JOINT": "Joint reception",
+      "UNCLASSIFIED": "Wedding reception"
+    }
+  },
+  "overviewWebsite": {
+    "copyError": "The link could not be copied. Please try again.",
+    "title": "Wedding website",
+    "loading": "Checking website status…",
+    "error": "Website status unavailable",
+    "published": "Published",
+    "changes": "Unpublished changes",
+    "draft": "Website is not public",
+    "publishHint": "Guests can view the website after you publish it in Website Builder.",
+    "builder": "Edit website",
+    "view": "View website",
+    "copy": "Copy link",
+    "copied": "Website link copied.",
+    "retry": "Retry"
+  },
   "websiteEditor": {
     "published": "Published",
     "unpublished": "Hidden",
