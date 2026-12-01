@@ -71,6 +71,7 @@ function apiErrorMessage(
   if (error.backendCode === "WALK_INS_DISABLED") return t("reception.errors.walkInsDisabled");
   if (error.backendCode === "WALK_IN_DUPLICATE_GUEST")
     return t("reception.errors.walkInDuplicateGuest");
+  if (error.backendCode === "CAPACITY_COMMITTED_EXCEEDED") return t("reception.capacityReview");
   if (error.backendCode === "CAPACITY_EXCEEDED" || error.backendCode === "WALK_IN_OVER_CAPACITY")
     return t("reception.errors.capacityExceeded");
   if (error.backendCode === "PLACE_NOT_IN_INVITATION") return t("reception.errors.placeChanged");
@@ -193,6 +194,15 @@ export function SeatLookupCounter({
   const [checkInPending, setCheckInPending] = useState(false);
   const [counterDisplay, setCounterDisplay] = useState<CounterDisplayResult | null>(null);
   const [returnCountdown, setReturnCountdown] = useState(COUNTER_DISPLAY_SECONDS);
+  const [returnPaused, setReturnPaused] = useState(false);
+  const [capacityAttempt, setCapacityAttempt] = useState<{
+    signature: string;
+    details: ApiError["capacity"];
+  }>();
+  const [capacityReason, setCapacityReason] = useState("");
+  const selectionSignature = JSON.stringify([guest?.guestId, [...selectedIds].sort()]);
+  const capacityReview =
+    capacityAttempt?.signature === selectionSignature ? capacityAttempt.details : undefined;
   const [resumeCameraOnReturn, setResumeCameraOnReturn] = useState(false);
   const [autoStartCamera, setAutoStartCamera] = useState(false);
   const [error, setError] = useState("");
@@ -205,6 +215,7 @@ export function SeatLookupCounter({
   const lookupBusy = useRef(false);
 
   const returnToScanner = useCallback(() => {
+    setReturnPaused(false);
     setCounterDisplay(null);
     setReturnCountdown(COUNTER_DISPLAY_SECONDS);
     setMode("QR");
@@ -228,7 +239,7 @@ export function SeatLookupCounter({
   }, [resumeCameraOnReturn]);
 
   useEffect(() => {
-    if (!counterDisplay) return;
+    if (!counterDisplay || returnPaused) return;
     displayHeading.current?.focus();
     const countdown = window.setInterval(() => {
       setReturnCountdown((current) => Math.max(0, current - 1));
@@ -238,7 +249,7 @@ export function SeatLookupCounter({
       window.clearInterval(countdown);
       window.clearTimeout(returnTimer);
     };
-  }, [counterDisplay, returnToScanner]);
+  }, [counterDisplay, returnToScanner, returnPaused]);
 
   const reloadCurrentGuestSnapshot = useCallback(async () => {
     if (!guest || lookupBusy.current) return;
@@ -340,6 +351,7 @@ export function SeatLookupCounter({
       !guest ||
       (!lookupCode && !("guestId" in guest)) ||
       selectedIds.length === 0 ||
+      (capacityReview?.canOverride === true && !capacityReason.trim()) ||
       checkInPending
     )
       return;
@@ -353,6 +365,7 @@ export function SeatLookupCounter({
         weddingId,
         lookupCode ? { code: lookupCode } : { guestId: guest.guestId },
         selectedIds,
+        capacityReview?.canOverride ? capacityReason.trim() : undefined,
       );
       setCounterDisplay({
         recipientName: result.recipientName,
@@ -396,6 +409,10 @@ export function SeatLookupCounter({
       );
     } catch (cause) {
       setError(apiErrorMessage(cause, "check-in", t));
+      if (cause instanceof ApiError && cause.backendCode === "CAPACITY_COMMITTED_EXCEEDED") {
+        setCapacityAttempt({ signature: selectionSignature, details: cause.capacity });
+        setCapacityReason("");
+      }
       if (cause instanceof ApiError && cause.status === 403) setForbidden(true);
       if (cause instanceof ApiError && cause.status === 409) {
         await reloadCurrentGuestSnapshot();
@@ -617,12 +634,7 @@ export function SeatLookupCounter({
       setOutcomes(Object.fromEntries(result.places.map((place) => [place.placeId, place.result])));
       setMessage(
         result.newGuest
-          ? t(
-              result.overCapacity
-                ? "reception.walkInCreatedOverCapacity"
-                : "reception.walkInCreated",
-              { count: result.places.length },
-            )
+          ? t("reception.walkInCreated", { count: result.places.length })
           : t("reception.companionsAdded", { count: result.places.length }),
       );
     } catch (cause) {
@@ -720,15 +732,22 @@ export function SeatLookupCounter({
             })}
           </ul>
 
-          {counterDisplay.overCapacity && (
-            <p className={styles.capacityNotice}>{t("reception.overCapacityAccepted")}</p>
-          )}
-
           <div className={styles.resultActions}>
             <Button type="button" onClick={returnToScanner} className={styles.nextGuestButton}>
               {t("reception.nextGuest")}
             </Button>
-            <p aria-live="off">{t("reception.returnCountdown", { count: returnCountdown })}</p>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setReturnPaused((current) => !current)}
+            >
+              {t(returnPaused ? "reception.resumeReturn" : "reception.pauseReturn")}
+            </Button>
+            <p aria-live="off">
+              {returnPaused
+                ? t("reception.returnPaused")
+                : t("reception.returnCountdown", { count: returnCountdown })}
+            </p>
             <div className={styles.returnProgress} aria-hidden="true">
               <span style={{ width: `${(returnCountdown / COUNTER_DISPLAY_SECONDS) * 100}%` }} />
             </div>
@@ -761,7 +780,11 @@ export function SeatLookupCounter({
           <Button
             type="button"
             className={buttonClassName}
-            disabled={selectedIds.length === 0 || checkInPending}
+            disabled={
+              selectedIds.length === 0 ||
+              checkInPending ||
+              (capacityReview?.canOverride === true && !capacityReason.trim())
+            }
           >
             <Check aria-hidden="true" />
             {checkInPending
@@ -777,9 +800,16 @@ export function SeatLookupCounter({
         description={confirmationDescription}
         contentClassName={styles.confirmationDialog}
         notice={
-          selectedPending ? (
-            <p className={styles.confirmationNotice}>{t("reception.policyOptionalPending")}</p>
-          ) : null
+          <>
+            {selectedPending && (
+              <p className={styles.confirmationNotice}>{t("reception.policyOptionalPending")}</p>
+            )}
+            {capacityReview?.canOverride && (
+              <p className={styles.confirmationNotice}>
+                {t("reception.capacityReason")}: {capacityReason.trim()}
+              </p>
+            )}
+          </>
         }
         cancelLabel={t("reception.goBack")}
         confirmLabel={t("reception.recordCheckIn")}
@@ -1262,6 +1292,25 @@ export function SeatLookupCounter({
               <p className={styles.seatingNotice}>{t("reception.seatingNotPublishedCounter")}</p>
             )}
 
+            {capacityReview?.canOverride && (
+              <section
+                className="my-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4"
+                role="status"
+              >
+                <h3 className="font-semibold">{t("reception.capacityReview")}</h3>
+                <p className="text-sm">{t("reception.capacityNumbers", capacityReview)}</p>
+                <p className="text-sm">{t("reception.capacityHelp")}</p>
+                <label className="grid gap-2 text-sm">
+                  {t("reception.capacityReason")}
+                  <Input
+                    value={capacityReason}
+                    onChange={(event) => setCapacityReason(event.target.value)}
+                    maxLength={500}
+                    disabled={checkInPending}
+                  />
+                </label>
+              </section>
+            )}
             <section className={styles.attendeeSection} aria-labelledby="checkin-people-heading">
               <div className={styles.attendeeHeading}>
                 <h3 id="checkin-people-heading">{t("reception.eachInvitedPerson")}</h3>

@@ -115,6 +115,7 @@ export function checkInGuestPlaces(
   weddingId: string,
   target: { code: string } | { guestId: string },
   placeIds: string[],
+  capacityOverrideReason?: string,
 ) {
   return api.request(`/weddings/${encodeURIComponent(weddingId)}/guest-planning/check-ins`, {
     method: "POST",
@@ -122,22 +123,31 @@ export function checkInGuestPlaces(
       code: "code" in target ? target.code.trim() : null,
       guestId: "guestId" in target ? target.guestId : null,
       placeIds,
+      ...(capacityOverrideReason ? { capacityOverrideReason } : {}),
     },
     schema: checkInResultSchema,
   });
 }
 
-export function voidCheckInPlace(api: ApiClient, weddingId: string, placeId: string, reason: string) {
-  return api.request(`/weddings/${encodeURIComponent(weddingId)}/guest-planning/check-ins/${encodeURIComponent(placeId)}/void`, {
-    method: "POST",
-    body: { reason },
-    schema: z.object({
-      guestId: z.string(),
-      placeId: z.string(),
-      voidedAt: z.string(),
-      seats: z.array(receptionSeatSchema),
-    }),
-  });
+export function voidCheckInPlace(
+  api: ApiClient,
+  weddingId: string,
+  placeId: string,
+  reason: string,
+) {
+  return api.request(
+    `/weddings/${encodeURIComponent(weddingId)}/guest-planning/check-ins/${encodeURIComponent(placeId)}/void`,
+    {
+      method: "POST",
+      body: { reason },
+      schema: z.object({
+        guestId: z.string(),
+        placeId: z.string(),
+        voidedAt: z.string(),
+        seats: z.array(receptionSeatSchema),
+      }),
+    },
+  );
 }
 
 export function addReceptionWalkIn(
