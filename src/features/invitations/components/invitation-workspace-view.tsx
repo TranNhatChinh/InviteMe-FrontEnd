@@ -154,11 +154,12 @@ export function InvitationWorkspaceView(props: Props) {
   const emailReadyCount = selectedRecipients.filter((guest) => Boolean(guest.email?.trim())).length;
   const smsReadyCount = selectedRecipients.filter((guest) => Boolean(guest.phone?.trim())).length;
   const smsEstimate = countSmsSegments(props.smsContent);
-  const smsCopyLimit = props.smsPreflight?.recommendedCopyLimit ?? props.draft?.smsCopyLimit ?? 60;
+  const smsCopyLimit = props.smsPreflight?.recommendedCopyLimit ?? props.draft?.smsCopyLimit ?? 268;
   const previewSmsSegments = props.preview
     ? (props.preview.smsSegments ?? countSmsSegments(props.preview.smsContent).segments)
     : undefined;
-  const hasSmsOverLimit = previewSmsSegments !== undefined && previewSmsSegments > 3;
+  const hasSmsOverLimit = previewSmsSegments !== undefined && previewSmsSegments > 4;
+  const hasSmsPreferredLimit = previewSmsSegments === 4;
   const sendAllowed = props.canSend && !(props.channels.includes("SMS") && hasSmsOverLimit);
   const queueing = props.sendPending;
   const activeChannelQuota = props.quotaIssue?.quota;
@@ -460,7 +461,7 @@ export function InvitationWorkspaceView(props: Props) {
                     />
                   </label>
                   <div
-                    className={`text-right text-xs ${smsEstimate.segments > 3 ? "text-destructive" : "text-muted-foreground"}`}
+                    className={`text-right text-xs ${smsEstimate.segments > 4 ? "text-destructive" : smsEstimate.segments === 4 ? "text-amber-800" : "text-muted-foreground"}`}
                     aria-live="polite"
                   >
                     {t("smsDraftSegments", {
@@ -468,7 +469,11 @@ export function InvitationWorkspaceView(props: Props) {
                       encoding: smsEstimate.encoding,
                       segments: smsEstimate.segments,
                     })}
-                    {smsEstimate.segments > 3 ? ` · ${t("smsOverLimit")}` : ""}
+                    {smsEstimate.segments > 4
+                      ? ` · ${t("smsOverLimit")}`
+                      : smsEstimate.segments === 4
+                        ? ` · ${t("smsDraftPreferredLimit")}`
+                        : ""}
                   </div>
                   {props.smsContent.length > smsCopyLimit && (
                     <p role="status" className="rounded-lg bg-amber-50 p-2.5 text-xs text-amber-950">
@@ -680,7 +685,7 @@ export function InvitationWorkspaceView(props: Props) {
                     {props.preview.smsContent}
                   </p>
                   <p
-                    className={`mt-2 text-[11px] ${hasSmsOverLimit ? "text-destructive" : "text-muted-foreground"}`}
+                    className={`mt-2 text-[11px] ${hasSmsOverLimit ? "text-destructive" : hasSmsPreferredLimit ? "text-amber-800" : "text-muted-foreground"}`}
                   >
                     {t("smsSegmentCount", {
                       units:
@@ -697,6 +702,11 @@ export function InvitationWorkspaceView(props: Props) {
                   {props.preview.smsCopyWasShortened && (
                     <p role="status" className="mt-2 max-w-[94%] rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-950">
                       {t("smsCopyShortenedForGuest", { name: props.preview.recipientName })}
+                    </p>
+                  )}
+                  {hasSmsPreferredLimit && (
+                    <p role="status" className="mt-2 max-w-[94%] rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-950">
+                      {t("smsPreferredLimit")}
                     </p>
                   )}
                 </div>
@@ -962,6 +972,9 @@ export function InvitationWorkspaceView(props: Props) {
                     <p className="mt-1">
                       {t("smsResolveShortened", { count: props.smsPreflight.shortenedCount })}
                     </p>
+                  )}
+                  {props.smsPreflight.maximumSegments === 4 && props.smsPreflight.unsendableCount === 0 && (
+                    <p className="mt-1 text-amber-900">{t("smsPreferredLimit")}</p>
                   )}
                   {props.smsPreflight.unsendableCount > props.smsPreflight.shortenedCount && (
                     <p className="mt-1">
@@ -1239,6 +1252,9 @@ export function InvitationWorkspaceView(props: Props) {
                         {t("smsShortenedRecipients", { count: props.smsPreflight.shortenedCount })}
                       </p>
                     )}
+                    {props.smsPreflight.maximumSegments === 4 && props.smsPreflight.unsendableCount === 0 && (
+                      <p className="mt-1 text-amber-900">{t("smsPreferredLimit")}</p>
+                    )}
                     {props.smsPreflight.unsendableCount > 0 && (
                       <p className="mt-1 text-destructive">
                         {t("smsUnsendableRecipients", { count: props.smsPreflight.unsendableCount })}
@@ -1279,6 +1295,11 @@ export function InvitationWorkspaceView(props: Props) {
             {props.channels.includes("SMS") && hasSmsOverLimit && (
               <p className="mt-3 rounded-lg bg-destructive/5 p-3 text-sm text-destructive">
                 {t("smsOverLimit")}
+              </p>
+            )}
+            {props.channels.includes("SMS") && hasSmsPreferredLimit && !hasSmsOverLimit && (
+              <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                {t("smsPreferredLimit")}
               </p>
             )}
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
