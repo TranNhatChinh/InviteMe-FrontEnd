@@ -1,7 +1,5 @@
 "use client";
-import { env } from "@/core/config/env";
-
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -40,11 +38,12 @@ import {
   previewThankYouSms,
   getThankYouBatch,
   listAllThankYouGuests,
-  listThankYouReceptions,
+  linkDuplicateThankYouGuests,
   listThankYouTemplates,
   previewThankYouTemplate,
   queueThankYouTemplateMessages,
   retryThankYouBatch,
+  type ThankYouRecipient,
   type ThankYouTemplate,
 } from "../api/thank-you.api";
 
@@ -54,8 +53,15 @@ type SendAttempt = {
   channels: string[];
   key: string;
   smsContent?: string;
+  confirmReceptionsEnded: boolean;
 };
-type Preview = { templateId: string; version: number; guestId: string; content: string };
+type Preview = {
+  templateId: string;
+  version: number;
+  guestId: string;
+  content: string;
+  kind: "saved" | "draft" | "sample";
+};
 
 export function ThankYouPermissionFallback() {
   const { t } = useTranslation("thankYou");
@@ -79,9 +85,65 @@ function niceError(error: unknown, t: (key: string) => string) {
     return t("smsAiInvalid");
   if (error instanceof ApiError && error.backendCode === "THANK_YOU_SMS_TOO_LONG")
     return t("smsTooLong");
+  if (error instanceof ApiError && error.backendCode === "THANK_YOU_ALREADY_QUEUED")
+    return t("alreadyQueued");
+  if (error instanceof ApiError && error.backendCode === "THANK_YOU_DUPLICATE_RECIPIENT")
+    return t("duplicateRecipient");
+  if (error instanceof ApiError && error.backendCode === "THANK_YOU_RECIPIENT_PROFILES_NOT_DUPLICATES")
+    return t("duplicateLinkValidationFailed");
+  if (error instanceof ApiError && error.backendCode === "WEDDING_RECEPTIONS_NOT_ENDED")
+    return t("receptionsNotEnded");
+  if (error instanceof ApiError && error.backendCode === "WEDDING_RECEPTIONS_END_CONFIRMATION_REQUIRED")
+    return t("receptionsEndConfirmationRequired");
   if (error instanceof ApiError && error.backendCode?.startsWith("AI_"))
     return t("smsAiUnavailable");
   return t("errors.generic");
+}
+
+function normalizeDuplicateName(value: string) {
+  return value.replace(/[đĐ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase()
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function findPossibleDuplicateGroups(guests: ThankYouRecipient[]) {
+  const parent = new Map(guests.map((guest) => [guest.id, guest.id]));
+  const find = (id: string): string => {
+    const current = parent.get(id) ?? id;
+    if (current === id) return id;
+    const root = find(current);
+    parent.set(id, root);
+    return root;
+  };
+  const union = (left: string, right: string) => {
+    const a = find(left);
+    const b = find(right);
+    if (a !== b) parent.set(b, a);
+  };
+  const firstByContact = new Map<string, string>();
+  for (const guest of guests) {
+    const name = normalizeDuplicateName(guest.recipientName);
+    if (!name) continue;
+    const email = guest.email?.trim().toLocaleLowerCase();
+    const normalizedPhone = guest.phone?.replace(/\D/g, "");
+    const phone = normalizedPhone && normalizedPhone.length >= 7 ? normalizedPhone : "";
+    const keys = [
+      email ? `${name}|email|${email}` : "",
+      phone ? `${name}|phone|${phone}` : "",
+    ].filter(Boolean);
+    for (const key of keys) {
+      const priorId = firstByContact.get(key);
+      if (priorId) union(guest.id, priorId);
+      else firstByContact.set(key, guest.id);
+    }
+  }
+  const groups = new Map<string, ThankYouRecipient[]>();
+  for (const guest of guests) {
+    const root = find(guest.id);
+    groups.set(root, [...(groups.get(root) ?? []), guest]);
+  }
+  return [...groups.values()].filter((group) =>
+    group.length > 1 && new Set(group.map((guest) => guest.thankYouIdentityId || guest.id)).size > 1,
+  );
 }
 
 export function ThankYouManager({ weddingId }: { weddingId: string }) {
@@ -92,8 +154,8 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const { isOwner } = usePermission();
   const plan = useWeddingPlan(weddingId);
   const client = useQueryClient();
-  const [receptionFilter, setReceptionFilter] = useState("");
   const [selectedGuestIds, setSelectedGuestIds] = useState<string[]>([]);
+  const [confirmedReceptionsEnded, setConfirmedReceptionsEnded] = useState(false);
   const [includeGiftAmount, setIncludeGiftAmount] = useState(false);
   const [sendChannels, setSendChannels] = useState<string[]>(["EMAIL"]);
   const [editorChannel, setEditorChannel] = useState<"EMAIL" | "SMS">("EMAIL");
@@ -118,20 +180,36 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const templateKey = ["thank-you-templates", weddingId] as const;
 
   const guests = useQuery({
-    queryKey: ["thank-you-guests", weddingId, receptionFilter || "all"],
-    queryFn: ({ signal }) =>
-      listAllThankYouGuests(api, weddingId, signal, receptionFilter || undefined),
+    queryKey: ["thank-you-guests", weddingId, "all-receptions"],
+    queryFn: ({ signal }) => listAllThankYouGuests(api, weddingId, signal),
     staleTime: 60_000,
   });
-  const receptions = useQuery({
-    queryKey: ["thank-you-receptions", weddingId],
-    queryFn: ({ signal }) => listThankYouReceptions(api, weddingId, signal),
-    enabled: env.multiReception,
-  });
   const recipients = useMemo(
-    () => (guests.data ?? []).map((guest) => ({ ...guest, groupName: guest.group?.name })),
+    () => {
+      const groups = new Map<string, ThankYouRecipient[]>();
+      for (const guest of guests.data ?? []) {
+        const key = guest.thankYouIdentityId || guest.id;
+        groups.set(key, [...(groups.get(key) ?? []), guest]);
+      }
+      return [...groups.values()].map((group) => {
+        const ordered = [...group].sort((a, b) =>
+          (Number(Boolean(b.email)) + Number(Boolean(b.phone))) -
+          (Number(Boolean(a.email)) + Number(Boolean(a.phone))),
+        );
+        const primary = ordered[0]!;
+        return { ...primary, groupName: primary.group?.name, linkedProfileCount: group.length };
+      });
+    },
     [guests.data],
   );
+  const possibleDuplicateGroups = useMemo(
+    () => findPossibleDuplicateGroups(guests.data ?? []),
+    [guests.data],
+  );
+  useEffect(() => {
+    const blockedIds = new Set(recipients.filter((guest) => guest.thankYouSendStatus).map((guest) => guest.id));
+    if (blockedIds.size) setSelectedGuestIds((ids) => ids.filter((id) => !blockedIds.has(id)));
+  }, [recipients]);
   const selected = useMemo(() => new Set(selectedGuestIds), [selectedGuestIds]);
   const selectedGuests = useMemo(
     () => recipients.filter((guest) => selected.has(guest.id)),
@@ -172,7 +250,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const smsPreview = useQuery({
     queryKey: ["thank-you-sms-preview", weddingId, selectedGuestIds, smsContent],
     queryFn: ({ signal }) =>
-      previewThankYouSms(api, weddingId, selectedGuestIds, smsContent, signal),
+      previewThankYouSms(api, weddingId, selectedGuestIds, smsContent, undefined, signal),
     enabled:
       (sendChannels.includes("SMS") || editorChannel === "SMS") &&
       selectedGuestIds.length > 0 &&
@@ -186,7 +264,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     if (reason instanceof ApiError && reason.status === 409) setConflict(true);
   }
   const generate = useMutation({
-    mutationFn: (input: { guestIds: string[]; includeGiftAmount: boolean }) =>
+    mutationFn: (input: { guestIds: string[]; includeGiftAmount: boolean; receptionId?: string }) =>
       generateThankYouTemplateOptions(api, weddingId, input),
     onSuccess: async (options) => {
       await Promise.all([
@@ -247,6 +325,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
         version: input.template.version,
         guestId: input.guestId,
         content: result.renderedContent,
+        kind: "saved",
       });
       setError("");
     },
@@ -262,12 +341,15 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
         attempt.channels,
         attempt.key,
         attempt.smsContent,
+        undefined,
+        attempt.confirmReceptionsEnded,
       ),
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
       setError("");
       setUncertainSend(null);
       setBatchId(result.id);
       setVisibleJobs(50);
+      await client.invalidateQueries({ queryKey: ["thank-you-guests", weddingId] });
     },
     onError: (reason) => {
       if (!(reason instanceof ApiError) || reason.code === "network" || reason.status >= 500)
@@ -282,6 +364,17 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     mutationFn: () => retryThankYouBatch(api, weddingId, batchId),
     onSuccess: () =>
       client.invalidateQueries({ queryKey: ["thank-you-batch", weddingId, batchId] }),
+    onError: showError,
+  });
+  const linkDuplicates = useMutation({
+    mutationFn: (guestIds: string[]) => linkDuplicateThankYouGuests(api, weddingId, guestIds),
+    onSuccess: async () => {
+      setSelectedGuestIds([]);
+      setSmsGuestId("");
+      setSmsShownPreview(null);
+      setPreviewContent(null);
+      await client.invalidateQueries({ queryKey: ["thank-you-guests", weddingId] });
+    },
     onError: showError,
   });
   const busy =
@@ -314,6 +407,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     guests.isSuccess &&
     selectedGuestIds.length > 0 &&
     selectedGuestIds.length <= MAX_MESSAGE_RECIPIENTS &&
+    possibleDuplicateGroups.length === 0 &&
     sendChannels.length > 0 &&
     (!sendChannels.includes("SMS") ||
       (Boolean(smsContent.trim()) &&
@@ -332,13 +426,14 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     setConflict(false);
   }
   async function confirmAndSend() {
-    if (!canSend || !activeTemplate) return;
+    if (!canSend || !activeTemplate || !confirmedReceptionsEnded) return;
     const attempt = {
       templateId: activeTemplate.id,
       guestIds: [...selectedGuestIds],
       channels: [...sendChannels],
       key: crypto.randomUUID(),
       smsContent: sendChannels.includes("SMS") ? smsContent : undefined,
+      confirmReceptionsEnded: confirmedReceptionsEnded,
     };
     setPreparingSend(true);
     setError("");
@@ -404,31 +499,6 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
           </span>
         </a>
       </header>
-      {env.multiReception && (
-        <label className="block text-sm">
-          {t("receptionFilter")}
-          <select
-            className="ml-3 rounded-lg border bg-background p-2"
-            value={receptionFilter}
-            disabled={!!uncertainSend || preparingSend || confirmOpen}
-            onChange={(event) => {
-              setReceptionFilter(event.target.value);
-              setSelectedGuestIds([]);
-              setSmsGuestId("");
-              setPreviewContent(null);
-            }}
-          >
-            <option value="">{t("allReceptions")}</option>
-            {receptions.data
-              ?.filter((r) => r.status === "ACTIVE")
-              .map((r) => (
-                <option key={r.id} value={r.id}>
-                  {t(`receptionTypes.${r.type}`)}
-                </option>
-              ))}
-          </select>
-        </label>
-      )}
       {error && (
         <div
           role="alert"
@@ -521,7 +591,10 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                   onClick={() => {
                     if (planUnavailable || !plan.data || generationGate?.locked) return;
                     if (dirty && !window.confirm(t("discardEdits"))) return;
-                    generate.mutate({ guestIds: [...selectedGuestIds], includeGiftAmount });
+                    generate.mutate({
+                      guestIds: [...selectedGuestIds],
+                      includeGiftAmount,
+                    });
                   }}
                 >
                   {generate.isPending ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
@@ -685,21 +758,28 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                       <Button
                         type="button"
                         variant="outline"
-                        disabled={dirty || locked || conflict || preview.isPending}
+                        disabled={locked || preview.isPending || (!dirty && conflict)}
                         onClick={() => {
-                          if (effectivePreviewGuest) {
+                          if (effectivePreviewGuest && !dirty) {
                             preview.mutate({
                               template: activeTemplate,
                               guestId: effectivePreviewGuest,
                             });
                           } else {
+                            const guestName = effectivePreviewGuest
+                              ? recipientById.get(effectivePreviewGuest)?.recipientName ?? t("illustrativeGuest")
+                              : t("illustrativeGuest");
                             setPreviewContent({
                               templateId: activeTemplate.id,
                               version: activeTemplate.version,
-                              guestId: "",
-                              content: activeTemplate.content
-                                .replaceAll("{{GuestName}}", t("illustrativeGuest"))
-                                .replaceAll("{{GiftThanks}}", ""),
+                              guestId: effectivePreviewGuest,
+                              kind: dirty ? "draft" : "sample",
+                              content: content
+                                .replaceAll("{{GuestName}}", guestName)
+                                .replaceAll(
+                                  "{{GiftThanks}}",
+                                  activeTemplate.includesGiftAmount ? t("giftThanksPreview") : "",
+                                ),
                             });
                           }
                         }}
@@ -708,14 +788,14 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                         {t("preview")}
                       </Button>
                     </div>
-                    {currentPreview && !dirty && (
+                    {currentPreview && (
                       <div
                         aria-live="polite"
                         className="mt-4 whitespace-pre-wrap rounded-xl border border-primary/20 bg-muted/30 p-5 text-sm leading-8"
                       >
-                        {!currentPreview.guestId && (
+                        {currentPreview.kind !== "saved" && (
                           <p className="mb-2 text-xs font-medium text-primary-hover">
-                            {t("illustrativePreview")}
+                            {t(currentPreview.kind === "draft" ? "draftPreview" : "illustrativePreview")}
                           </p>
                         )}
                         {currentPreview.content}
@@ -914,6 +994,34 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
             <p className="mb-5 text-xs leading-relaxed text-muted-foreground">
               {t("recipientsDescription")}
             </p>
+            {possibleDuplicateGroups.length > 0 && (
+              <div className="mb-4 space-y-3 rounded-xl border border-amber-300/60 bg-amber-50/60 p-3 dark:bg-amber-950/20">
+                <div>
+                  <p className="text-sm font-medium">{t("duplicateCandidatesTitle")}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {t("duplicateCandidatesDescription")}
+                  </p>
+                </div>
+                {possibleDuplicateGroups.map((group) => (
+                  <div
+                    key={group.map((guest) => guest.id).sort().join(":")}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
+                  >
+                    <span className="text-sm">{group.map((guest) => guest.recipientName).join(" · ")}</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={linkDuplicates.isPending || locked}
+                      onClick={() => linkDuplicates.mutate(group.map((guest) => guest.id))}
+                    >
+                      {linkDuplicates.isPending ? <LoaderCircle className="animate-spin" /> : <Users />}
+                      {t("linkDuplicateProfiles")}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
             <MessageRecipientPicker
               recipients={recipients}
               selectedIds={selectedGuestIds}
@@ -921,7 +1029,27 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
               loading={guests.isPending}
               failed={guests.isError}
               onRetry={() => void guests.refetch()}
-              disabled={locked}
+              disabled={locked || possibleDuplicateGroups.length > 0}
+              selectionHint={
+                possibleDuplicateGroups.length > 0
+                  ? t("resolveDuplicateProfiles")
+                  : t("weddingWideRecipientHint")
+              }
+              renderRecipientMeta={(guest) => (
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                  <span>{[guest.groupName, guest.email || guest.phone].filter(Boolean).join(" · ")}</span>
+                  {(guest.linkedProfileCount ?? 1) > 1 && (
+                    <span>{t("linkedProfileCount", { count: guest.linkedProfileCount })}</span>
+                  )}
+                  {guest.thankYouSendStatus && (
+                    <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">
+                      {t(`recipientStatus.${guest.thankYouSendStatus}`, {
+                        defaultValue: guest.thankYouSendStatus,
+                      })}
+                    </span>
+                  )}
+                </span>
+              )}
             />
           </section>
           <section className="rounded-2xl border border-primary/30 bg-card p-5 shadow-sm sm:p-6">
@@ -1004,7 +1132,10 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
               type="button"
               className="w-full"
               disabled={!canSend}
-              onClick={() => setConfirmOpen(true)}
+              onClick={() => {
+                setConfirmedReceptionsEnded(false);
+                setConfirmOpen(true);
+              }}
             >
               {send.isPending || preparingSend ? (
                 <LoaderCircle className="animate-spin" />
@@ -1038,6 +1169,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
               channels: sendChannels.join(" + "),
             })}
           </p>
+          <p className="rounded-lg bg-muted/50 p-3 text-sm">{t("weddingWideOnceAfterEnd")}</p>
           <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl border bg-muted/30 p-4 text-sm leading-7">
             {content
               .replaceAll("{{GuestName}}", t("illustrativeGuest"))
@@ -1063,6 +1195,16 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
           <div className="max-h-28 overflow-y-auto rounded-xl border p-3 text-sm">
             {selectedGuests.map((guest) => guest.recipientName).join(", ")}
           </div>
+          <label className="flex items-start gap-3 rounded-xl border p-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-primary-hover"
+              checked={confirmedReceptionsEnded}
+              disabled={preparingSend}
+              onChange={(event) => setConfirmedReceptionsEnded(event.target.checked)}
+            />
+            <span>{t("confirmReceptionsEnded")}</span>
+          </label>
           <div className="flex flex-wrap justify-end gap-2">
             <Button
               type="button"
@@ -1072,7 +1214,11 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
             >
               {t("cancelSend")}
             </Button>
-            <Button type="button" disabled={preparingSend} onClick={() => void confirmAndSend()}>
+            <Button
+              type="button"
+              disabled={preparingSend || !confirmedReceptionsEnded}
+              onClick={() => void confirmAndSend()}
+            >
               {preparingSend ? <LoaderCircle className="animate-spin" /> : <Send />}
               {t("confirmApproveAndSend")}
             </Button>
@@ -1089,6 +1235,13 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                   ? t(`statuses.${batch.data.status}`, { defaultValue: batch.data.status })
                   : t("queued")}
               </p>
+              {batch.data?.receptionTypeSnapshot && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t("batchReception", {
+                    reception: t(`receptionTypes.${batch.data.receptionTypeSnapshot}`),
+                  })}
+                </p>
+              )}
             </div>
             {Boolean(batch.data?.failedCount) && (
               <Button

@@ -35,6 +35,8 @@ export const thankYouBatchSchema = z.object({
   deliveredCount: z.number().optional(),
   unknownCount: z.number().optional(),
   simulatedCount: z.number().optional(),
+  receptionId: z.string().nullable().optional(),
+  receptionTypeSnapshot: z.string().nullable().optional(),
   createdAt: z.string(),
   jobs: z.array(
     z.object({
@@ -60,6 +62,8 @@ const thankYouGuestPageSchema = z.object({
     z.object({
       id: z.string(),
       receptionId: z.string().nullable().optional(),
+      thankYouIdentityId: z.string().nullable().optional(),
+      thankYouSendStatus: z.string().nullable().optional(),
       recipientName: z.string(),
       side: z.string(),
       group: z
@@ -75,6 +79,7 @@ const thankYouGuestPageSchema = z.object({
   totalItems: z.number(),
 });
 export type ThankYouGuestPage = z.infer<typeof thankYouGuestPageSchema>;
+export type ThankYouRecipient = ThankYouGuestPage["items"][number];
 
 const templatePageSchema = z.object({
   items: z.array(thankYouTemplateSchema),
@@ -112,6 +117,14 @@ export function listAllThankYouGuests(
   );
 }
 
+export function linkDuplicateThankYouGuests(api: ApiClient, weddingId: string, guestIds: string[]) {
+  return api.request(`${messageBase(weddingId)}/recipients/link-duplicates`, {
+    method: "POST",
+    body: { guestIds },
+    schema: z.object({ thankYouIdentityId: z.string() }),
+  });
+}
+
 export function listThankYouTemplates(api: ApiClient, weddingId: string, signal?: AbortSignal) {
   return api.request(`${templateBase(weddingId)}?page=1&pageSize=100`, {
     signal,
@@ -125,6 +138,7 @@ export function generateThankYouTemplateOptions(
   input: {
     guestIds: string[];
     includeGiftAmount: boolean;
+    receptionId?: string;
   },
 ) {
   if (!input.guestIds.length) {
@@ -174,10 +188,11 @@ export function previewThankYouTemplate(
   weddingId: string,
   id: string,
   guestId: string,
+  receptionId?: string,
 ) {
   return api.request(`${templateBase(weddingId)}/${encodeURIComponent(id)}/preview`, {
     method: "POST",
-    body: { weddingGuestId: guestId },
+    body: { weddingGuestId: guestId, receptionId },
     schema: z.object({
       templateId: z.string(),
       weddingGuestId: z.string(),
@@ -195,19 +210,21 @@ export function queueThankYouTemplateMessages(
   channels: string[],
   key: string,
   smsContent?: string,
+  receptionId?: string,
+  confirmReceptionsEnded = false,
 ) {
   return api.request(`${messageBase(weddingId)}/send`, {
     method: "POST",
     headers: { "Idempotency-Key": key },
-    body: { templateId, guestIds, channels, smsContent },
+    body: { templateId, guestIds, channels, smsContent, receptionId, confirmReceptionsEnded },
     schema: z.object({ id: z.string(), replayed: z.boolean() }),
   });
 }
 
-export function generateThankYouSms(api: ApiClient, weddingId: string, guestIds: string[]) {
+export function generateThankYouSms(api: ApiClient, weddingId: string, guestIds: string[], receptionId?: string) {
   return api.request(`${messageBase(weddingId)}/sms/generate`, {
     method: "POST",
-    body: { guestIds },
+    body: { guestIds, receptionId },
     schema: z.object({ content: z.string() }),
   });
 }
@@ -217,12 +234,13 @@ export function previewThankYouSms(
   weddingId: string,
   guestIds: string[],
   smsContent: string,
+  receptionId?: string,
   signal?: AbortSignal,
 ) {
   return api.request(`${messageBase(weddingId)}/sms/preview`, {
     method: "POST",
     signal,
-    body: { guestIds, smsContent },
+    body: { guestIds, smsContent, receptionId },
     schema: z.array(
       z.object({
         guestId: z.string(),

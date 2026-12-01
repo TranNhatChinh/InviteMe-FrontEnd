@@ -49,8 +49,10 @@ export function MessageRecipientPicker({
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages);
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const pageSelected = visible.filter((guest) => selected.has(guest.id)).length;
-  const allSelected = filtered.length > 0 && filtered.every((guest) => selected.has(guest.id));
+  const available = filtered.filter((guest) => !guest.thankYouSendStatus);
+  const pageAvailable = visible.filter((guest) => !guest.thankYouSendStatus);
+  const pageSelected = pageAvailable.filter((guest) => selected.has(guest.id)).length;
+  const allSelected = available.length > 0 && available.every((guest) => selected.has(guest.id));
   const unavailable = disabled || loading || failed;
 
   return (
@@ -78,12 +80,12 @@ export function MessageRecipientPicker({
         type="button"
         variant={allSelected ? "default" : "outline"}
         className="w-full justify-center"
-        disabled={unavailable || !filtered.length}
+        disabled={unavailable || !available.length}
         onClick={() =>
           onChange(
             toggleRecipientPage(
               selectedIds,
-              filtered.map((guest) => guest.id),
+              available.map((guest) => guest.id),
               !allSelected,
             ),
           )
@@ -92,7 +94,7 @@ export function MessageRecipientPicker({
         {loading ? <LoaderCircle className="animate-spin" /> : <CheckCheck />}
         {allSelected
           ? t("deselectAllMatching", { count: filtered.length })
-          : t("selectAll", { count: filtered.length })}
+          : t("selectAll", { count: available.length })}
       </Button>
       <p className="text-xs leading-relaxed text-muted-foreground">
         {selectionHint ?? t("allPagesHint")}
@@ -135,17 +137,17 @@ export function MessageRecipientPicker({
             <input
               type="checkbox"
               className="size-4 accent-primary-hover"
-              checked={visible.length > 0 && pageSelected === visible.length}
+              checked={pageAvailable.length > 0 && pageSelected === pageAvailable.length}
               ref={(element) => {
                 if (element)
-                  element.indeterminate = pageSelected > 0 && pageSelected < visible.length;
+                  element.indeterminate = pageSelected > 0 && pageSelected < pageAvailable.length;
               }}
-              disabled={disabled || !visible.length}
+              disabled={disabled || !pageAvailable.length}
               onChange={(event) =>
                 onChange(
                   toggleRecipientPage(
                     selectedIds,
-                    visible.map((guest) => guest.id),
+                    pageAvailable.map((guest) => guest.id),
                     event.target.checked,
                   ),
                 )
@@ -157,13 +159,13 @@ export function MessageRecipientPicker({
             {visible.map((guest) => (
               <li key={guest.id}>
                 <label
-                  className={`flex cursor-pointer items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/40 ${selected.has(guest.id) ? "bg-primary/10" : ""}`}
+                  className={`flex items-center gap-3 px-3 py-3 transition-colors ${guest.thankYouSendStatus ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-muted/40"} ${selected.has(guest.id) ? "bg-primary/10" : ""}`}
                 >
                   <input
                     type="checkbox"
                     className="size-4 shrink-0 accent-primary-hover"
                     checked={selected.has(guest.id)}
-                    disabled={disabled}
+                    disabled={disabled || Boolean(guest.thankYouSendStatus)}
                     aria-label={t("selectGuest", { name: guest.recipientName })}
                     onChange={(event) =>
                       onChange(toggleRecipientPage(selectedIds, [guest.id], event.target.checked))
