@@ -1,6 +1,10 @@
 const GSM_BASIC = new Set(Array.from("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"));
 const GSM_EXTENSION = new Set(Array.from("\f^{}\\[~]|€"));
 
+export const PREFERRED_SMS_SEGMENTS = 3;
+export const MAX_SMS_SEGMENTS = 5;
+export const MAX_SMS_UNICODE_UNITS = MAX_SMS_SEGMENTS * 67;
+
 export function countSmsSegments(content: string) {
   if (!content) return { encoding: "GSM-7", units: 0, segments: 0, unitsPerSegment: 160 };
   let gsmUnits = 0;

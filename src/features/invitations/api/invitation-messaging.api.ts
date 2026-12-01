@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
+import { MAX_SMS_UNICODE_UNITS } from "../utils/sms-segments";
 
 export const invitationDraftSchema = z.object({
   weddingId: z.string(),
@@ -11,7 +12,7 @@ export const invitationDraftSchema = z.object({
   smsContent: z.string(),
   smsUsedFallback: z.boolean(),
   smsCopyWasShortened: z.boolean().optional(),
-  smsCopyLimit: z.number().int().min(0).max(268).optional(),
+  smsCopyLimit: z.number().int().min(0).max(MAX_SMS_UNICODE_UNITS).optional(),
 });
 export const invitationPreviewSchema = z.object({
   guestId: z.string(),
@@ -31,7 +32,7 @@ export const invitationPreviewSchema = z.object({
 });
 export const invitationSmsPreflightSchema = z.object({
   recipientCount: z.number().int().nonnegative(),
-  recommendedCopyLimit: z.number().int().min(0).max(268),
+  recommendedCopyLimit: z.number().int().min(0).max(MAX_SMS_UNICODE_UNITS),
   maximumSegments: z.number().int().nonnegative(),
   shortenedCount: z.number().int().nonnegative(),
   unsendableCount: z.number().int().nonnegative(),
