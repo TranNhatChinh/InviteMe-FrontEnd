@@ -16,7 +16,8 @@
       "PENDING": "Chưa xác nhận",
       "ATTENDING": "Đã xác nhận tham dự",
       "DECLINED": "Từ chối",
-      "WAITLISTED": "Đang chờ"
+      "WAITLISTED": "Đang chờ",
+      "MAYBE": "Phân vân"
     },
     "publicationFailed": "Không cập nhật được trạng thái công bố.",
     "publicationPlanRequired": "Công bố chỗ ngồi cho khách cần gói Basic trở lên.",
@@ -55,7 +56,7 @@
     "publish": "Công bố chỗ ngồi",
     "publishPermission": "Chỉ người có quyền xếp bàn trên toàn đám cưới mới được công bố sơ đồ.",
     "readOnly": "Chế độ xem. Hãy nhờ chủ tiệc cấp quyền chỉnh sửa chỗ ngồi trong phạm vi của bạn để kéo khách vào bàn.",
-    "attention": "{{count}} ghế đang gán cho người từ chối hoặc chờ duyệt. Kiểm tra và sắp xếp lại nếu cần.",
+    "attention": "{{count}} ghế đang gán cho người phân vân, từ chối hoặc trong danh sách chờ. Kiểm tra và sắp xếp lại nếu cần.",
     "reconnecting": "Đang nối lại đồng bộ trực tiếp…",
     "people": "{{count}} người",
     "table": "Bàn",
@@ -109,7 +110,8 @@
       "aria": "Chú giải trạng thái ghế",
       "confirmed": "Đã xác nhận tham dự",
       "pending": "Chưa xác nhận / chưa có tên",
-      "empty": "Ghế trống"
+      "empty": "Ghế trống",
+      "maybe": "Phân vân"
     },
     "queue": {
       "drag": "Kéo {{name}}",
@@ -617,16 +619,13 @@
     "dropInZone": "Thả để đặt vào {{name}}",
     "outsideZones": "Ngoài khu",
     "placeOutside": "Đặt ngoài khu",
-
     "brideArea": "Khu Nhà gái",
     "groomArea": "Khu Nhà trai",
     "centerAisle": "Lối đi giữa",
-
     "toggleSidebar": "Ẩn hoặc hiện thanh bên",
     "entertainment": "Âm thanh và giải trí",
     "eventTables": "Bàn sự kiện",
     "entrances": "Cửa và lối vào",
-
     "addObjects": "Thêm bàn và đối tượng",
     "closePalette": "Đóng danh mục",
     "guestTables": "Bàn khách",
@@ -643,7 +642,6 @@
     "entrance": "Lối vào",
     "objectsTemporary": "Nhấn Lưu bố cục để lưu vị trí, dạng bàn và đối tượng.",
     "removeObject": "Xóa {{name}}",
-
     "floorPlan": "Sơ đồ sảnh",
     "grid": "Dạng lưới",
     "stage": "Sân khấu",

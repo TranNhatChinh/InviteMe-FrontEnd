@@ -133,9 +133,12 @@ export function HostRsvpDashboard({ weddingId }: { weddingId: string }) {
             [t("hostRsvp.expectedGuests"), formatNumber(stats.people.expected, language)],
             [
               t("hostRsvp.capacityRemaining"),
-              stats.capacity.remaining === null
+              (stats.capacity.allocationRemaining ?? stats.capacity.remaining) === null
                 ? t("hostRsvp.unlimited")
-                : formatNumber(stats.capacity.remaining, language),
+                : formatNumber(
+                    stats.capacity.allocationRemaining ?? stats.capacity.remaining ?? 0,
+                    language,
+                  ),
             ],
             [t("hostRsvp.needsAction"), formatNumber(stats.needsAction.invitations, language)],
           ].map(([label, value]) => (

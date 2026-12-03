@@ -366,7 +366,9 @@ export function HostRsvpDetailDrawer({
                       "Chờ duyệt thêm",
                       Math.max(
                         0,
-                        (detail.data.pendingRequest.change.partySize ?? 0) - detail.data.partySize,
+                        (detail.data.pendingRequest.change.attendees?.length ??
+                          detail.data.pendingRequest.change.partySize ??
+                          0) - detail.data.maxPeople,
                       ),
                     ],
                   ].map(([label, count]) => (
@@ -380,6 +382,17 @@ export function HostRsvpDetailDrawer({
                   Phần phát sinh chưa được xác nhận tham dự và chưa được xếp chỗ. Khi duyệt, hệ
                   thống kiểm tra sức chứa tiệc và quota toàn đám cưới.
                 </p>
+                {detail.data.pendingRequest.change.attendees && (
+                  <ul className="mt-3 space-y-1 text-sm">
+                    {detail.data.pendingRequest.change.attendees.map((person, index) => (
+                      <li key={person.participantId ?? index}>
+                        {person.fullName || `Người ${index + 1}`} ·{" "}
+                        {t(`rsvp.ux.choice.${person.decision}`)}
+                        {index >= (detail.data?.maxPeople ?? 0) ? " · Xin thêm suất" : ""}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {editable && (
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Button
@@ -389,7 +402,9 @@ export function HostRsvpDetailDrawer({
                       Duyệt thêm{" "}
                       {Math.max(
                         0,
-                        (detail.data.pendingRequest.change.partySize ?? 0) - detail.data.partySize,
+                        (detail.data.pendingRequest.change.attendees?.length ??
+                          detail.data.pendingRequest.change.partySize ??
+                          0) - detail.data.maxPeople,
                       )}{" "}
                       người
                     </Button>
@@ -466,9 +481,12 @@ export function HostRsvpDetailDrawer({
                       <span
                         className={`shrink-0 rounded-full border px-2.5 py-1 text-xs ${statusTone(person.attendanceStatus)}`}
                       >
-                        {t(`rsvp.status.${person.attendanceStatus}`, {
-                          defaultValue: person.attendanceStatus,
-                        })}
+                        {t(
+                          `rsvp.status.${person.attendanceStatus === "PENDING" && detail.data?.rsvpId ? "MAYBE" : person.attendanceStatus}`,
+                          {
+                            defaultValue: person.attendanceStatus,
+                          },
+                        )}
                       </span>
                     </li>
                   ))}

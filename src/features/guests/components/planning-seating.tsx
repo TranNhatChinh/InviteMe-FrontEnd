@@ -703,7 +703,7 @@ export function PlanningSeating({
   const seatsNeedingAttention = plan.places.filter(
     (place) =>
       assignedPlaces.has(place.id) &&
-      ["DECLINED", "WAITLISTED"].includes(place.person?.attendanceStatus ?? ""),
+      ["DECLINED", "MAYBE", "WAITLISTED"].includes(place.person?.attendanceStatus ?? ""),
   );
   const dragFeedback = seatingDropFeedback(plan, dragIds, dragTarget);
   const placeName = (id: string) => {

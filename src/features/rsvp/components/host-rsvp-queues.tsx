@@ -109,6 +109,16 @@ export function HostRsvpQueues({ weddingId }: { weddingId: string }) {
                 ? ` · ${t("queues.people", { count: item.change.partySize })}`
                 : ""}
             </p>
+            {item.change.attendees && (
+              <ul className="space-y-1 text-sm">
+                {item.change.attendees.map((person, index) => (
+                  <li key={person.participantId ?? index}>
+                    {person.fullName || `Người ${index + 1}`} ·{" "}
+                    {t(`rsvp.ux.choice.${person.decision}`)}
+                  </li>
+                ))}
+              </ul>
+            )}
             {item.change.note && (
               <p className="text-sm">
                 {t("queues.note")}: {item.change.note}

@@ -75,6 +75,55 @@
       "invitationUnavailable": "Liên kết thiệp không còn khả dụng.",
       "conflict": "Thiệp vừa được cập nhật ở thiết bị khác. Hãy tải lại câu trả lời mới nhất.",
       "tooManyRequests": "Bạn thao tác quá nhanh. Vui lòng thử lại sau một phút."
+    },
+    "namesTitle": "Tên người tham dự",
+    "namesHint": "Vui lòng nhập tên từng người để gia đình thuận tiện đón tiếp và sắp xếp chỗ ngồi.",
+    "primaryName": "Tên của bạn",
+    "companionName": "Người đi kèm {{number}}",
+    "namePending": "Chờ duyệt thêm suất",
+    "namePlaceholder": "Họ và tên",
+    "nameRequired": "Vui lòng nhập tên của tất cả người tham dự.",
+    "ux": {
+      "summaryTitle": "Phản hồi của bạn",
+      "received": "Đã nhận phản hồi của bạn. Cảm ơn bạn đã dành thời gian trả lời!",
+      "personNumber": "Người đi cùng {{number}}",
+      "recipient": "Người nhận thiệp",
+      "editPerson": "Sửa thông tin {{name}}",
+      "invited": "Lời mời dành cho {{count}} người",
+      "sentTitle": "Thông tin bạn đã gửi",
+      "choice": {
+        "ATTENDING": "Sẽ đến",
+        "MAYBE": "Phân vân",
+        "DECLINED": "Không thể đến"
+      },
+      "modeLabel": "Cách trả lời",
+      "quick": "Trả lời nhanh",
+      "detail": "Cập nhật từng người",
+      "sharedHint": "Lựa chọn này áp dụng cho tất cả người trong phản hồi. Bạn có thể chọn Cập nhật từng người nếu trả lời khác nhau.",
+      "respondingCount": "Số người trong phản hồi (tính cả bạn)",
+      "quickHint": "Không cần nhập tên từng người. Chọn Cập nhật từng người nếu muốn bổ sung tên hoặc phản hồi riêng.",
+      "optionalNames": "Tên không bắt buộc. Mỗi người có thể chọn một phản hồi khác nhau.",
+      "addWithin": "Thêm người trong lời mời",
+      "removePerson": "Bớt người",
+      "requestExtra": "Yêu cầu thêm người đi cùng",
+      "extraTitle": "Người đi cùng bổ sung",
+      "extraSent": "Thông tin người đi cùng bổ sung đã gửi",
+      "extraHint": "Người này nằm ngoài số suất trong lời mời. Gia đình sẽ liên hệ để thống nhất việc đón tiếp.",
+      "extraReceipt": "Đã nhận thông tin người đi cùng bổ sung. Gia đình sẽ liên hệ để thống nhất việc đón tiếp.",
+      "lateHint": "Đã qua hạn xác nhận. Bạn vẫn có thể gửi thay đổi tới gia đình; gia đình sẽ liên hệ nếu cần điều chỉnh.",
+      "closedHint": "Bạn vẫn có thể gửi thay đổi tới gia đình. Gia đình sẽ liên hệ nếu cần điều chỉnh.",
+      "editResponse": "Cập nhật phản hồi",
+      "cancel": "Hủy",
+      "sendChange": "Gửi thay đổi tới gia đình",
+      "saveUpdate": "Gửi cập nhật",
+      "sendResponse": "Gửi phản hồi",
+      "personDetails": "Thông tin người tham dự",
+      "fullNameOptional": "Họ và tên (không bắt buộc)",
+      "personDecision": "Người này có tham dự không?",
+      "savePerson": "Lưu thông tin",
+      "checkedInError": "Đã có người check-in. Vui lòng liên hệ gia đình hoặc bàn lễ tân nếu cần hủy hoặc thay đổi người đã đến.",
+      "totals": "{{attending}} sẽ đến · {{maybe}} phân vân · {{declined}} không thể đến",
+      "optional": "Không bắt buộc"
     }
   },
   "planning": {
@@ -280,13 +329,18 @@
     "accessRestrictedTitle": "Cần quyền xem thông tin xác nhận tham dự",
     "accessRestrictedDescription": "Bạn không có quyền xem các yêu cầu của khách trong đám cưới này.",
     "title": "Yêu cầu thay đổi xác nhận tham dự",
-    "description": "Xem và xử lý yêu cầu khách gửi sau hạn xác nhận hoặc khi thiệp đã bị khóa.",
+    "description": "Xem và xử lý yêu cầu thêm người hoặc thay đổi khách gửi sau hạn xác nhận, khi thiệp đã khóa.",
     "updated": "Đã cập nhật danh sách yêu cầu.",
-    "errors": { "generic": "Không xử lý được. Hãy tải lại và thử lại." },
+    "errors": {
+      "generic": "Không xử lý được. Hãy tải lại và thử lại."
+    },
     "changeRequests": "Yêu cầu đang chờ xử lý",
     "loadingRequests": "Đang tải yêu cầu…",
     "noRequests": "Không có yêu cầu chờ duyệt.",
-    "reasons": { "LOCKED": "Thiệp đã khóa", "DEADLINE_PASSED": "Đã quá hạn" },
+    "reasons": {
+      "LOCKED": "Thiệp đã khóa",
+      "DEADLINE_PASSED": "Đã quá hạn"
+    },
     "awaitingReview": "Chờ duyệt",
     "wantsAttend": "Muốn tham dự",
     "wantsDecline": "Không tham dự",
@@ -317,7 +371,7 @@
     "loadingSummary": "Đang tải số liệu xác nhận tham dự…",
     "respondedInvitations": "Thiệp đã trả lời",
     "expectedGuests": "Người dự kiến đến",
-    "capacityRemaining": "Sức chứa còn lại",
+    "capacityRemaining": "Suất chưa phân bổ",
     "unlimited": "Chưa giới hạn",
     "needsAction": "Cần xử lý",
     "summaryFootnote": "{{notResponded}} thiệp chưa trả lời · {{maybe}} thiệp phân vân ({{maybePeople}} người) · {{declined}} thiệp từ chối · {{locked}} thiệp bị khóa",
@@ -337,7 +391,9 @@
       "NEEDS_ACTION": "Cần xử lý",
       "PENDING": "Chưa trả lời"
     },
-    "sides": { "ALL": "Hai bên" },
+    "sides": {
+      "ALL": "Hai bên"
+    },
     "loadingGuests": "Đang tải danh sách thiệp…",
     "columns": {
       "recipient": "Người nhận",
