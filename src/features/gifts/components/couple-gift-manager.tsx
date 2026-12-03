@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Landmark, Link2, Plus, QrCode, Send, User } from "lucide-react";
+import { Download, Landmark, Link2, Plus, QrCode, Send, User } from "lucide-react";
 import { decodeVietQrImage } from "../utils/parse-vietqr";
 import { useRuntime } from "@/core/config/runtime";
 import { usePermission } from "@/shared/components/permission-guard";
@@ -14,6 +14,7 @@ import { BankHubLinkDialog } from "./bank-hub-link-dialog";
 import {
   addGiftAccount,
   confirmGift,
+  exportGiftsExcel,
   getGiftAccounts,
   getGiftBanks,
   getGiftLedger,
@@ -66,6 +67,25 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
   const [pageNumber, setPageNumber] = useState(1);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
+  const [exporting, setExporting] = useState(false);
+
+  async function handleExportExcel() {
+    setExporting(true);
+    setError("");
+    try {
+      const blob = await exportGiftsExcel(api, weddingId, { search });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "SoQuaMung.xlsx";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError("Không thể xuất file Excel quà mừng. Vui lòng kiểm tra gói dịch vụ hoặc thử lại.");
+    } finally {
+      setExporting(false);
+    }
+  }
   const [notice, setNotice] = useState("");
   const [hub, setHub] = useState<{
     url: string;
@@ -672,21 +692,34 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
               <h2 className="text-base font-semibold">Giao dịch quà mừng</h2>
               <p className="text-sm text-muted-foreground">Theo dõi và đối soát tiền mừng cưới.</p>
             </div>
-            {editable && (
+            <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 className="rounded-full"
-                onClick={() => {
-                  setError("");
-                  setRecordOpen(true);
-                }}
+                disabled={exporting}
+                onClick={() => void handleExportExcel()}
               >
-                <Plus size={15} className="mr-1" />
-                Ghi nhận
+                <Download size={15} className="mr-1" />
+                {exporting ? "Đang xuất..." : "Xuất Excel"}
               </Button>
-            )}
+              {editable && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-full"
+                  onClick={() => {
+                    setError("");
+                    setRecordOpen(true);
+                  }}
+                >
+                  <Plus size={15} className="mr-1" />
+                  Ghi nhận
+                </Button>
+              )}
+            </div>
           </div>
 
           <div className="flex gap-5 border-b border-border text-sm font-medium">

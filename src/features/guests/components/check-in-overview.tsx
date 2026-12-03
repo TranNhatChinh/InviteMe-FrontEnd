@@ -1,20 +1,28 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRuntime } from "@/core/config/runtime";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { LoadingState } from "@/shared/feedback/loading-state";
 import { PageHeader } from "@/shared/components/page-header";
-import { getCheckInSummary } from "../api/check-in-summary.api";
+import { exportCheckInsExcel, getCheckInSummary } from "../api/check-in-summary.api";
 import { useLocale } from "@/i18n/language-context";
 import { formatNumber } from "@/i18n/format";
 
-export function CheckInOverview({ weddingId }: { weddingId: string }) {
+export function CheckInOverview({
+  weddingId,
+  receptionId,
+}: {
+  weddingId: string;
+  receptionId?: string;
+}) {
   const { t } = useTranslation("guests");
   const { language } = useLocale();
   const { api, realtime } = useRuntime();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
   const summary = useQuery({
     queryKey: ["check-in-summary", weddingId],
     queryFn: ({ signal }) => getCheckInSummary(api, weddingId, signal),
@@ -55,19 +63,56 @@ export function CheckInOverview({ weddingId }: { weddingId: string }) {
     { label: t("checkIn.unassigned"), value: data.checkedInUnassigned },
   ];
 
+  async function handleExportExcel() {
+    setExporting(true);
+    setExportError("");
+    try {
+      const blob = await exportCheckInsExcel(api, weddingId, receptionId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "DanhSachCheckIn.xlsx";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setExportError(
+        language === "vi"
+          ? "Không thể xuất file Excel check-in. Vui lòng thử lại."
+          : "Unable to export check-in Excel file. Please try again.",
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <section className="space-y-6">
       <PageHeader title={t("checkIn.title")} description={t("checkIn.description")} />
+      {exportError && (
+        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {exportError}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
         <p>{t("checkIn.metricsHint")}</p>
-        <button
-          type="button"
-          className="min-h-10 rounded-lg border px-4"
-          disabled={summary.isFetching}
-          onClick={() => void refetch()}
-        >
-          {t("checkIn.refresh")}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="min-h-10 rounded-lg border px-4"
+            disabled={exporting}
+            onClick={() => void handleExportExcel()}
+          >
+            {exporting ? (language === "vi" ? "Đang xuất..." : "Exporting...") : "Xuất Excel"}
+          </button>
+          <button
+            type="button"
+            className="min-h-10 rounded-lg border px-4"
+            disabled={summary.isFetching}
+            onClick={() => void refetch()}
+          >
+            {t("checkIn.refresh")}
+          </button>
+        </div>
       </div>
       <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {stats

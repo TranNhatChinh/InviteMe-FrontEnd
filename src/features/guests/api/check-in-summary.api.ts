@@ -28,3 +28,10 @@ export function getCheckInSummary(api: ApiClient, weddingId: string, signal?: Ab
     { signal, schema: checkInSummarySchema },
   );
 }
+
+export function exportCheckInsExcel(api: ApiClient, weddingId: string, receptionId?: string) {
+  const base = receptionId
+    ? `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/guest-planning`
+    : `/weddings/${encodeURIComponent(weddingId)}/guest-planning`;
+  return api.download(`${base}/check-ins/export.xlsx`);
+}

@@ -309,3 +309,17 @@ export function searchDeskGuests(
     },
   );
 }
+
+export function exportGiftsExcel(
+  api: ApiClient,
+  weddingId: string,
+  filter?: { status?: string; method?: string; search?: string; guestId?: string },
+) {
+  const query = new URLSearchParams();
+  if (filter?.status) query.set("status", filter.status);
+  if (filter?.method) query.set("method", filter.method);
+  if (filter?.search?.trim()) query.set("search", filter.search.trim());
+  if (filter?.guestId) query.set("guestId", filter.guestId);
+  const qs = query.toString();
+  return api.download(`${host(weddingId)}/export.xlsx${qs ? `?${qs}` : ""}`);
+}
