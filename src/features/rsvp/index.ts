@@ -10,6 +10,7 @@ export { getGuestSeats, guestSeatsSchema } from "./api/guest-seats.api";
 export type { GuestRsvpInput, Rsvp, RsvpRequest, RsvpWriteResponse } from "./api/rsvp.api";
 export { GuestRsvp } from "./components/guest-rsvp";
 export { HostRsvpDashboard } from "./components/host-rsvp-dashboard";
+export { DemoRsvpPanel } from "./components/demo-rsvp-panel";
 export { HostRsvpQueues } from "./components/host-rsvp-queues";
 export { RsvpPermissionFallback } from "./components/rsvp-permission-fallback";
 export { RsvpReminderCenter } from "./components/rsvp-reminder-center";

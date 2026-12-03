@@ -24,6 +24,7 @@ import {
   type RsvpSettings,
 } from "../api/host-rsvp.api";
 import { HostRsvpDetailDrawer } from "./host-rsvp-detail-drawer";
+import { DemoRsvpPanel } from "./demo-rsvp-panel";
 
 const statusOptions: (RsvpListStatus | "")[] = [
   "",
@@ -116,6 +117,7 @@ export function HostRsvpDashboard({ weddingId }: { weddingId: string }) {
           </Button>
         }
       />
+      <DemoRsvpPanel weddingId={weddingId} />
       {actionError && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">
           {actionError}

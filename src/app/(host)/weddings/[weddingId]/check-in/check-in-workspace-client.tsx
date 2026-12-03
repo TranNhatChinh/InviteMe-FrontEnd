@@ -137,7 +137,7 @@ export function CheckInWorkspaceClient({
       <div role="tabpanel">
         {currentView === "overview" && canViewOverview ? (
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">
-            <CheckInOverview weddingId={weddingId} />
+            <CheckInOverview weddingId={weddingId} receptionId={scope?.receptionId} />
           </PlanEntitlementGate>
         ) : canManageCheckIn ? (
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">

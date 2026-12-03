@@ -1,4 +1,48 @@
 {
+  "demoRsvp": {
+    "title": "Run RSVP demo",
+    "description": "Generate responses for all invitations: approximately 95% attending and 5% declining, with some companions and vegetarian notes. Gift records are simulated; no money is transferred.",
+    "settings": "Demo and gift settings",
+    "delay": "Processing interval per guest (seconds; 0 is fastest)",
+    "recordGifts": "Record a manual cash gift for every invitation, including declined invitations",
+    "start": "Run demo",
+    "rerun": "Rerun / resume demo",
+    "running": "Demo running…",
+    "background": "Runs on the server; you can leave this page and return to check progress.",
+    "progress": "Processed {{processed}}/{{total}} invitations · {{failed}} errors",
+    "duration": "Processing time: {{seconds}} seconds.",
+    "declined": "Target: {{count}} declined invitations.",
+    "loadError": "Unable to load demo progress. Check your connection and try again.",
+    "retry": "Retry",
+    "status": {
+      "QUEUED": "Queued",
+      "RUNNING": "Processing",
+      "COMPLETED": "Completed",
+      "COMPLETED_WITH_ERRORS": "Finished with items to review",
+      "FAILED": "Not completed"
+    },
+    "groups": {
+      "FAMILY": "Family",
+      "RELATIVES": "Relatives",
+      "FRIENDS": "Friends",
+      "COLLEAGUES": "Colleagues",
+      "PARTNERS": "Partners",
+      "NEIGHBORS": "Neighbors",
+      "VIP": "VIP",
+      "OTHER": "Other"
+    },
+    "errors": {
+      "guests": "Import guests successfully and ensure every guest has an invitation link first.",
+      "closed": "RSVP must be open, before the deadline, with allocated places and no pending requests.",
+      "realResponse": "There are non-demo responses. Use a separate demo reception to protect real data.",
+      "realGift": "There are non-demo gift records. Use a separate demo reception or disable gift recording.",
+      "running": "Another demo is running for this wedding. Wait and check progress again.",
+      "changed": "The guest list or responses changed. Review them before continuing.",
+      "input": "Use an interval of 0–60 seconds (for example 0.02) and amounts of 10,000–100,000,000 VND.",
+      "amountChanged": "A demo gift already exists with a different amount. Use the original settings or a new demo reception.",
+      "generic": "The demo did not finish. Saved records are retained; check prerequisites and resume."
+    }
+  },
   "loadingList": "Loading guest list…",
   "guestCount": "{{count}} guests",
   "groupResultCount": "{{count}} groups in results",

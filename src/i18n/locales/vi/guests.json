@@ -1,4 +1,48 @@
 {
+  "demoRsvp": {
+    "title": "Chạy demo RSVP",
+    "description": "Tự tạo phản hồi cho toàn bộ khách: khoảng 95% tham dự, 5% không tham dự; một số có người đi cùng và ghi chú ăn chay. Tiền mừng là dữ liệu mô phỏng, không chuyển tiền thật.",
+    "settings": "Thiết lập demo và tiền mừng",
+    "delay": "Nhịp xử lý mỗi khách (giây; 0 là nhanh nhất)",
+    "recordGifts": "Ghi tiền mừng thủ công cho mỗi lời mời, kể cả khách không đi",
+    "start": "Chạy demo",
+    "rerun": "Chạy lại / tiếp tục demo",
+    "running": "Đang chạy demo…",
+    "background": "Chạy trên hệ thống; bạn có thể rời trang rồi quay lại xem tiến độ.",
+    "progress": "Đã xử lý {{processed}}/{{total}} lời mời · {{failed}} lỗi",
+    "duration": "Thời gian xử lý: {{seconds}} giây.",
+    "declined": "Dự kiến {{count}} lời mời xác nhận không tham dự.",
+    "loadError": "Chưa tải được tiến độ demo. Hãy kiểm tra kết nối và thử lại.",
+    "retry": "Thử lại",
+    "status": {
+      "QUEUED": "Đang chờ chạy",
+      "RUNNING": "Đang xử lý",
+      "COMPLETED": "Đã hoàn tất",
+      "COMPLETED_WITH_ERRORS": "Đã chạy xong, có mục cần kiểm tra",
+      "FAILED": "Chưa hoàn tất"
+    },
+    "groups": {
+      "FAMILY": "Gia đình",
+      "RELATIVES": "Họ hàng",
+      "FRIENDS": "Bạn bè",
+      "COLLEAGUES": "Đồng nghiệp",
+      "PARTNERS": "Đối tác",
+      "NEIGHBORS": "Hàng xóm",
+      "VIP": "Khách quan trọng",
+      "OTHER": "Khác"
+    },
+    "errors": {
+      "guests": "Hãy import khách thành công và bảo đảm mỗi khách có link thiệp trước khi chạy.",
+      "closed": "RSVP phải còn hạn, chưa khóa, có đủ suất mời và không có yêu cầu chờ duyệt.",
+      "realResponse": "Danh sách đã có phản hồi ngoài demo. Hãy dùng một tiệc demo riêng để tránh ảnh hưởng dữ liệu thật.",
+      "realGift": "Danh sách đã có khoản mừng ngoài demo. Hãy dùng một tiệc demo riêng hoặc tắt ghi tiền mừng.",
+      "running": "Tiệc này đang có lượt demo khác chạy. Hãy đợi rồi xem lại tiến độ.",
+      "changed": "Danh sách khách hoặc phản hồi đã thay đổi. Hãy kiểm tra lại trước khi tiếp tục demo.",
+      "input": "Nhập nhịp xử lý từ 0–60 giây (ví dụ 0,02) và số tiền từ 10.000–100.000.000 đồng.",
+      "amountChanged": "Khách đã có khoản mừng demo với số tiền khác. Chạy lại với thiết lập cũ hoặc dùng tiệc demo mới.",
+      "generic": "Demo chưa hoàn tất. Phần đã lưu vẫn được giữ; hãy kiểm tra điều kiện và thử chạy tiếp."
+    }
+  },
   "loadingList": "Đang tải danh sách khách mời…",
   "guestCount": "{{count}} khách mời",
   "groupResultCount": "{{count}} nhóm trong kết quả",
