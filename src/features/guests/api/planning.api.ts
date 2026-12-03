@@ -128,6 +128,7 @@ export const importPreviewSchema = z.object({
   previewToken: z.string().nullable(),
   expiresAt: z.string().nullable(),
   quotaRemaining: z.number().nullable(),
+  capacityRemaining: z.number().nullable().optional(),
   proposedPlaces: z.number(),
   errors: z.array(issue),
   rows: z.array(
@@ -309,6 +310,17 @@ export function checkImportGuests(
     schema: importPreviewSchema,
   });
 }
+export function getPlanningCapacity(api: ApiClient, id: string, signal?: AbortSignal) {
+  return api.request(`${path(id)}/capacity`, {
+    signal,
+    schema: z.object({
+      remaining: z.number().nullable(),
+      limit: z.number().nullable(),
+      allocated: z.number(),
+    }),
+  });
+}
+
 export function listPlanningGuests(
   api: ApiClient,
   id: string,

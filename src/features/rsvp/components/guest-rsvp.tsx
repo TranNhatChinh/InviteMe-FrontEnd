@@ -203,7 +203,9 @@ function RsvpForm({
         )}
         {rsvp.pendingRequest && (
           <p className="rounded-lg border border-blue-300 bg-blue-50 p-3 text-sm text-blue-900">
-            {t("rsvp.pendingChangeHint")}
+            {rsvp.pendingRequest.reason === "EXTRA_PEOPLE"
+              ? rsvp.message
+              : t("rsvp.pendingChangeHint")}
           </p>
         )}
         <fieldset className="space-y-2">

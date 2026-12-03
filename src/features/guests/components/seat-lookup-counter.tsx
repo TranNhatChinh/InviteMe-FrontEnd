@@ -35,6 +35,7 @@ import {
   type SeatLookup,
   type WalkInInput,
 } from "../api/seat-lookup.api";
+import { ReceptionArrivalLedger } from "./reception-arrival-ledger";
 import { QrCameraScanner } from "./qr-camera-scanner";
 
 type CheckInOutcome = CheckInResult["places"][number]["result"];
@@ -167,7 +168,7 @@ export function SeatLookupCounter({
       : !mayCreateWalkIn
         ? t("reception.walkInPermissionRequired")
         : t("reception.walkInsDisabled");
-  const [mode, setMode] = useState<"QR" | "SEARCH" | "WALK_IN">("QR");
+  const [mode, setMode] = useState<"QR" | "SEARCH" | "WALK_IN" | "ARRIVALS">("QR");
   const [code, setCode] = useState("");
   const [lookupCode, setLookupCode] = useState<string | null>(null);
   const [guest, setGuest] = useState<SeatLookup | ReceptionGuest | null>(null);
@@ -835,6 +836,7 @@ export function SeatLookupCounter({
               ["QR", t("reception.scanQr"), QrCode],
               ["SEARCH", t("reception.searchGuest"), Search],
               ["WALK_IN", t("reception.walkIn"), UserPlus],
+              ["ARRIVALS", "Sổ đến quầy", UserRoundCheck],
             ] as const
           ).map(([value, label, Icon], index) => (
             <button
@@ -850,13 +852,13 @@ export function SeatLookupCounter({
               onKeyDown={(event) => {
                 const currentIndex = index;
                 let nextIndex = currentIndex;
-                if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % 3;
-                else if (event.key === "ArrowLeft") nextIndex = (currentIndex + 2) % 3;
+                if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % 4;
+                else if (event.key === "ArrowLeft") nextIndex = (currentIndex + 3) % 4;
                 else if (event.key === "Home") nextIndex = 0;
-                else if (event.key === "End") nextIndex = 2;
+                else if (event.key === "End") nextIndex = 3;
                 else return;
                 event.preventDefault();
-                const nextMode = (["QR", "SEARCH", "WALK_IN"] as const)[nextIndex];
+                const nextMode = (["QR", "SEARCH", "WALK_IN", "ARRIVALS"] as const)[nextIndex];
                 if (!nextMode) return;
                 setMode(nextMode);
                 setError("");
@@ -881,6 +883,12 @@ export function SeatLookupCounter({
           ))}
         </div>
 
+        {mode === "ARRIVALS" && (
+          <ReceptionArrivalLedger
+            weddingId={weddingId}
+            initialGuest={guest ? { id: guest.guestId, name: guest.recipientName } : null}
+          />
+        )}
         {mode === "QR" && (
           <div
             id="check-in-panel-qr"

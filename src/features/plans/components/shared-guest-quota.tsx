@@ -35,8 +35,8 @@ export function SharedGuestQuota({ weddingId }: { weddingId: string }) {
         </strong>
         <span className="mt-1 block text-xs text-muted-foreground">
           {language === "vi"
-            ? "Dùng chung cho dữ liệu hiện tại và tất cả các tiệc. Số người xác nhận RSVP được theo dõi riêng."
-            : "Shared across existing data and all receptions. RSVP attendance is tracked separately."}
+            ? "Dùng chung cho tất cả các tiệc. Người phát sinh chỉ chiếm thêm suất sau khi được duyệt; dữ liệu xác nhận/check-in cũ cũng được tính để bảo toàn số suất."
+            : "Shared across receptions. Approved additional people consume places; existing confirmed attendance and check-ins are preserved in usage."}
         </span>
       </p>
       <Link

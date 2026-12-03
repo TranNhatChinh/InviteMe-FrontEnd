@@ -1,4 +1,5 @@
 "use client";
+import { z } from "zod";
 
 import Link from "next/link";
 import {
@@ -264,8 +265,25 @@ function ReceptionForm({
   const [formError, setFormError] = useState<string | null>(null);
   const timezone = row?.timezone ?? "Asia/Ho_Chi_Minh";
   const save = useMutation({
-    mutationFn: (input: ReceptionInformation) => {
-      if (row) return updateReception(api, weddingId, row.id, input);
+    mutationFn: async (input: ReceptionInformation) => {
+      if (row) {
+        const capacity = await api.request(
+          `/weddings/${weddingId}/receptions/${row.id}/guest-planning/capacity`,
+          {
+            schema: z.object({
+              remaining: z.number().nullable(),
+              limit: z.number().nullable(),
+              allocated: z.number(),
+            }),
+          },
+        );
+        const allocated = capacity.allocated;
+        if (allocated != null && input.maxCapacity != null && input.maxCapacity < allocated)
+          throw new Error(
+            `Không thể giảm sức chứa xuống ${input.maxCapacity} vì tiệc hiện có ${allocated} suất đã phân bổ.`,
+          );
+        return updateReception(api, weddingId, row.id, input);
+      }
       if (!creatingType) throw new Error("Chưa chọn loại tiệc.");
       const { startsAt, endsAt, timezone, venueName, venueAddress, rsvpDeadline, maxCapacity } =
         input;

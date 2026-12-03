@@ -28,7 +28,7 @@ export const rsvpRequestSchema = z.object({
   id: z.string(),
   guestId: z.string(),
   recipientName: z.string(),
-  reason: z.enum(["DEADLINE_PASSED", "LOCKED"]),
+  reason: z.enum(["DEADLINE_PASSED", "LOCKED", "EXTRA_PEOPLE"]),
   status: requestStatusSchema,
   change: submitRsvpSchema,
   requestedAt: z.string(),

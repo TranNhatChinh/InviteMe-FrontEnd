@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormField } from "@/shared/forms/form-field";
 import { Button } from "@/shared/ui/button";
@@ -13,12 +13,14 @@ export function PlanningGuestCreateForm({
   groups,
   isWeddingWide,
   busy,
+  capacityRemaining,
   onCancel,
   onSave,
 }: {
   groups: { id: string; name: string }[];
   isWeddingWide: boolean;
   busy: boolean;
+  capacityRemaining?: number | null;
   onCancel: () => void;
   onSave: (input: PlanningGuestCreate) => void;
 }) {
@@ -53,7 +55,16 @@ export function PlanningGuestCreateForm({
     },
   });
 
+  const expectedPeople = useWatch({ control: form.control, name: "expectedPeople" });
+  const overCapacity = capacityRemaining != null && Number(expectedPeople) > capacityRemaining;
   function submit(values: PlanningGuestCreate) {
+    if (capacityRemaining != null && values.expectedPeople > capacityRemaining) {
+      form.setError("expectedPeople", {
+        type: "manual",
+        message: `Tiệc chỉ còn ${Math.max(0, capacityRemaining)} suất. Giảm số người hoặc tăng sức chứa tiệc.`,
+      });
+      return;
+    }
     if (!isWeddingWide && !values.groupId) {
       form.setError("groupId", {
         type: "manual",
@@ -176,8 +187,13 @@ export function PlanningGuestCreateForm({
           {form.formState.errors.root.server.message}
         </p>
       )}
+      {overCapacity && (
+        <p role="alert" className="text-sm text-red-700">
+          Vượt sức chứa tiệc. Hiện còn {Math.max(0, capacityRemaining ?? 0)} suất.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy || overCapacity}>
           {busy ? t("planning.creating") : t("planning.create")}
         </Button>
         <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>

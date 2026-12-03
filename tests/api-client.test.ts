@@ -115,3 +115,31 @@ test("malformed successful payloads become a safe contract error", async () => {
     (error: unknown) => error instanceof ApiError && error.code === "invalid-response",
   );
 });
+
+test("capacity errors retain safe numeric allocation metadata without rendering backend detail", () => {
+  const error = normalizeHttpError(422, {
+    code: "RECEPTION_CAPACITY_EXCEEDED",
+    feature: "receptionCapacity",
+    limit: 2,
+    used: 2,
+    requested: 3,
+    detail: "private stack trace must not render",
+  });
+  assert.deepEqual(error.entitlement, {
+    feature: "receptionCapacity",
+    limit: 2,
+    used: 2,
+    requested: 3,
+  });
+  assert.doesNotMatch(error.message, /private|stack trace/);
+  assert.equal(
+    normalizeHttpError(422, {
+      code: "RECEPTION_CAPACITY_EXCEEDED",
+      feature: "receptionCapacity",
+      limit: -1,
+      used: 2,
+      requested: 3,
+    }).entitlement,
+    undefined,
+  );
+});
