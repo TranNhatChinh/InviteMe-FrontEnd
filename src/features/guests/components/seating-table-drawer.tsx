@@ -17,6 +17,7 @@ import { queuePlaceName } from "./seating-queue";
 const attendanceLabels: Record<string, string> = {
   ATTENDING: "Đã xác nhận",
   PENDING: "Chưa xác nhận",
+  MAYBE: "Phân vân",
   DECLINED: "Từ chối",
   WAITLISTED: "Đang chờ",
 };

@@ -15,6 +15,7 @@ import {
   checkImportGuests,
   importGuests,
   listPlanningGuests,
+  getPlanningCapacity,
   getPlanningGuest,
   listPlanningGroups,
   updatePlanningGuest,
@@ -83,6 +84,11 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
     queryKey: ["guest-planning-groups", weddingId],
     queryFn: ({ signal }) => listPlanningGroups(api, weddingId, signal),
     enabled: can("GUEST_VIEW"),
+  });
+  const capacity = useQuery({
+    queryKey: ["guest-planning", weddingId, "capacity"],
+    queryFn: ({ signal }) => getPlanningCapacity(api, weddingId, signal),
+    enabled: can("GUEST_EDIT"),
   });
   const createGuest = useMutation({
     mutationFn: ({ input, key }: { input: PlanningGuestCreate; key: string }) =>
@@ -190,7 +196,23 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
   });
   const restoreGuest = useMutation({
     mutationFn: ({ guestId, expectedVersion }: { guestId: string; expectedVersion: number }) =>
-      restorePlanningGuest(api, weddingId, guestId, expectedVersion),
+      (async () => {
+        const latest = await getPlanningCapacity(api, weddingId);
+        const guest = await getPlanningGuest(api, weddingId, guestId, undefined, true);
+        const required = Math.max(
+          guest.expectedPeople,
+          guest.places.filter((p) => p.person?.attendanceStatus === "ATTENDING").length,
+        );
+        if (latest.remaining != null && required > latest.remaining)
+          throw new ApiError(
+            422,
+            "business-rule",
+            `Không đủ sức chứa để khôi phục: cần ${required} suất, còn ${Math.max(0, latest.remaining)} suất.`,
+            {},
+            "RECEPTION_CAPACITY_EXCEEDED",
+          );
+        return restorePlanningGuest(api, weddingId, guestId, expectedVersion);
+      })(),
     onSuccess: async (guest) => {
       setArchivedOnly(false);
       setSelected(guest.id);
@@ -302,7 +324,8 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
             <PlanningGuestCreateForm
               groups={groups.data.items}
               isWeddingWide={groups.data.isWeddingWide}
-              busy={createGuest.isPending}
+              busy={createGuest.isPending || capacity.isPending || capacity.isError}
+              capacityRemaining={capacity.data?.remaining}
               onCancel={() => {
                 setCreatingGuest(false);
                 createAttempt.current = null;

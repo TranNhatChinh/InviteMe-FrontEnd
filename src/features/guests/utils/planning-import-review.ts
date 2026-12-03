@@ -170,6 +170,7 @@ export function importSummary(
     unresolved: preview.rows.filter((row) => !actions[row.rowNumber]).length,
     places,
     overQuota: preview.quotaRemaining !== null && places > preview.quotaRemaining,
+    overCapacity: preview.capacityRemaining != null && places > preview.capacityRemaining,
   };
 }
 export const importReasonLabels: Record<string, string> = {

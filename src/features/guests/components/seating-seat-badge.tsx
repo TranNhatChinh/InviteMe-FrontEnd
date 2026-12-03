@@ -4,6 +4,7 @@ const colors = {
   ATTENDING: "border-green-600 bg-green-100 text-green-950",
   DECLINED: "border-red-500 bg-red-100 text-red-950",
   WAITLISTED: "border-amber-500 bg-amber-100 text-amber-950",
+  MAYBE: "border-yellow-600 bg-yellow-100 text-yellow-950",
   PENDING: "border-stone-400 bg-stone-200 text-stone-900",
   EMPTY: "border-dashed border-stone-300 bg-white text-stone-900",
 };
@@ -23,6 +24,7 @@ export function SeatingSeatBadge({
       ? "EMPTY"
       : status === "ATTENDING" ||
           status === "DECLINED" ||
+          status === "MAYBE" ||
           status === "WAITLISTED" ||
           status === "EMPTY"
         ? status

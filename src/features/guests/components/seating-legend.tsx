@@ -11,6 +11,7 @@ const seats = [
 const canvasSeats: { status: SeatBadgeStatus; label: string }[] = [
   { status: "ATTENDING", label: "confirmed" },
   { status: "PENDING", label: "pending" },
+  { status: "MAYBE", label: "maybe" },
   { status: "DECLINED", label: "declined" },
   { status: "WAITLISTED", label: "waitlisted" },
   { status: "EMPTY", label: "empty" },

@@ -133,9 +133,12 @@ export function HostRsvpDashboard({ weddingId }: { weddingId: string }) {
             [t("hostRsvp.expectedGuests"), formatNumber(stats.people.expected, language)],
             [
               t("hostRsvp.capacityRemaining"),
-              stats.capacity.remaining === null
+              (stats.capacity.allocationRemaining ?? stats.capacity.remaining) === null
                 ? t("hostRsvp.unlimited")
-                : formatNumber(stats.capacity.remaining, language),
+                : formatNumber(
+                    stats.capacity.allocationRemaining ?? stats.capacity.remaining ?? 0,
+                    language,
+                  ),
             ],
             [t("hostRsvp.needsAction"), formatNumber(stats.needsAction.invitations, language)],
           ].map(([label, value]) => (
@@ -352,7 +355,7 @@ function SettingsEditor({
   const { language } = useLocale();
   const { api } = useRuntime();
   const cache = useQueryClient();
-  const [limit, setLimit] = useState(settings.plusOneLimit);
+  const limit = settings.plusOneLimit;
   const [checkInPolicy, setCheckInPolicy] = useState(settings.rsvpCheckInPolicy);
   const [allowWalkIns, setAllowWalkIns] = useState(settings.allowWalkIns);
   const [saving, setSaving] = useState(false);
@@ -386,20 +389,10 @@ function SettingsEditor({
             .finally(() => setSaving(false));
         }}
       >
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="text-sm">
-            {t("hostRsvp.plusOneLimit")}
-            <input
-              className={`${fieldClass} mt-1 w-44`}
-              type="number"
-              min={0}
-              max={20}
-              value={limit}
-              disabled={!editable}
-              onChange={(event) => setLimit(Number(event.target.value))}
-            />
-          </label>
-        </div>
+        <p className="rounded-lg bg-muted/50 p-3 text-sm">
+          Khách có thể gửi yêu cầu thêm người. Chỉ số người trong suất đã mời được xác nhận ngay;
+          phần phát sinh cần chủ tiệc duyệt và phải đủ sức chứa tiệc, quota đám cưới.
+        </p>
         <fieldset className="space-y-2 border-t pt-4" disabled={!editable || saving}>
           <legend className="text-sm font-medium">{t("hostRsvp.checkInPolicy")}</legend>
           <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">

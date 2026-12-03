@@ -19,6 +19,28 @@ const submitRsvpSchema = z.object({
   note: z.string().max(RSVP_NOTE_MAX).nullable().optional(),
   dietaryNote: z.string().max(RSVP_DIETARY_NOTE_MAX).nullable().optional(),
   source: z.string().nullable().optional(),
+  attendees: z
+    .array(
+      z.object({
+        participantId: z.string().uuid().nullable(),
+        fullName: z.string().trim().max(150).nullable(),
+        decision: decisionSchema,
+      }),
+    )
+    .min(1)
+    .max(RSVP_MAX_PARTY_SIZE)
+    .nullable()
+    .optional(),
+  people: z
+    .array(
+      z.object({
+        participantId: z.string().uuid().nullable(),
+        fullName: z.string().trim().min(1).max(150),
+      }),
+    )
+    .max(RSVP_MAX_PARTY_SIZE)
+    .nullable()
+    .optional(),
 });
 
 // The guest link determines the source. Strip it from public requests even if a caller supplies it.
@@ -28,7 +50,7 @@ export const rsvpRequestSchema = z.object({
   id: z.string(),
   guestId: z.string(),
   recipientName: z.string(),
-  reason: z.enum(["DEADLINE_PASSED", "LOCKED"]),
+  reason: z.enum(["DEADLINE_PASSED", "LOCKED", "EXTRA_PEOPLE"]),
   status: requestStatusSchema,
   change: submitRsvpSchema,
   requestedAt: z.string(),
@@ -69,6 +91,10 @@ export const rsvpSchema = z.object({
   pendingRequest: rsvpRequestSchema.nullable(),
   submittedAt: z.string().nullable(),
   updatedAt: z.string().nullable(),
+  response: submitRsvpSchema.nullable().optional(),
+  responseReceivedAt: z.string().nullable().optional(),
+  receiptNotice: z.string().nullable().optional(),
+  maybePartySize: z.number().int().nonnegative().optional(),
 });
 
 export type GuestRsvpInput = z.infer<typeof guestRsvpInputSchema>;

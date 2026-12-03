@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { ApiError } from "@/core/api/api-error";
+import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { useTranslation } from "react-i18next";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate } from "@/i18n/format";
@@ -35,10 +37,19 @@ export function HostRsvpQueues({ weddingId }: { weddingId: string }) {
     setNotice("");
     try {
       await resolveRsvpRequest(api, weddingId, id, decision);
-      await cache.invalidateQueries({ queryKey: hostRsvpKeys.all(weddingId) });
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: hostRsvpKeys.all(weddingId) }),
+        cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["planning-seating", weddingId] }),
+      ]);
       setNotice(t("queues.updated"));
-    } catch {
-      setError(t("queues.errors.generic"));
+    } catch (cause) {
+      setError(
+        sharedGuestQuotaError(cause, language) ??
+          (cause instanceof ApiError ? cause.message : t("queues.errors.generic")),
+      );
     } finally {
       setBusyId("");
     }
@@ -72,7 +83,10 @@ export function HostRsvpQueues({ weddingId }: { weddingId: string }) {
               <div>
                 <h3 className="font-semibold">{item.recipientName}</h3>
                 <p className="text-sm text-muted-foreground">
-                  {t(`queues.reasons.${item.reason}`, { defaultValue: item.reason })} ·{" "}
+                  {item.reason === "EXTRA_PEOPLE"
+                    ? "Yêu cầu thêm người (chưa xác nhận phần phát sinh)"
+                    : t(`queues.reasons.${item.reason}`, { defaultValue: item.reason })}{" "}
+                  ·{" "}
                   {formatDate(item.requestedAt, language, {
                     dateStyle: "medium",
                     timeStyle: "short",
@@ -95,6 +109,16 @@ export function HostRsvpQueues({ weddingId }: { weddingId: string }) {
                 ? ` · ${t("queues.people", { count: item.change.partySize })}`
                 : ""}
             </p>
+            {item.change.attendees && (
+              <ul className="space-y-1 text-sm">
+                {item.change.attendees.map((person, index) => (
+                  <li key={person.participantId ?? index}>
+                    {person.fullName || `Người ${index + 1}`} ·{" "}
+                    {t(`rsvp.ux.choice.${person.decision}`)}
+                  </li>
+                ))}
+              </ul>
+            )}
             {item.change.note && (
               <p className="text-sm">
                 {t("queues.note")}: {item.change.note}

@@ -34,7 +34,8 @@
       "PENDING": "Awaiting response",
       "ATTENDING": "Confirmed attendance",
       "DECLINED": "Declined",
-      "WAITLISTED": "Waitlisted"
+      "WAITLISTED": "Waitlisted",
+      "MAYBE": "Undecided"
     },
     "publicationFailed": "Couldn't update the published status.",
     "connectionLost": "The drag lock couldn't be acquired or the connection was lost. Try again after syncing.",
@@ -70,7 +71,7 @@
     "publish": "Publish seating",
     "publishPermission": "Only a user with wedding-wide seating permission can publish the plan.",
     "readOnly": "View only. Ask the couple to grant seating edit access in your scope to move guests to tables.",
-    "attention": "{{count}} seats are assigned to guests who declined or are waiting for approval. Review and reassign them if needed.",
+    "attention": "{{count}} assigned seats belong to undecided, declined or waitlisted people. Review their seating if needed.",
     "reconnecting": "Reconnecting live updates…",
     "people": "{{count}} guests",
     "table": "Table",
@@ -124,7 +125,8 @@
       "aria": "Seat status legend",
       "confirmed": "Attendance confirmed",
       "pending": "Not confirmed / no name yet",
-      "empty": "Empty seat"
+      "empty": "Empty seat",
+      "maybe": "Undecided"
     },
     "queue": {
       "drag": "Drag {{name}}",
@@ -617,16 +619,13 @@
     "dropInZone": "Drop to place in {{name}}",
     "outsideZones": "Outside zones",
     "placeOutside": "Place outside",
-
     "brideArea": "Bride’s side",
     "groomArea": "Groom’s side",
     "centerAisle": "Center aisle",
-
     "toggleSidebar": "Toggle sidebar",
     "entertainment": "Audio and entertainment",
     "eventTables": "Event tables",
     "entrances": "Doors and entrances",
-
     "addObjects": "Add tables and objects",
     "closePalette": "Close object palette",
     "guestTables": "Guest tables",
@@ -643,7 +642,6 @@
     "entrance": "Entrance",
     "objectsTemporary": "Use Save layout to keep positions, table shapes and objects.",
     "removeObject": "Remove {{name}}",
-
     "floorPlan": "Floor plan",
     "grid": "Grid view",
     "stage": "Stage",

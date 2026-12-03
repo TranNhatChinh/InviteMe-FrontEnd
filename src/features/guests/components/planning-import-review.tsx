@@ -308,6 +308,7 @@ export function PlanningImportReview({
   const places = summary?.places ?? 0;
   const quota = preview?.quotaRemaining;
   const overQuota = summary?.overQuota ?? false;
+  const overCapacity = summary?.overCapacity ?? false;
 
   const exact =
     preview?.rows.filter(
@@ -324,6 +325,7 @@ export function PlanningImportReview({
     !preview?.previewToken ||
     !!preview.errors.length ||
     overQuota ||
+    overCapacity ||
     !active.length;
 
   const hasWarnings = (row: CoupleRow) =>
@@ -354,6 +356,16 @@ export function PlanningImportReview({
         <span className="font-semibold text-stone-900">Import Excel</span>
       </nav>
 
+      {overCapacity && (
+        <p
+          role="alert"
+          className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900"
+        >
+          Sau khi áp dụng CREATE, UPDATE và SKIP, số suất vượt sức chứa tiệc{" "}
+          {places - (preview?.capacityRemaining ?? 0)} người. Bỏ bớt dòng, giảm số người dự kiến
+          hoặc tăng sức chứa tiệc trước khi xác nhận.
+        </p>
+      )}
       {/* Header & Stepper */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
@@ -546,8 +558,8 @@ export function PlanningImportReview({
 
           const warningMessages = checked?.reasons.length
             ? checked.reasons.map(
-              (reason) => reasonTitles[reason] ?? importReasonLabels[reason] ?? "Cần lưu ý",
-            )
+                (reason) => reasonTitles[reason] ?? importReasonLabels[reason] ?? "Cần lưu ý",
+              )
             : row.warnings;
 
           const isGroupInvalid = row.values[4] && !findGroup(row.values[4], defaultGroups);
@@ -720,8 +732,8 @@ export function PlanningImportReview({
                                   {updateValue(
                                     field,
                                     decision?.updateValues?.[field] ??
-                                    target?.differences.find((diff) => diff.field === field)
-                                      ?.incoming,
+                                      target?.differences.find((diff) => diff.field === field)
+                                        ?.incoming,
                                   )}
                                 </strong>
                               </p>

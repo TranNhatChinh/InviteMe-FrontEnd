@@ -177,6 +177,7 @@ test("BR09 BR14 unresolved rows block confirmation and skip changes only new quo
     unresolved: 0,
     places: 2,
     overQuota: false,
+    overCapacity: false,
   });
   assert.equal(importSummary(rows, preview, { ...actions, 2: "CREATE_SEPARATE" }).overQuota, true);
 });
@@ -380,4 +381,38 @@ test("detail filters overlap by action and warning without inflating the ready t
     skipped: 2,
     pending: 0,
   });
+});
+
+test("reception capacity uses the net CREATE/UPDATE/SKIP change", () => {
+  const rows = validateCoupleRows([row(2, "4"), row(3, "2"), row(4, "9")]);
+  const preview = {
+    rows: [],
+    errors: [],
+    previewToken: "demo",
+    expiresAt: null,
+    quotaRemaining: 100,
+    capacityRemaining: 3,
+    proposedPlaces: 15,
+    updates: [
+      {
+        rowNumber: 3,
+        guestId: "existing",
+        fields: ["expectedPeople"],
+        noChange: false,
+        placeDelta: -1,
+        errors: [],
+        warnings: [],
+      },
+    ],
+  } as PlanningImportPreview;
+  const exact = importSummary(rows, preview, { 2: "CREATE_SEPARATE", 3: "UPDATE", 4: "SKIP" });
+  assert.equal(exact.places, 3);
+  assert.equal(exact.overCapacity, false);
+  const over = importSummary(
+    rows,
+    { ...preview, capacityRemaining: 2 },
+    { 2: "CREATE_SEPARATE", 3: "UPDATE", 4: "SKIP" },
+  );
+  assert.equal(over.overCapacity, true);
+  assert.equal(over.overQuota, false);
 });

@@ -75,6 +75,55 @@
       "invitationUnavailable": "This invitation link is no longer available.",
       "conflict": "This invitation changed on another device. Reload the latest response and try again.",
       "tooManyRequests": "You're doing that too quickly. Please try again in a minute."
+    },
+    "namesTitle": "Attendee names",
+    "namesHint": "Please enter each person’s name to help the hosts welcome you and arrange seating.",
+    "primaryName": "Your name",
+    "companionName": "Companion {{number}}",
+    "namePending": "Additional place awaiting approval",
+    "namePlaceholder": "Full name",
+    "nameRequired": "Please enter every attendee’s name.",
+    "ux": {
+      "summaryTitle": "Your response",
+      "received": "Your response has been received. Thank you for taking the time to reply!",
+      "personNumber": "Guest {{number}}",
+      "recipient": "Invitation recipient",
+      "editPerson": "Edit {{name}}",
+      "invited": "Your invitation includes {{count}} people",
+      "sentTitle": "The response you sent",
+      "choice": {
+        "ATTENDING": "Will attend",
+        "MAYBE": "Undecided",
+        "DECLINED": "Cannot attend"
+      },
+      "modeLabel": "Response mode",
+      "quick": "Quick response",
+      "detail": "Respond for each person",
+      "sharedHint": "This choice applies to everyone in your response. Choose individual responses if people have different plans.",
+      "respondingCount": "People in your response (including you)",
+      "quickHint": "Names are optional. Choose individual responses to add names or different answers.",
+      "optionalNames": "Names are optional. Each person can give a different answer.",
+      "addWithin": "Add an invited person",
+      "removePerson": "Remove person",
+      "requestExtra": "Request an additional guest",
+      "extraTitle": "Additional guests",
+      "extraSent": "Additional guest information sent",
+      "extraHint": "This person is beyond the places included in your invitation. The family will contact you to arrange their welcome.",
+      "extraReceipt": "Your additional guest information has been received. The family will contact you to arrange their welcome.",
+      "lateHint": "The response deadline has passed. You can still send changes to the family, who will contact you if adjustments are needed.",
+      "closedHint": "You can still send changes to the family, who will contact you if adjustments are needed.",
+      "editResponse": "Update response",
+      "cancel": "Cancel",
+      "sendChange": "Send changes to the family",
+      "saveUpdate": "Send update",
+      "sendResponse": "Send response",
+      "personDetails": "Attendee details",
+      "fullNameOptional": "Full name (optional)",
+      "personDecision": "Will this person attend?",
+      "savePerson": "Save details",
+      "checkedInError": "Someone has already checked in. Please contact the family or reception desk to change their attendance.",
+      "totals": "{{attending}} attending · {{maybe}} undecided · {{declined}} unable to attend",
+      "optional": "Optional"
     }
   },
   "planning": {
@@ -280,13 +329,18 @@
     "accessRestrictedTitle": "RSVP access required",
     "accessRestrictedDescription": "You don't have permission to view guest requests for this wedding.",
     "title": "RSVP change requests",
-    "description": "Review requests guests sent after the RSVP deadline or while their invitation was locked.",
+    "description": "Review additional guests and changes submitted after the deadline or while the invitation is locked.",
     "updated": "The request list has been updated.",
-    "errors": { "generic": "Couldn't process this action. Reload and try again." },
+    "errors": {
+      "generic": "Couldn't process this action. Reload and try again."
+    },
     "changeRequests": "Change requests",
     "loadingRequests": "Loading requests…",
     "noRequests": "No requests are waiting for review.",
-    "reasons": { "LOCKED": "Invitation is locked", "DEADLINE_PASSED": "Deadline has passed" },
+    "reasons": {
+      "LOCKED": "Invitation is locked",
+      "DEADLINE_PASSED": "Deadline has passed"
+    },
     "awaitingReview": "Awaiting review",
     "wantsAttend": "Would like to attend",
     "wantsDecline": "Would like to decline",
@@ -317,7 +371,7 @@
     "loadingSummary": "Loading RSVP summary…",
     "respondedInvitations": "Invitations with a response",
     "expectedGuests": "Guests expected",
-    "capacityRemaining": "Remaining capacity",
+    "capacityRemaining": "Unallocated places",
     "unlimited": "No limit",
     "needsAction": "Needs action",
     "summaryFootnote": "{{notResponded}} unanswered · {{maybe}} maybe ({{maybePeople}} people) · {{declined}} declined · {{locked}} locked",
@@ -337,7 +391,9 @@
       "NEEDS_ACTION": "Needs action",
       "PENDING": "Awaiting response"
     },
-    "sides": { "ALL": "Both sides" },
+    "sides": {
+      "ALL": "Both sides"
+    },
     "loadingGuests": "Loading invitations…",
     "columns": {
       "recipient": "Recipient",
@@ -408,7 +464,12 @@
     "continueEditing": "Continue editing",
     "note": "Note",
     "responseSource": "Response source",
-    "sources": { "PHONE": "Phone", "CHAT": "Message", "IN_PERSON": "In person", "OTHER": "Other" },
+    "sources": {
+      "PHONE": "Phone",
+      "CHAT": "Message",
+      "IN_PERSON": "In person",
+      "OTHER": "Other"
+    },
     "saving": "Saving…",
     "saveForGuest": "Save for guest"
   },

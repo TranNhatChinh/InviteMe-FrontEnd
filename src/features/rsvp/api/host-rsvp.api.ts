@@ -39,6 +39,8 @@ export const rsvpDashboardSchema = z.object({
     max: count.nullable(),
     expected: count,
     remaining: count.nullable(),
+    allocated: count.nullable().optional(),
+    allocationRemaining: count.nullable().optional(),
     overCapacity: z.boolean(),
     overBy: count,
     maybeMayExceed: z.boolean(),

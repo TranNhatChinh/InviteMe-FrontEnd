@@ -113,8 +113,8 @@ export function normalizeHttpError(status: number, body: unknown): ApiError {
   }
   let entitlement: ApiEntitlement | undefined;
   if (
-    status === 403 &&
-    backendCode === "PLAN_LIMIT_REACHED" &&
+    ((status === 403 && backendCode === "PLAN_LIMIT_REACHED") ||
+      (status === 422 && backendCode === "RECEPTION_CAPACITY_EXCEEDED")) &&
     body &&
     typeof body === "object" &&
     "feature" in body &&
