@@ -226,9 +226,11 @@ function recipient(g: PlanningGuest) {
 export function PlanningSeating({
   weddingId,
   receptionId,
+  headerAction,
 }: {
   weddingId: string;
   receptionId?: string;
+  headerAction?: ReactNode;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [view, setView] = useState<"floor" | "list">("floor");
@@ -870,6 +872,7 @@ export function PlanningSeating({
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-72 bg-[url('/images/hero/botanical-flower.webp')] bg-contain bg-right bg-no-repeat opacity-20"
             />
+            {headerAction}
             <BrandLogo
               size="sm"
               className="hidden border-r border-primary/15 pr-5 sm:inline-flex"
