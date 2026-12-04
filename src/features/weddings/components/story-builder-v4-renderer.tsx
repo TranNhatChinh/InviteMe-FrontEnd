@@ -5,7 +5,8 @@ import { createElement, useEffect, useId, useMemo, useRef, useState, type CSSPro
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
-import { ArrowUp, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Copy, Facebook, Gift, Heart, Instagram, MessageCircle, Pause, Play, Share2, X } from "lucide-react";
+import { ArrowUp, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Facebook, Gift, Heart, Instagram, MessageCircle, Pause, Play, Share2, X } from "lucide-react";
+import { WeddingGiftCard } from "@/shared/components/wedding-gift-card";
 import { resolveMediaUrl } from "@/core/config/media-url";
 import type { StoryBuilderV4Document, StoryBuilderV4Section } from "../schemas/story-builder-v4.schema";
 import { isImageFilename } from "../schemas/story-builder-v4.helpers";
@@ -322,10 +323,7 @@ function SectionView({ section, family, sectionIndex, slug, weddingId, ctaTarget
   editable: boolean; selected: boolean; onInlineEdit?: InlineEdit; onSelectSection?: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation("public");
-  const [copiedRole, setCopiedRole] = useState<string | null>(null);
-  const [copyError, setCopyError] = useState("");
   const [activeGiftRole, setActiveGiftRole] = useState<"groom" | "bride" | null>(null);
-  const [giftQrFailed, setGiftQrFailed] = useState(false);
   const [failedProfilePhotos, setFailedProfilePhotos] = useState<Record<string, string>>({});
   const [heroSlideSelection, setHeroSlideSelection] = useState<{ key: string; index: number }>({ key: "", index: 0 });
   const [failedHeroImages, setFailedHeroImages] = useState<Record<string, boolean>>({});
@@ -632,21 +630,14 @@ function SectionView({ section, family, sectionIndex, slug, weddingId, ctaTarget
         displayLabel: text(giftData[`${role}Label`]) || (role === "bride" ? t("storyBuilder.bride") : t("storyBuilder.groom")),
         bankName: text(giftData[`${role}Bank`]), accountName: text(giftData[`${role}Holder`]), accountNumber: text(giftData[`${role}Account`]), label: null,
       })).filter(account => account.bankName || account.accountName || account.accountNumber);
-      async function copyAccount(accountNumber: string, role: string) {
-        if (!accountNumber) return;
-        setCopyError("");
-        try { await navigator.clipboard.writeText(accountNumber); setCopiedRole(role); }
-        catch { setCopyError(t("storyBuilder.copyFailed")); }
-      }
       const activeGiftAccount = activeGiftRole ? cards.find(account => account.role === activeGiftRole) : undefined;
-      const qrImageUrl = activeGiftAccount ? vietQrAccountImageUrl(activeGiftAccount) : null;
       body = <>
         <div className="story-gift">
         {giftData.enabled ? cards.length > 0 ? <div className={`grid gap-4 ${cards.length === 1 ? "mx-auto max-w-xl" : "sm:grid-cols-2"}`}>
           {cards.map((account, index) => {
             const role = account.role ?? (index === 1 ? "bride" : "groom");
             const roleName = role === "bride" ? t("storyBuilder.bride") : t("storyBuilder.groom");
-            return <button type="button" key={`${role}-${index}`} onClick={() => { setActiveGiftRole(role); setGiftQrFailed(false); setCopyError(""); }} aria-label={t("storyBuilder.openGiftQrForRole", { role: roleName })} className={`group relative isolate flex min-h-44 w-full items-center gap-5 overflow-hidden rounded-[1.6rem] border border-[var(--site-accent)]/20 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--site-primary)_30%,var(--site-background)),var(--site-background)_72%)] p-5 text-left shadow-[0_12px_35px_color-mix(in_srgb,var(--site-accent)_8%,transparent)] transition duration-300 hover:-translate-y-1 hover:border-[var(--site-accent)]/45 hover:shadow-[0_18px_42px_color-mix(in_srgb,var(--site-accent)_14%,transparent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--site-accent)] motion-reduce:transform-none sm:p-7`}>
+            return <button type="button" key={`${role}-${index}`} onClick={() => { setActiveGiftRole(role); }} aria-label={t("storyBuilder.openGiftQrForRole", { role: roleName })} className={`group relative isolate flex min-h-44 w-full items-center gap-5 overflow-hidden rounded-[1.6rem] border border-[var(--site-accent)]/20 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--site-primary)_30%,var(--site-background)),var(--site-background)_72%)] p-5 text-left shadow-[0_12px_35px_color-mix(in_srgb,var(--site-accent)_8%,transparent)] transition duration-300 hover:-translate-y-1 hover:border-[var(--site-accent)]/45 hover:shadow-[0_18px_42px_color-mix(in_srgb,var(--site-accent)_14%,transparent)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--site-accent)] motion-reduce:transform-none sm:p-7`}>
               <span aria-hidden="true" className="relative grid size-[4.5rem] shrink-0 place-items-center rounded-[1.3rem] border border-[var(--site-accent)]/20 bg-[var(--site-background)]/85 text-[var(--site-accent)] shadow-sm transition-transform duration-300 group-hover:rotate-[-4deg] group-hover:scale-105 motion-reduce:transform-none sm:size-20"><Gift className="size-8 sm:size-9" /><span className="absolute -right-1 -top-1 size-3 rounded-full bg-[var(--site-primary)] ring-2 ring-[var(--site-background)]" /></span>
               <span className="min-w-0 flex-1"><span className="block text-[10px] font-medium uppercase tracking-[0.2em] text-[var(--site-accent)]">{t("storyBuilder.giftBoxHeading", { role: roleName })}</span><span className="mt-1 block truncate font-serif text-2xl" style={{ fontFamily: "var(--site-heading)" }}>{account.displayLabel || roleName}</span>{account.bankName && <span className="mt-1 block truncate text-sm opacity-70">{account.bankName}{account.accountName ? ` · ${account.accountName}` : ""}</span>}<span className="mt-4 inline-flex min-h-9 items-center gap-2 rounded-full border border-[var(--site-accent)]/25 bg-[var(--site-background)]/80 px-3 text-xs font-medium text-[var(--site-accent)] transition group-hover:bg-[var(--site-primary)]/20">{t("storyBuilder.openGiftQr")} <span aria-hidden="true">→</span></span></span>
               <span aria-hidden="true" className="pointer-events-none absolute -bottom-10 -right-6 -z-10 size-32 rounded-full border border-[var(--site-accent)]/10" />
@@ -655,14 +646,16 @@ function SectionView({ section, family, sectionIndex, slug, weddingId, ctaTarget
         </div> : <p className="rounded-xl border border-dashed border-[var(--site-rule)] p-5 text-sm opacity-70">{t("storyBuilder.giftAccountUnavailable")}</p> : <p className="text-sm opacity-65">{t("storyBuilder.giftDisabled")}</p>}
         </div>
         {activeGiftAccount && typeof document !== "undefined" && createPortal(<div className="fixed inset-0 z-[1000] flex items-end justify-center bg-black/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-5" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setActiveGiftRole(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby={`gift-qr-title-${section.id}`} className="relative max-h-[94dvh] w-full overflow-y-auto rounded-t-[1.7rem] border border-[var(--site-rule)] bg-[var(--site-background)] px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-6 text-[var(--site-text)] shadow-2xl sm:max-h-[90dvh] sm:max-w-md sm:rounded-[1.7rem] sm:p-7" onMouseDown={event => event.stopPropagation()}>
+          <section role="dialog" aria-modal="true" aria-labelledby={`gift-qr-title-${section.id}`} className="relative max-h-[94dvh] w-full overflow-y-auto rounded-t-[1.7rem] border border-[var(--site-rule)] bg-[#fffaf2] px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-14 text-[#573b30] shadow-2xl sm:max-h-[90dvh] sm:max-w-md sm:rounded-[1.7rem] sm:p-4 sm:pt-14" onMouseDown={event => event.stopPropagation()}>
             <button type="button" aria-label={t("storyBuilder.closeQr")} className="absolute right-4 top-4 grid size-10 place-items-center rounded-full border border-[var(--site-rule)] bg-[var(--site-background)]/80 transition hover:bg-[var(--site-primary)]/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--site-accent)]" onClick={() => setActiveGiftRole(null)}><X className="size-4" /></button>
-            <div className="pr-12"><p className="text-[10px] font-medium uppercase tracking-[0.2em] text-[var(--site-accent)]">{t("storyBuilder.qrPaymentTitle", { role: activeGiftAccount.role === "bride" ? t("storyBuilder.bride") : t("storyBuilder.groom") })}</p><h3 id={`gift-qr-title-${section.id}`} className="mt-2 font-serif text-2xl" style={{ fontFamily: "var(--site-heading)" }}>{activeGiftAccount.displayLabel || (activeGiftAccount.role === "bride" ? t("storyBuilder.bride") : t("storyBuilder.groom"))}</h3></div>
-            {qrImageUrl && !giftQrFailed ? <div className="mx-auto mt-5 grid w-full max-w-[280px] place-items-center rounded-2xl border border-[var(--site-rule)] bg-white p-3 shadow-sm"><img src={qrImageUrl} alt={t("storyBuilder.accountQrAlt", { name: activeGiftAccount.displayLabel || t("storyBuilder.giftBox", { role: activeGiftAccount.role === "bride" ? t("storyBuilder.bride") : t("storyBuilder.groom") }) })} className="aspect-square w-full object-contain" onError={() => setGiftQrFailed(true)} /></div> : <div role="status" className="mt-5 rounded-xl border border-dashed border-[var(--site-rule)] bg-[var(--site-primary)]/10 p-5 text-center text-sm leading-6 opacity-80">{giftQrFailed ? t("storyBuilder.qrFailed") : t("storyBuilder.legacyQrUnavailable")}</div>}
-            <div className="mt-5 space-y-1 text-center"><p className="font-medium">{activeGiftAccount.bankName || t("storyBuilder.bankAccount")}</p><p className="text-sm opacity-75">{activeGiftAccount.accountName}</p><p className="break-all font-mono text-sm tracking-wide">{activeGiftAccount.accountNumber}</p></div>
-            <button type="button" className="mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-[var(--site-accent)] px-4 text-sm font-medium text-white transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--site-accent)]" onClick={() => void copyAccount(activeGiftAccount.accountNumber, activeGiftAccount.role ?? "gift") }><Copy className="size-4" />{copiedRole === (activeGiftAccount.role ?? "gift") ? t("storyBuilder.copiedAccount") : t("storyBuilder.copyAccount")}</button>
-            {copyError && <p role="status" className="mt-2 text-center text-sm text-[var(--site-accent)]">{copyError}</p>}
-            <p className="mt-4 text-center text-xs leading-5 opacity-65">{t("storyBuilder.qrDisclaimer")}</p>
+            <h3 id={`gift-qr-title-${section.id}`} className="sr-only">{t("storyBuilder.qrPaymentTitle", { role: activeGiftAccount.role === "bride" ? t("storyBuilder.bride") : t("storyBuilder.groom") })}</h3>
+            <WeddingGiftCard initialAccountId={activeGiftRole ?? undefined} accounts={cards.map((account, index) => ({
+              id: account.role ?? (index === 1 ? "bride" : "groom"),
+              label: account.displayLabel || t(account.role === "bride" ? "storyBuilder.bride" : "storyBuilder.groom"),
+              qrUrl: vietQrAccountImageUrl(account), bankName: account.bankName,
+              accountName: account.accountName, accountNumber: account.accountNumber,
+            }))} />
+            <p className="mt-3 text-center text-xs leading-5 text-[#795f51]">{t("storyBuilder.qrDisclaimer")}</p>
           </section>
         </div>, document.body)}
       </>;

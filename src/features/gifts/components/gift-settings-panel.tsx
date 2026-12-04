@@ -1,6 +1,7 @@
 "use client";
-/* eslint-disable @next/next/no-img-element -- QR images must retain their original pixels. */
 
+import { WeddingGiftCard } from "@/shared/components/wedding-gift-card";
+import { useTranslation } from "react-i18next";
 import { resolveMediaUrl } from "@/core/config/media-url";
 import { Eye, Landmark, CheckCircle2, Info, ExternalLink, Settings } from "lucide-react";
 import styles from "./gift-settings-panel.module.css";
@@ -25,11 +26,12 @@ export function GiftCardsPreview({
   accounts?: GiftBankAccount[];
   banks?: { bin: string; name: string }[];
 }) {
+  const { t } = useTranslation("gifts");
   const recipients = settings?.recipients.filter((r) => r.enabled) ?? [];
-  if (!recipients.length) return <p>Hộp quà mừng chưa được cấu hình. Chọn widget để thêm mã QR.</p>;
+  if (!recipients.length) return <p>{t("qrPresentation.notConfigured")}</p>;
   return (
-    <div className={`grid gap-4 ${recipients.length > 1 ? "sm:grid-cols-2" : ""}`}>
-      {recipients.map((r) => {
+    <WeddingGiftCard
+      accounts={recipients.map((r) => {
         const account =
           accounts.find((a) => a.id === r.accountId) ??
           (settings?.mode === "MANUAL" && validManualGiftRecipient(r)
@@ -46,32 +48,16 @@ export function GiftCardsPreview({
             : account
               ? manualGiftQrUrl(account.bankBin, account.accountNumber, account.accountName)
               : undefined;
-        return (
-          <article
-            key={r.role}
-            className="min-w-0 rounded-xl border bg-white p-3 text-center text-stone-800"
-          >
-            <h3 className="mb-3 font-semibold">{r.role === "BRIDE" ? "Cô dâu" : "Chú rể"}</h3>
-            {url ? (
-              <img
-                src={resolveMediaUrl(url) ?? url}
-                alt={`QR ${r.role === "BRIDE" ? "cô dâu" : "chú rể"}`}
-                className="mx-auto h-auto max-h-[55dvh] max-w-full object-contain"
-              />
-            ) : (
-              <p className="text-sm">Chưa có mã QR hợp lệ.</p>
-            )}
-            {account && (
-              <p className="mt-2 text-xs">
-                {account.bankName} · {account.accountNumber}
-                <br />
-                {account.accountName}
-              </p>
-            )}
-          </article>
-        );
+        return {
+          id: r.role,
+          label: t(r.role === "BRIDE" ? "qrPresentation.bride" : "qrPresentation.groom"),
+          qrUrl: resolveMediaUrl(url) ?? url,
+          bankName: account?.bankName,
+          accountName: account?.accountName,
+          accountNumber: account?.accountNumber,
+        };
       })}
-    </div>
+    />
   );
 }
 

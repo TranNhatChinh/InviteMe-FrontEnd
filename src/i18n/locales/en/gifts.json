@@ -164,5 +164,20 @@
   "plan": {
     "giftQrOwnerDescription": "The {{planName}} plan does not include QR gifts. You can still view the gift ledger and record gifts manually.",
     "giftQrContactOwner": "The {{planName}} plan does not include QR gifts. You can still view the ledger; contact the wedding owner if you need an upgrade."
+  },
+  "qrPresentation": {
+    "label": "Wedding gifts",
+    "title": "A little love, a lasting memory",
+    "thanks": "Thank you for your kind wishes and for sharing in our happiness.",
+    "footer": "Your love is the most precious gift.",
+    "recipient": "Gift recipient",
+    "bride": "Bride",
+    "groom": "Groom",
+    "openImage": "Open QR image to save",
+    "copyAccount": "Copy account number",
+    "transferContent": "Transfer reference",
+    "copyContent": "Copy reference",
+    "unavailable": "The QR image is unavailable. You can use the account details below.",
+    "notConfigured": "Wedding gifts have not been configured."
   }
 }

@@ -164,5 +164,20 @@
   "plan": {
     "giftQrOwnerDescription": "Gói {{planName}} chưa mở nhận quà qua QR. Bạn vẫn có thể xem sổ mừng và ghi nhận quà thủ công.",
     "giftQrContactOwner": "Gói {{planName}} chưa mở nhận quà qua QR. Bạn vẫn có thể xem sổ mừng; hãy liên hệ chủ tiệc nếu cần nâng cấp."
+  },
+  "qrPresentation": {
+    "label": "Hộp quà mừng",
+    "title": "Gửi chút yêu thương",
+    "thanks": "Cảm ơn bạn đã dành những lời chúc và tình cảm cho chúng mình.",
+    "footer": "Tình cảm của bạn là món quà quý nhất.",
+    "recipient": "Người nhận quà mừng",
+    "bride": "Cô dâu",
+    "groom": "Chú rể",
+    "openImage": "Mở ảnh QR để lưu",
+    "copyAccount": "Sao chép số tài khoản",
+    "transferContent": "Nội dung chuyển khoản",
+    "copyContent": "Sao chép nội dung",
+    "unavailable": "Chưa tải được mã QR. Bạn có thể dùng thông tin tài khoản bên dưới.",
+    "notConfigured": "Hộp quà mừng chưa được cấu hình."
   }
 }

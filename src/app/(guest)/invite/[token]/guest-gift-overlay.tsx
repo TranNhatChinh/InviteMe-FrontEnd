@@ -16,7 +16,7 @@ export function GuestGiftOverlay({ token }: { token: string }) {
     return () => window.removeEventListener("inviteme:open-gift", show);
   }, [token]);
   return (
-    <Modal open={open} onClose={() => setOpen(false)} title={t("sendGift")}>
+    <Modal open={open} onClose={() => setOpen(false)} title={t("sendGift")} size="small">
       {open && <GuestGiftPanel token={token} />}
     </Modal>
   );
