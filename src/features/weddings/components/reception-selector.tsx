@@ -1,14 +1,16 @@
 "use client";
 
 import { ReceptionSwitcherMenu } from "./reception-switcher-menu";
+import { usePermission } from "@/shared/components/permission-guard";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate } from "@/i18n/format";
 import { useEffect, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useRuntime } from "@/core/config/runtime";
 import { env } from "@/core/config/env";
-import { listReceptions, receptionKeys, receptionLabels } from "../api/reception.api";
+import { listReceptions, receptionKeys } from "../api/reception.api";
 import { receptionPath, receptionSelectionHref } from "../lib/reception-navigation";
 
 export { receptionPath } from "../lib/reception-navigation";
@@ -57,6 +59,8 @@ export function useSelectedReception(weddingId: string) {
 }
 export function ReceptionSelector({ weddingId }: { weddingId: string }) {
   const { language } = useLocale();
+  const { access } = usePermission();
+  const { t } = useTranslation("cohost");
   const { api } = useRuntime();
   const router = useRouter();
   const pathname = usePathname();
@@ -68,16 +72,20 @@ export function ReceptionSelector({ weddingId }: { weddingId: string }) {
   if (receptions.isPending)
     return (
       <p role="status" className="px-2 text-sm text-muted-foreground">
-        Đang tải tiệc…
+        {t("workspace.loadingReceptions")}
       </p>
     );
   if (receptions.isError)
     return (
-      <button className="px-2 text-sm text-destructive" onClick={() => void receptions.refetch()}>
-        Không tải được tiệc. Thử lại
+      <button
+        className="px-2 text-left text-sm text-destructive"
+        onClick={() => void receptions.refetch()}
+      >
+        {t("workspace.receptionLoadFailed")} {t("workspace.retry")}
       </button>
     );
   const selected = receptions.data.find((row) => row.id === selectedId);
+  const assignedOnly = Boolean(access?.receptionIds);
   return (
     <div className="space-y-1">
       <ReceptionSwitcherMenu
@@ -85,10 +93,11 @@ export function ReceptionSelector({ weddingId }: { weddingId: string }) {
         managementHref={receptionPath(weddingId)}
         options={receptions.data.map((row) => ({
           id: row.id,
-          label: receptionLabels[row.type],
-          description:
-            row.status === "DELETING"
-              ? "Đang xóa"
+          label: t(`receptionTypes.${row.type}`),
+          description: assignedOnly
+            ? ""
+            : row.status === "DELETING"
+              ? t("workspace.deleting")
               : row.startsAt
                 ? formatDate(row.startsAt, language, {
                     day: "2-digit",
@@ -96,8 +105,25 @@ export function ReceptionSelector({ weddingId }: { weddingId: string }) {
                     year: "numeric",
                     timeZone: row.timezone,
                   })
-                : "Chưa đặt ngày",
+                : t("workspace.dateNotSet"),
         }))}
+        labels={
+          assignedOnly
+            ? {
+                selectReception: t("workspace.selectReception"),
+                menuTitle: t("workspace.switchReception"),
+                emptyTitle: t("workspace.emptyTitle"),
+                emptyDescription: t("workspace.emptyDescription"),
+                manage: t("workspace.viewAssignedReceptions"),
+              }
+            : {
+                selectReception: t("workspace.selectAnyReception"),
+                menuTitle: t("workspace.selectAnyReception"),
+                emptyTitle: t("workspace.noReceptionsTitle"),
+                emptyDescription: t("workspace.noReceptionsDescription"),
+                manage: t("workspace.manageReceptions"),
+              }
+        }
         onSelect={(id) => {
           if (!receptions.data.some((row) => row.id === id)) return;
           if (
@@ -107,7 +133,9 @@ export function ReceptionSelector({ weddingId }: { weddingId: string }) {
             return;
           const next = id;
           remember(weddingId, next ?? "");
-          const href = receptionSelectionHref(pathname, weddingId, next);
+          const href = access?.receptionIds
+            ? receptionPath(weddingId, next)
+            : receptionSelectionHref(pathname, weddingId, next);
           if (href) router.push(href);
         }}
       />

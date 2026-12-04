@@ -58,6 +58,23 @@ export function WeddingRealtime({ weddingId }: { weddingId: string }) {
       refresh(["reception-gifts", weddingId], since);
     };
     const unsubscribers = [
+      realtime.onPlanningChange((change) => {
+        if (
+          change.type === "ReceptionDataChanged" &&
+          (pathname === receptionPath(weddingId, change.entityId) ||
+            pathname.startsWith(receptionPath(weddingId, change.entityId) + "/"))
+        ) {
+          invalidateRsvp();
+          invalidateSeating();
+          refresh(["gift-desk", weddingId, change.entityId], null);
+          return;
+        }
+        if (change.type !== "WeddingAccessChanged" || change.entityId !== weddingId) return;
+        refresh(["weddings", "access", weddingId], null);
+        refresh(receptionKeys.list(weddingId), null);
+        invalidateGuests();
+        invalidateSeating();
+      }),
       realtime.onResync((since) => {
         invalidateRsvp(since);
         invalidateSeating(since);

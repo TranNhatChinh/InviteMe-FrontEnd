@@ -88,6 +88,7 @@
       "QR": "Online QR"
     },
     "giver": "Given by",
+    "selectReceptionGuest": "Search by name and select a guest from this reception.",
     "giverSearchHint": "Type at least 2 letters to search the guest list; otherwise just write the name.",
     "changeGiver": "Change",
     "sides": {
@@ -133,6 +134,7 @@
     "cancelTitle": "Cancel this gift?",
     "cancelDescription": "The record from {{name}} becomes Cancelled and leaves the gift book.",
     "errors": {
+      "receptionGuest": "Select a guest from this reception.",
       "giver": "Pick a guest or write the giver’s name.",
       "itemName": "Write the present.",
       "quantity": "Quantity from 1 to 1,000.",

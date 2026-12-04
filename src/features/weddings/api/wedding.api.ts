@@ -21,8 +21,15 @@ export type WeddingListRequest = {
   sort?: WeddingListSort;
 };
 
-export function getWeddingAccess(api: ApiClient, weddingId: string, signal?: AbortSignal) {
-  return api.request(`/weddings/${encodeURIComponent(weddingId)}/access`, {
+export function getWeddingAccess(
+  api: ApiClient,
+  weddingId: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  const wedding = `/weddings/${encodeURIComponent(weddingId)}`;
+  const scope = receptionId ? `/receptions/${encodeURIComponent(receptionId)}` : "";
+  return api.request(`${wedding}${scope}/access`, {
     signal,
     schema: weddingAccessSchema.refine((access) => access.weddingId === weddingId),
   });

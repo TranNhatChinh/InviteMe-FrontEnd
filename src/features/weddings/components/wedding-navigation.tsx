@@ -109,7 +109,7 @@ const sections: WeddingSection[] = [
     slug: "check-in",
     label: "Check-in",
     permission: "CHECKIN_MANAGE",
-    anyPermissions: ["CHECKIN_MANAGE", "RSVP_VIEW"],
+    anyPermissions: ["CHECKIN_MANAGE", "WALK_IN_MANAGE", "RSVP_VIEW"],
     group: "Tiệc cưới",
     icon: "checkin",
   },
@@ -168,7 +168,6 @@ const sections: WeddingSection[] = [
     group: "Quản lý",
     icon: "co-hosts",
     ownerOnly: true,
-    planEntitlement: "coHosts",
   },
 ];
 
@@ -225,7 +224,7 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
   const { t } = useTranslation("navigation");
   const { language } = useLocale();
   const { api } = useRuntime();
-  const { can, isOwner, isWeddingWide } = usePermission();
+  const { access, can, isOwner, isWeddingWide } = usePermission();
   const plan = useWeddingPlan(weddingId, isOwner || can("CHECKIN_MANAGE"));
   const { setWedding, setWeddingNavigation } = useWorkspaceContext();
   const weddingPath = `/weddings/${encodeURIComponent(weddingId)}`;
@@ -252,7 +251,10 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
     () =>
       navigationGroups
         .map((group) => ({
-          label: group.label,
+          label:
+            group.label === "Tiệc đang chọn" && access?.receptionIds
+              ? "Tiệc được giao"
+              : group.label,
           content:
             group.label === "Tiệc đang chọn" ? (
               <ReceptionSelector weddingId={weddingId} />
@@ -275,7 +277,7 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
             })),
         }))
         .filter((group) => group.items.length > 0 || group.content),
-    [available, plan.data, plan.isError, weddingPath, weddingId, selectedReceptionId],
+    [access?.receptionIds, available, plan.data, plan.isError, weddingPath, weddingId, selectedReceptionId],
   );
   const status = wedding.data
     ? statusPresentation(website.data?.status ?? wedding.data.status, website.data !== undefined, t)
