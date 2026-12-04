@@ -37,5 +37,7 @@ export const weddingAccessSchema = z.object({
   isOwner: z.boolean().optional(),
   permissions: z.array(z.enum(WEDDING_PERMISSIONS)),
   scopes: z.array(weddingAccessScopeSchema).optional(),
+  receptionIds: z.array(z.string()).nullish(),
+  supportsReceptionGrants: z.boolean().optional(),
 });
 export type WeddingAccess = z.infer<typeof weddingAccessSchema>;

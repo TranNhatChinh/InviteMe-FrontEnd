@@ -3,12 +3,13 @@ import Link from "next/link";
 import { ApiError } from "@/core/api/api-error";
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { useTranslation } from "react-i18next";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { RuntimeContext, useRuntime } from "@/core/config/runtime";
 import { env } from "@/core/config/env";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { ReceptionScopeContext } from "@/shared/layout/reception-scope-context";
-import { getReception, receptionKeys, receptionLabels } from "../api/reception.api";
+import { getReception, receptionKeys } from "../api/reception.api";
 import { receptionApi, receptionQueryClient } from "../lib/reception-workspace";
 import { receptionPath } from "./reception-selector";
 
@@ -22,6 +23,7 @@ export function ReceptionWorkspaceProvider({
   children: ReactNode;
 }) {
   const parent = useRuntime();
+  const { t } = useTranslation("cohost");
   const pathname = usePathname();
   const generation = useSyncExternalStore(
     (listener) => parent.session.subscribe(listener),
@@ -60,8 +62,8 @@ export function ReceptionWorkspaceProvider({
       // scope; do not clear it here: Strict Mode can reattach observers before cleanup finishes.
     };
   }, [parent.realtime, workspace]);
-  if (!env.multiReception) return <p>Trang này hiện chưa khả dụng.</p>;
-  if (reception.isPending) return <p role="status">Đang tải tiệc cưới…</p>;
+  if (!env.multiReception) return <p>{t("workspace.multiReceptionUnavailable")}</p>;
+  if (reception.isPending) return <p role="status">{t("workspace.loadingReception")}</p>;
   const isManagement = pathname === receptionPath(weddingId, receptionId);
   const purgedManagement =
     isManagement &&
@@ -72,10 +74,10 @@ export function ReceptionWorkspaceProvider({
     return <ErrorState error={reception.error} retry={() => void reception.refetch()} />;
   if (reception.data?.status === "DELETING" && !isManagement)
     return (
-      <p role="status">
-        Tiệc đang được xóa.{" "}
+      <p role="status" className="text-sm text-muted-foreground">
+        {t("workspace.deletingReception")}{" "}
         <Link href={receptionPath(weddingId, receptionId)}>
-          Xem tiến trình hoặc chọn tiệc khác.
+          {t("workspace.viewProgressOrSwitch")}
         </Link>
       </p>
     );
@@ -99,14 +101,10 @@ export function ReceptionWorkspaceProvider({
           {reception.data &&
             pathname !== receptionPath(weddingId, receptionId) &&
             !pathname.endsWith("/invitations") && (
-              <p className="mb-4 text-sm text-muted-foreground">
-                Tiệc đang chọn:{" "}
-                <Link
-                  className="font-semibold text-primary hover:underline"
-                  href={receptionPath(weddingId, receptionId)}
-                >
-                  {receptionLabels[reception.data.type]}
-                </Link>
+              <p className="mb-3 inline-flex rounded-full bg-[#f9edf0] px-3 py-1.5 text-xs font-medium text-[#754953]">
+                {t("workspace.currentReception", {
+                  reception: t(`receptionTypes.${reception.data.type}`),
+                })}
               </p>
             )}
           {children}

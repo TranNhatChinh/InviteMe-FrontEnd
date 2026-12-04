@@ -88,6 +88,7 @@
       "QR": "QR online"
     },
     "giver": "Người mừng",
+    "selectReceptionGuest": "Tìm theo tên rồi chọn khách thuộc tiệc này.",
     "giverSearchHint": "Gõ ít nhất 2 chữ để tìm trong danh sách khách; không có thì cứ ghi tên.",
     "changeGiver": "Đổi người",
     "sides": {
@@ -133,6 +134,7 @@
     "cancelTitle": "Huỷ món mừng này?",
     "cancelDescription": "Ghi nhận của {{name}} sẽ chuyển sang Đã huỷ và không tính vào sổ quà.",
     "errors": {
+      "receptionGuest": "Hãy chọn khách thuộc tiệc này.",
       "giver": "Chọn khách trong danh sách hoặc ghi tên người mừng.",
       "itemName": "Ghi tên món quà.",
       "quantity": "Số lượng từ 1 đến 1.000.",

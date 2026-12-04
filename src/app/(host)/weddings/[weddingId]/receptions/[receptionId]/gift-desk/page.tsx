@@ -2,7 +2,7 @@
 
 import { use } from "react";
 import { useTranslation } from "react-i18next";
-import { PermissionGuard } from "@/shared/components/permission-guard";
+import { PermissionGuard, usePermission } from "@/shared/components/permission-guard";
 import { EmptyState } from "@/shared/feedback/empty-state";
 import { GiftDesk } from "@/features/gifts";
 
@@ -11,7 +11,8 @@ export default function GiftDeskPage({
 }: {
   params: Promise<{ weddingId: string; receptionId: string }>;
 }) {
-  const { weddingId } = use(params);
+  const { weddingId, receptionId } = use(params);
+  const { access } = usePermission();
   const { t } = useTranslation("weddingEditor");
   return (
     <PermissionGuard
@@ -23,7 +24,11 @@ export default function GiftDeskPage({
         />
       }
     >
-      <GiftDesk weddingId={weddingId} />
+      <GiftDesk
+        key={receptionId}
+        weddingId={weddingId}
+        receptionId={access?.receptionIds ? receptionId : undefined}
+      />
     </PermissionGuard>
   );
 }

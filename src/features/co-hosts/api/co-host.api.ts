@@ -34,6 +34,7 @@ export const permissionScopeSchema = z.object({
   permission: coHostPermissionSchema,
   weddingWide: z.boolean(),
   groupIds: z.array(z.string()),
+  receptionId: z.uuid().nullish(),
 });
 export type PermissionScope = z.infer<typeof permissionScopeSchema>;
 
@@ -44,7 +45,7 @@ const isCoHostPermission = (value: string): value is CoHostPermission =>
 // left out of the list instead of failing the whole response.
 const receivedScopesSchema = z
   .array(
-    z.object({ permission: z.string(), weddingWide: z.boolean(), groupIds: z.array(z.string()) }),
+    permissionScopeSchema.extend({ permission: z.string(), receptionType: z.string().nullish() }),
   )
   .transform((scopes) =>
     scopes.flatMap((scope) =>

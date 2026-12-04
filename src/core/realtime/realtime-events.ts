@@ -46,6 +46,8 @@ export const planningChangeSchema = z.object({
     "InvitationWordingChanged",
     "ReceptionDeleting",
     "ReceptionDeleted",
+    "WeddingAccessChanged",
+    "ReceptionDataChanged",
   ]),
   entityId: z.string(),
   version: z.number().int().nonnegative().nullable().optional(),

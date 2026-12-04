@@ -246,8 +246,18 @@ export type RecordGiftInput =
       giverName?: string;
     };
 
-export function getReceptionGifts(api: ApiClient, weddingId: string, signal?: AbortSignal) {
-  return api.request(`${host(weddingId)}/reception`, {
+const desk = (weddingId: string, receptionId?: string) =>
+  receptionId
+    ? `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/gifts`
+    : host(weddingId);
+
+export function getReceptionGifts(
+  api: ApiClient,
+  weddingId: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(`${desk(weddingId, receptionId)}/reception`, {
     signal,
     schema: z.array(receptionGiftSchema),
   });
@@ -260,8 +270,9 @@ export function recordGift(
   body: RecordGiftInput,
   key: string,
   fromDesk = true,
+  receptionId?: string,
 ) {
-  return api.request(host(weddingId), {
+  return api.request(desk(weddingId, receptionId), {
     method: "POST",
     body: { ...body, fromDesk },
     headers: { "Idempotency-Key": key },
@@ -293,21 +304,22 @@ export function searchDeskGuests(
   weddingId: string,
   query: string,
   signal?: AbortSignal,
+  receptionId?: string,
 ) {
-  return api.request(
-    `/weddings/${encodeURIComponent(weddingId)}/guest-planning/reception/search?${new URLSearchParams({ q: query })}`,
-    {
-      signal,
-      schema: z.array(
-        z.object({
-          guestId: z.string(),
-          recipientName: z.string(),
-          honorific: z.string().nullable(),
-          side: z.string(),
-        }),
-      ),
-    },
-  );
+  const path = receptionId
+    ? `${desk(weddingId, receptionId)}/guests/search`
+    : `/weddings/${encodeURIComponent(weddingId)}/guest-planning/reception/search`;
+  return api.request(`${path}?${new URLSearchParams({ q: query })}`, {
+    signal,
+    schema: z.array(
+      z.object({
+        guestId: z.string(),
+        recipientName: z.string(),
+        honorific: z.string().nullable(),
+        side: z.string(),
+      }),
+    ),
+  });
 }
 
 export function exportGiftsExcel(

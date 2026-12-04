@@ -17,7 +17,13 @@ import { useRuntime } from "@/core/config/runtime";
 
 type CheckInView = "desk" | "overview";
 
-function CheckInDeskWorkspace({ weddingId }: { weddingId: string }) {
+function CheckInDeskWorkspace({
+  weddingId,
+  walkInOnly,
+}: {
+  weddingId: string;
+  walkInOnly: boolean;
+}) {
   const { api } = useRuntime();
   const settings = useQuery({
     queryKey: hostRsvpKeys.settings(weddingId),
@@ -27,6 +33,7 @@ function CheckInDeskWorkspace({ weddingId }: { weddingId: string }) {
   return (
     <SeatLookupCounter
       weddingId={weddingId}
+      walkInOnly={walkInOnly}
       walkInSettings={
         settings.data
           ? {
@@ -54,16 +61,13 @@ export function CheckInWorkspaceClient({
   const { language } = useLocale();
   const { can } = usePermission();
   const canManageCheckIn = can("CHECKIN_MANAGE");
+  const canUseDesk = canManageCheckIn || can("WALK_IN_MANAGE");
   const canViewOverview = canManageCheckIn || can("RSVP_VIEW");
   const [activeView, setActiveView] = useState<CheckInView>(initialView);
 
-  if (!canManageCheckIn && !canViewOverview) return <CheckInPermissionFallback />;
+  if (!canUseDesk && !canViewOverview) return <CheckInPermissionFallback />;
 
-  const currentView: CheckInView = canManageCheckIn
-    ? activeView
-    : canViewOverview
-      ? "overview"
-      : "desk";
+  const currentView: CheckInView = canUseDesk ? activeView : canViewOverview ? "overview" : "desk";
 
   function selectView(view: CheckInView) {
     setActiveView(view);
@@ -104,7 +108,7 @@ export function CheckInWorkspaceClient({
         </section>
       )}
       <SharedGuestQuota weddingId={weddingId} />
-      {canManageCheckIn && canViewOverview && (
+      {canUseDesk && canViewOverview && (
         <div
           role="tablist"
           aria-label={t("checkIn.viewsLabel")}
@@ -139,9 +143,13 @@ export function CheckInWorkspaceClient({
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">
             <CheckInOverview weddingId={weddingId} receptionId={scope?.receptionId} />
           </PlanEntitlementGate>
-        ) : canManageCheckIn ? (
+        ) : canUseDesk ? (
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">
-            <CheckInDeskWorkspace key={scope?.receptionId ?? weddingId} weddingId={weddingId} />
+            <CheckInDeskWorkspace
+              key={(scope?.receptionId ?? weddingId) + canManageCheckIn}
+              weddingId={weddingId}
+              walkInOnly={!canManageCheckIn}
+            />
           </PlanEntitlementGate>
         ) : (
           <CheckInPermissionFallback />

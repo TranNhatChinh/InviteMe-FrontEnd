@@ -7,23 +7,33 @@ import { Check, ChevronDown, Layers3, CalendarHeart, Info } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 
 type ReceptionOption = { id: string; label: string; description: string; legacy?: boolean };
+type ReceptionSwitcherLabels = {
+  selectReception: string;
+  menuTitle: string;
+  emptyTitle: string;
+  emptyDescription: string;
+  manage: string;
+};
 
 export function ReceptionSwitcherMenu({
   options,
   value,
   onSelect,
   managementHref,
+  labels,
 }: {
   options: ReceptionOption[];
   value: string;
   onSelect: (id: string) => void;
   managementHref: string;
+  labels: ReceptionSwitcherLabels;
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const id = useId();
   const selected = options.find((option) => option.id === value);
+  const copy = labels;
   const close = (restoreFocus = false) => {
     setOpen(false);
     if (restoreFocus) trigger.current?.focus();
@@ -81,7 +91,7 @@ export function ReceptionSwitcherMenu({
         ref={trigger}
         type="button"
         id={id}
-        aria-label={`Chọn tiệc cưới: ${selected?.label ?? "Chưa chọn"}`}
+        aria-label={`${copy.menuTitle}: ${selected?.label ?? copy.emptyTitle}`}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? `${id}-menu` : undefined}
@@ -102,7 +112,7 @@ export function ReceptionSwitcherMenu({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold leading-4">
-            {selected?.label ?? "Chọn tiệc cưới"}
+            {selected?.label ?? copy.selectReception}
           </span>
           {selected && (
             <span className="mt-0.5 block truncate text-[0.7rem] leading-4 text-muted-foreground">
@@ -153,14 +163,14 @@ export function ReceptionSwitcherMenu({
             }}
           >
             <p className="px-2.5 pt-1 pb-2 text-[0.65rem] font-semibold uppercase tracking-wider text-muted-foreground">
-              Chọn tiệc cưới
+              {copy.menuTitle}
             </p>
             {options.length === 0 && (
               <div className="flex gap-3 px-3 py-4">
                 <Info className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
                 <div>
-                  <p className="text-sm font-medium">Chưa có tiệc nào</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Hãy tạo tiệc để bắt đầu.</p>
+                  <p className="text-sm font-medium">{copy.emptyTitle}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{copy.emptyDescription}</p>
                 </div>
               </div>
             )}
@@ -191,9 +201,11 @@ export function ReceptionSwitcherMenu({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{option.label}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {option.description}
-                    </span>
+                    {option.description && (
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {option.description}
+                      </span>
+                    )}
                   </span>
                   {checked && <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />}
                 </button>
@@ -208,7 +220,7 @@ export function ReceptionSwitcherMenu({
                 className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-primary/10 focus-visible:bg-primary/10 focus-visible:outline-none"
               >
                 <Layers3 className="size-5 text-primary" aria-hidden="true" />
-                Quản lý tiệc cưới
+                {copy.manage}
               </Link>
             </div>
           </div>,

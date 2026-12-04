@@ -236,6 +236,19 @@ export class RealtimeClient {
           this.handlers.get(event)?.forEach((handler) => handler(parsed.data));
       });
     }
+    connection.on("weddingAccessChanged", (changedWeddingId: string) => {
+      if (!isCurrent() || changedWeddingId !== weddingId) return;
+      this.planningListeners.forEach((listener) =>
+        listener({ type: "WeddingAccessChanged", entityId: changedWeddingId }),
+      );
+      void this.activate(weddingId);
+    });
+    connection.on("receptionDataChanged", (receptionId: string) => {
+      if (!isCurrent() || typeof receptionId !== "string") return;
+      this.planningListeners.forEach((listener) =>
+        listener({ type: "ReceptionDataChanged", entityId: receptionId }),
+      );
+    });
     connection.on("weddingChanged", (payload: unknown) => {
       const parsed = planningChangeSchema.safeParse(payload);
       if (!isCurrent() || !parsed.success) return;

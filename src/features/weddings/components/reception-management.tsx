@@ -39,6 +39,7 @@ import {
 } from "../api/reception.api";
 import { isoToLocalDateTime, localDateTimeToIso } from "../schemas/wedding.schema";
 import { receptionPath } from "./reception-selector";
+import { CoHostReceptionList, CoHostReceptionWorkspace } from "./co-host-workspace";
 
 export function ReceptionManagement({
   weddingId,
@@ -48,7 +49,7 @@ export function ReceptionManagement({
   receptionId?: string;
 }) {
   const { api } = useRuntime();
-  const { isOwner } = usePermission();
+  const { access, isOwner } = usePermission();
   const [editing, setEditing] = useState(false);
   const [creatingType, setCreatingType] = useState<(typeof receptionTypes)[number] | null>(null);
   const list = useQuery({
@@ -75,6 +76,10 @@ export function ReceptionManagement({
       <ErrorState error={detail.error} retry={() => void detail.refetch()} />
     );
   const row = detail.data?.id === receptionId ? detail.data : undefined;
+  if (access?.receptionIds) {
+    if (row) return <CoHostReceptionWorkspace weddingId={weddingId} reception={row} access={access} />;
+    return <CoHostReceptionList weddingId={weddingId} receptions={list.data} />;
+  }
   return (
     <section data-reception-screen className="mx-auto max-w-6xl space-y-8">
       <header>

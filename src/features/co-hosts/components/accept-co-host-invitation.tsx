@@ -69,7 +69,7 @@ export function AcceptCoHostInvitation() {
     () => false,
   );
   const [accepted, setAccepted] = useState(false);
-  const [acceptedWeddingId, setAcceptedWeddingId] = useState("");
+  const [acceptedWeddingHref, setAcceptedWeddingHref] = useState("");
   const [acceptError, setAcceptError] = useState("");
 
   useEffect(() => {
@@ -101,7 +101,10 @@ export function AcceptCoHostInvitation() {
   const accept = useMutation({
     mutationFn: () => acceptCoHostInvitation(api, token),
     onSuccess: () => {
-      setAcceptedWeddingId(preview.data?.weddingId ?? "");
+      if (preview.data) {
+        const destination = preview.data.grants.some((grant) => grant.receptionId) ? "/receptions" : "/overview";
+        setAcceptedWeddingHref("/weddings/" + encodeURIComponent(preview.data.weddingId) + destination);
+      }
       volatileToken = "";
       try {
         window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -123,14 +126,14 @@ export function AcceptCoHostInvitation() {
           <h1 className="font-display text-3xl">{t("accept.successTitle")}</h1>
           <p className="text-muted-foreground">{t("accept.successDescription")}</p>
         </div>
-        {acceptedWeddingId && (
+        {acceptedWeddingHref && (
           <Button asChild>
-            <Link href={`/weddings/${encodeURIComponent(acceptedWeddingId)}/overview`}>
+            <Link href={acceptedWeddingHref}>
               {t("accept.openWedding")}
             </Link>
           </Button>
         )}
-        {!preview.data && (
+        {!acceptedWeddingHref && (
           <Link className="text-sm text-primary underline" href="/dashboard">
             {t("accept.backToDashboard")}
           </Link>
@@ -217,15 +220,24 @@ export function AcceptCoHostInvitation() {
           <ul className="space-y-2">
             {preview.data.grants.map((grant) => (
               <li
-                key={grant.permission}
+                key={(grant.receptionId ?? "wedding") + grant.permission}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background px-3 py-2 text-sm"
               >
-                <span>{t(`permissions.${grant.permission}`)}</span>
+                <span>
+                  {t(`permissions.${grant.permission}`)}
+                  {grant.receptionId && (
+                    <span className="block text-muted-foreground">
+                      {grant.receptionType
+                        ? t(`receptionTypes.${grant.receptionType}`)
+                        : t("unavailableReception")}
+                    </span>
+                  )}
+                </span>
                 <Chip>
                   {isWeddingWideOnly(grant.permission) && !grant.weddingWide
                     ? t("accept.unsupportedGroupScope")
                     : grant.weddingWide
-                      ? t("wholeWedding")
+                      ? t(grant.receptionId ? "wholeReception" : "wholeWedding")
                       : t("accept.groupCount", { count: grant.groupIds.length })}
                 </Chip>
               </li>
