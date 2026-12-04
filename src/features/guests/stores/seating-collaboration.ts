@@ -1,7 +1,9 @@
 import { createStore } from "zustand/vanilla";
 import type { SeatingDragPointer, SeatingDragSnapshot } from "@/core/realtime/seating-drag-events";
 
-export function createSeatingCollaborationStore(weddingId: string) {
+export function createSeatingCollaborationStore(weddingId: string, receptionId?: string) {
+  const matchesScope = (event: { weddingId: string; receptionId?: string | null }) =>
+    event.weddingId === weddingId && (event.receptionId ?? undefined) === receptionId;
   const targets = new Map<
     string,
     { sequence: number; tableId: string | null; seatNumber: number | null }
@@ -17,8 +19,7 @@ export function createSeatingCollaborationStore(weddingId: string) {
     leases: [],
     replace: (snapshot) =>
       set((current) => {
-        if (snapshot.weddingId !== weddingId || snapshot.revision < current.revision)
-          return current;
+        if (!matchesScope(snapshot) || snapshot.revision < current.revision) return current;
         const active = new Set(snapshot.leases.map((lease) => lease.dragId));
         for (const id of targets.keys()) if (!active.has(id)) targets.delete(id);
         return {
@@ -38,7 +39,7 @@ export function createSeatingCollaborationStore(weddingId: string) {
       }),
     updateTarget: (pointer) =>
       set((current) => {
-        if (pointer.weddingId !== weddingId || !pointer.hasTarget) return current;
+        if (!matchesScope(pointer) || !pointer.hasTarget) return current;
         const lease = current.leases.find(
           (item) => item.dragId === pointer.dragId && item.connectionId === pointer.connectionId,
         );
