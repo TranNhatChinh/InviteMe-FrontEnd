@@ -13,6 +13,7 @@ import { PageHeader } from "@/shared/components/page-header";
 import { Button } from "@/shared/ui/button";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { LoadingState } from "@/shared/feedback/loading-state";
+import { EmptyState } from "@/shared/feedback/empty-state";
 import { hostRsvpKeys, listRsvpRequests, resolveRsvpRequest } from "../api/host-rsvp.api";
 
 export function HostRsvpQueues({ weddingId }: { weddingId: string }) {
@@ -20,8 +21,9 @@ export function HostRsvpQueues({ weddingId }: { weddingId: string }) {
   const { language } = useLocale();
   const { api } = useRuntime();
   const cache = useQueryClient();
-  const { can } = usePermission();
-  const editable = can("GUEST_EDIT");
+  const { can, isWeddingWide } = usePermission();
+  const canView = can("RSVP_VIEW") && isWeddingWide("RSVP_VIEW");
+  const editable = can("GUEST_EDIT") && isWeddingWide("GUEST_EDIT");
   const [requestPage, setRequestPage] = useState(1);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
@@ -29,9 +31,11 @@ export function HostRsvpQueues({ weddingId }: { weddingId: string }) {
   const requests = useQuery({
     queryKey: hostRsvpKeys.requests(weddingId, "PENDING", requestPage),
     queryFn: ({ signal }) => listRsvpRequests(api, weddingId, "PENDING", requestPage, signal),
+    enabled: canView,
   });
 
   async function decide(id: string, decision: "approve" | "reject") {
+    if (!canView || !editable || busyId) return;
     setBusyId(id);
     setError("");
     setNotice("");
@@ -54,6 +58,14 @@ export function HostRsvpQueues({ weddingId }: { weddingId: string }) {
       setBusyId("");
     }
   }
+
+  if (!canView)
+    return (
+      <EmptyState
+        title={t("queues.weddingWideTitle")}
+        description={t("queues.weddingWideDescription")}
+      />
+    );
 
   return (
     <div className="space-y-8">

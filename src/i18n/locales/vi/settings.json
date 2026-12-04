@@ -48,6 +48,7 @@
   "activeWeddingOwned": "Bạn đang sở hữu đám cưới còn hoạt động. Hãy đóng hoặc chuyển quyền sở hữu trước khi xóa tài khoản.",
   "reauthRequired": "Cần xác thực lại bằng phương thức đăng nhập của tài khoản.",
   "credentialsInvalid": "Không thể xác thực tài khoản hoặc phiên đăng nhập đã hết hạn.",
+  "deleteReauthFailed": "Mật khẩu xác nhận không đúng hoặc xác thực Google không hợp lệ. Vui lòng thử lại.",
   "deleteFailed": "Chưa thể xóa tài khoản. Vui lòng thử lại.",
   "accountLoading": "Đang tải thông tin tài khoản…",
   "validation": {

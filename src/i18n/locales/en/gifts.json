@@ -1,4 +1,9 @@
 {
+  "exportExcel": "Export Excel",
+  "exporting": "Exporting…",
+  "exportFailed": "Could not export the gift book. Check your plan or try again.",
+  "exportScopeRequired": "Export requires wedding-wide gift access.",
+  "exportPlanRequired": "Your current plan does not include gift book exports.",
   "configureInStudio": "Choose invitation QR codes in Studio → Wedding gifts",
   "instantQrHelp": "Scan the account you wish to send your gift to. Your banking app fills in the account and transfer note; enter your own amount.",
   "qrUnavailable": "QR gifts are currently unavailable for this invitation.",

@@ -1,4 +1,9 @@
 {
+  "exportExcel": "Xuất Excel",
+  "exporting": "Đang xuất…",
+  "exportFailed": "Không thể xuất sổ quà mừng. Vui lòng kiểm tra gói dịch vụ hoặc thử lại.",
+  "exportScopeRequired": "Xuất sổ quà mừng cần quyền xem quà mừng toàn đám cưới.",
+  "exportPlanRequired": "Gói hiện tại chưa hỗ trợ xuất sổ quà mừng.",
   "configureInStudio": "Chọn mã QR hiển thị trong Studio → Hộp quà mừng",
   "instantQrHelp": "Quét mã tài khoản bạn muốn mừng. App ngân hàng sẽ điền sẵn số tài khoản và nội dung; bạn tự nhập số tiền.",
   "qrUnavailable": "Thiệp hiện chưa bật nhận mừng qua QR.",

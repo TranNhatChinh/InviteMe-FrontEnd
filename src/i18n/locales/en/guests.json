@@ -370,6 +370,8 @@
     }
   },
   "queues": {
+    "weddingWideTitle": "Access to all RSVP responses required",
+    "weddingWideDescription": "Guest change requests require wedding-wide RSVP access. Access limited to selected groups cannot view this section.",
     "accessRestrictedTitle": "RSVP access required",
     "accessRestrictedDescription": "You don't have permission to view guest requests for this wedding.",
     "title": "RSVP change requests",

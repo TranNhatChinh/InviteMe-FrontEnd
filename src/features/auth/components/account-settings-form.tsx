@@ -176,9 +176,11 @@ export function AccountSettingsForm() {
             ? t("adminCannotDelete")
             : code === "PASSWORD_REQUIRED" || code === "GOOGLE_TOKEN_REQUIRED"
               ? t("reauthRequired")
-              : error instanceof ApiError && error.status === 401
-                ? t("credentialsInvalid")
-                : validationMessage(error, t("deleteFailed"), t);
+              : code === "REAUTHENTICATION_FAILED"
+                ? t("deleteReauthFailed")
+                : error instanceof ApiError && error.status === 401
+                  ? t("credentialsInvalid")
+                  : validationMessage(error, t("deleteFailed"), t);
       setDeleteError(message);
       setDeleteGoogleToken("");
     } finally {

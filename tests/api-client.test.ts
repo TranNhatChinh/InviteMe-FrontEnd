@@ -49,6 +49,39 @@ test("401 refresh retries once with the new JWT", async () => {
   });
   assert.equal(calls, 2);
 });
+
+test("failed account reauthentication preserves the session and is never replayed", async () => {
+  let calls = 0;
+  let recoveries = 0;
+  let clears = 0;
+  const active = new Session({
+    refreshEnabled: true,
+    refresh: async () => {
+      recoveries++;
+      return tokens;
+    },
+    onClear: () => clears++,
+  });
+  active.accept(tokens);
+  globalThis.fetch = async (_url, options) => {
+    calls++;
+    assert.equal(options?.method, "DELETE");
+    return Response.json({ code: "REAUTHENTICATION_FAILED" }, { status: 422 });
+  };
+  await assert.rejects(
+    createApiClient("https://api.example.test/api", active).request("/auth/account", {
+      method: "DELETE",
+      body: { password: "wrong-confirmation" },
+      schema: z.void(),
+    }),
+    (error: unknown) =>
+      error instanceof ApiError && error.backendCode === "REAUTHENTICATION_FAILED",
+  );
+  assert.equal(calls, 1);
+  assert.equal(recoveries, 0);
+  assert.equal(clears, 0);
+  assert.equal(await active.getToken(), tokens.accessToken);
+});
 test("409 remains a conflict and cannot expose backend exception details", async () => {
   globalThis.fetch = async () =>
     Response.json(

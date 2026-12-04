@@ -48,6 +48,7 @@
   "activeWeddingOwned": "You own an active wedding. Close it or transfer ownership before deleting your account.",
   "reauthRequired": "Verify your identity using your account's sign-in method.",
   "credentialsInvalid": "Your sign-in details are incorrect or your session has expired.",
+  "deleteReauthFailed": "The confirmation password is incorrect or Google verification is invalid. Please try again.",
   "deleteFailed": "Couldn't delete your account. Please try again.",
   "accountLoading": "Loading account information…",
   "validation": {

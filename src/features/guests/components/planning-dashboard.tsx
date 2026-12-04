@@ -31,6 +31,7 @@ import { GuestDetailDrawer } from "./guest-detail-drawer";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/language-context";
+import { useWorkspaceContext } from "@/shared/layout/workspace-context";
 
 const sideBadgeStyles: Record<string, string> = {
   BRIDE: "bg-[#fae3e8] text-[#852848]",
@@ -48,6 +49,7 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
   const { language } = useLocale();
   const { api } = useRuntime();
   const { can } = usePermission();
+  const { wedding } = useWorkspaceContext();
   const cache = useQueryClient();
   const [importing, setImporting] = useState(false);
   const [creatingGuest, setCreatingGuest] = useState(false);
@@ -267,6 +269,7 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
   if (importing)
     return (
       <CoupleImport
+        weddingTitle={wedding?.id === weddingId ? wedding.name : undefined}
         onClose={() => setImporting(false)}
         onImport={save}
         onCheck={(rows, decisions) => checkImportGuests(api, weddingId, rows, decisions)}
