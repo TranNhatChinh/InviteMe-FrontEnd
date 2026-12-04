@@ -22,6 +22,13 @@ export type SeatingCanvasObject = {
   kind: SeatingObjectKind;
 };
 
+export const seatingObjectImages: Partial<Record<SeatingObjectKind, string>> = {
+  stage: "/images/seating/palette/stage-floral.png",
+  aisle: "/images/seating/palette/aisle-floral.png",
+  entrance: "/images/seating/palette/entrance-floral.png",
+  giftTable: "/images/seating/palette/gift-table-floral.png",
+};
+
 const paletteImages = {
   table: "round-table",
   tableTwoSided: "table-2-sided",
@@ -36,7 +43,10 @@ const paletteImages = {
 function PaletteIllustration({ kind }: { kind: keyof typeof paletteImages }) {
   return (
     <Image
-      src={`/images/seating/palette/${paletteImages[kind]}.${["stage", "tableTwoSided", "tableFourSided"].includes(kind) ? "png" : "webp"}`}
+      src={
+        seatingObjectImages[kind as SeatingObjectKind] ??
+        `/images/seating/palette/${paletteImages[kind]}.${["tableTwoSided", "tableFourSided"].includes(kind) ? "png" : "webp"}`
+      }
       alt=""
       width={64}
       height={64}
