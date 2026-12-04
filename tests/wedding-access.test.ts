@@ -19,7 +19,9 @@ test("backend group-scoped grants normalize without becoming wedding-wide permis
       },
     ],
   });
-  assert.deepEqual(access.scopes?.[1].groups, [{ id: "FRIENDS", name: "Bạn bè" }]);
+  const guestEditScope = access.scopes?.find((scope) => scope.permission === "GUEST_EDIT");
+  assert.ok(guestEditScope);
+  assert.deepEqual(guestEditScope.groups, [{ id: "FRIENDS", name: "Bạn bè" }]);
   assert.equal(isWeddingWidePermission(access, "RSVP_VIEW"), true);
   assert.equal(isWeddingWidePermission(access, "GUEST_EDIT"), false);
 });
