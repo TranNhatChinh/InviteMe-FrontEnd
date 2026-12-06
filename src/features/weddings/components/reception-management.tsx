@@ -285,8 +285,17 @@ function ReceptionForm({
         return updateReception(api, weddingId, row.id, input);
       }
       if (!creatingType) throw new Error("Chưa chọn loại tiệc.");
-      const { startsAt, endsAt, timezone, venueName, venueAddress, rsvpDeadline, maxCapacity } =
-        input;
+      const {
+        startsAt,
+        endsAt,
+        timezone,
+        venueName,
+        venueAddress,
+        rsvpDeadline,
+        maxCapacity,
+        defaultPartySlots,
+        allowExtraSlotRequests,
+      } = input;
       return createReception(api, weddingId, creatingType, {
         startsAt,
         endsAt,
@@ -295,6 +304,8 @@ function ReceptionForm({
         venueAddress,
         rsvpDeadline,
         maxCapacity,
+        defaultPartySlots,
+        allowExtraSlotRequests,
       });
     },
     onSuccess: (saved) => {
@@ -333,6 +344,8 @@ function ReceptionForm({
         venueName: text("venueName") || null,
         venueAddress: text("venueAddress") || null,
         maxCapacity: text("maxCapacity") ? Number(text("maxCapacity")) : null,
+        defaultPartySlots: Number(text("defaultPartySlots") || 1),
+        allowExtraSlotRequests: data.get("allowExtraSlotRequests") === "on",
       });
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Thông tin chưa hợp lệ.");
@@ -410,6 +423,34 @@ function ReceptionForm({
           />
           <span className="block text-xs text-muted-foreground">
             Số người tối đa của tiệc, khác với giới hạn khách của gói dịch vụ.
+          </span>
+        </label>
+        <label className="space-y-2 text-sm">
+          Số suất mời mặc định mỗi nhóm
+          <Input
+            name="defaultPartySlots"
+            type="number"
+            min={1}
+            max={10}
+            step={1}
+            defaultValue={row?.defaultPartySlots ?? 1}
+          />
+          <span className="block text-xs text-muted-foreground">
+            Áp dụng khi không khai báo số suất riêng, bao gồm người đại diện nếu tham dự. Đổi mặc
+            định không cập nhật các nhóm đã cấp suất.
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            name="allowExtraSlotRequests"
+            defaultChecked={row?.allowExtraSlotRequests ?? true}
+          />
+          <span>
+            Cho phép yêu cầu thêm suất
+            <span className="mt-1 block text-xs text-muted-foreground">
+              Khách được gửi phản hồi vượt số suất đã cấp; suất thêm phải được Couple duyệt.
+            </span>
           </span>
         </label>
       </fieldset>

@@ -126,7 +126,10 @@ export function CoupleImport({
           if (override !== null && override > 0)
             list.push({ receptionId: rec.id, expectedPeople: override });
         } else if (defaults.includes(rec.id)) {
-          list.push({ receptionId: rec.id, expectedPeople: row.expected ?? 1 });
+          list.push({
+            receptionId: rec.id,
+            expectedPeople: row.defaulted ? (rec.defaultPartySlots ?? 1) : (row.expected ?? 1),
+          });
         }
       }
       next[row.line] = list;

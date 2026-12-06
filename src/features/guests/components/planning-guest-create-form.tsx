@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -14,6 +14,7 @@ export function PlanningGuestCreateForm({
   isWeddingWide,
   busy,
   capacityRemaining,
+  defaultExpectedPeople = 1,
   onCancel,
   onSave,
 }: {
@@ -21,6 +22,7 @@ export function PlanningGuestCreateForm({
   isWeddingWide: boolean;
   busy: boolean;
   capacityRemaining?: number | null;
+  defaultExpectedPeople?: number;
   onCancel: () => void;
   onSave: (input: PlanningGuestCreate) => void;
 }) {
@@ -46,7 +48,7 @@ export function PlanningGuestCreateForm({
     defaultValues: {
       recipientName: "",
       honorific: "",
-      expectedPeople: 1,
+      expectedPeople: defaultExpectedPeople,
       side: "UNSPECIFIED",
       groupId: !isWeddingWide && groups.length === 1 ? (groups[0]?.id ?? null) : null,
       phone: "",
@@ -55,6 +57,10 @@ export function PlanningGuestCreateForm({
     },
   });
 
+  useEffect(() => {
+    if (!form.getFieldState("expectedPeople").isDirty)
+      form.setValue("expectedPeople", defaultExpectedPeople);
+  }, [defaultExpectedPeople, form]);
   const expectedPeople = useWatch({ control: form.control, name: "expectedPeople" });
   const overCapacity = capacityRemaining != null && Number(expectedPeople) > capacityRemaining;
   function submit(values: PlanningGuestCreate) {

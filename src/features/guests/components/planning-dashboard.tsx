@@ -16,8 +16,8 @@ import {
   importGuests,
   listPlanningGuests,
   listWeddingGuests,
-  toggleMemberReception,
-  createPartyMember,
+  getParty,
+  type WeddingGuestRow,
   getPlanningCapacity,
   getPlanningGuest,
   listPlanningGroups,
@@ -27,9 +27,11 @@ import {
   type PlanningGuestUpdate,
   type PlanningImportCommit,
 } from "../api/planning.api";
+import { PartyManagementDrawer } from "./party-management-drawer";
 import { WeddingGuestTable } from "./wedding-guest-table";
 import { receptionLabels } from "@/shared/api/receptions";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { Copy, ExternalLink, Pencil } from "lucide-react";
 import { PlanningGuestCreateForm } from "./planning-guest-create-form";
 import { GuestDetailDrawer } from "./guest-detail-drawer";
@@ -53,6 +55,8 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
   const { t } = useTranslation("guestPlanning");
   const { language } = useLocale();
   const { api } = useRuntime();
+  const route = useParams<{ receptionId?: string }>();
+  const [createReceptionId, setCreateReceptionId] = useState("");
   const { can } = usePermission();
   const cache = useQueryClient();
   const [importing, setImporting] = useState(false);
@@ -64,7 +68,8 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
   const [groupId, setGroupId] = useState("");
   const [receptionFilter, setReceptionFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [updatingGuestId, setUpdatingGuestId] = useState<string | null>(null);
+  const [managing, setManaging] = useState<WeddingGuestRow | null>(null);
+  const [managingReceptionId, setManagingReceptionId] = useState<string | undefined>();
   const [selected, setSelected] = useState<string | null>(null);
   const [editingGuest, setEditingGuest] = useState(false);
   const [notice, setNotice] = useState("");
@@ -105,6 +110,12 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
       }),
     enabled: can("GUEST_VIEW") && !importing && !archivedOnly,
   });
+  const partyDetail = useQuery({
+    queryKey: ["guest-planning-party", weddingId, managing?.id],
+    queryFn: ({ signal }) => getParty(api, weddingId, managing?.id ?? "", signal),
+    enabled: Boolean(managing),
+    refetchInterval: 10000,
+  });
   const detail = useQuery({
     queryKey: ["guest-planning-detail", weddingId, selected, archivedOnly],
     queryFn: ({ signal }) => getPlanningGuest(api, weddingId, selected ?? "", signal, archivedOnly),
@@ -121,12 +132,22 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
     enabled: can("GUEST_EDIT"),
   });
   const createGuest = useMutation({
-    mutationFn: ({ input, key }: { input: PlanningGuestCreate; key: string }) =>
-      createPlanningGuest(api, weddingId, input, key),
+    mutationFn: ({
+      input,
+      key,
+      receptionId,
+    }: {
+      input: PlanningGuestCreate;
+      key: string;
+      receptionId: string;
+    }) => createPlanningGuest(api, weddingId, input, key, receptionId),
     onSuccess: async (guest) => {
       createAttempt.current = null;
       setCreatingGuest(false);
-      setSelected(guest.id);
+      if (guest.partyId)
+        void getParty(api, weddingId, guest.partyId)
+          .then(setManaging)
+          .catch(() => setNotice("Đã tạo nhóm. Tải lại danh sách để mở thông tin nhóm."));
       setEditingGuest(false);
       setNotice(guest.possibleDuplicate ? t("createdWithDuplicateWarning") : t("created"));
       await Promise.all([
@@ -272,10 +293,15 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
     },
   });
   function saveManualGuest(input: PlanningGuestCreate) {
-    const serialized = JSON.stringify(input);
+    const receptionId = createReceptionId || route.receptionId || activeReceptions[0]?.id;
+    if (!receptionId) {
+      setNotice("Hãy tạo tiệc trước khi cấp suất cho nhóm.");
+      return;
+    }
+    const serialized = JSON.stringify({ input, receptionId });
     if (createAttempt.current?.serialized !== serialized)
       createAttempt.current = { serialized, key: crypto.randomUUID() };
-    createGuest.mutate({ input, key: createAttempt.current.key });
+    createGuest.mutate({ input, key: createAttempt.current.key, receptionId });
   }
   const receptionsQuery = useQuery({
     queryKey: receptionKeys.list(weddingId),
@@ -359,19 +385,78 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
           ) : !groups.data?.isWeddingWide && groups.data?.items.length === 0 ? (
             <p role="alert">{t("noAssignedGroups")}</p>
           ) : (
-            <PlanningGuestCreateForm
-              groups={groups.data.items}
-              isWeddingWide={groups.data.isWeddingWide}
-              busy={createGuest.isPending || capacity.isPending || capacity.isError}
-              capacityRemaining={capacity.data?.remaining}
-              onCancel={() => {
-                setCreatingGuest(false);
-                createAttempt.current = null;
-              }}
-              onSave={saveManualGuest}
-            />
+            <>
+              <label className="grid max-w-md gap-2 text-sm">
+                Tiệc cấp suất ban đầu
+                <select
+                  className="rounded-xl border bg-card p-3"
+                  disabled={createGuest.isPending}
+                  value={createReceptionId || route.receptionId || activeReceptions[0]?.id || ""}
+                  onChange={(e) => setCreateReceptionId(e.target.value)}
+                >
+                  {activeReceptions.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {receptionLabels[r.type]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <PlanningGuestCreateForm
+                defaultExpectedPeople={
+                  activeReceptions.find(
+                    (r) =>
+                      r.id === (createReceptionId || route.receptionId || activeReceptions[0]?.id),
+                  )?.defaultPartySlots ?? 1
+                }
+                groups={groups.data.items}
+                isWeddingWide={groups.data.isWeddingWide}
+                busy={createGuest.isPending || capacity.isPending || capacity.isError}
+                capacityRemaining={capacity.data?.remaining}
+                onCancel={() => {
+                  setCreatingGuest(false);
+                  createAttempt.current = null;
+                }}
+                onSave={saveManualGuest}
+              />
+            </>
           )}
         </div>
+      )}
+      {!archivedOnly && weddingList.data && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            ["Nhóm mời", weddingList.data.summary.totalGuests],
+            ["Khách có tên", weddingList.data.summary.namedGuests],
+            ["Suất đã cấp", weddingList.data.summary.totalSlots],
+            ["Lượt sẽ đi", weddingList.data.summary.totalConfirmed],
+          ].map(([label, value]) => (
+            <div key={label} className="rounded-2xl border bg-card p-4">
+              <p className="text-2xl font-semibold tabular-nums">{value}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{label}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      {managing && (
+        <PartyManagementDrawer
+          key={managing.id}
+          weddingId={weddingId}
+          guest={partyDetail.data ?? managing}
+          initialReceptionId={managingReceptionId ?? route.receptionId}
+          receptions={activeReceptions}
+          canEdit={can("GUEST_EDIT") && Boolean(groups.data?.isWeddingWide)}
+          canSend={can("INVITATION_SEND")}
+          canViewRsvp={can("RSVP_VIEW")}
+          canViewSeating={can("SEATING_VIEW")}
+          onClose={() => setManaging(null)}
+          onCopy={(path) => void copyInvitation(path)}
+          onChanged={(row) => {
+            setManaging(row);
+            cache.setQueryData(["guest-planning-party", weddingId, row.id], row);
+            void cache.invalidateQueries({ queryKey: ["guest-planning"] });
+            void cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] });
+          }}
+        />
       )}
       {!can("GUEST_VIEW") ? (
         <p>{t("noViewPermission")}</p>
@@ -455,7 +540,7 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
             {!archivedOnly
               ? weddingList.data && (
                   <p className="pb-3 text-sm text-muted-foreground sm:col-span-2 lg:col-span-1 lg:text-right">
-                    {formatNumber(weddingList.data.totalItems, language)} khách mời ·{" "}
+                    {formatNumber(weddingList.data.totalItems, language)} nhóm mời ·{" "}
                     {formatNumber(weddingList.data.summary.totalSlots, language)} suất
                   </p>
                 )
@@ -503,22 +588,6 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
                   <option value="UNALLOCATED">Chưa mời tiệc nào</option>
                 </select>
               </label>
-              {weddingList.data && (
-                <div className="flex flex-wrap items-center justify-end gap-2 pb-2 text-xs">
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
-                    Có: {weddingList.data.summary.attendingCount}
-                  </span>
-                  <span className="rounded-full bg-sky-50 px-2.5 py-1 font-medium text-sky-800">
-                    Chờ: {weddingList.data.summary.pendingCount}
-                  </span>
-                  <span className="rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-800">
-                    Phân vân: {weddingList.data.summary.maybeCount}
-                  </span>
-                  <span className="rounded-full bg-red-50 px-2.5 py-1 font-medium text-red-700">
-                    Không: {weddingList.data.summary.declinedCount}
-                  </span>
-                </div>
-              )}
             </div>
           )}
           {groups.isError && (
@@ -544,56 +613,15 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
                   ) : (
                     <WeddingGuestTable
                       items={weddingList.data.items}
-                      receptions={activeReceptions}
-                      updatingGuestId={updatingGuestId}
-                      onAddMember={
-                        can("GUEST_EDIT") && groups.data?.isWeddingWide
-                          ? async (partyId, fullName, requestId) => {
-                              await createPartyMember(api, weddingId, partyId, fullName, requestId);
-                              await cache.invalidateQueries({
-                                queryKey: ["guest-planning", "wedding-guests", weddingId],
-                              });
-                            }
-                          : undefined
-                      }
-                      onCopyLink={(path) => void copyInvitation(path)}
-                      onToggleMemberReception={async (
-                        weddingGuestId: string,
-                        memberKey: string,
-                        receptionId: string,
-                        invited: boolean,
-                        attendanceStatus?: "ATTENDING" | "MAYBE" | "DECLINED" | "PENDING",
-                      ) => {
-                        setUpdatingGuestId(weddingGuestId);
-                        try {
-                          await toggleMemberReception(
-                            api,
-                            weddingId,
-                            weddingGuestId,
-                            memberKey,
-                            receptionId,
-                            invited,
-                            attendanceStatus,
-                          );
-                          await Promise.all([
-                            cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
-                            cache.invalidateQueries({
-                              queryKey: ["guest-planning", "wedding-guests", weddingId],
-                            }),
-                            cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
-                          ]);
-                          setNotice("Đã cập nhật phân bổ thành viên.");
-                        } catch (error) {
-                          setNotice(
-                            sharedGuestQuotaError(error, language) ??
-                              (error instanceof ApiError
-                                ? error.message
-                                : "Không cập nhật được phân bổ thành viên."),
-                          );
-                        } finally {
-                          setUpdatingGuestId(null);
-                        }
+                      receptions={activeReceptions.filter(
+                        (r) => !receptionFilter || r.id === receptionFilter,
+                      )}
+                      search={search}
+                      onManage={(party, receptionId) => {
+                        setManagingReceptionId(receptionId);
+                        setManaging(party);
                       }}
+                      onCopyLink={(path) => void copyInvitation(path)}
                     />
                   )}
                 </>

@@ -7,6 +7,7 @@ export { groupLabels };
 const group = groupKind.transform((id) => ({ id, name: groupLabels[id] }));
 export const planningGuestSchema = z.object({
   id: z.string(),
+  partyId: z.string().nullable().optional(),
   receptionId: z.uuid().nullable().optional(),
   version: z.number(),
   recipientName: z.string(),
@@ -399,15 +400,21 @@ export function createPlanningGuest(
   id: string,
   input: PlanningGuestCreate,
   key: string,
+  receptionId?: string,
 ) {
-  return api.request(`${path(id)}/guests`, {
-    method: "POST",
-    body: (({ groupId, ...rest }) => ({ ...rest, group: groupId ?? "OTHER" }))(
-      planningGuestCreateSchema.parse(input),
-    ),
-    headers: { "Idempotency-Key": key },
-    schema: planningGuestSchema,
-  });
+  return api.request(
+    receptionId
+      ? `/weddings/${id}/receptions/${receptionId}/guest-planning/guests`
+      : `${path(id)}/guests`,
+    {
+      method: "POST",
+      body: (({ groupId, ...rest }) => ({ ...rest, group: groupId ?? "OTHER" }))(
+        planningGuestCreateSchema.parse(input),
+      ),
+      headers: { "Idempotency-Key": key },
+      schema: planningGuestSchema,
+    },
+  );
 }
 
 export function archivePlanningGuest(
@@ -457,6 +464,13 @@ export const weddingGuestReceptionStatusSchema = z.object({
   maybePartySize: z.number(),
   invitationPath: z.string().nullable(),
   invitationSent: z.boolean().optional().default(false),
+  phase: z
+    .enum(["NOT_INVITED", "UNPUBLISHED", "OPEN", "LOCKED", "EXPIRED", "CLOSED"])
+    .default("UNPUBLISHED"),
+  rsvpDeadline: z.string().nullable().optional(),
+  unnamedSlots: z.number().default(0),
+  unnamedConfirmed: z.number().default(0),
+  version: z.number().default(0),
 });
 export const weddingGuestMemberSchema = z.object({
   key: z.string(),
@@ -476,11 +490,14 @@ export const weddingGuestRowSchema = z.object({
   note: z.string().nullable(),
   totalSlots: z.number(),
   totalConfirmed: z.number(),
+  published: z.boolean().default(false),
+  leaderGuestId: z.string().nullable().optional(),
   receptions: z.array(weddingGuestReceptionStatusSchema),
   members: z.array(weddingGuestMemberSchema),
   invitationPath: z.string().nullable().optional(),
 });
 export const weddingGuestListSummarySchema = z.object({
+  namedGuests: z.number().default(0),
   totalGuests: z.number(),
   totalInvitations: z.number(),
   totalSlots: z.number(),
@@ -528,12 +545,14 @@ export function setWeddingGuestReceptions(
   id: string,
   weddingGuestId: string,
   allocations: PlanningImportReceptionAllocation[],
+  expectedVersion?: number,
+  receptionVersions?: Record<string, number>,
 ) {
   return api.request(
     `${path(id)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/receptions`,
     {
       method: "PUT",
-      body: { allocations },
+      body: { allocations, expectedVersion, receptionVersions },
       schema: weddingGuestRowSchema,
     },
   );
@@ -547,12 +566,13 @@ export function toggleMemberReception(
   receptionId: string,
   invited: boolean,
   attendanceStatus?: "ATTENDING" | "MAYBE" | "DECLINED" | "PENDING",
+  expectedVersion?: number,
 ) {
   return api.request(
     `${path(id)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/member-reception`,
     {
       method: "PUT",
-      body: { memberKey, receptionId, invited, attendanceStatus },
+      body: { memberKey, receptionId, invited, attendanceStatus, expectedVersion },
       schema: weddingGuestRowSchema,
     },
   );
@@ -579,5 +599,65 @@ export function createPartyMember(
     method: "POST",
     body: { fullName, requestId },
     schema: z.object({ id: z.uuid(), partyId: z.uuid(), fullName: z.string() }),
+  });
+}
+
+export function getParty(api: ApiClient, weddingId: string, partyId: string, signal?: AbortSignal) {
+  return api.request(`${path(weddingId)}/wedding-guests/${partyId}`, {
+    signal,
+    schema: weddingGuestRowSchema,
+  });
+}
+export type PartyUpdate = Pick<
+  WeddingGuestRow,
+  "recipientName" | "honorific" | "side" | "group" | "phone" | "email" | "note" | "leaderGuestId"
+> & { expectedVersion: number };
+export function updateParty(
+  api: ApiClient,
+  weddingId: string,
+  partyId: string,
+  input: PartyUpdate,
+) {
+  return api.request(`${path(weddingId)}/wedding-guests/${partyId}`, {
+    method: "PUT",
+    body: input,
+    schema: weddingGuestRowSchema,
+  });
+}
+export function publishParty(
+  api: ApiClient,
+  weddingId: string,
+  partyId: string,
+  expectedVersion: number,
+) {
+  return api.request(`${path(weddingId)}/wedding-guests/${partyId}/publish`, {
+    method: "POST",
+    body: { expectedVersion },
+    schema: weddingGuestRowSchema,
+  });
+}
+export function removePartyMember(
+  api: ApiClient,
+  weddingId: string,
+  partyId: string,
+  memberId: string,
+  expectedVersion: number,
+) {
+  return api.request(
+    `${path(weddingId)}/wedding-guests/${partyId}/members/${memberId}?expectedVersion=${expectedVersion}`,
+    { method: "DELETE", schema: z.unknown() },
+  );
+}
+export function setPartyRsvpLock(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  invitationId: string,
+  locked: boolean,
+) {
+  return api.request(`/weddings/${weddingId}/receptions/${receptionId}/rsvps/locks`, {
+    method: "PUT",
+    body: { locked, guestIds: [invitationId] },
+    schema: z.unknown(),
   });
 }

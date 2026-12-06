@@ -20,13 +20,15 @@ export const receptionSchema = z.object({
   venueAddress: z.string().nullable(),
   rsvpDeadline: z.string().nullable(),
   maxCapacity: z.number().int().positive().nullable(),
+  defaultPartySlots: z.number().int().min(1).max(10).optional(),
+  allowExtraSlotRequests: z.boolean().optional(),
   version: z.number().int().positive(),
 });
 export type Reception = z.infer<typeof receptionSchema>;
 export type ReceptionInformation = Pick<
   Reception,
   "startsAt" | "endsAt" | "timezone" | "venueName" | "venueAddress" | "rsvpDeadline" | "maxCapacity"
-> & { expectedVersion: number };
+> & { expectedVersion: number; defaultPartySlots?: number; allowExtraSlotRequests?: boolean };
 export const receptionKeys = {
   list: (weddingId: string) => ["receptions", weddingId] as const,
   detail: (weddingId: string, receptionId: string) =>
