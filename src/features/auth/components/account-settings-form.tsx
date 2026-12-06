@@ -13,6 +13,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { FormField } from "@/shared/forms/form-field";
 import { AccountAvatarUploader, mapAvatarError } from "./account-avatar-uploader";
+import { suppressAuthGuardRedirect } from "./auth-guard";
 import { useLocale } from "@/i18n/language-context";
 import { LanguageSwitcher } from "@/shared/components/language-switcher";
 import { authApi } from "../api/auth.api";
@@ -23,6 +24,13 @@ import {
   type ChangePasswordInput,
   type ProfileInput,
 } from "../schemas/account-management.schema";
+
+export function isCurrentPasswordReauthError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (Boolean(error.fieldErrors.CurrentPassword) || error.backendCode === "REAUTHENTICATION_FAILED")
+  );
+}
 
 function validationMessage(error: unknown, fallback: string, t: (key: string) => string) {
   if (!(error instanceof ApiError)) return fallback;
@@ -156,12 +164,13 @@ export function AccountSettingsForm() {
         currentPassword: values.currentPassword,
         newPassword: values.newPassword,
       });
+      suppressAuthGuardRedirect();
       session.clear();
       queryClient.clear();
       passwordForm.reset();
       router.replace("/login?passwordChanged=1");
     } catch (error) {
-      if (error instanceof ApiError && error.fieldErrors.CurrentPassword) {
+      if (isCurrentPasswordReauthError(error)) {
         passwordForm.setError("currentPassword", { message: t("currentPasswordIncorrect") });
         return;
       }
@@ -193,6 +202,7 @@ export function AccountSettingsForm() {
         api,
         deletePassword ? { password: deletePassword } : { googleIdToken: deleteGoogleToken },
       );
+      suppressAuthGuardRedirect();
       session.clear();
       queryClient.clear();
       router.replace("/login?accountDeleted=1");

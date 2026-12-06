@@ -17,6 +17,21 @@ import { SessionLoading } from "@/shared/feedback/session-loading";
  * Security note: Client guards are UX boundaries. Every API endpoint and hub method
  * independently enforces JWT authentication, role claims, and revocation.
  */
+let returnToSuppressedUntil = 0;
+
+/**
+ * Temporarily skips the automatic `/login?returnTo=...` redirect when an
+ * authenticated page intentionally clears the session and navigates to `/login`
+ * with its own status query (e.g. `?passwordChanged=1` or `?accountDeleted=1`).
+ */
+export function suppressAuthGuardRedirect(durationMs = 2000) {
+  returnToSuppressedUntil = Date.now() + durationMs;
+}
+
+export function isAuthGuardRedirectSuppressed(now = Date.now()) {
+  return now < returnToSuppressedUntil;
+}
+
 export function AuthGuard({ children, role }: { children: ReactNode; role?: PlatformRole }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -26,10 +41,13 @@ export function AuthGuard({ children, role }: { children: ReactNode; role?: Plat
     if (!isRestored) return;
 
     if (!isAuthenticated) {
+      if (isAuthGuardRedirectSuppressed()) return;
       const returnTo = pathname || "/dashboard";
       router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
       return;
     }
+
+    returnToSuppressedUntil = 0;
 
     if (role && user && user.role !== role) {
       // Forbidden: redirect user to their authorized dashboard
