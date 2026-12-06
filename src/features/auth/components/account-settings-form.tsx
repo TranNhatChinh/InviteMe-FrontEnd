@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { GoogleLogin, type CredentialResponse } from "@react-oauth/google";
 import { useTranslation } from "react-i18next";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ApiError } from "@/core/api/api-error";
 import { useRuntime } from "@/core/config/runtime";
@@ -12,7 +12,7 @@ import { env } from "@/core/config/env";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { FormField } from "@/shared/forms/form-field";
-import { AccountAvatar } from "./account-avatar";
+import { AccountAvatarUploader, mapAvatarError } from "./account-avatar-uploader";
 import { useLocale } from "@/i18n/language-context";
 import { LanguageSwitcher } from "@/shared/components/language-switcher";
 import { authApi } from "../api/auth.api";
@@ -40,6 +40,9 @@ export function AccountSettingsForm() {
   const router = useRouter();
   const { user, isLoading } = useCurrentUser();
   const [profileNotice, setProfileNotice] = useState("");
+  const [avatarError, setAvatarError] = useState("");
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
+  const [pendingAvatarRemove, setPendingAvatarRemove] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteGoogleToken, setDeleteGoogleToken] = useState("");
@@ -81,34 +84,60 @@ export function AccountSettingsForm() {
 
   const profileForm = useForm<ProfileInput>({
     resolver: zodResolver(profileValidationSchema),
-    defaultValues: { displayName: "", phone: "", avatarUrl: "" },
+    defaultValues: { displayName: "", phone: "" },
   });
   const passwordForm = useForm<ChangePasswordInput>({
     resolver: zodResolver(passwordValidationSchema),
     defaultValues: { currentPassword: "", newPassword: "", confirmPassword: "" },
   });
-  const previewName = useWatch({ control: profileForm.control, name: "displayName" });
-  const previewUrl = useWatch({ control: profileForm.control, name: "avatarUrl" });
 
   useEffect(() => {
     if (!user) return;
     profileForm.reset({
       displayName: user.displayName,
       phone: user.phone ?? "",
-      avatarUrl: user.avatarUrl ?? "",
     });
   }, [user, profileForm]);
 
+  useEffect(() => {
+    if (!profileNotice) return;
+    const timer = window.setTimeout(() => setProfileNotice(""), 3500);
+    return () => window.clearTimeout(timer);
+  }, [profileNotice]);
+
   async function saveProfile(values: ProfileInput) {
     setProfileNotice("");
+    setAvatarError("");
+    profileForm.clearErrors("root");
     setSavingProfile(true);
     try {
-      const updated = await authApi.updateProfile(api, {
+      let updated = await authApi.updateProfile(api, {
         displayName: values.displayName,
         phone: values.phone || null,
-        avatarUrl: values.avatarUrl || null,
+        avatarUrl: null,
       });
       queryClient.setQueryData(currentUserKeys.me(), updated);
+
+      if (pendingAvatarFile) {
+        try {
+          updated = await authApi.uploadAvatar(api, pendingAvatarFile);
+          queryClient.setQueryData(currentUserKeys.me(), updated);
+          setPendingAvatarFile(null);
+        } catch (uploadError) {
+          setAvatarError(mapAvatarError(uploadError, t("avatar.uploadFailed"), t));
+          return;
+        }
+      } else if (pendingAvatarRemove) {
+        try {
+          updated = await authApi.deleteAvatar(api);
+          queryClient.setQueryData(currentUserKeys.me(), updated);
+          setPendingAvatarRemove(false);
+        } catch (removeError) {
+          setAvatarError(mapAvatarError(removeError, t("avatar.removeFailed"), t));
+          return;
+        }
+      }
+
       setProfileNotice(t("profileSaved"));
     } catch (error) {
       profileForm.setError("root.server", {
@@ -234,6 +263,31 @@ export function AccountSettingsForm() {
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">{t("profileDescription")}</p>
         </div>
+        <AccountAvatarUploader
+          user={user}
+          pendingFile={pendingAvatarFile}
+          pendingRemove={pendingAvatarRemove}
+          busy={savingProfile && (Boolean(pendingAvatarFile) || pendingAvatarRemove)}
+          disabled={!env.apiUrl || savingProfile}
+          serverError={avatarError}
+          onSelectFile={(file) => {
+            setPendingAvatarFile(file);
+            setPendingAvatarRemove(false);
+            setAvatarError("");
+            setProfileNotice("");
+          }}
+          onStageRemove={() => {
+            setPendingAvatarFile(null);
+            setPendingAvatarRemove(true);
+            setAvatarError("");
+            setProfileNotice("");
+          }}
+          onCancelChange={() => {
+            setPendingAvatarFile(null);
+            setPendingAvatarRemove(false);
+            setAvatarError("");
+          }}
+        />
         <form onSubmit={profileForm.handleSubmit(saveProfile)} className="space-y-5" noValidate>
           <FormField control={profileForm.control} name="displayName" label={t("profileName")}>
             {(field) => (
@@ -276,30 +330,6 @@ export function AccountSettingsForm() {
               />
             )}
           </FormField>
-          <FormField control={profileForm.control} name="avatarUrl" label={t("avatarUrl")}>
-            {(field) => (
-              <Input
-                {...field}
-                value={String(field.value ?? "")}
-                type="url"
-                placeholder="https://example.com/avatar.jpg"
-                aria-invalid={field["aria-invalid"]}
-                aria-describedby={field["aria-describedby"]}
-                disabled={savingProfile}
-              />
-            )}
-          </FormField>
-          <div className="flex items-center gap-4 rounded-xl bg-muted/50 p-4">
-            <AccountAvatar
-              name={previewName || user.displayName}
-              imageUrl={previewUrl || null}
-              size="large"
-            />
-            <div className="min-w-0">
-              <p className="text-sm font-medium">{t("avatarPreview")}</p>
-              <p className="mt-1 break-all text-xs text-muted-foreground">{t("avatarHint")}</p>
-            </div>
-          </div>
           {profileForm.formState.errors.root?.server && (
             <p role="alert" className="text-sm text-destructive">
               {profileForm.formState.errors.root.server.message}

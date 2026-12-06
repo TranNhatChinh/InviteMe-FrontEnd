@@ -14,6 +14,25 @@
   "avatarUrl": "Profile image URL",
   "avatarPreview": "Profile image preview",
   "avatarHint": "Your image address is saved when you select “Save profile”. Use a direct HTTPS address to the image file.",
+  "avatar": {
+    "title": "Profile photo",
+    "hint": "JPEG, PNG, or WebP, up to 5 MB.",
+    "upload": "Upload photo",
+    "change": "Change photo",
+    "uploading": "Uploading…",
+    "uploadAria": "Choose a profile photo",
+    "remove": "Remove photo",
+    "pendingUpload": "New photo selected — click “Save profile” to upload.",
+    "pendingRemove": "Photo will be removed when you click “Save profile”.",
+    "cancelChange": "Undo",
+    "uploadFailed": "Couldn't upload your profile photo. Please try again.",
+    "removeFailed": "Couldn't remove your profile photo. Please try again.",
+    "validation": {
+      "unsupported": "Only JPEG, PNG, or WebP images are supported.",
+      "tooLarge": "Image must be 5 MB or smaller.",
+      "empty": "The selected image file is empty."
+    }
+  },
   "profileSaved": "Your account details have been saved.",
   "saveProfile": "Save profile",
   "saving": "Saving…",

@@ -59,6 +59,21 @@ test("profile schema follows backend name, Vietnamese phone, and HTTP(S) avatar 
   assert.equal(
     profileSchema.safeParse({
       displayName: "An",
+      phone: "0912345678",
+      avatarUrl: "/media/user-avatars/user-1/avatar.png",
+    }).success,
+    true,
+  );
+  assert.equal(
+    profileSchema.safeParse({
+      displayName: "An",
+      phone: "0912345678",
+    }).success,
+    true,
+  );
+  assert.equal(
+    profileSchema.safeParse({
+      displayName: "An",
       phone: "1234567890",
       avatarUrl: "javascript:alert(1)",
     }).success,
@@ -196,4 +211,65 @@ test("profile, change-password, and delete calls require Bearer auth and send cr
       },
     ],
   );
+});
+
+test("avatar upload and delete call /auth/me/avatar with FormData or DELETE", async () => {
+  const session = new SessionManager();
+  session.setToken({ accessToken: "avatar-token", expiresIn: 900 });
+  const api = createApiClient("https://api.example.test/api", session);
+  const calls: Array<{
+    url: string;
+    method?: string;
+    contentType: string | null;
+    authorization: string | null;
+    isFormData: boolean;
+    hasImage: boolean;
+  }> = [];
+
+  globalThis.fetch = async (url, init) => {
+    const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
+    const headers = new Headers(init?.headers);
+    calls.push({
+      url: String(url).replace("https://api.example.test/api", ""),
+      method: init?.method,
+      contentType: headers.get("Content-Type"),
+      authorization: headers.get("Authorization"),
+      isFormData,
+      hasImage: isFormData ? (init.body as FormData).get("image") instanceof File : false,
+    });
+    return Response.json({
+      id: "account-id",
+      displayName: "An",
+      email: "person@example.com",
+      role: "USER",
+      emailConfirmed: true,
+      phone: "0912345678",
+      avatarUrl: init?.method === "DELETE" ? null : "/media/user-avatars/account-id/avatar.png",
+    });
+  };
+
+  const file = new File(["png"], "avatar.png", { type: "image/png" });
+  const uploaded = await authApi.uploadAvatar(api, file);
+  const removed = await authApi.deleteAvatar(api);
+
+  assert.equal(uploaded.avatarUrl, "/media/user-avatars/account-id/avatar.png");
+  assert.equal(removed.avatarUrl, null);
+  assert.deepEqual(calls, [
+    {
+      url: "/auth/me/avatar",
+      method: "POST",
+      contentType: null,
+      authorization: "Bearer avatar-token",
+      isFormData: true,
+      hasImage: true,
+    },
+    {
+      url: "/auth/me/avatar",
+      method: "DELETE",
+      contentType: null,
+      authorization: "Bearer avatar-token",
+      isFormData: false,
+      hasImage: false,
+    },
+  ]);
 });
