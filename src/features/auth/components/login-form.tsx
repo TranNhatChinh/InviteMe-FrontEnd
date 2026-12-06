@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function mapLoginError(error: unknown, t: (key: string) => string): string {
+export function mapLoginError(error: unknown, t: (key: string) => string): string {
   if (!(error instanceof ApiError)) {
     return t("loginFailed");
   }
@@ -31,9 +31,6 @@ function mapLoginError(error: unknown, t: (key: string) => string): string {
   if (error.status === 429) {
     return t("rateLimited");
   }
-  if (error.status === 401 || error.backendCode === "INVALID_CREDENTIALS") {
-    return t("invalidCredentials");
-  }
   if (error.backendCode === "EMAIL_NOT_CONFIRMED") {
     return t("emailUnconfirmed");
   }
@@ -42,6 +39,9 @@ function mapLoginError(error: unknown, t: (key: string) => string): string {
   }
   if (error.backendCode === "INVALID_GOOGLE_TOKEN") {
     return t("googleFailed");
+  }
+  if (error.backendCode === "INVALID_CREDENTIALS" || error.status === 401) {
+    return t("invalidCredentials");
   }
   return t("loginFailed");
 }

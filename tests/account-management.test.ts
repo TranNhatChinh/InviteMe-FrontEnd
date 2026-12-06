@@ -1,6 +1,13 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import { ApiError } from "../src/core/api/api-error";
 import { authApi } from "../src/features/auth/api/auth.api";
+import { isCurrentPasswordReauthError } from "../src/features/auth/components/account-settings-form";
+import {
+  isAuthGuardRedirectSuppressed,
+  suppressAuthGuardRedirect,
+} from "../src/features/auth/components/auth-guard";
+import { mapLoginError } from "../src/features/auth/components/login-form";
 import { createApiClient } from "../src/core/api/api-client";
 import { SessionManager } from "../src/core/auth/session-manager";
 import {
@@ -272,4 +279,55 @@ test("avatar upload and delete call /auth/me/avatar with FormData or DELETE", as
       hasImage: false,
     },
   ]);
+});
+
+test("mapLoginError checks backendCode before 401 fallback for Google and confirmation errors", () => {
+  const t = (key: string) => key;
+
+  assert.equal(
+    mapLoginError(new ApiError(401, "unauthenticated", "msg", {}, "INVALID_GOOGLE_TOKEN"), t),
+    "googleFailed",
+  );
+  assert.equal(
+    mapLoginError(new ApiError(401, "unauthenticated", "msg", {}, "UNVERIFIED_GOOGLE_EMAIL"), t),
+    "googleEmailUnverified",
+  );
+  assert.equal(
+    mapLoginError(new ApiError(403, "forbidden", "msg", {}, "EMAIL_NOT_CONFIRMED"), t),
+    "emailUnconfirmed",
+  );
+  assert.equal(
+    mapLoginError(new ApiError(401, "unauthenticated", "msg", {}, "INVALID_CREDENTIALS"), t),
+    "invalidCredentials",
+  );
+  assert.equal(mapLoginError(new ApiError(401, "unauthenticated", "msg"), t), "invalidCredentials");
+});
+
+test("isCurrentPasswordReauthError recognizes 422 REAUTHENTICATION_FAILED and fieldErrors", () => {
+  assert.equal(
+    isCurrentPasswordReauthError(
+      new ApiError(422, "business-rule", "msg", {}, "REAUTHENTICATION_FAILED"),
+    ),
+    true,
+  );
+  assert.equal(
+    isCurrentPasswordReauthError(
+      new ApiError(400, "validation", "msg", { CurrentPassword: ["Wrong"] }),
+    ),
+    true,
+  );
+  assert.equal(
+    isCurrentPasswordReauthError(new ApiError(500, "server", "msg", {}, "INTERNAL_ERROR")),
+    false,
+  );
+});
+
+test("suppressAuthGuardRedirect suppresses guard redirect only inside the suppression window", () => {
+  const base = 100_000;
+  assert.equal(isAuthGuardRedirectSuppressed(base), false);
+
+  suppressAuthGuardRedirect(1500);
+  const afterTrigger = Date.now();
+  assert.equal(isAuthGuardRedirectSuppressed(afterTrigger + 100), true);
+  assert.equal(isAuthGuardRedirectSuppressed(afterTrigger + 2000), false);
 });
