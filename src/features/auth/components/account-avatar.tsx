@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { resolveMediaUrl } from "@/core/config/media-url";
 import { cn } from "@/shared/lib/utils";
 
 function initials(name: string) {
@@ -9,6 +10,25 @@ function initials(name: string) {
   if (parts.length > 1)
     return `${parts[0]?.[0] ?? ""}${parts.at(-1)?.[0] ?? ""}`.toLocaleUpperCase("vi");
   return parts[0]?.slice(0, 2).toLocaleUpperCase("vi") || "U";
+}
+
+function toSafeAvatarUrl(imageUrl?: string | null): string | null {
+  const resolved = resolveMediaUrl(imageUrl) ?? imageUrl ?? null;
+  if (!resolved) return null;
+  if (resolved.startsWith("/media/")) return resolved;
+  try {
+    const parsed = new URL(resolved);
+    if (
+      parsed.protocol === "http:" ||
+      parsed.protocol === "https:" ||
+      parsed.protocol === "blob:"
+    ) {
+      return resolved;
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 export function AccountAvatar({
@@ -22,15 +42,7 @@ export function AccountAvatar({
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const sizeClass = size === "large" ? "size-20 text-xl" : "size-8 text-xs";
-  let safeImageUrl: string | null = null;
-  if (imageUrl) {
-    try {
-      const parsed = new URL(imageUrl);
-      if (parsed.protocol === "http:" || parsed.protocol === "https:") safeImageUrl = imageUrl;
-    } catch {
-      safeImageUrl = null;
-    }
-  }
+  const safeImageUrl = toSafeAvatarUrl(imageUrl);
 
   return (
     <span
