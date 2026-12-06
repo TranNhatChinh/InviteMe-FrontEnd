@@ -5,7 +5,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createRuntime, RuntimeContext } from "../src/core/config/runtime";
 import { receptionSchema } from "../src/shared/api/receptions";
-import { ReceptionRsvpControl } from "../src/shared/components/reception-rsvp-control";
+import {
+  ReceptionRsvpControl,
+  RsvpWindowDialog,
+} from "../src/shared/components/reception-rsvp-control";
 
 const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
 const receptions = [
@@ -67,4 +70,30 @@ test("selecting one reception keeps one settings card and clearly names its scop
   assert.equal((html.match(/Cài đặt RSVP<\/button>/g) ?? []).length, 1);
   assert.match(html, /Cài đặt áp dụng cho tất cả nhóm được mời vào tiệc đang chọn/);
   assert.doesNotMatch(html, /Gia hạn không tự gỡ khóa/);
+});
+
+test("an already opened reception has editable lock controls and displays the inherited deadline", () => {
+  const row = receptionSchema.parse({
+    ...receptions[0],
+    rsvpOpensAt: "2020-01-01T00:00:00Z",
+    usesWeddingRsvpDeadline: true,
+    weddingRsvpDeadline: "2027-06-15T16:59:00Z",
+    rsvpDeadlineOverride: null,
+  });
+  const html = renderToStaticMarkup(
+    createElement(RsvpWindowDialog, {
+      row,
+      editable: true,
+      onClose() {},
+      async onSave() {
+        return row;
+      },
+    }),
+  );
+  assert.match(html, /Mở nhận phản hồi/);
+  assert.match(html, /Khóa — chỉ nhận yêu cầu chờ duyệt/);
+  assert.match(html, /Dùng hạn chung của đám cưới/);
+  assert.match(html, /15\/6\/27/);
+  assert.doesNotMatch(html, /\sdisabled(?:=""|(?=>|\s))|mm\/dd\/yyyy/);
+  assert.doesNotMatch(html, /Hẹn thời điểm/);
 });

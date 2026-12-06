@@ -35,9 +35,15 @@ export function WeddingGuestTable({
                   {receptionLabels[r.type]}
                   <button
                     type="button"
-                    className={`mx-auto mt-2 block rounded-full border px-2 py-1 text-[11px] ${phaseTone(r.rsvpPhase ?? "NOT_OPEN")}`}
+                    className={`mx-auto mt-2 inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-medium ${phaseTone(r.rsvpPhase ?? "NOT_OPEN")}`}
                     onClick={() => onReceptionSelect?.(r.id)}
                   >
+                    {r.rsvpPhase === "OPEN" && (
+                      <span
+                        aria-hidden="true"
+                        className="size-2 rounded-full bg-emerald-500 animate-pulse"
+                      />
+                    )}
                     {phaseLabels[r.rsvpPhase ?? "NOT_OPEN"]}
                   </button>
                 </th>

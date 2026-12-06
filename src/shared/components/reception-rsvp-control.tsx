@@ -93,7 +93,7 @@ export function ReceptionRsvpControl({
         void save(row, {
           expectedVersion: row.version,
           opensAt: row.rsvpOpensAt ?? null,
-          deadline: row.rsvpDeadline,
+          deadline: row.usesWeddingRsvpDeadline ? null : row.rsvpDeadline,
           locked,
         }).catch((error) => {
           setNotice({
@@ -152,8 +152,14 @@ export function ReceptionRsvpControl({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-semibold">{receptionLabels[row.type]}</h3>
                 <span
-                  className={`rounded-full border px-2 py-1 text-xs ${phaseTone(row.rsvpPhase ?? "NOT_OPEN")}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${phaseTone(row.rsvpPhase ?? "NOT_OPEN")}`}
                 >
+                  {row.rsvpPhase === "OPEN" && (
+                    <span
+                      aria-hidden="true"
+                      className="size-2 rounded-full bg-emerald-500 animate-pulse"
+                    />
+                  )}
                   {phaseLabels[row.rsvpPhase ?? "NOT_OPEN"]}
                 </span>
               </div>
@@ -162,6 +168,7 @@ export function ReceptionRsvpControl({
               </p>
               <p className="text-xs text-muted-foreground">
                 Hạn phản hồi: {dateLabel(row.rsvpDeadline, row.timezone)}
+                {row.usesWeddingRsvpDeadline && " · Hạn chung"}
               </p>
               {row.rsvpLocked && row.rsvpPhase === "EXPIRED" && (
                 <p className="text-xs text-amber-800">
@@ -198,7 +205,7 @@ export function ReceptionRsvpControl({
   );
 }
 
-function RsvpWindowDialog({
+export function RsvpWindowDialog({
   row,
   editable,
   onClose,
@@ -216,10 +223,14 @@ function RsvpWindowDialog({
   const [mode, setMode] = useState(row.rsvpOpensAt ? (started ? "now" : "schedule") : "not-open");
   const [opens, setOpens] = useState(isoToLocalDateTime(row.rsvpOpensAt ?? null, row.timezone));
   const [deadline, setDeadline] = useState(isoToLocalDateTime(row.rsvpDeadline, row.timezone));
+  const [locked, setLocked] = useState(row.rsvpLocked ?? false);
+  const [inheritDeadline, setInheritDeadline] = useState(row.usesWeddingRsvpDeadline ?? false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [discard, setDiscard] = useState<GuestRuleNotice | null>(null);
   const dirty =
+    locked !== (row.rsvpLocked ?? false) ||
+    inheritDeadline !== (row.usesWeddingRsvpDeadline ?? false) ||
     mode !== (row.rsvpOpensAt ? (started ? "now" : "schedule") : "not-open") ||
     opens !== isoToLocalDateTime(row.rsvpOpensAt ?? null, row.timezone) ||
     deadline !== isoToLocalDateTime(row.rsvpDeadline, row.timezone);
@@ -257,16 +268,23 @@ function RsvpWindowDialog({
           : mode === "schedule"
             ? localDateTimeToIso(opens, row.timezone)
             : null;
-      const due = deadline ? localDateTimeToIso(deadline, row.timezone) : null;
+      const due = inheritDeadline
+        ? null
+        : deadline === isoToLocalDateTime(row.rsvpDeadline, row.timezone)
+          ? row.rsvpDeadline
+          : deadline
+            ? localDateTimeToIso(deadline, row.timezone)
+            : null;
+      const effectiveDue = inheritDeadline ? (row.weddingRsvpDeadline ?? null) : due;
       if (mode === "schedule" && (!opensAt || new Date(opensAt).getTime() <= Date.now()))
         throw new Error("Hãy chọn giờ mở trong tương lai hoặc chọn Mở ngay.");
-      if (opensAt && due && new Date(opensAt) >= new Date(due))
+      if (opensAt && effectiveDue && new Date(opensAt) >= new Date(effectiveDue))
         throw new Error("Giờ mở phải trước hạn phản hồi.");
       await onSave({
         expectedVersion: row.version,
         opensAt,
         deadline: due,
-        locked: row.rsvpLocked ?? false,
+        locked,
       });
       onClose();
     } catch (cause) {
@@ -289,7 +307,7 @@ function RsvpWindowDialog({
         open
         aria-modal="true"
         aria-labelledby="rsvp-window-title"
-        className="fixed inset-0 z-[60] m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border bg-card p-6 shadow-2xl"
+        className="fixed inset-0 z-[60] m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border bg-card p-6 shadow-2xl"
         onKeyDown={(e) => {
           trapDialogFocus(e);
           if (e.key === "Escape" && !discard) close();
@@ -310,62 +328,122 @@ function RsvpWindowDialog({
           Áp dụng cho toàn bộ nhóm được mời vào tiệc này. Không gửi email/SMS.
         </p>
         <form onSubmit={(e) => void submit(e)} className="space-y-4">
-          <fieldset disabled={!editable || closed || busy || started} className="space-y-2">
-            <legend className="mb-2 text-sm font-semibold">Mở nhận phản hồi</legend>
-            {(
-              [
-                ["not-open", "Chưa mở"],
-                ["now", "Mở ngay"],
-                ["schedule", "Hẹn thời điểm"],
-              ] as const
-            ).map(([value, text]) => (
-              <label key={value} className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="rsvp-opening"
-                  value={value}
-                  checked={mode === value}
-                  onChange={() => setMode(value)}
-                />
-                {text}
-              </label>
-            ))}
-            {mode === "schedule" && (
-              <label className="grid gap-1 text-sm">
-                Thời điểm mở
-                <input
-                  required
-                  type="datetime-local"
-                  value={opens}
-                  onChange={(e) => setOpens(e.target.value)}
-                  className="rounded-xl border bg-background p-2"
-                />
-              </label>
-            )}
+          <fieldset
+            disabled={!editable || closed || busy}
+            className="space-y-3 rounded-xl border p-3"
+          >
+            <legend className="px-1 text-sm font-semibold">Nhận phản hồi của tiệc</legend>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                className="mt-1"
+                type="radio"
+                name="rsvp-lock"
+                checked={!locked}
+                onChange={() => setLocked(false)}
+              />
+              <span>
+                Mở nhận phản hồi
+                <small className="mt-1 block text-muted-foreground">
+                  Trong thời gian nhận RSVP, khách tự cập nhật phản hồi trong số suất đã cấp.
+                </small>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                className="mt-1"
+                type="radio"
+                name="rsvp-lock"
+                checked={locked}
+                onChange={() => setLocked(true)}
+              />
+              <span>
+                Khóa — chỉ nhận yêu cầu chờ duyệt
+                <small className="mt-1 block text-muted-foreground">
+                  Khách vẫn gửi được yêu cầu; RSVP và số người đi chỉ đổi sau khi Couple duyệt.
+                </small>
+              </span>
+            </label>
           </fieldset>
+          {!started && (
+            <fieldset disabled={!editable || closed || busy} className="space-y-2">
+              <legend className="mb-2 text-sm font-semibold">Mở nhận phản hồi</legend>
+              {(
+                [
+                  ["not-open", "Chưa mở"],
+                  ["now", "Mở ngay"],
+                  ["schedule", "Hẹn thời điểm"],
+                ] as const
+              ).map(([value, text]) => (
+                <label key={value} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="rsvp-opening"
+                    value={value}
+                    checked={mode === value}
+                    onChange={() => setMode(value)}
+                  />
+                  {text}
+                </label>
+              ))}
+              {mode === "schedule" && (
+                <label className="grid gap-1 text-sm">
+                  Thời điểm mở
+                  <input
+                    required
+                    type="datetime-local"
+                    value={opens}
+                    onChange={(e) => setOpens(e.target.value)}
+                    className="rounded-xl border bg-background p-2"
+                  />
+                </label>
+              )}
+            </fieldset>
+          )}
           {started && (
             <p className="text-xs text-muted-foreground">
               RSVP đã mở từ {dateLabel(row.rsvpOpensAt, row.timezone)}. Dùng khóa toàn tiệc để tạm
               ngừng nhận phản hồi.
             </p>
           )}
-          <label className="grid gap-2 text-sm font-semibold">
-            Hạn phản hồi
-            <input
-              type="datetime-local"
-              disabled={!editable || closed || busy}
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              className="rounded-xl border bg-background p-2 font-normal"
-            />
-          </label>
+          <fieldset disabled={!editable || closed || busy} className="space-y-3">
+            <legend className="mb-2 text-sm font-semibold">Hạn phản hồi</legend>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={inheritDeadline}
+                onChange={(event) => setInheritDeadline(event.target.checked)}
+              />
+              Dùng hạn chung của đám cưới
+            </label>
+            {inheritDeadline ? (
+              <p className="rounded-xl bg-muted p-3 text-sm">
+                {row.weddingRsvpDeadline
+                  ? dateLabel(row.weddingRsvpDeadline, row.timezone)
+                  : "Chưa đặt hạn chung. Bạn có thể đặt hạn riêng cho tiệc này."}
+                <small className="mt-1 block text-muted-foreground">
+                  Thay đổi hạn chung trong Cài đặt đám cưới sẽ cập nhật các tiệc đang dùng hạn
+                  chung.
+                </small>
+              </p>
+            ) : (
+              <label className="grid gap-2 text-sm">
+                Hạn riêng cho tiệc này
+                <input
+                  type="datetime-local"
+                  value={deadline}
+                  onChange={(event) => setDeadline(event.target.value)}
+                  className="rounded-xl border bg-background p-2"
+                />
+              </label>
+            )}
+          </fieldset>
           <p className="text-xs text-muted-foreground">
             Múi giờ: {row.timezone}. Sau hạn, thay đổi của khách được gửi thành yêu cầu để Couple xử
             lý.
           </p>
-          {row.rsvpLocked && (
+          {locked && (
             <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-              Tiệc đang khóa. Gia hạn không tự gỡ khóa; sau khi lưu, dùng Mở lại toàn tiệc.
+              Gia hạn không tự gỡ khóa. Nếu muốn nhận RSVP trở lại, chọn Mở nhận phản hồi và lưu.
             </p>
           )}
           {error && (

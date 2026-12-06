@@ -62,8 +62,9 @@ export function ReceptionManagement({
     queryFn: ({ signal }) => getReception(api, weddingId, receptionId ?? "", signal),
     enabled: env.multiReception && Boolean(receptionId),
     // Preserve in-progress values. Server version checks still reject stale saves.
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
+    staleTime: 0,
+    refetchOnWindowFocus: !editing,
+    refetchInterval: editing ? false : 10000,
   });
   if (!env.multiReception) return <p>Trang này hiện chưa khả dụng.</p>;
   if (list.isPending || (receptionId && detail.isPending))
@@ -323,6 +324,9 @@ function ReceptionForm({
       setDirty(false);
       client.setQueryData(receptionKeys.detail(weddingId, saved.id), saved);
       void client.invalidateQueries({ queryKey: receptionKeys.list(weddingId) });
+      void client.invalidateQueries({ queryKey: ["guest-planning"] });
+      void client.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
+      void client.invalidateQueries({ queryKey: ["host-rsvp", weddingId] });
       onDone();
     },
   });
@@ -341,7 +345,11 @@ function ReceptionForm({
       const date = (name: string) => (text(name) ? localDateTimeToIso(text(name), timezone) : null);
       const startsAt = date("startsAt"),
         endsAt = row?.endsAt ?? null,
-        rsvpDeadline = date("rsvpDeadline");
+        rsvpDeadline =
+          text("rsvpDeadline") === isoToLocalDateTime(row?.rsvpDeadline ?? null, timezone) &&
+          row?.usesWeddingRsvpDeadline
+            ? null
+            : date("rsvpDeadline");
       if (endsAt && (!startsAt || endsAt <= startsAt))
         throw new Error("Giờ kết thúc phải sau giờ bắt đầu.");
       if (rsvpDeadline && startsAt && rsvpDeadline > startsAt)
@@ -402,7 +410,11 @@ function ReceptionForm({
           defaultValue={isoToLocalDateTime(row?.startsAt ?? null, timezone)}
         />
         <DateTimePicker
-          label="Hạn xác nhận tham dự"
+          label={
+            row?.usesWeddingRsvpDeadline
+              ? "Hạn xác nhận tham dự (đang dùng hạn chung)"
+              : "Hạn xác nhận tham dự"
+          }
           name="rsvpDeadline"
           timezone={timezone}
           onValueChange={() => setDirty(true)}
