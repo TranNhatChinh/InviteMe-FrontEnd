@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { RsvpHub } from "../src/features/rsvp/api/rsvp.api";
+import { buildInitialWizardState } from "../src/features/rsvp/utils/rsvp-wizard-state";
+
+type Reception = RsvpHub["receptions"][number];
+function reception(id: string, people: Array<[string, string | null, string, string]>): Reception {
+  return {
+    planningGuestId: id,
+    rsvp: {
+      maxPeople: people.length,
+      status: "PENDING",
+      participants: people.map(([slot, person, name, role]) => ({
+        id: slot,
+        memberIdentityId: person,
+        fullName: name,
+        role,
+        attendanceStatus: "PENDING",
+      })),
+    },
+  } as Reception;
+}
+
+test("wizard joins receptions by real identity while retaining distinct people with identical names", () => {
+  const state = buildInitialWizardState(
+    [
+      reception("groom", [
+        ["g1", "an", "An", "PRIMARY"],
+        ["g2", "nhi", "Nhi", "COMPANION"],
+      ]),
+      reception("bride", [
+        ["b1", "an", "An", "PRIMARY"],
+        ["b2", "nhi", "Nhi", "COMPANION"],
+        ["b3", "other", "Nhi", "COMPANION"],
+      ]),
+    ],
+    "Gia đình An",
+    "an",
+  );
+  assert.equal(state.members.length, 3);
+  assert.equal(state.members[0]?.fullName, "An");
+  assert.deepEqual(state.members[1]?.participantIdByGuest, { groom: "g2", bride: "b2" });
+  assert.equal(state.decisions.groom?.[2], "NOT_REGISTERED");
+  assert.equal(state.decisions.bride?.[2], "ATTENDING");
+});
+
+test("wizard does not infer anonymous people across receptions or invite an absent leader", () => {
+  const state = buildInitialWizardState(
+    [
+      reception("groom", [["g1", null, "", "COMPANION"]]),
+      reception("bride", [["b1", null, "", "COMPANION"]]),
+    ],
+    "An",
+    "an",
+  );
+  assert.equal(state.members.length, 3);
+  assert.equal(state.decisions.groom?.[0], "NOT_REGISTERED");
+  assert.equal(state.decisions.bride?.[0], "NOT_REGISTERED");
+  assert.equal(state.members[1]?.participantIdByGuest.groom, "g1");
+  assert.equal(state.members[2]?.participantIdByGuest.bride, "b1");
+  assert.equal(state.decisions.groom?.[2], "NOT_REGISTERED");
+  assert.equal(state.decisions.bride?.[1], "NOT_REGISTERED");
+});
+
+test("known unallocated members remain available without consuming a reception reservation", () => {
+  const state = buildInitialWizardState(
+    [reception("groom", [["g1", "an", "An", "PRIMARY"]])],
+    "An",
+    "an",
+    [{ memberIdentityId: "mai", fullName: "Mai", sourceReceptionType: "GROOM" }],
+  );
+  assert.equal(state.members[1]?.memberIdentityId, "mai");
+  assert.equal(state.decisions.groom?.[1], "NOT_REGISTERED");
+});

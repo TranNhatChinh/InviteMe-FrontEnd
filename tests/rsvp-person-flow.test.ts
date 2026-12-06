@@ -47,3 +47,20 @@ test("all declined and all maybe responses derive their counts correctly", () =>
   assert.equal(maybe.decision, "MAYBE");
   assert.equal(maybe.partySize, 1);
 });
+
+test("response identities follow slot IDs rather than array position or matching names", () => {
+  const people = responsePeople({
+    participants: [
+      { id: "slot-a", fullName: "Nhi", memberIdentityId: "person-a" },
+      { id: "slot-b", fullName: "Nhi", memberIdentityId: "person-b" },
+    ],
+    response: {
+      attendees: [
+        { participantId: "slot-b", fullName: "Nhi", decision: "ATTENDING" },
+        { participantId: null, fullName: null, decision: "MAYBE" },
+      ],
+    },
+  } as Rsvp);
+  assert.equal(people[0]?.memberIdentityId, "person-b");
+  assert.equal(people[1]?.memberIdentityId, null);
+});

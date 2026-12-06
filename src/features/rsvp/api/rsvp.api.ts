@@ -114,6 +114,7 @@ export const rsvpHubReceptionSchema = z.object({
 });
 export const rsvpHubSchema = z.object({
   weddingGuestId: z.string(),
+  leaderGuestId: z.string().uuid().nullable().optional(),
   weddingTitle: z.string(),
   recipientName: z.string(),
   honorific: z.string().nullable(),
@@ -196,4 +197,32 @@ export function createMyRsvp(api: ApiClient, token: string, input: GuestRsvpInpu
 
 export function replaceMyRsvp(api: ApiClient, token: string, input: GuestRsvpInput) {
   return writeMyRsvp(api, token, "PUT", input);
+}
+
+// Creates a real party member once; RequestId makes retries safe across reception submissions.
+export function createMyPartyMember(
+  api: ApiClient,
+  token: string,
+  requestId: string,
+  fullName: string,
+) {
+  return api.request(`${path(token)}/members`, {
+    method: "POST",
+    auth: "none",
+    body: { requestId, fullName },
+    schema: z.object({ id: z.uuid(), fullName: z.string() }),
+  });
+}
+
+export function createMyPartyMembers(
+  api: ApiClient,
+  token: string,
+  members: { requestId: string; fullName: string }[],
+) {
+  return api.request(`${path(token)}/members/batch`, {
+    method: "POST",
+    auth: "none",
+    body: { members },
+    schema: z.array(z.object({ requestId: z.uuid(), id: z.uuid(), fullName: z.string() })),
+  });
 }

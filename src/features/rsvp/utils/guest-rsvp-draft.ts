@@ -10,10 +10,13 @@ export type DraftPerson = {
 
 export function responsePeople(rsvp: Rsvp): DraftPerson[] {
   if (rsvp.response?.attendees?.length)
-    return rsvp.response.attendees.map((p, index) => ({
+    return rsvp.response.attendees.map((p) => ({
       ...p,
       fullName: p.fullName ?? "",
-      memberIdentityId: p.memberIdentityId ?? rsvp.participants[index]?.memberIdentityId ?? null,
+      memberIdentityId:
+        p.memberIdentityId ??
+        rsvp.participants?.find((person) => person.id === p.participantId)?.memberIdentityId ??
+        null,
     }));
   const source = rsvp.response;
   const count = Math.min(
@@ -22,17 +25,22 @@ export function responsePeople(rsvp: Rsvp): DraftPerson[] {
   );
   return Array.from({ length: count }, (_, index) => {
     const named = source?.people?.[index];
-    const person = rsvp.participants[index];
+    const person = named?.participantId
+      ? rsvp.participants?.find((p) => p.id === named.participantId)
+      : rsvp.participants?.[index];
     const rawName = named?.fullName ?? person?.fullName ?? (index === 0 ? rsvp.recipientName : "");
     return {
       participantId: named?.participantId ?? person?.id ?? null,
       memberIdentityId: person?.memberIdentityId ?? null,
-      fullName: rawName.startsWith("KhÃ¡ch Ä‘i kÃ¨m ") || rawName.startsWith("Khách đi kèm ") ? "" : rawName,
+      fullName:
+        rawName.startsWith("KhÃ¡ch Ä‘i kÃ¨m ") || rawName.startsWith("Khách đi kèm ")
+          ? ""
+          : rawName,
       decision:
         source?.decision ??
         (!rsvp.rsvpId
           ? "ATTENDING"
-          : person?.attendanceStatus === "PENDING"
+          : person?.attendanceStatus === "MAYBE"
             ? "MAYBE"
             : person?.attendanceStatus === "DECLINED"
               ? "DECLINED"

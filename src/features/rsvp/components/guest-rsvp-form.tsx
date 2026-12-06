@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -33,16 +33,24 @@ import {
   type RsvpHub,
   rsvpHubReceptionSchema,
   createMyHubRsvp,
+  createMyPartyMembers,
   createMyRsvp,
   replaceMyHubRsvp,
   replaceMyRsvp,
 } from "../api/rsvp.api";
 
 type RsvpHubReception = z.infer<typeof rsvpHubReceptionSchema>;
+import {
+  buildInitialWizardState,
+  newIdentityId,
+  type MemberDecision,
+  type WizardMember,
+} from "../utils/rsvp-wizard-state";
 
-const DECISIONS: readonly RsvpDecision[] = ["ATTENDING", "MAYBE", "DECLINED"];
+const DECISIONS: readonly MemberDecision[] = ["ATTENDING", "MAYBE", "DECLINED", "NOT_REGISTERED"];
 
-const DECISION_LABELS: Record<RsvpDecision, string> = {
+const DECISION_LABELS: Record<MemberDecision, string> = {
+  NOT_REGISTERED: "Không đăng ký tiệc này",
   ATTENDING: "Sẽ đến",
   MAYBE: "Phân vân",
   DECLINED: "Không thể đến",
@@ -53,15 +61,6 @@ const RECEPTION_LABELS: Record<string, string> = {
   BRIDE: "Nhà gái",
   JOINT: "Tiệc chung",
 };
-
-interface WizardMember {
-  /** Shared identity across receptions (used for companions). */
-  memberIdentityId: string | null;
-  fullName: string;
-  isPrimary: boolean;
-  /** Existing participantId mapped by planningGuestId (when already persisted). */
-  participantIdByGuest: Record<string, string | null>;
-}
 
 interface WizardProps {
   token: string;
@@ -99,128 +98,6 @@ function formatReceptionMeta(rec: RsvpHubReception): string[] {
   return parts;
 }
 
-function newIdentityId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
-function buildInitialWizardState(
-  receptions: RsvpHubReception[],
-  recipientDisplayName: string,
-): {
-  members: WizardMember[];
-  decisions: Record<string, RsvpDecision[]>;
-  dietary: string;
-  note: string;
-} {
-  const primaryMember: WizardMember = {
-    memberIdentityId: null,
-    fullName: recipientDisplayName,
-    isPrimary: true,
-    participantIdByGuest: {},
-  };
-
-  for (const rec of receptions) {
-    const primary = rec.rsvp.participants.find((p) => p.role === "PRIMARY");
-    primaryMember.participantIdByGuest[rec.planningGuestId] = primary?.id ?? null;
-  }
-
-  const members: WizardMember[] = [primaryMember];
-
-  // Collect unique companions across receptions (preferring memberIdentityId)
-  const companionIndexByKey = new Map<string, number>();
-  for (const rec of receptions) {
-    const companions = rec.rsvp.participants.filter((p) => p.role !== "PRIMARY");
-    companions.forEach((comp, idx) => {
-      const key =
-        comp.memberIdentityId ??
-        (comp.fullName.trim() ? `name:${comp.fullName.trim().toLowerCase()}` : `slot:${idx}`);
-      let memberIdx = companionIndexByKey.get(key);
-      if (memberIdx === undefined) {
-        memberIdx = members.length;
-        companionIndexByKey.set(key, memberIdx);
-        members.push({
-          memberIdentityId: comp.memberIdentityId ?? newIdentityId(),
-          fullName: comp.fullName,
-          isPrimary: false,
-          participantIdByGuest: { [rec.planningGuestId]: comp.id },
-        });
-      } else {
-        const existing = members[memberIdx];
-        if (existing) {
-          existing.participantIdByGuest[rec.planningGuestId] = comp.id;
-          if (!existing.fullName.trim() && comp.fullName.trim()) {
-            existing.fullName = comp.fullName;
-          }
-        }
-      }
-    });
-  }
-
-  // Ensure at least max(expectedPeople) slots are pre-populated so Step 1 shows Người đi cùng 1, 2...
-  const maxExpected = Math.max(1, ...receptions.map((r) => r.rsvp.maxPeople || 1));
-  while (members.length < maxExpected && members.length < RSVP_MAX_PARTY_SIZE) {
-    members.push({
-      memberIdentityId: newIdentityId(),
-      fullName: "",
-      isPrimary: false,
-      participantIdByGuest: {},
-    });
-  }
-
-  // Build per-reception decision array aligned with `members`
-  const decisions: Record<string, RsvpDecision[]> = {};
-  for (const rec of receptions) {
-    const existingPrimary = rec.rsvp.participants.find((p) => p.role === "PRIMARY");
-    const recResponded = Boolean(rec.rsvp.rsvpId || rec.rsvp.pendingRequest);
-    const defaultPrimary: RsvpDecision =
-      existingPrimary?.attendanceStatus === "MAYBE" ||
-        existingPrimary?.attendanceStatus === "DECLINED" ||
-        existingPrimary?.attendanceStatus === "ATTENDING"
-        ? existingPrimary.attendanceStatus
-        : rec.rsvp.status === "DECLINED"
-          ? "DECLINED"
-          : rec.rsvp.status === "MAYBE"
-            ? "MAYBE"
-            : "ATTENDING";
-
-    decisions[rec.planningGuestId] = members.map((m, idx) => {
-      if (idx === 0) return defaultPrimary;
-      const matchedId = m.participantIdByGuest[rec.planningGuestId];
-      const matchedPart = matchedId
-        ? rec.rsvp.participants.find((p) => p.id === matchedId)
-        : undefined;
-      if (
-        matchedPart &&
-        (matchedPart.attendanceStatus === "ATTENDING" ||
-          matchedPart.attendanceStatus === "MAYBE" ||
-          matchedPart.attendanceStatus === "DECLINED")
-      ) {
-        return matchedPart.attendanceStatus;
-      }
-      if (recResponded) {
-        return "DECLINED";
-      }
-      return idx < rec.rsvp.maxPeople ? "ATTENDING" : "DECLINED";
-    });
-  }
-
-  const firstWithNote = receptions.find((r) => r.rsvp.response?.note || r.rsvp.note);
-  const firstWithDietary = receptions.find(
-    (r) => r.rsvp.response?.dietaryNote || r.rsvp.dietaryNote,
-  );
-
-  return {
-    members,
-    decisions,
-    dietary:
-      firstWithDietary?.rsvp.response?.dietaryNote ?? firstWithDietary?.rsvp.dietaryNote ?? "",
-    note: firstWithNote?.rsvp.response?.note ?? firstWithNote?.rsvp.note ?? "",
-  };
-}
-
 export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
   const { api } = useRuntime();
   const cache = useQueryClient();
@@ -230,32 +107,38 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
       ? hub.receptions
       : fallbackRsvp
         ? [
-          {
-            planningGuestId: fallbackRsvp.guestId,
-            receptionId: fallbackRsvp.guestId,
-            receptionType: "JOINT",
-            venueName: null,
-            startsAt: null,
-            rsvp: fallbackRsvp,
-          },
-        ]
+            {
+              planningGuestId: fallbackRsvp.guestId,
+              receptionId: fallbackRsvp.guestId,
+              receptionType: "JOINT",
+              venueName: null,
+              startsAt: null,
+              rsvp: fallbackRsvp,
+            },
+          ]
         : [];
 
   const isLegacySingle = !(hub && hub.receptions.length > 0);
   const recipientDisplayName = hub
     ? `${hub.honorific ? `${hub.honorific} ` : ""}${hub.recipientName}`.trim()
-    : fallbackRsvp?.recipientName ?? "";
+    : (fallbackRsvp?.recipientName ?? "");
 
   const allResponded =
     receptions.length > 0 &&
     receptions.every((r) => Boolean(r.rsvp.rsvpId || r.rsvp.pendingRequest));
 
-  const initial = buildInitialWizardState(receptions, recipientDisplayName);
+  const persistedIdentityIds = useRef(new Set<string>());
+  const initial = buildInitialWizardState(
+    receptions,
+    hub?.recipientName ?? fallbackRsvp?.recipientName ?? "",
+    hub?.leaderGuestId ?? null,
+    hub?.knownCompanions ?? [],
+  );
 
   const [editing, setEditing] = useState(!allResponded);
   const [step, setStep] = useState<1 | 2>(1);
   const [members, setMembers] = useState<WizardMember[]>(initial.members);
-  const [decisions, setDecisions] = useState<Record<string, RsvpDecision[]>>(initial.decisions);
+  const [decisions, setDecisions] = useState<Record<string, MemberDecision[]>>(initial.decisions);
   const [dietary, setDietary] = useState(initial.dietary);
   const [note, setNote] = useState(initial.note);
   const [saving, setSaving] = useState(false);
@@ -277,7 +160,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     };
     setMembers((prev) => [...prev, nextMember]);
     setDecisions((prev) => {
-      const next: Record<string, RsvpDecision[]> = {};
+      const next: Record<string, MemberDecision[]> = {};
       for (const rec of receptions) {
         const arr = prev[rec.planningGuestId] ?? [];
         next[rec.planningGuestId] = [...arr, "ATTENDING"];
@@ -291,7 +174,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     setMembers((prev) => prev.filter((_, i) => i !== index));
     setStep1Errors({});
     setDecisions((prev) => {
-      const next: Record<string, RsvpDecision[]> = {};
+      const next: Record<string, MemberDecision[]> = {};
       for (const rec of receptions) {
         const arr = prev[rec.planningGuestId] ?? [];
         next[rec.planningGuestId] = arr.filter((_, i) => i !== index);
@@ -317,7 +200,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     setError("");
     setStep(2);
   }
-  function setMemberDecision(planningGuestId: string, index: number, decision: RsvpDecision) {
+  function setMemberDecision(planningGuestId: string, index: number, decision: MemberDecision) {
     setDecisions((prev) => {
       const arr = [...(prev[planningGuestId] ?? members.map(() => "ATTENDING" as RsvpDecision))];
       arr[index] = decision;
@@ -331,32 +214,67 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     setNotice("");
     setSaving(true);
     try {
+      if (
+        receptions.some(
+          (rec) => !(decisions[rec.planningGuestId] ?? []).some((d) => d !== "NOT_REGISTERED"),
+        )
+      ) {
+        setError(
+          "Mỗi tiệc cần ít nhất một phản hồi. Nếu cả nhóm không đi, hãy chọn “Không thể đến”.",
+        );
+        return;
+      }
       let hasOverLimit = false;
+      const knownIds = new Set(
+        receptions.flatMap((r) =>
+          r.rsvp.participants.flatMap((p) => (p.memberIdentityId ? [p.memberIdentityId] : [])),
+        ),
+      );
+      for (const person of hub?.knownCompanions ?? []) knownIds.add(person.memberIdentityId);
+      if (hub?.leaderGuestId) knownIds.add(hub.leaderGuestId);
+      for (const id of persistedIdentityIds.current) knownIds.add(id);
+      const identityIds = new Map<string, string>();
+      const newMembers = members.filter(
+        (m) => m.memberIdentityId && !knownIds.has(m.memberIdentityId) && m.fullName.trim(),
+      );
+      const createdMembers = newMembers.length
+        ? await createMyPartyMembers(
+            api,
+            token,
+            newMembers.map((m) => ({
+              requestId: m.memberIdentityId as string,
+              fullName: m.fullName.trim(),
+            })),
+          )
+        : [];
+      for (const person of createdMembers) {
+        identityIds.set(person.requestId, person.id);
+        identityIds.set(person.id, person.id);
+        persistedIdentityIds.current.add(person.id);
+      }
+      for (const member of members)
+        if (member.memberIdentityId && knownIds.has(member.memberIdentityId))
+          identityIds.set(member.memberIdentityId, member.memberIdentityId);
+      let workingMembers = members;
       for (const rec of receptions) {
         const recDecisions =
           decisions[rec.planningGuestId] ?? members.map(() => "ATTENDING" as RsvpDecision);
 
-        // Keep primary + any companion that is within maxPeople, already persisted for this reception, or not declined.
-        const attendeesPayload = members
-          .map((m, idx) => ({
-            member: m,
-            idx,
-            decision: recDecisions[idx] ?? "ATTENDING",
-            existingId: m.participantIdByGuest[rec.planningGuestId] ?? null,
-          }))
-          .filter(
-            ({ idx, decision, existingId }) =>
-              idx === 0 || idx < rec.rsvp.maxPeople || existingId !== null || decision !== "DECLINED",
-          )
-          .map(({ member, idx, decision, existingId }) => ({
-            participantId: existingId,
-            fullName:
-              idx === 0
-                ? rec.rsvp.recipientName
-                : member.fullName.trim() || `Người đi cùng ${idx}`,
-            decision,
-            memberIdentityId: idx === 0 ? null : member.memberIdentityId,
-          }));
+        const attendeesPayload = workingMembers.flatMap((member, idx) => {
+          const decision = recDecisions[idx] ?? "NOT_REGISTERED";
+          if (decision === "NOT_REGISTERED") return [];
+          return [
+            {
+              participantId: member.participantIdByGuest[rec.planningGuestId] ?? null,
+              fullName: member.fullName.trim() || null,
+              decision,
+              memberIdentityId: member.memberIdentityId
+                ? (identityIds.get(member.memberIdentityId) ?? null)
+                : null,
+            },
+          ];
+        });
+        if (attendeesPayload.length === 0) continue;
 
         const attendingCount = attendeesPayload.filter((a) => a.decision === "ATTENDING").length;
         const maybeCount = attendeesPayload.filter((a) => a.decision === "MAYBE").length;
@@ -380,6 +298,28 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
             ? await replaceMyHubRsvp(api, token, rec.planningGuestId, input)
             : await createMyHubRsvp(api, token, rec.planningGuestId, input);
 
+        const received = result.rsvp.response?.attendees ?? [];
+        let responseIndex = 0;
+        const updatedMembers = workingMembers.map((member, idx) => {
+          const decision = recDecisions[idx] ?? "NOT_REGISTERED";
+          const receivedPerson =
+            decision === "NOT_REGISTERED" ? undefined : received[responseIndex++];
+          const personId =
+            receivedPerson?.memberIdentityId ??
+            (member.memberIdentityId ? identityIds.get(member.memberIdentityId) : null);
+          return {
+            ...member,
+            memberIdentityId: personId ?? member.memberIdentityId,
+            participantIdByGuest: {
+              ...member.participantIdByGuest,
+              ...(receivedPerson?.participantId
+                ? { [rec.planningGuestId]: receivedPerson.participantId }
+                : {}),
+            },
+          };
+        });
+        workingMembers = updatedMembers;
+        setMembers(updatedMembers);
         if (result.rsvp.overLimit || result.queued) {
           hasOverLimit = true;
         }
@@ -521,18 +461,17 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
             </span>
             <div className="flex flex-1 items-center">
               <span
-                className={`size-3 rounded-full transition ${step >= 1 ? "bg-[#d86c86]" : "bg-rose-200"
-                  }`}
+                className={`size-3 rounded-full transition ${
+                  step >= 1 ? "bg-[#d86c86]" : "bg-rose-200"
+                }`}
               />
               <div
-                className={`h-0.5 flex-1 transition ${step === 2 ? "bg-[#d86c86]" : "bg-rose-200"
-                  }`}
+                className={`h-0.5 flex-1 transition ${step === 2 ? "bg-[#d86c86]" : "bg-rose-200"}`}
               />
               <span
-                className={`size-3 rounded-full border-2 transition ${step === 2
-                  ? "border-[#d86c86] bg-[#d86c86]"
-                  : "border-[#d86c86] bg-white"
-                  }`}
+                className={`size-3 rounded-full border-2 transition ${
+                  step === 2 ? "border-[#d86c86] bg-[#d86c86]" : "border-[#d86c86] bg-white"
+                }`}
               />
             </div>
           </div>
@@ -630,7 +569,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
               </div>
 
               {error && (
-                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900"
+                >
                   {error}
                 </p>
               )}
@@ -681,18 +623,18 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   const recDecisions = decisions[rec.planningGuestId] ?? [];
                   const dateLabel = rec.startsAt
                     ? new Date(rec.startsAt).toLocaleDateString("vi-VN", {
-                      weekday: "long",
-                      day: "2-digit",
-                      month: "2-digit",
-                      year: "numeric",
-                    })
+                        weekday: "long",
+                        day: "2-digit",
+                        month: "2-digit",
+                        year: "numeric",
+                      })
                     : null;
                   const timeLabel = rec.startsAt
                     ? new Date(rec.startsAt).toLocaleTimeString("vi-VN", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      hour12: false,
-                    })
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        hour12: false,
+                      })
                     : null;
 
                   return (
@@ -740,6 +682,11 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         </div>
                       </div>
 
+                      <p className="mt-3 text-xs text-[#7d5862]">
+                        Chọn “Không đăng ký tiệc này” để bỏ một người khỏi danh sách hiện tại hoặc
+                        dùng suất cho người khác. “Không thể đến” là phản hồi từ chối và vẫn giữ
+                        suất đã mời.
+                      </p>
                       <div className="mt-3 divide-y divide-rose-100/60">
                         {members.map((member, idx) => {
                           const label =
@@ -759,10 +706,11 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                   return (
                                     <label
                                       key={dec}
-                                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${checked
-                                        ? "border-[#d86c86] bg-rose-100/80 text-[#9c324e]"
-                                        : "border-rose-100 bg-white text-[#7d5862] hover:border-rose-200"
-                                        }`}
+                                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                                        checked
+                                          ? "border-[#d86c86] bg-rose-100/80 text-[#9c324e]"
+                                          : "border-rose-100 bg-white text-[#7d5862] hover:border-rose-200"
+                                      }`}
                                     >
                                       <input
                                         type="radio"
