@@ -2,8 +2,13 @@
 
 import { useState } from "react";
 import { PlanningImportUpdateEditor, updateFields, updateValue } from "./planning-import-update";
-import { FileSpreadsheet, LoaderCircle } from "lucide-react";
-import type { PlanningImportDecision, PlanningImportPreview } from "../api/planning.api";
+import { FileSpreadsheet, LoaderCircle, Pencil } from "lucide-react";
+import type {
+  PlanningImportDecision,
+  PlanningImportPreview,
+  PlanningImportReceptionAllocation,
+} from "../api/planning.api";
+import { receptionLabels, type Reception } from "@/features/weddings/api/reception.api";
 import { coupleHeaders, validateCoupleRows, type CoupleRow } from "../utils/couple-import";
 import { defaultGroups, findGroup } from "../utils/group-catalog";
 import {
@@ -118,10 +123,92 @@ const reasonTitles: Record<string, string> = {
   SAME_NAME_AND_CONTACT_CHANGED: "Cùng tên và thông tin liên hệ, nhưng dữ liệu khác",
   SHARED_PHONE: "Dùng chung SĐT với một khách khác",
   SHARED_EMAIL: "Dùng chung email với một khách khác",
+  MATCHES_EXISTING_COMPANION: "Tên trùng với người đi cùng của một khách khác trong đám cưới",
   SAME_NAME_DIFFERENT_CONTACT: "Cùng tên nhưng contact khác",
   SAME_NAME_NO_CONTACT: "Cùng tên, chưa đủ contact để xác định",
   SAME_NAME_OTHER_SIDE_GROUP: "Cùng tên nhưng khác phía hoặc nhóm khách",
 };
+
+function ReceptionAllocationEditor({
+  receptions,
+  allocations,
+  defaultExpected,
+  line,
+  onChange,
+  onClose,
+}: {
+  receptions: Reception[];
+  allocations: PlanningImportReceptionAllocation[];
+  defaultExpected: number;
+  line: number;
+  onChange: (receptionId: string, expectedPeople: number | null) => void;
+  onClose?: () => void;
+}) {
+  const totalRowPeople = allocations.reduce((sum, a) => sum + a.expectedPeople, 0);
+  return (
+    <div className="max-w-md rounded-xl border border-stone-200 bg-white p-3.5 shadow-sm">
+      <div className="mb-2.5 flex items-center justify-between">
+        <h3 className="text-xs font-semibold text-stone-900">Khách được mời dự tiệc nào?</h3>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded px-1.5 py-0.5 text-xs font-medium text-[#a62b4c] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
+          >
+            Xong
+          </button>
+        )}
+      </div>
+      <div className="space-y-2">
+        {receptions.map((rec) => {
+          const alloc = allocations.find((a) => a.receptionId === rec.id);
+          const checkedRec = !!alloc;
+          const label =
+            rec.type !== "UNCLASSIFIED"
+              ? `Tiệc ${receptionLabels[rec.type].toLocaleLowerCase("vi")}`
+              : "Tiệc";
+          return (
+            <div key={rec.id} className="flex items-center justify-between gap-3 py-0.5 text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-stone-800">
+                <input
+                  type="checkbox"
+                  checked={checkedRec}
+                  onChange={(e) => onChange(rec.id, e.target.checked ? defaultExpected : null)}
+                  className="size-4 rounded border-stone-300 accent-[#a62b4c]"
+                />
+                <span>{label}</span>
+              </label>
+              {checkedRec ? (
+                <div className="inline-flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    aria-label={`Số suất ${label} dòng ${line}`}
+                    value={alloc.expectedPeople}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      if (Number.isInteger(val) && val >= 1 && val <= 10) onChange(rec.id, val);
+                    }}
+                    className="w-12 rounded-md border border-stone-300 bg-white px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
+                  />
+                  <span className="text-stone-500">người</span>
+                </div>
+              ) : (
+                <span className="text-stone-400">Không mời</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-2.5 border-t border-stone-100 pt-2 text-xs text-stone-500">
+        {totalRowPeople > 0
+          ? `Đã mời ${allocations.length} tiệc · Tổng ${totalRowPeople} người`
+          : "Chưa mời tiệc nào"}
+      </div>
+    </div>
+  );
+}
 
 function ImportRowEditor({
   row,
@@ -129,12 +216,18 @@ function ImportRowEditor({
   onClose,
   creating = false,
   validate = () => [],
+  receptions = [],
+  allocations = [],
+  onChangeAllocation,
 }: {
   row: CoupleRow;
   onSave: (values: string[]) => void;
   onClose: () => void;
   creating?: boolean;
   validate?: (values: string[]) => string[];
+  receptions?: Reception[];
+  allocations?: PlanningImportReceptionAllocation[];
+  onChangeAllocation?: (receptionId: string, expectedPeople: number | null) => void;
 }) {
   const [values, setValues] = useState([...row.values]);
   const [errors, setErrors] = useState<string[]>([]);
@@ -219,6 +312,15 @@ function ImportRowEditor({
             );
           })}
         </div>
+        {receptions.length > 0 && onChangeAllocation && (
+          <ReceptionAllocationEditor
+            receptions={receptions}
+            allocations={allocations}
+            defaultExpected={Number(values[2]) >= 1 && Number(values[2]) <= 10 ? Number(values[2]) : 1}
+            line={row.line}
+            onChange={onChangeAllocation}
+          />
+        )}
         {!!errors.length && (
           <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
             {errors.map((error) => (
@@ -260,6 +362,9 @@ export function PlanningImportReview({
   onRestart,
   onSubmit,
   onRetry,
+  receptions = [],
+  rowAllocations = {},
+  onChangeRowAllocation,
 }: {
   rows: CoupleRow[];
   filename: string;
@@ -283,6 +388,11 @@ export function PlanningImportReview({
   onRestart: () => void;
   onSubmit: () => void;
   onRetry: () => void;
+  receptions?: Reception[];
+  rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>;
+  defaultReceptionIds?: string[];
+  onChangeRowAllocation?: (line: number, receptionId: string, expectedPeople: number | null) => void;
+  onApplyDefaultReceptions?: (receptionIds: string[]) => void;
 }) {
   const [filter, setFilter] = useState<ImportReviewFilter>("ALL");
   const [updating, setUpdating] = useState<CoupleRow | null>(null);
@@ -290,6 +400,7 @@ export function PlanningImportReview({
   const [creating, setCreating] = useState<CoupleRow | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState<CoupleRow | null>(null);
+  const [editingReceptionsForRow, setEditingReceptionsForRow] = useState<number | null>(null);
 
   const states = new Map(
     rows.map((row) => [row.line, importRowStatus(row, preview, actions, excluded, serverErrors)]),
@@ -305,10 +416,31 @@ export function PlanningImportReview({
   const totals = importReviewTotals([...states.values()]);
   const pending = totals.pending;
   const problems = count("ERROR") + count("DECISION");
-  const places = summary?.places ?? 0;
+  const allocatedPlaces = receptions.length
+    ? active.reduce((sum, row) => {
+      if (actions[row.line] !== "CREATE_SEPARATE") return sum;
+      const allocs = rowAllocations[row.line] ?? [];
+      return sum + allocs.reduce((s, a) => s + a.expectedPeople, 0);
+    }, 0) +
+    (preview?.updates?.reduce(
+      (sum, u) => (actions[u.rowNumber] === "UPDATE" ? sum + u.placeDelta : sum),
+      0,
+    ) ?? 0)
+    : (summary?.places ?? 0);
+  const places = allocatedPlaces;
   const quota = preview?.quotaRemaining;
-  const overQuota = summary?.overQuota ?? false;
-  const overCapacity = summary?.overCapacity ?? false;
+  const overQuota = quota !== null && quota !== undefined ? places > quota : (summary?.overQuota ?? false);
+  const overReceptionCapacity = receptions.some((rec) => {
+    const cap = preview?.receptionCapacities?.[rec.id];
+    if (cap === null || cap === undefined) return false;
+    const usedForRec = active.reduce((sum, row) => {
+      if (actions[row.line] !== "CREATE_SEPARATE") return sum;
+      const found = (rowAllocations[row.line] ?? []).find((a) => a.receptionId === rec.id);
+      return sum + (found?.expectedPeople ?? 0);
+    }, 0);
+    return usedForRec > cap;
+  });
+  const overCapacity = overReceptionCapacity || (summary?.overCapacity ?? false);
 
   const exact =
     preview?.rows.filter(
@@ -558,12 +690,36 @@ export function PlanningImportReview({
 
           const warningMessages = checked?.reasons.length
             ? checked.reasons.map(
-                (reason) => reasonTitles[reason] ?? importReasonLabels[reason] ?? "Cần lưu ý",
-              )
+              (reason) => reasonTitles[reason] ?? importReasonLabels[reason] ?? "Cần lưu ý",
+            )
             : row.warnings;
 
           const isGroupInvalid = row.values[4] && !findGroup(row.values[4], defaultGroups);
           const hasCountIssue = row.expected === null || row.expected < 1 || row.expected > 10;
+          const rowAllocs = rowAllocations[row.line] ?? [];
+          const displayName = row.values[0]
+            ? row.values[1]
+              ? `${row.values[1]} ${row.values[0]}`
+              : row.values[0]
+            : "Chưa có tên người nhận";
+          const sideLabel =
+            row.values[3] === "Nhà trai"
+              ? "Khách nhà trai"
+              : row.values[3] === "Nhà gái"
+                ? "Khách nhà gái"
+                : row.values[3] === "Chung"
+                  ? "Khách chung"
+                  : "Chưa rõ phía";
+          const groupLabel = row.values[4] || "Khác";
+          const sideMismatchWarning =
+            !skipped &&
+            receptions.length > 0 &&
+            ((row.values[3] === "Nhà trai" &&
+              rowAllocs.some((a) => receptions.find((r) => r.id === a.receptionId)?.type === "BRIDE")) ||
+              (row.values[3] === "Nhà gái" &&
+                rowAllocs.some((a) => receptions.find((r) => r.id === a.receptionId)?.type === "GROOM")))
+              ? `Khách ${row.values[3].toLocaleLowerCase("vi")} nhưng đang mời tiệc phía còn lại — kiểm tra lại với Excel.`
+              : null;
 
           return (
             <article
@@ -575,126 +731,172 @@ export function PlanningImportReview({
                 skipped && "opacity-75 bg-stone-50/60",
               )}
             >
-              <div className="flex items-start gap-4">
-                {/* Dòng Number Badge Box */}
-                <div className="flex w-14 shrink-0 flex-col items-center justify-center rounded-xl border border-stone-200 bg-[#f8f9fa] py-2.5 text-center">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
-                    Dòng
-                  </span>
-                  <strong className="mt-0.5 text-2xl font-bold leading-none text-stone-700">
-                    {row.line}
-                  </strong>
-                </div>
-
-                {/* Main Content Area */}
-                <div className="min-w-0 flex-1">
-                  {/* Row Header: Name, Honorific, Status Badge, and Action Buttons */}
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <h2 className="break-words text-base font-bold text-stone-900">
-                          {row.values[0] || "Chưa có tên người nhận"}
-                        </h2>
-                        {row.values[1] && (
-                          <span className="text-xs text-stone-400 font-normal">
-                            · {row.values[1]}
-                          </span>
+              <div className="min-w-0">
+                {/* Row Header: Line label, Name, Status Badge, and Action Buttons */}
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="block text-[11px] font-medium text-stone-400">
+                      Dòng {row.line}
+                    </span>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <h2 className="break-words text-base font-bold text-stone-900">
+                        {displayName}
+                      </h2>
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                          status === "WARNING" ? presentation.VALID.badge : style.badge,
                         )}
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ml-1",
-                            status === "WARNING" ? presentation.VALID.badge : style.badge,
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "size-1.5 rounded-full",
-                              status === "WARNING" ? presentation.VALID.dot : style.dot,
-                            )}
-                            aria-hidden="true"
-                          />
-                          {importRowChip[status]}
-                        </span>
-                      </div>
-
-                      {/* Row Chips / Tags */}
-                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
-                        <span
-                          className={cn(
-                            "rounded-md px-2.5 py-1 text-xs",
-                            hasCountIssue
-                              ? "bg-[#fef2f2] text-[#dc2626] font-semibold"
-                              : "bg-stone-100 text-stone-600 font-normal",
-                          )}
-                        >
-                          {row.values[2] || "1"} suất
-                        </span>
-                        <span className="rounded-md bg-stone-100 px-2.5 py-1 text-stone-600 font-normal">
-                          {row.values[3] || "Chưa xác định"}
-                        </span>
-                        <span
-                          className={cn(
-                            "rounded-md px-2.5 py-1 text-xs",
-                            isGroupInvalid
-                              ? "bg-[#fef2f2] text-[#dc2626] font-semibold"
-                              : "bg-stone-100 text-stone-600 font-normal",
-                          )}
-                        >
-                          {row.values[4] || "Khác"}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Action buttons */}
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      {!skipped &&
-                        (duplicate && status !== "ERROR" ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-expanded={resolving === row.line}
-                            onClick={() => setResolving(resolving === row.line ? null : row.line)}
-                          >
-                            Xử lý trùng<span className="sr-only"> dòng {row.line}</span>
-                          </Button>
-                        ) : (
-                          <Button size="sm" variant="outline" onClick={() => setEditing(row)}>
-                            Sửa dữ liệu<span className="sr-only"> dòng {row.line}</span>
-                          </Button>
-                        ))}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => (skipped ? onRestore(row) : onSkip(row))}
-                        className="rounded-xl border-stone-200 bg-white hover:bg-stone-50 text-stone-700 px-4 py-1.5 text-xs font-medium shadow-none"
                       >
-                        {skipped ? "Dùng lại" : "Bỏ qua"}
-                        <span className="sr-only"> dòng {row.line}</span>
-                      </Button>
+                        <span
+                          className={cn(
+                            "size-1.5 rounded-full",
+                            status === "WARNING" ? presentation.VALID.dot : style.dot,
+                          )}
+                          aria-hidden="true"
+                        />
+                        {importRowChip[status]}
+                      </span>
                     </div>
+
+                    {/* Contextual Subtitle (replaces fragmented pills) */}
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-stone-500">
+                      <span>{sideLabel}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className={cn(isGroupInvalid && "font-semibold text-[#dc2626]")}>
+                        Nhóm {groupLabel}
+                      </span>
+                      {(receptions.length === 0 || hasCountIssue) && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className={cn(hasCountIssue && "font-semibold text-[#dc2626]")}>
+                            {row.values[2] || "1"} suất
+                          </span>
+                        </>
+                      )}
+                    </p>
+
+                    {/* Details line: Phone, Email, Note */}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-500">
+                      {row.values[5] ? (
+                        <span>
+                          SĐT <span className="text-stone-700">{row.values[5]}</span>
+                        </span>
+                      ) : (
+                        <span className="text-stone-400">Chưa có SĐT</span>
+                      )}
+                      {row.values[7] && (
+                        <span className="break-all">
+                          Email <span className="text-stone-700">{row.values[7]}</span>
+                        </span>
+                      )}
+                      {row.values[6] && (
+                        <span className="break-words">
+                          Ghi chú <span className="text-stone-700">{row.values[6]}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Flat Mời dự row (no outer box-in-box) */}
+                    {receptions.length > 0 && !skipped && actions[row.line] !== "UPDATE" && onChangeRowAllocation && (() => {
+                      const isEditingRecs = editingReceptionsForRow === row.line;
+                      return (
+                        <div className="mt-2.5">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="font-medium text-stone-500">Mời dự:</span>
+                            {rowAllocs.length > 0 ? (
+                              receptions
+                                .map((rec) => {
+                                  const alloc = rowAllocs.find((a) => a.receptionId === rec.id);
+                                  if (!alloc) return null;
+                                  const label =
+                                    rec.type !== "UNCLASSIFIED"
+                                      ? `Tiệc ${receptionLabels[rec.type].toLocaleLowerCase("vi")}`
+                                      : "Tiệc";
+                                  return (
+                                    <span
+                                      key={rec.id}
+                                      className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700"
+                                    >
+                                      {label} · {alloc.expectedPeople} người
+                                    </span>
+                                  );
+                                })
+                                .filter(Boolean)
+                            ) : (
+                              <span className="text-stone-400">Chưa mời tiệc nào</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingReceptionsForRow(isEditingRecs ? null : row.line)
+                              }
+                              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-[#a62b4c] hover:bg-rose-50 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
+                            >
+                              <Pencil className="size-3" />
+                              {isEditingRecs ? "Đóng" : "Đổi tiệc"}
+                            </button>
+                          </div>
+
+                          {sideMismatchWarning && (
+                            <p className="mt-1.5 text-xs font-medium text-amber-700">
+                              {sideMismatchWarning}
+                            </p>
+                          )}
+
+                          {isEditingRecs && (
+                            <div className="mt-2">
+                              <ReceptionAllocationEditor
+                                receptions={receptions}
+                                allocations={rowAllocs}
+                                defaultExpected={row.expected ?? 1}
+                                line={row.line}
+                                onChange={(receptionId, expectedPeople) =>
+                                  onChangeRowAllocation(row.line, receptionId, expectedPeople)
+                                }
+                                onClose={() => setEditingReceptionsForRow(null)}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
-                  {/* Details line: Phone, Note, Email */}
-                  <div className="mt-2.5 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-stone-500">
-                    <span>
-                      SĐT{" "}
-                      <span className="text-stone-800 ml-1 font-normal">
-                        {row.values[5] || "–"}
-                      </span>
-                    </span>
-                    {row.values[7] && (
-                      <span className="break-all">
-                        Email{" "}
-                        <span className="text-stone-800 ml-1 font-normal">{row.values[7]}</span>
-                      </span>
-                    )}
-                    <span className="break-words">
-                      Ghi chú{" "}
-                      <span className="text-stone-800 ml-1 font-normal">
-                        {row.values[6] || "–"}
-                      </span>
-                    </span>
+                  {/* Action buttons: same height (h-8), same font size (text-xs), Bỏ qua = ghost */}
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {!skipped &&
+                      (duplicate && status !== "ERROR" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          aria-expanded={resolving === row.line}
+                          onClick={() => setResolving(resolving === row.line ? null : row.line)}
+                          className="h-8 rounded-lg px-3 text-xs font-medium focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
+                        >
+                          Xử lý trùng<span className="sr-only"> dòng {row.line}</span>
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setEditing(row)}
+                          className="h-8 rounded-lg px-3 text-xs font-medium focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
+                        >
+                          Sửa dữ liệu<span className="sr-only"> dòng {row.line}</span>
+                        </Button>
+                      ))}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => (skipped ? onRestore(row) : onSkip(row))}
+                      className="h-8 rounded-lg px-3 text-xs font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900 focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
+                    >
+                      {skipped ? "Dùng lại" : "Bỏ qua"}
+                      <span className="sr-only"> dòng {row.line}</span>
+                    </Button>
                   </div>
+                </div>
 
                   {actions[row.line] === "UPDATE" &&
                     checked &&
@@ -732,8 +934,8 @@ export function PlanningImportReview({
                                   {updateValue(
                                     field,
                                     decision?.updateValues?.[field] ??
-                                      target?.differences.find((diff) => diff.field === field)
-                                        ?.incoming,
+                                    target?.differences.find((diff) => diff.field === field)
+                                      ?.incoming,
                                   )}
                                 </strong>
                               </p>
@@ -747,12 +949,7 @@ export function PlanningImportReview({
                         </div>
                       );
                     })()}
-                  {!skipped && status === "VALID" && (
-                    <p className="mt-3 rounded-xl bg-green-50 px-3 py-2 text-xs text-green-800">
-                      Khách mới · Sẵn sàng tạo lời mời
-                    </p>
-                  )}
-                  {/* Callout Boxes */}
+                  {/* Callout Boxes (chỉ hiện khi có cảnh báo hoặc lỗi) */}
                   {!skipped && status === "ERROR" && (
                     <div className="mt-3.5 space-y-2 rounded-xl bg-[#fef2f2] p-3 text-xs">
                       {errors.map((message) => (
@@ -812,7 +1009,6 @@ export function PlanningImportReview({
                       ))}
                     </div>
                   )}
-                </div>
               </div>
             </article>
           );
@@ -940,6 +1136,14 @@ export function PlanningImportReview({
           row={editing}
           onClose={() => setEditing(null)}
           onSave={(values) => onEdit(editing.line, values)}
+          receptions={receptions}
+          allocations={rowAllocations[editing.line] ?? []}
+          onChangeAllocation={
+            onChangeRowAllocation
+              ? (receptionId, expectedPeople) =>
+                  onChangeRowAllocation(editing.line, receptionId, expectedPeople)
+              : undefined
+          }
         />
       )}
     </section>

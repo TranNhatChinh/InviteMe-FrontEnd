@@ -25,6 +25,7 @@ const submitRsvpSchema = z.object({
         participantId: z.string().uuid().nullable(),
         fullName: z.string().trim().max(150).nullable(),
         decision: decisionSchema,
+        memberIdentityId: z.string().uuid().nullable().optional(),
       }),
     )
     .min(1)
@@ -84,6 +85,7 @@ export const rsvpSchema = z.object({
       fullName: z.string(),
       role: z.string(),
       attendanceStatus: z.string(),
+      memberIdentityId: z.string().uuid().nullable().optional(),
     }),
   ),
   locked: z.boolean(),
@@ -97,8 +99,32 @@ export const rsvpSchema = z.object({
   maybePartySize: z.number().int().nonnegative().optional(),
 });
 
+export const rsvpHubCompanionSchema = z.object({
+  memberIdentityId: z.string(),
+  fullName: z.string(),
+  sourceReceptionType: z.string(),
+});
+export const rsvpHubReceptionSchema = z.object({
+  planningGuestId: z.string(),
+  receptionId: z.string(),
+  receptionType: z.string(),
+  venueName: z.string().nullable(),
+  startsAt: z.string().nullable(),
+  rsvp: rsvpSchema,
+});
+export const rsvpHubSchema = z.object({
+  weddingGuestId: z.string(),
+  weddingTitle: z.string(),
+  recipientName: z.string(),
+  honorific: z.string().nullable(),
+  receptions: z.array(rsvpHubReceptionSchema),
+  knownCompanions: z.array(rsvpHubCompanionSchema),
+});
+
 export type GuestRsvpInput = z.infer<typeof guestRsvpInputSchema>;
 export type Rsvp = z.infer<typeof rsvpSchema>;
+export type RsvpHub = z.infer<typeof rsvpHubSchema>;
+export type RsvpHubCompanion = z.infer<typeof rsvpHubCompanionSchema>;
 export type RsvpDecision = z.infer<typeof decisionSchema>;
 export type RsvpRequest = z.infer<typeof rsvpRequestSchema>;
 export type RsvpWriteResponse = { rsvp: Rsvp; status: number; queued: boolean };
@@ -107,6 +133,46 @@ const path = (token: string) => `/rsvp/${encodeURIComponent(token)}`;
 
 export function getMyRsvp(api: ApiClient, token: string, signal?: AbortSignal) {
   return api.request(path(token), { auth: "none", signal, schema: rsvpSchema });
+}
+
+export function getMyRsvpHub(api: ApiClient, token: string, signal?: AbortSignal) {
+  return api.request(`${path(token)}/hub`, { auth: "none", signal, schema: rsvpHubSchema });
+}
+
+export async function createMyHubRsvp(
+  api: ApiClient,
+  token: string,
+  planningGuestId: string,
+  input: GuestRsvpInput,
+): Promise<RsvpWriteResponse> {
+  const response = await api.requestWithStatus(
+    `${path(token)}/receptions/${encodeURIComponent(planningGuestId)}`,
+    {
+      method: "POST",
+      auth: "none",
+      body: guestRsvpInputSchema.parse(input),
+      schema: rsvpSchema,
+    },
+  );
+  return { rsvp: response.data, status: response.status, queued: response.status === 202 };
+}
+
+export async function replaceMyHubRsvp(
+  api: ApiClient,
+  token: string,
+  planningGuestId: string,
+  input: GuestRsvpInput,
+): Promise<RsvpWriteResponse> {
+  const response = await api.requestWithStatus(
+    `${path(token)}/receptions/${encodeURIComponent(planningGuestId)}`,
+    {
+      method: "PUT",
+      auth: "none",
+      body: guestRsvpInputSchema.parse(input),
+      schema: rsvpSchema,
+    },
+  );
+  return { rsvp: response.data, status: response.status, queued: response.status === 202 };
 }
 
 async function writeMyRsvp(

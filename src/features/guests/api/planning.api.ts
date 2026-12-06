@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
 import type { CoupleRow } from "../utils/couple-import";
 import { groupKind, groupLabels } from "@/shared/lib/planning-groups";
+export { groupLabels };
 
 const group = groupKind.transform((id) => ({ id, name: groupLabels[id] }));
 export const planningGuestSchema = z.object({
@@ -129,6 +130,7 @@ export const importPreviewSchema = z.object({
   expiresAt: z.string().nullable(),
   quotaRemaining: z.number().nullable(),
   capacityRemaining: z.number().nullable().optional(),
+  receptionCapacities: z.record(z.string(), z.number().nullable()).optional(),
   proposedPlaces: z.number(),
   errors: z.array(issue),
   rows: z.array(
@@ -165,6 +167,10 @@ export type PlanningImportDecision = {
   expectedVersion?: number;
   selectedFields?: string[];
   updateValues?: ReturnType<typeof importBody>["rows"][number];
+};
+export type PlanningImportReceptionAllocation = {
+  receptionId: string;
+  expectedPeople: number;
 };
 export type PlanningImportCommit = ReturnType<typeof importBody> & {
   previewToken: string;
@@ -265,10 +271,15 @@ export const sideLabels = {
   MUTUAL: "Chung",
   UNSPECIFIED: "Chưa xác định",
 };
-export function importBody(rows: CoupleRow[]) {
+export function importBody(
+  rows: CoupleRow[],
+  rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
+  defaultReceptionIds?: string[],
+) {
   if (rows.some((row) => row.errors.length))
     throw new Error("Sửa hoặc loại các dòng lỗi trước khi kiểm tra.");
   return {
+    defaultReceptionIds,
     rows: rows.map((r) => ({
       rowNumber: r.line,
       recipientName: r.values[0],
@@ -286,6 +297,7 @@ export function importBody(rows: CoupleRow[]) {
       phone: r.values[5] || null,
       email: r.values[7] || null,
       note: r.values[6] || null,
+      receptionAllocations: rowAllocations?.[r.line],
     })),
   };
 }
@@ -303,10 +315,12 @@ export function checkImportGuests(
   id: string,
   rows: CoupleRow[],
   decisions?: PlanningImportDecision[],
+  rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
+  defaultReceptionIds?: string[],
 ) {
   return api.request(`${path(id)}/imports/check`, {
     method: "POST",
-    body: { ...importBody(rows), decisions },
+    body: { ...importBody(rows, rowAllocations, defaultReceptionIds), decisions },
     schema: importPreviewSchema,
   });
 }
@@ -428,6 +442,117 @@ export function restorePlanningGuest(
     {
       method: "POST",
       schema: planningGuestSchema,
+    },
+  );
+}
+
+export const weddingGuestReceptionStatusSchema = z.object({
+  receptionId: z.string(),
+  receptionType: z.string(),
+  planningGuestId: z.string().nullable(),
+  expectedPeople: z.number(),
+  rsvpStatus: z.string().nullable(),
+  confirmedPartySize: z.number(),
+  maybePartySize: z.number(),
+  invitationPath: z.string().nullable(),
+  invitationSent: z.boolean().optional().default(false),
+});
+export const weddingGuestMemberSchema = z.object({
+  key: z.string(),
+  fullName: z.string(),
+  role: z.string(),
+  statusByReception: z.record(z.string(), z.string()),
+});
+export const weddingGuestRowSchema = z.object({
+  id: z.string(),
+  version: z.number(),
+  recipientName: z.string(),
+  honorific: z.string().nullable(),
+  side: z.string(),
+  group: groupKind,
+  phone: z.string().nullable(),
+  email: z.string().nullable(),
+  note: z.string().nullable(),
+  totalSlots: z.number(),
+  totalConfirmed: z.number(),
+  receptions: z.array(weddingGuestReceptionStatusSchema),
+  members: z.array(weddingGuestMemberSchema),
+  invitationPath: z.string().nullable().optional(),
+});
+export const weddingGuestListSummarySchema = z.object({
+  totalGuests: z.number(),
+  totalInvitations: z.number(),
+  totalSlots: z.number(),
+  totalConfirmed: z.number(),
+  attendingCount: z.number(),
+  maybeCount: z.number(),
+  declinedCount: z.number(),
+  pendingCount: z.number(),
+});
+export const weddingGuestListPageSchema = z.object({
+  summary: weddingGuestListSummarySchema,
+  items: z.array(weddingGuestRowSchema),
+  page: z.number(),
+  pageSize: z.number(),
+  totalItems: z.number(),
+});
+export type WeddingGuestRow = z.infer<typeof weddingGuestRowSchema>;
+export type WeddingGuestListPage = z.infer<typeof weddingGuestListPageSchema>;
+
+export function listWeddingGuests(
+  api: ApiClient,
+  id: string,
+  page: number,
+  search: string,
+  signal?: AbortSignal,
+  filters: { side?: string; groupId?: string; receptionId?: string; status?: string } = {},
+) {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: "20",
+    search,
+  });
+  if (filters.side) params.set("side", filters.side);
+  if (filters.groupId) params.set("group", filters.groupId);
+  if (filters.receptionId) params.set("receptionId", filters.receptionId);
+  if (filters.status) params.set("status", filters.status);
+  return api.request(`${path(id)}/wedding-guests?${params}`, {
+    signal,
+    schema: weddingGuestListPageSchema,
+  });
+}
+
+export function setWeddingGuestReceptions(
+  api: ApiClient,
+  id: string,
+  weddingGuestId: string,
+  allocations: PlanningImportReceptionAllocation[],
+) {
+  return api.request(
+    `${path(id)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/receptions`,
+    {
+      method: "PUT",
+      body: { allocations },
+      schema: weddingGuestRowSchema,
+    },
+  );
+}
+
+export function toggleMemberReception(
+  api: ApiClient,
+  id: string,
+  weddingGuestId: string,
+  memberKey: string,
+  receptionId: string,
+  invited: boolean,
+  attendanceStatus?: "ATTENDING" | "MAYBE" | "DECLINED" | "PENDING",
+) {
+  return api.request(
+    `${path(id)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/member-reception`,
+    {
+      method: "PUT",
+      body: { memberKey, receptionId, invited, attendanceStatus },
+      schema: weddingGuestRowSchema,
     },
   );
 }

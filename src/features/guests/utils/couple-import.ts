@@ -19,6 +19,8 @@ export const coupleExamples = [
   ["Hoàng Quốc Nam", "Anh", "1", "Nhà trai", "Đồng nghiệp", "", ""],
 ].map((row) => [...row, ""]);
 
+export type ReceptionAllocationType = "GROOM" | "BRIDE" | "JOINT";
+
 export type CoupleRow = {
   line: number;
   values: string[];
@@ -26,6 +28,22 @@ export type CoupleRow = {
   defaulted: boolean;
   errors: string[];
   warnings: string[];
+  receptionPeople?: Partial<Record<ReceptionAllocationType, number | null>>;
+};
+
+const optionalReceptionHeaders: Record<string, ReceptionAllocationType> = {
+  expectedpeople_nhatrai: "GROOM",
+  expectedpeople_groom: "GROOM",
+  "nhà trai": "GROOM",
+  "số suất nhà trai": "GROOM",
+  expectedpeople_nhagai: "BRIDE",
+  expectedpeople_bride: "BRIDE",
+  "nhà gái": "BRIDE",
+  "số suất nhà gái": "BRIDE",
+  expectedpeople_tiecchung: "JOINT",
+  expectedpeople_joint: "JOINT",
+  "tiệc chung": "JOINT",
+  "số suất tiệc chung": "JOINT",
 };
 
 // Strict CSV reader: quoted commas, escaped quotes and multiline cells are preserved.
@@ -92,6 +110,18 @@ export function parseCoupleSheet(data: string[][]): CoupleRow[] {
 
 function parseCoupleRecords(records: { line: number; cells: string[] }[]): CoupleRow[] {
   const header = records.shift()?.cells.map((value) => value.trim());
+  const receptionCols: { index: number; type: ReceptionAllocationType }[] = [];
+  let baseHeaderLength = header?.length ?? 0;
+  if (header) {
+    while (baseHeaderLength > 0) {
+      const candidate = header[baseHeaderLength - 1]?.toLowerCase() ?? "";
+      const mapped = optionalReceptionHeaders[candidate];
+      if (!mapped) break;
+      receptionCols.unshift({ index: baseHeaderLength - 1, type: mapped });
+      baseHeaderLength--;
+    }
+  }
+  const baseHeader = header?.slice(0, baseHeaderLength);
   // Match both the current template and the previously published variants.
   const columns = [
     [...coupleHeaders],
@@ -103,7 +133,7 @@ function parseCoupleRecords(records: { line: number; cells: string[] }[]): Coupl
       names.filter((name) => name !== "Email" && name !== "Phía khách mời"),
     ])
     .find(
-      (names) => header?.length === names.length && names.every((name, i) => name === header[i]),
+      (names) => baseHeader?.length === names.length && names.every((name, i) => name === baseHeader[i]),
     );
   if (!columns)
     throw new Error("File cần đúng 8 cột theo thứ tự trong mẫu. Hãy giữ nguyên dòng tiêu đề.");
@@ -113,18 +143,26 @@ function parseCoupleRecords(records: { line: number; cells: string[] }[]): Coupl
   return validateCoupleRows(
     records.map(({ line, cells }) => {
       const legacyKind = columns.indexOf("Kiểu lời mời");
-      const values = cells.map((value) => value.trim());
+      const baseCells = cells.slice(0, baseHeaderLength);
+      const values = baseCells.map((value) => value.trim());
       if (legacyKind >= 0) values.splice(legacyKind, 1);
       if (!columns.includes("Phía khách mời")) values.splice(3, 0, "");
-      return { line, values };
+      const receptionRaw: Partial<Record<ReceptionAllocationType, string>> = {};
+      for (const col of receptionCols) {
+        const raw = (cells[col.index] ?? "").trim();
+        if (raw !== "") receptionRaw[col.type] = raw;
+      }
+      return { line, values, receptionRaw };
     }),
   );
 }
 
-export function validateCoupleRows(rows: { line: number; values: string[] }[]): CoupleRow[] {
+export function validateCoupleRows(
+  rows: { line: number; values: string[]; receptionRaw?: Partial<Record<ReceptionAllocationType, string>> }[],
+): CoupleRow[] {
   const seenNames = new Set<string>(),
     seenPhones = new Set<string>();
-  return rows.map(({ line, values: rawValues }) => {
+  return rows.map(({ line, values: rawValues, receptionRaw }) => {
     const values = rawValues.map((value, index) => {
       const text = value.normalize("NFC").trim();
       return [0, 1, 6].includes(index) ? text.replace(/\s+/g, " ") : text;
@@ -185,6 +223,20 @@ export function validateCoupleRows(rows: { line: number; values: string[] }[]): 
       warnings.push("Tên hoặc SĐT trùng dòng trước. Kiểm tra lại; các dòng vẫn được giữ riêng.");
     if (nameKey) seenNames.add(nameKey);
     if (phoneKey) seenPhones.add(phoneKey);
+    let receptionPeople: Partial<Record<ReceptionAllocationType, number | null>> | undefined;
+    if (receptionRaw && Object.keys(receptionRaw).length > 0) {
+      receptionPeople = {};
+      for (const [type, raw] of Object.entries(receptionRaw) as [ReceptionAllocationType, string][]) {
+        const lower = raw.toLocaleLowerCase("vi");
+        if (lower === "0" || lower === "không" || lower === "no") {
+          receptionPeople[type] = 0;
+        } else if (/^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= 10) {
+          receptionPeople[type] = Number(raw);
+        } else {
+          errors.push(`Số suất cho tiệc (${type}) phải từ 0 đến 10 (đang là ${raw}).`);
+        }
+      }
+    }
     return {
       line,
       values,
@@ -192,6 +244,7 @@ export function validateCoupleRows(rows: { line: number; values: string[] }[]): 
       defaulted: rawCount === "",
       errors,
       warnings,
+      receptionPeople,
     };
   });
 }

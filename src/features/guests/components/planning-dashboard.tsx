@@ -15,6 +15,8 @@ import {
   checkImportGuests,
   importGuests,
   listPlanningGuests,
+  listWeddingGuests,
+  toggleMemberReception,
   getPlanningCapacity,
   getPlanningGuest,
   listPlanningGroups,
@@ -24,10 +26,13 @@ import {
   type PlanningGuestUpdate,
   type PlanningImportCommit,
 } from "../api/planning.api";
+import { WeddingGuestTable } from "./wedding-guest-table";
+import { receptionLabels } from "@/features/weddings/api/reception.api";
 import Link from "next/link";
 import { Copy, ExternalLink, Pencil } from "lucide-react";
 import { PlanningGuestCreateForm } from "./planning-guest-create-form";
 import { GuestDetailDrawer } from "./guest-detail-drawer";
+import { listReceptions, receptionKeys } from "@/features/weddings/api/reception.api";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/language-context";
@@ -56,6 +61,9 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
   const [search, setSearch] = useState("");
   const [side, setSide] = useState("");
   const [groupId, setGroupId] = useState("");
+  const [receptionFilter, setReceptionFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [updatingGuestId, setUpdatingGuestId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [editingGuest, setEditingGuest] = useState(false);
   const [notice, setNotice] = useState("");
@@ -73,7 +81,28 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
     queryKey: ["guest-planning", weddingId, page, search, archivedOnly, side, groupId],
     queryFn: ({ signal }) =>
       listPlanningGuests(api, weddingId, page, search, signal, archivedOnly, { side, groupId }),
-    enabled: can("GUEST_VIEW") && !importing,
+    enabled: can("GUEST_VIEW") && !importing && archivedOnly,
+  });
+  const weddingList = useQuery({
+    queryKey: [
+      "guest-planning",
+      "wedding-guests",
+      weddingId,
+      page,
+      search,
+      side,
+      groupId,
+      receptionFilter,
+      statusFilter,
+    ],
+    queryFn: ({ signal }) =>
+      listWeddingGuests(api, weddingId, page, search, signal, {
+        side,
+        groupId,
+        receptionId: receptionFilter || undefined,
+        status: statusFilter || undefined,
+      }),
+    enabled: can("GUEST_VIEW") && !importing && !archivedOnly,
   });
   const detail = useQuery({
     queryKey: ["guest-planning-detail", weddingId, selected, archivedOnly],
@@ -247,6 +276,11 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
       createAttempt.current = { serialized, key: crypto.randomUUID() };
     createGuest.mutate({ input, key: createAttempt.current.key });
   }
+  const receptionsQuery = useQuery({
+    queryKey: receptionKeys.list(weddingId),
+    queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
+  });
+  const activeReceptions = (receptionsQuery.data ?? []).filter((r) => r.status === "ACTIVE");
   async function save(body: PlanningImportCommit) {
     const serialized = JSON.stringify(body);
     if (attempt.current?.serialized !== serialized)
@@ -267,9 +301,12 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
   if (importing)
     return (
       <CoupleImport
+        receptions={activeReceptions}
         onClose={() => setImporting(false)}
         onImport={save}
-        onCheck={(rows, decisions) => checkImportGuests(api, weddingId, rows, decisions)}
+        onCheck={(rows, decisions, rowAllocations, defaultReceptionIds) =>
+          checkImportGuests(api, weddingId, rows, decisions, rowAllocations, defaultReceptionIds)
+        }
       />
     );
   return (
@@ -414,28 +451,157 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
                 ))}
               </select>
             </label>
-            {list.data && (
-              <p className="pb-3 text-sm text-muted-foreground sm:col-span-2 lg:col-span-1 lg:text-right">
-                {formatNumber(list.data.totalItems, language)}{" "}
-                {archivedOnly ? t("archivedCount") : t("recipientsCount")}
-              </p>
+            {!archivedOnly ? (
+              weddingList.data && (
+                <p className="pb-3 text-sm text-muted-foreground sm:col-span-2 lg:col-span-1 lg:text-right">
+                  {formatNumber(weddingList.data.totalItems, language)} khách mời ·{" "}
+                  {formatNumber(weddingList.data.summary.totalSlots, language)} suất
+                </p>
+              )
+            ) : (
+              list.data && (
+                <p className="pb-3 text-sm text-muted-foreground sm:col-span-2 lg:col-span-1 lg:text-right">
+                  {formatNumber(list.data.totalItems, language)} {t("archivedCount")}
+                </p>
+              )
             )}
           </div>
+          {!archivedOnly && (
+            <div className="grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,17rem)_1fr]">
+              <label className="grid gap-2 text-sm text-muted-foreground">
+                Tiệc
+                <select
+                  className="h-11 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground"
+                  value={receptionFilter}
+                  onChange={(e) => {
+                    setReceptionFilter(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">Tất cả tiệc</option>
+                  {activeReceptions.map((rec) => (
+                    <option key={rec.id} value={rec.id}>
+                      {rec.type !== "UNCLASSIFIED" ? receptionLabels[rec.type] : "Tiệc"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-2 text-sm text-muted-foreground">
+                Trạng thái RSVP
+                <select
+                  className="h-11 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground"
+                  value={statusFilter}
+                  onChange={(e) => {
+                    setStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">Tất cả trạng thái</option>
+                  <option value="ATTENDING">Có</option>
+                  <option value="PENDING">Chờ phản hồi</option>
+                  <option value="MAYBE">Phân vân</option>
+                  <option value="DECLINED">Không</option>
+                  <option value="UNALLOCATED">Chưa mời tiệc nào</option>
+                </select>
+              </label>
+              {weddingList.data && (
+                <div className="flex flex-wrap items-center justify-end gap-2 pb-2 text-xs">
+                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-800">
+                    Có: {weddingList.data.summary.attendingCount}
+                  </span>
+                  <span className="rounded-full bg-sky-50 px-2.5 py-1 font-medium text-sky-800">
+                    Chờ: {weddingList.data.summary.pendingCount}
+                  </span>
+                  <span className="rounded-full bg-amber-50 px-2.5 py-1 font-medium text-amber-800">
+                    Phân vân: {weddingList.data.summary.maybeCount}
+                  </span>
+                  <span className="rounded-full bg-red-50 px-2.5 py-1 font-medium text-red-700">
+                    Không: {weddingList.data.summary.declinedCount}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
           {groups.isError && (
             <p role="alert" className="text-sm text-destructive">
               {t("groupsUnavailable")}
             </p>
           )}
-          {list.isPending && <p role="status">{t("loadingList")}</p>}
-          {list.isError && (
-            <div role="alert">
-              {t("listLoadFailed")}{" "}
-              <Button variant="outline" onClick={() => void list.refetch()}>
-                {t("retry")}
-              </Button>
-            </div>
+          {!archivedOnly ? (
+            <>
+              {weddingList.isPending && <p role="status">{t("loadingList")}</p>}
+              {weddingList.isError && (
+                <div role="alert">
+                  {t("listLoadFailed")}{" "}
+                  <Button variant="outline" onClick={() => void weddingList.refetch()}>
+                    {t("retry")}
+                  </Button>
+                </div>
+              )}
+              {weddingList.data && (
+                <>
+                  {!weddingList.data.items.length ? (
+                    <p>{t("noMatches")}</p>
+                  ) : (
+                    <WeddingGuestTable
+                      items={weddingList.data.items}
+                      receptions={activeReceptions}
+                      updatingGuestId={updatingGuestId}
+                      onCopyLink={(path) => void copyInvitation(path)}
+                      onToggleMemberReception={async (
+                        weddingGuestId: string,
+                        memberKey: string,
+                        receptionId: string,
+                        invited: boolean,
+                        attendanceStatus?: "ATTENDING" | "MAYBE" | "DECLINED" | "PENDING",
+                      ) => {
+                        setUpdatingGuestId(weddingGuestId);
+                        try {
+                          await toggleMemberReception(
+                            api,
+                            weddingId,
+                            weddingGuestId,
+                            memberKey,
+                            receptionId,
+                            invited,
+                            attendanceStatus,
+                          );
+                          await Promise.all([
+                            cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
+                            cache.invalidateQueries({ queryKey: ["guest-planning", "wedding-guests", weddingId] }),
+                            cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
+                          ]);
+                          setNotice("Đã cập nhật phân bổ thành viên.");
+                        } catch (error) {
+                          setNotice(
+                            sharedGuestQuotaError(error, language) ??
+                              (error instanceof ApiError
+                                ? error.message
+                                : "Không cập nhật được phân bổ thành viên."),
+                          );
+                        } finally {
+                          setUpdatingGuestId(null);
+                        }
+                      }}
+                    />
+                  )}
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              {list.isPending && <p role="status">{t("loadingList")}</p>}
+              {list.isError && (
+                <div role="alert">
+                  {t("listLoadFailed")}{" "}
+                  <Button variant="outline" onClick={() => void list.refetch()}>
+                    {t("retry")}
+                  </Button>
+                </div>
+              )}
+            </>
           )}
-          {list.data && (
+          {archivedOnly && list.data && (
             <>
               {!list.data.items.length && <p>{t("noMatches")}</p>}
               {!!list.data.items.length && (

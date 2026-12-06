@@ -17,8 +17,10 @@ import {
   type PlanningImportCommit,
   type PlanningImportDecision,
   type PlanningImportPreview,
+  type PlanningImportReceptionAllocation,
   type PlanningImportResult,
 } from "../api/planning.api";
+import { receptionLabels, type Reception } from "@/features/weddings/api/reception.api";
 import { importActions, importSummary, type ImportActions } from "../utils/planning-import-review";
 import { PlanningImportReview } from "./planning-import-review";
 
@@ -58,6 +60,7 @@ const importGuide = [
 ];
 
 export function CoupleImport({
+  receptions = [],
   onClose,
   onImport,
   onCheck,
@@ -66,11 +69,14 @@ export function CoupleImport({
   initialRows,
   initialFilename,
 }: {
+  receptions?: Reception[];
   onClose: () => void;
   onImport?: (input: PlanningImportCommit) => Promise<PlanningImportResult>;
   onCheck?: (
     rows: CoupleRow[],
     decisions?: PlanningImportDecision[],
+    rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
+    defaultReceptionIds?: string[],
   ) => Promise<PlanningImportPreview>;
   weddingTitle?: string;
   isMock?: boolean;
@@ -103,6 +109,37 @@ export function CoupleImport({
   const [failedCheck, setFailedCheck] = useState<string | null>(null);
   const [actions, setActions] = useState<ImportActions>({});
   const [updates, setUpdates] = useState<Record<number, PlanningImportDecision>>({});
+  const [defaultReceptionIds, setDefaultReceptionIds] = useState<string[]>(() =>
+    receptions[0] ? [receptions[0].id] : [],
+  );
+  const [rowAllocations, setRowAllocations] = useState<
+    Record<number, PlanningImportReceptionAllocation[]>
+  >(() =>
+    initialRows
+      ? buildRowAllocations(
+        initialRows,
+        receptions[0] ? [receptions[0].id] : [],
+      )
+      : {},
+  );
+  const buildRowAllocations = (sourceRows: CoupleRow[], defaults: string[]) => {
+    const next: Record<number, PlanningImportReceptionAllocation[]> = {};
+    for (const row of sourceRows) {
+      const list: PlanningImportReceptionAllocation[] = [];
+      for (const rec of receptions) {
+        const override =
+          rec.type !== "UNCLASSIFIED" ? row.receptionPeople?.[rec.type] : undefined;
+        if (override !== undefined) {
+          if (override !== null && override > 0)
+            list.push({ receptionId: rec.id, expectedPeople: override });
+        } else if (defaults.includes(rec.id)) {
+          list.push({ receptionId: rec.id, expectedPeople: row.expected ?? 1 });
+        }
+      }
+      next[row.line] = list;
+    }
+    return next;
+  };
   const [completed, setCompleted] = useState<PlanningImportResult | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const submitted = useRef<PlanningImportCommit | null>(null);
@@ -156,6 +193,8 @@ export function CoupleImport({
           }
           return action ? [{ rowNumber: row.line, action }] : [];
         }),
+        rowAllocations,
+        defaultReceptionIds,
       );
       if (latestSignature.current !== source) return;
       const next = importActions(value);
@@ -169,9 +208,9 @@ export function CoupleImport({
           if (
             previousCheck.current.rowValues[row.rowNumber] === rowValues[row.rowNumber] &&
             JSON.stringify(row) ===
-              JSON.stringify(
-                previousCheck.current.value.rows.find((old) => old.rowNumber === row.rowNumber),
-              ) &&
+            JSON.stringify(
+              previousCheck.current.value.rows.find((old) => old.rowNumber === row.rowNumber),
+            ) &&
             action
           )
             next[row.rowNumber] = action;
@@ -235,7 +274,7 @@ export function CoupleImport({
       )
         return;
       submitted.current = {
-        ...importBody(activeRows),
+        ...importBody(activeRows, rowAllocations, defaultReceptionIds),
         previewToken: preview.previewToken,
         decisions: activeRows.flatMap((row) => {
           const action = actions[row.line];
@@ -252,8 +291,9 @@ export function CoupleImport({
     setError("");
     setServerErrors({});
     try {
-      setCompleted(await onImport(submitted.current));
+      await onImport(submitted.current);
       setUncertain(false);
+      onClose();
     } catch (e) {
       const issues: Record<number, string[]> = {};
       if (e instanceof ApiError)
@@ -280,13 +320,13 @@ export function CoupleImport({
       }
       setError(
         sharedGuestQuotaError(e, language) ??
-          (Object.keys(issues).length
-            ? t("errors.savedNone")
-            : e instanceof ApiError && e.status === 409
-              ? "Danh sách hoặc quota đã đổi. Kiểm tra lại ngay bên dưới; file và lựa chọn vẫn được giữ."
-              : e instanceof ApiError && e.status === 403
-                ? "Bạn không còn đủ quyền hoặc quota để import. Kiểm tra quyền và kiểm tra lại danh sách."
-                : t("errors.retry")),
+        (Object.keys(issues).length
+          ? t("errors.savedNone")
+          : e instanceof ApiError && e.status === 409
+            ? "Danh sách hoặc quota đã đổi. Kiểm tra lại ngay bên dưới; file và lựa chọn vẫn được giữ."
+            : e instanceof ApiError && e.status === 403
+              ? "Bạn không còn đủ quyền hoặc quota để import. Kiểm tra quyền và kiểm tra lại danh sách."
+              : t("errors.retry")),
       );
     } finally {
       setSaving(false);
@@ -319,6 +359,7 @@ export function CoupleImport({
       const data = await readCoupleFile(file);
       if (id !== request.current) return;
       setRows(data);
+      setRowAllocations(buildRowAllocations(data, defaultReceptionIds));
     } catch {
       if (id === request.current) setError(t("errors.readFile"));
     } finally {
@@ -361,7 +402,7 @@ export function CoupleImport({
   };
   const translatedSide = (value: string) =>
     ({ "Nhà gái": t("enums.bride"), "Nhà trai": t("enums.groom"), Chung: t("enums.shared") })[
-      value
+    value
     ] ?? value;
   if (completed)
     return (
@@ -445,6 +486,23 @@ export function CoupleImport({
           preview={preview}
           actions={actions}
           updates={updates}
+          receptions={receptions}
+          rowAllocations={rowAllocations}
+          defaultReceptionIds={defaultReceptionIds}
+          onChangeRowAllocation={(line, receptionId, expectedPeople) => {
+            setRowAllocations((prev) => {
+              const current = prev[line] ?? [];
+              const filtered = current.filter((a) => a.receptionId !== receptionId);
+              if (expectedPeople !== null && expectedPeople >= 1) {
+                filtered.push({ receptionId, expectedPeople: Math.min(10, expectedPeople) });
+              }
+              return { ...prev, [line]: filtered };
+            });
+          }}
+          onApplyDefaultReceptions={(nextDefaults) => {
+            setDefaultReceptionIds(nextDefaults);
+            if (rows) setRowAllocations(buildRowAllocations(rows, nextDefaults));
+          }}
           onUpdate={async (decision) => {
             if (!onCheck) return ["Không thể kiểm tra thay đổi lúc này."];
             const nextUpdates = { ...updates, [decision.rowNumber]: decision };
@@ -577,6 +635,46 @@ export function CoupleImport({
       <header className="space-y-3">
         <h1 className="font-serif text-3xl sm:text-4xl">Nhập khách mời</h1>
       </header>
+      {receptions.length > 0 && (
+        <section className="space-y-3 rounded-2xl border bg-card p-5 sm:p-6">
+          <div>
+            <h2 className="text-base font-semibold">Mặc định mời khách vào những tiệc nào?</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Sử dụng cột Tổng người dự kiến trong Excel cho mỗi tiệc được chọn. Nếu file có cột
+              riêng (ExpectedPeople_NhaTrai, ExpectedPeople_NhaGai, ExpectedPeople_TiecChung), giá
+              trị từng dòng sẽ được ưu tiên.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {receptions.map((rec) => {
+              const checked = defaultReceptionIds.includes(rec.id);
+              const label =
+                rec.type !== "UNCLASSIFIED" ? receptionLabels[rec.type] : "Tiệc mặc định";
+              return (
+                <label
+                  key={rec.id}
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium transition-colors ${checked
+                    ? "border-primary bg-primary/5 text-primary"
+                    : "border-border bg-background text-foreground"
+                    }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => {
+                      const next = e.target.checked
+                        ? [...defaultReceptionIds, rec.id]
+                        : defaultReceptionIds.filter((id) => id !== rec.id);
+                      setDefaultReceptionIds(next);
+                    }}
+                  />
+                  <span>Tiệc {label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </section>
+      )}
       <div className="grid gap-5 lg:grid-cols-2">
         <section
           className="space-y-5 rounded-2xl border bg-card p-6 sm:p-8"
@@ -774,11 +872,11 @@ export function CoupleImport({
                                   rows.map((r) =>
                                     r.line === row.line
                                       ? {
-                                          ...r,
-                                          values: r.values.map((value, index) =>
-                                            index === 4 ? event.target.value : value,
-                                          ),
-                                        }
+                                        ...r,
+                                        values: r.values.map((value, index) =>
+                                          index === 4 ? event.target.value : value,
+                                        ),
+                                      }
                                       : r,
                                   ),
                                 ),
@@ -806,11 +904,11 @@ export function CoupleImport({
                                   rows.map((r) =>
                                     r.line === row.line
                                       ? {
-                                          ...r,
-                                          values: r.values.map((v, index) =>
-                                            index === i ? e.target.value : v,
-                                          ),
-                                        }
+                                        ...r,
+                                        values: r.values.map((v, index) =>
+                                          index === i ? e.target.value : v,
+                                        ),
+                                      }
                                       : r,
                                   ),
                                 ),
@@ -882,11 +980,11 @@ export function CoupleImport({
                 busy ||
                 (onImport
                   ? !canCheck ||
-                    !preview?.previewToken ||
-                    !!preview.errors.length ||
-                    !summary ||
-                    !!summary.unresolved ||
-                    summary.overQuota
+                  !preview?.previewToken ||
+                  !!preview.errors.length ||
+                  !summary ||
+                  !!summary.unresolved ||
+                  summary.overQuota
                   : !valid.length || total > 500)
               }
               onClick={() => (onImport ? void submit() : setSeating(true))}
