@@ -12,12 +12,16 @@ export function PlanningImportDuplicate({
   row,
   check,
   onUpdate,
+  onAllocate,
+  allocationError,
   onCreate,
   onSkip,
 }: {
   row: CoupleRow;
   check: PlanningImportPreview["rows"][number];
   onUpdate: () => void;
+  onAllocate?: (targetId: string) => void;
+  allocationError?: string;
   onCreate: () => void;
   onSkip: () => void;
 }) {
@@ -52,6 +56,33 @@ export function PlanningImportDuplicate({
   ];
   return (
     <div className="mt-3.5 space-y-4 rounded-xl border border-amber-100 bg-[#fffaf0] p-4 text-xs text-amber-950">
+      {onAllocate &&
+        context.candidates
+          .filter(({ match }) => match.guestId)
+          .map(({ match }) => (
+            <Button
+              key={match.guestId}
+              type="button"
+              variant="outline"
+              onClick={() => {
+                if (match.guestId) onAllocate(match.guestId);
+              }}
+            >
+              Dùng nhóm {match.recipientName}
+              {match.guest?.phone ? ` · ${match.guest.phone}` : ""}
+            </Button>
+          ))}
+      {onAllocate && (
+        <p>
+          Chỉ chọn khi đã xác nhận đây là cùng nhóm. Giữ danh tính và thông tin liên hệ đã có, phân
+          bổ theo các tiệc đã chọn.
+        </p>
+      )}
+      {allocationError && (
+        <p role="alert" className="text-red-700">
+          {allocationError}
+        </p>
+      )}
       <div className="space-y-1.5">
         {context.candidates.map(({ match, message }) => (
           <p key={match.guestId ?? `row-${match.sourceRowNumber}`} className="font-medium">

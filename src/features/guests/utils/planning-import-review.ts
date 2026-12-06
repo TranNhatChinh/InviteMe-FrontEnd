@@ -104,7 +104,7 @@ export function importRowStatus(
   )
     return "ERROR";
   if (!checked) return "PENDING";
-  if (actions[row.line] === "UPDATE") return "UPDATE";
+  if (actions[row.line] === "UPDATE" || actions[row.line] === "ALLOCATE_EXISTING") return "UPDATE";
   if (checked.status === "NEED_DECISION" && actions[row.line] !== "CREATE_SEPARATE")
     return "DECISION";
   if (checked.status !== "NEW" || row.warnings.length) return "WARNING";
@@ -130,7 +130,8 @@ export function matchesImportFilter(
 ) {
   if (filter === "ALL") return true;
   if (filter === "READY") return status === "VALID" || status === "WARNING" || status === "UPDATE";
-  if (filter === "UPDATE") return status !== "SKIPPED" && action === "UPDATE";
+  if (filter === "UPDATE")
+    return status !== "SKIPPED" && (action === "UPDATE" || action === "ALLOCATE_EXISTING");
   if (filter === "WARNING") return status !== "SKIPPED" && hasWarnings;
   return status === filter;
 }
@@ -161,11 +162,15 @@ export function importSummary(
   const places =
     selected.reduce((sum, row) => sum + (row.expected ?? 1), 0) +
     (preview.updates ?? [])
-      .filter((x) => actions[x.rowNumber] === "UPDATE")
+      .filter(
+        (x) => actions[x.rowNumber] === "UPDATE" || actions[x.rowNumber] === "ALLOCATE_EXISTING",
+      )
       .reduce((sum, x) => sum + x.placeDelta, 0);
   return {
     created: selected.length,
-    updated: rows.filter((row) => actions[row.line] === "UPDATE").length,
+    updated: rows.filter(
+      (row) => actions[row.line] === "UPDATE" || actions[row.line] === "ALLOCATE_EXISTING",
+    ).length,
     skipped: rows.filter((row) => actions[row.line] === "SKIP").length,
     unresolved: preview.rows.filter((row) => !actions[row.rowNumber]).length,
     places,

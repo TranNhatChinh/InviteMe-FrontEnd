@@ -120,6 +120,7 @@ export const importPreviewSchema = z.object({
         fields: z.array(z.string()),
         noChange: z.boolean(),
         placeDelta: z.number(),
+        receptionDeltas: z.record(z.string(), z.number()).nullable().optional(),
         errors: z.array(issue),
         warnings: z.array(issue),
       }),
@@ -162,7 +163,7 @@ export type PlanningImportPreview = Omit<z.infer<typeof importPreviewSchema>, "u
 };
 export type PlanningImportDecision = {
   rowNumber: number;
-  action: "SKIP" | "CREATE_SEPARATE" | "UPDATE";
+  action: "SKIP" | "CREATE_SEPARATE" | "UPDATE" | "ALLOCATE_EXISTING";
   targetGuestId?: string;
   expectedVersion?: number;
   selectedFields?: string[];
@@ -279,7 +280,7 @@ export function importBody(
   if (rows.some((row) => row.errors.length))
     throw new Error("Sửa hoặc loại các dòng lỗi trước khi kiểm tra.");
   return {
-    defaultReceptionIds,
+    ...(defaultReceptionIds ? { defaultReceptionIds } : {}),
     rows: rows.map((r) => ({
       rowNumber: r.line,
       recipientName: r.values[0],
@@ -297,7 +298,7 @@ export function importBody(
       phone: r.values[5] || null,
       email: r.values[7] || null,
       note: r.values[6] || null,
-      receptionAllocations: rowAllocations?.[r.line],
+      ...(rowAllocations?.[r.line] ? { receptionAllocations: rowAllocations[r.line] } : {}),
     })),
   };
 }
@@ -565,4 +566,18 @@ export function resolveImportTask(api: ApiClient, id: string, taskId: string, re
     `${path(id)}/imports/tasks/${encodeURIComponent(taskId)}?resolved=${resolved}`,
     { method: "PUT", schema: z.unknown() },
   );
+}
+
+export function createPartyMember(
+  api: ApiClient,
+  weddingId: string,
+  partyId: string,
+  fullName: string,
+  requestId: string,
+) {
+  return api.request(`/weddings/${weddingId}/guest-planning/wedding-guests/${partyId}/members`, {
+    method: "POST",
+    body: { fullName, requestId },
+    schema: z.object({ id: z.uuid(), partyId: z.uuid(), fullName: z.string() }),
+  });
 }

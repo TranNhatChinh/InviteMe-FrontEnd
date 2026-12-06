@@ -20,7 +20,7 @@ import {
   type PlanningImportReceptionAllocation,
   type PlanningImportResult,
 } from "../api/planning.api";
-import { receptionLabels, type Reception } from "@/features/weddings/api/reception.api";
+import { receptionLabels, type Reception } from "@/shared/api/receptions";
 import { importActions, importSummary, type ImportActions } from "../utils/planning-import-review";
 import { PlanningImportReview } from "./planning-import-review";
 
@@ -37,11 +37,15 @@ const rowMessageKeys: Record<string, string> = {
   "Dòng cần đủ 8 ô, kể cả ô để trống.": "rowCells",
 };
 const importGuide = [
-  ["Tên người nhận", "Bắt buộc, tối đa 150 ký tự.", "Nguyễn Văn An"],
+  [
+    "Tên người nhận",
+    "Người đại diện của một lời mời riêng. Mỗi dòng tạo một nhóm, không tự gộp theo họ tên hay Nhóm khách.",
+    "Nguyễn Văn An",
+  ],
   ["Danh xưng", "Không bắt buộc, tối đa 50 ký tự.", "Bác, Cô, Anh, Chị"],
   [
     "Tổng người dự kiến",
-    "Số nguyên từ 1–10, tính cả người nhận và người đi cùng. Để trống dùng 1.",
+    "Số suất giữ cho nhóm, tính cả người nhận. Chưa cần biết tên người đi cùng; các suất trống vẫn xếp bàn được. Từ 1–10, để trống dùng 1.",
     "Gia đình 4 người nhập 4",
   ],
   ["Phía khách mời", "Nhà gái, Nhà trai hoặc Chung. Để trống là Chưa xác định.", "Nhà gái"],
@@ -112,23 +116,12 @@ export function CoupleImport({
   const [defaultReceptionIds, setDefaultReceptionIds] = useState<string[]>(() =>
     receptions[0] ? [receptions[0].id] : [],
   );
-  const [rowAllocations, setRowAllocations] = useState<
-    Record<number, PlanningImportReceptionAllocation[]>
-  >(() =>
-    initialRows
-      ? buildRowAllocations(
-        initialRows,
-        receptions[0] ? [receptions[0].id] : [],
-      )
-      : {},
-  );
   const buildRowAllocations = (sourceRows: CoupleRow[], defaults: string[]) => {
     const next: Record<number, PlanningImportReceptionAllocation[]> = {};
     for (const row of sourceRows) {
       const list: PlanningImportReceptionAllocation[] = [];
       for (const rec of receptions) {
-        const override =
-          rec.type !== "UNCLASSIFIED" ? row.receptionPeople?.[rec.type] : undefined;
+        const override = rec.type !== "UNCLASSIFIED" ? row.receptionPeople?.[rec.type] : undefined;
         if (override !== undefined) {
           if (override !== null && override > 0)
             list.push({ receptionId: rec.id, expectedPeople: override });
@@ -140,7 +133,12 @@ export function CoupleImport({
     }
     return next;
   };
-  const [completed, setCompleted] = useState<PlanningImportResult | null>(null);
+  const [rowAllocations, setRowAllocations] = useState<
+    Record<number, PlanningImportReceptionAllocation[]>
+  >(() =>
+    initialRows ? buildRowAllocations(initialRows, receptions[0] ? [receptions[0].id] : []) : {},
+  );
+  const [completed] = useState<PlanningImportResult | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const submitted = useRef<PlanningImportCommit | null>(null);
   const activeRows = rows?.filter((row) => !excluded.has(row.line)) ?? [];
@@ -148,8 +146,12 @@ export function CoupleImport({
   const signatureFor = (nextActions: typeof actions, nextUpdates: typeof updates) =>
     JSON.stringify({
       rows: activeRows.map((row) => ({ line: row.line, values: row.values })),
+      allocations: rowAllocations,
+      defaultReceptionIds,
       decisions: activeRows.map((row) =>
-        nextActions[row.line] === "UPDATE" ? nextUpdates[row.line] : nextActions[row.line],
+        nextActions[row.line] === "UPDATE" || nextActions[row.line] === "ALLOCATE_EXISTING"
+          ? nextUpdates[row.line]
+          : nextActions[row.line],
       ),
     });
   const signature = signatureFor(actions, updates);
@@ -187,7 +189,7 @@ export function CoupleImport({
         checkRows,
         checkRows.flatMap((row): PlanningImportDecision[] => {
           const action = actions[row.line];
-          if (action === "UPDATE") {
+          if (action === "UPDATE" || action === "ALLOCATE_EXISTING") {
             const decision = updates[row.line];
             return decision ? [decision] : [];
           }
@@ -208,9 +210,9 @@ export function CoupleImport({
           if (
             previousCheck.current.rowValues[row.rowNumber] === rowValues[row.rowNumber] &&
             JSON.stringify(row) ===
-            JSON.stringify(
-              previousCheck.current.value.rows.find((old) => old.rowNumber === row.rowNumber),
-            ) &&
+              JSON.stringify(
+                previousCheck.current.value.rows.find((old) => old.rowNumber === row.rowNumber),
+              ) &&
             action
           )
             next[row.rowNumber] = action;
@@ -278,7 +280,7 @@ export function CoupleImport({
         previewToken: preview.previewToken,
         decisions: activeRows.flatMap((row) => {
           const action = actions[row.line];
-          if (action === "UPDATE") {
+          if (action === "UPDATE" || action === "ALLOCATE_EXISTING") {
             const decision = updates[row.line];
             return decision ? [decision] : [];
           }
@@ -320,13 +322,13 @@ export function CoupleImport({
       }
       setError(
         sharedGuestQuotaError(e, language) ??
-        (Object.keys(issues).length
-          ? t("errors.savedNone")
-          : e instanceof ApiError && e.status === 409
-            ? "Danh sách hoặc quota đã đổi. Kiểm tra lại ngay bên dưới; file và lựa chọn vẫn được giữ."
-            : e instanceof ApiError && e.status === 403
-              ? "Bạn không còn đủ quyền hoặc quota để import. Kiểm tra quyền và kiểm tra lại danh sách."
-              : t("errors.retry")),
+          (Object.keys(issues).length
+            ? t("errors.savedNone")
+            : e instanceof ApiError && e.status === 409
+              ? "Danh sách hoặc quota đã đổi. Kiểm tra lại ngay bên dưới; file và lựa chọn vẫn được giữ."
+              : e instanceof ApiError && e.status === 403
+                ? "Bạn không còn đủ quyền hoặc quota để import. Kiểm tra quyền và kiểm tra lại danh sách."
+                : t("errors.retry")),
       );
     } finally {
       setSaving(false);
@@ -402,7 +404,7 @@ export function CoupleImport({
   };
   const translatedSide = (value: string) =>
     ({ "Nhà gái": t("enums.bride"), "Nhà trai": t("enums.groom"), Chung: t("enums.shared") })[
-    value
+      value
     ] ?? value;
   if (completed)
     return (
@@ -506,16 +508,16 @@ export function CoupleImport({
           onUpdate={async (decision) => {
             if (!onCheck) return ["Không thể kiểm tra thay đổi lúc này."];
             const nextUpdates = { ...updates, [decision.rowNumber]: decision };
-            const nextActions = { ...actions, [decision.rowNumber]: "UPDATE" as const };
+            const nextActions = { ...actions, [decision.rowNumber]: decision.action };
             const decisions = checkRows.flatMap((row): PlanningImportDecision[] => {
               const action = nextActions[row.line];
-              if (action === "UPDATE") {
+              if (action === "UPDATE" || action === "ALLOCATE_EXISTING") {
                 const update = nextUpdates[row.line];
                 return update ? [update] : [];
               }
               return action ? [{ rowNumber: row.line, action }] : [];
             });
-            const value = await onCheck(checkRows, decisions);
+            const value = await onCheck(checkRows, decisions, rowAllocations, defaultReceptionIds);
             if (latestSignature.current !== signature)
               return ["Danh sách đã thay đổi. Vui lòng thử lại."];
             const errors = value.errors
@@ -653,10 +655,11 @@ export function CoupleImport({
               return (
                 <label
                   key={rec.id}
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium transition-colors ${checked
-                    ? "border-primary bg-primary/5 text-primary"
-                    : "border-border bg-background text-foreground"
-                    }`}
+                  className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium transition-colors ${
+                    checked
+                      ? "border-primary bg-primary/5 text-primary"
+                      : "border-border bg-background text-foreground"
+                  }`}
                 >
                   <input
                     type="checkbox"
@@ -872,11 +875,11 @@ export function CoupleImport({
                                   rows.map((r) =>
                                     r.line === row.line
                                       ? {
-                                        ...r,
-                                        values: r.values.map((value, index) =>
-                                          index === 4 ? event.target.value : value,
-                                        ),
-                                      }
+                                          ...r,
+                                          values: r.values.map((value, index) =>
+                                            index === 4 ? event.target.value : value,
+                                          ),
+                                        }
                                       : r,
                                   ),
                                 ),
@@ -904,11 +907,11 @@ export function CoupleImport({
                                   rows.map((r) =>
                                     r.line === row.line
                                       ? {
-                                        ...r,
-                                        values: r.values.map((v, index) =>
-                                          index === i ? e.target.value : v,
-                                        ),
-                                      }
+                                          ...r,
+                                          values: r.values.map((v, index) =>
+                                            index === i ? e.target.value : v,
+                                          ),
+                                        }
                                       : r,
                                   ),
                                 ),
@@ -980,11 +983,11 @@ export function CoupleImport({
                 busy ||
                 (onImport
                   ? !canCheck ||
-                  !preview?.previewToken ||
-                  !!preview.errors.length ||
-                  !summary ||
-                  !!summary.unresolved ||
-                  summary.overQuota
+                    !preview?.previewToken ||
+                    !!preview.errors.length ||
+                    !summary ||
+                    !!summary.unresolved ||
+                    summary.overQuota
                   : !valid.length || total > 500)
               }
               onClick={() => (onImport ? void submit() : setSeating(true))}

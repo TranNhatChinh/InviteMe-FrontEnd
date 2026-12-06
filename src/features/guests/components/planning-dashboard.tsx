@@ -17,6 +17,7 @@ import {
   listPlanningGuests,
   listWeddingGuests,
   toggleMemberReception,
+  createPartyMember,
   getPlanningCapacity,
   getPlanningGuest,
   listPlanningGroups,
@@ -27,12 +28,12 @@ import {
   type PlanningImportCommit,
 } from "../api/planning.api";
 import { WeddingGuestTable } from "./wedding-guest-table";
-import { receptionLabels } from "@/features/weddings/api/reception.api";
+import { receptionLabels } from "@/shared/api/receptions";
 import Link from "next/link";
 import { Copy, ExternalLink, Pencil } from "lucide-react";
 import { PlanningGuestCreateForm } from "./planning-guest-create-form";
 import { GuestDetailDrawer } from "./guest-detail-drawer";
-import { listReceptions, receptionKeys } from "@/features/weddings/api/reception.api";
+import { listReceptions, receptionKeys } from "@/shared/api/receptions";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/language-context";
@@ -451,20 +452,18 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
                 ))}
               </select>
             </label>
-            {!archivedOnly ? (
-              weddingList.data && (
-                <p className="pb-3 text-sm text-muted-foreground sm:col-span-2 lg:col-span-1 lg:text-right">
-                  {formatNumber(weddingList.data.totalItems, language)} khách mời ·{" "}
-                  {formatNumber(weddingList.data.summary.totalSlots, language)} suất
-                </p>
-              )
-            ) : (
-              list.data && (
-                <p className="pb-3 text-sm text-muted-foreground sm:col-span-2 lg:col-span-1 lg:text-right">
-                  {formatNumber(list.data.totalItems, language)} {t("archivedCount")}
-                </p>
-              )
-            )}
+            {!archivedOnly
+              ? weddingList.data && (
+                  <p className="pb-3 text-sm text-muted-foreground sm:col-span-2 lg:col-span-1 lg:text-right">
+                    {formatNumber(weddingList.data.totalItems, language)} khách mời ·{" "}
+                    {formatNumber(weddingList.data.summary.totalSlots, language)} suất
+                  </p>
+                )
+              : list.data && (
+                  <p className="pb-3 text-sm text-muted-foreground sm:col-span-2 lg:col-span-1 lg:text-right">
+                    {formatNumber(list.data.totalItems, language)} {t("archivedCount")}
+                  </p>
+                )}
           </div>
           {!archivedOnly && (
             <div className="grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,17rem)_1fr]">
@@ -547,6 +546,16 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
                       items={weddingList.data.items}
                       receptions={activeReceptions}
                       updatingGuestId={updatingGuestId}
+                      onAddMember={
+                        can("GUEST_EDIT") && groups.data?.isWeddingWide
+                          ? async (partyId, fullName, requestId) => {
+                              await createPartyMember(api, weddingId, partyId, fullName, requestId);
+                              await cache.invalidateQueries({
+                                queryKey: ["guest-planning", "wedding-guests", weddingId],
+                              });
+                            }
+                          : undefined
+                      }
                       onCopyLink={(path) => void copyInvitation(path)}
                       onToggleMemberReception={async (
                         weddingGuestId: string,
@@ -568,7 +577,9 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
                           );
                           await Promise.all([
                             cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
-                            cache.invalidateQueries({ queryKey: ["guest-planning", "wedding-guests", weddingId] }),
+                            cache.invalidateQueries({
+                              queryKey: ["guest-planning", "wedding-guests", weddingId],
+                            }),
                             cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
                           ]);
                           setNotice("Đã cập nhật phân bổ thành viên.");

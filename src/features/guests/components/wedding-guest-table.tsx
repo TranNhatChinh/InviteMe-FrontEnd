@@ -2,13 +2,10 @@
 
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Copy, Mail, Phone, User } from "lucide-react";
-import type { Reception } from "@/features/weddings/api/reception.api";
-import { receptionLabels } from "@/features/weddings/api/reception.api";
-import {
-  groupLabels,
-  sideLabels,
-  type WeddingGuestRow,
-} from "../api/planning.api";
+import type { Reception } from "@/shared/api/receptions";
+import { receptionLabels } from "@/shared/api/receptions";
+import { groupLabels, sideLabels, type WeddingGuestRow } from "../api/planning.api";
+import { PartyMemberForm } from "./party-member-form";
 import { cn } from "@/shared/lib/utils";
 
 const receptionDotColor: Record<string, string> = {
@@ -119,6 +116,7 @@ export function WeddingGuestTable({
   onCopyLink,
   onToggleMemberReception,
   updatingGuestId,
+  onAddMember,
 }: {
   items: WeddingGuestRow[];
   receptions: Reception[];
@@ -131,6 +129,7 @@ export function WeddingGuestTable({
     attendanceStatus?: "ATTENDING" | "MAYBE" | "DECLINED" | "PENDING",
   ) => Promise<void>;
   updatingGuestId: string | null;
+  onAddMember?: (partyId: string, fullName: string, requestId: string) => Promise<void>;
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [openMenu, setOpenMenu] = useState<{
@@ -161,7 +160,10 @@ export function WeddingGuestTable({
               <th key={rec.id} className="px-3 py-3 text-center">
                 <span className="inline-flex items-center gap-1.5">
                   <span
-                    className={cn("size-2 rounded-full", receptionDotColor[rec.type] ?? "bg-stone-400")}
+                    className={cn(
+                      "size-2 rounded-full",
+                      receptionDotColor[rec.type] ?? "bg-stone-400",
+                    )}
                   />
                   <span>{receptionTitle(rec.type)}</span>
                 </span>
@@ -194,7 +196,11 @@ export function WeddingGuestTable({
                       onClick={() => toggleExpand(guest.id)}
                       className="inline-flex size-6 items-center justify-center rounded-md text-stone-500 hover:bg-stone-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
                     >
-                      {isExpanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                      {isExpanded ? (
+                        <ChevronDown className="size-4" />
+                      ) : (
+                        <ChevronRight className="size-4" />
+                      )}
                     </button>
                   </td>
                   <td className="px-3 py-3.5">
@@ -209,10 +215,20 @@ export function WeddingGuestTable({
                   <td className="px-3 py-3.5 text-center">
                     <div className="flex items-center justify-center gap-2 text-stone-400">
                       <span title={guest.phone ?? "Chưa có SĐT"}>
-                        <Phone className={cn("size-3.5", guest.phone ? "text-stone-700" : "text-stone-300")} />
+                        <Phone
+                          className={cn(
+                            "size-3.5",
+                            guest.phone ? "text-stone-700" : "text-stone-300",
+                          )}
+                        />
                       </span>
                       <span title={guest.email ?? "Chưa có Email"}>
-                        <Mail className={cn("size-3.5", guest.email ? "text-stone-700" : "text-stone-300")} />
+                        <Mail
+                          className={cn(
+                            "size-3.5",
+                            guest.email ? "text-stone-700" : "text-stone-300",
+                          )}
+                        />
                       </span>
                     </div>
                     {firstLink ? (
@@ -259,9 +275,17 @@ export function WeddingGuestTable({
                       <div className="rounded-xl border border-stone-200 bg-white p-4">
                         <div className="mb-3 flex items-center justify-between">
                           <h3 className="text-xs font-semibold text-stone-900">
-                            Danh sách thành viên ({guest.members.length})
+                            Thành viên đã biết (
+                            {guest.members.filter((m) => m.role !== "UNASSIGNED").length})
                           </h3>
                         </div>
+                        {onAddMember && (
+                          <PartyMemberForm
+                            onAdd={(fullName, requestId) =>
+                              onAddMember(guest.id, fullName, requestId)
+                            }
+                          />
+                        )}
                         {guest.members.length === 0 ? (
                           <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs text-stone-500">
                             <span>Khách chưa được mời vào tiệc nào.</span>
@@ -312,7 +336,11 @@ export function WeddingGuestTable({
                                           : "bg-stone-100 text-stone-600",
                                       )}
                                     >
-                                      {member.role === "PRIMARY" ? "Đại diện" : "Người đi kèm"}
+                                      {member.role === "PRIMARY"
+                                        ? "Đại diện"
+                                        : member.role === "UNASSIGNED"
+                                          ? "Suất chưa có tên"
+                                          : "Thành viên"}
                                     </span>
                                   </td>
                                   {receptions.map((rec) => {
@@ -345,9 +373,15 @@ export function WeddingGuestTable({
                                             pill.cls,
                                           )}
                                         >
-                                          {pill.dot && <span className={cn("size-1.5 rounded-full", pill.dot)} />}
+                                          {pill.dot && (
+                                            <span
+                                              className={cn("size-1.5 rounded-full", pill.dot)}
+                                            />
+                                          )}
                                           <span>{pill.label}</span>
-                                          {isInvited && <ChevronDown className="size-3 opacity-60" />}
+                                          {isInvited && (
+                                            <ChevronDown className="size-3 opacity-60" />
+                                          )}
                                         </button>
 
                                         {isMenuOpen && (
@@ -395,10 +429,16 @@ export function WeddingGuestTable({
                                                     }}
                                                     className={cn(
                                                       "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-stone-100",
-                                                      memberStatus === val && "font-semibold bg-stone-50",
+                                                      memberStatus === val &&
+                                                        "font-semibold bg-stone-50",
                                                     )}
                                                   >
-                                                    <span className={cn("size-1.5 rounded-full", dotCls)} />
+                                                    <span
+                                                      className={cn(
+                                                        "size-1.5 rounded-full",
+                                                        dotCls,
+                                                      )}
+                                                    />
                                                     <span>{text}</span>
                                                   </button>
                                                 ))}
