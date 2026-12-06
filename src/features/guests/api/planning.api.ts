@@ -472,6 +472,7 @@ export const weddingGuestReceptionStatusSchema = z.object({
   unnamedConfirmed: z.number().default(0),
   version: z.number().default(0),
   lockedSeparately: z.boolean().default(false),
+  declinedPartySize: z.number().default(0),
 });
 export const weddingGuestMemberSchema = z.object({
   key: z.string(),
@@ -507,6 +508,11 @@ export const weddingGuestListSummarySchema = z.object({
   maybeCount: z.number(),
   declinedCount: z.number(),
   pendingCount: z.number(),
+  incompleteRsvpParties: z.number().default(0),
+  incompleteRsvpSlots: z.number().default(0),
+  uniqueAttendingGuests: z.number().default(0),
+  filteredSlots: z.number().default(0),
+  archivedParties: z.number().default(0),
 });
 export const weddingGuestListPageSchema = z.object({
   summary: weddingGuestListSummarySchema,

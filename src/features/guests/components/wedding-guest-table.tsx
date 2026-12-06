@@ -13,6 +13,7 @@ export function WeddingGuestTable({
   onManage,
   onReceptionSelect,
   search = "",
+  statusFilter = "",
 }: {
   items: WeddingGuestRow[];
   receptions: Reception[];
@@ -20,6 +21,7 @@ export function WeddingGuestTable({
   onManage: (guest: WeddingGuestRow, receptionId?: string) => void;
   onReceptionSelect?: (id: string) => void;
   search?: string;
+  statusFilter?: string;
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
@@ -85,6 +87,26 @@ export function WeddingGuestTable({
                         {sideLabels[party.side as keyof typeof sideLabels] ?? party.side} ·{" "}
                         {groupLabels[party.group]}
                       </p>
+                      {statusFilter === "INCOMPLETE_RSVP" && (
+                        <p className="mt-1 pl-6 text-xs font-medium text-sky-700">
+                          Chưa phản hồi:{" "}
+                          {party.receptions
+                            .filter(
+                              (r) =>
+                                r.planningGuestId &&
+                                (r.phase === "OPEN" ||
+                                  r.phase === "LOCKED" ||
+                                  r.phase === "EXPIRED") &&
+                                (r.rsvpStatus === null || r.rsvpStatus === "PENDING"),
+                            )
+                            .map(
+                              (r) =>
+                                receptionLabels[r.receptionType as keyof typeof receptionLabels] ??
+                                r.receptionType,
+                            )
+                            .join(", ")}
+                        </p>
+                      )}
                     </td>
                     {receptions.map((rec) => {
                       const info = party.receptions.find((r) => r.receptionId === rec.id);

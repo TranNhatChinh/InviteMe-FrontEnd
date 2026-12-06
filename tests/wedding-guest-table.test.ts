@@ -3,7 +3,11 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { WeddingGuestTable } from "../src/features/guests/components/wedding-guest-table";
-import { weddingGuestRowSchema } from "../src/features/guests/api/planning.api";
+import { GuestSummaryCards } from "../src/features/guests/components/guest-summary-cards";
+import {
+  weddingGuestListSummarySchema,
+  weddingGuestRowSchema,
+} from "../src/features/guests/api/planning.api";
 import { receptionSchema } from "../src/shared/api/receptions";
 
 test("guest matrix renders reception phase, unselected guests and one anonymous capacity row", () => {
@@ -71,4 +75,38 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
   assert.match(html, /2 suất/);
   assert.doesNotMatch(html, /Người đi kèm dự kiến/);
   assert.doesNotMatch(html, /<select/);
+});
+
+test("summary cards render slot stats, progress bar, distinct incomplete RSVP and active filter state", () => {
+  const summary = weddingGuestListSummarySchema.parse({
+    namedGuests: 12,
+    totalGuests: 6,
+    totalInvitations: 8,
+    totalSlots: 16,
+    totalConfirmed: 7,
+    attendingCount: 7,
+    maybeCount: 1,
+    declinedCount: 2,
+    pendingCount: 2,
+    incompleteRsvpParties: 2,
+    incompleteRsvpSlots: 8,
+    uniqueAttendingGuests: 5,
+  });
+  const html = renderToStaticMarkup(
+    createElement(GuestSummaryCards, {
+      summary,
+      receptionFilter: "",
+      statusFilter: "ATTENDING",
+      onToggleStatus() {},
+    }),
+  );
+  assert.match(html, /6 nhóm khách · 12 khách có tên · 16 suất đã cấp/);
+  assert.match(html, /7 lượt sẽ đi \(5 cá nhân duy nhất\)/);
+  assert.match(html, /7 \/ 16/);
+  assert.match(html, /44% suất đã xác nhận đi/);
+  assert.match(html, /2 nhóm/);
+  assert.match(html, /8 suất thuộc các tiệc chưa phản hồi/);
+  assert.match(html, /1 người/);
+  assert.match(html, /2 người/);
+  assert.match(html, /aria-pressed="true"/);
 });

@@ -2,7 +2,6 @@ export const receptionSections = [
   "guests",
   "rsvp",
   "waitlist",
-  "invitations",
   "studio",
   "invitation-templates",
   "seating",

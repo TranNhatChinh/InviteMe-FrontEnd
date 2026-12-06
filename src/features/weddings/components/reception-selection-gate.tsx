@@ -43,7 +43,7 @@ export function ReceptionSelectionGate({
     receptionSections.find((item) => path.startsWith(`${item}/`));
   // The wedding-wide invitations route contains its own reception picker.
   // Let it render so "Choose another reception" can switch out of the current scope.
-  if (!env.multiReception || !section || section === "invitations") return children;
+  if (!env.multiReception || !section) return children;
   return (
     <section data-reception-screen className="space-y-6">
       <header className="flex items-start gap-3">

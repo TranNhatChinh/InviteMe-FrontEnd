@@ -6,6 +6,7 @@ import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { useRuntime } from "@/core/config/runtime";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
+import { Search, X } from "lucide-react";
 import { PlanningImportTasks } from "./planning-import-tasks";
 import { CoupleImport } from "./couple-import";
 import {
@@ -30,6 +31,7 @@ import {
 import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control";
 import { PartyManagementDrawer } from "./party-management-drawer";
 import { WeddingGuestTable } from "./wedding-guest-table";
+import { GuestSummaryCards } from "./guest-summary-cards";
 import { receptionLabels } from "@/shared/api/receptions";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -436,21 +438,6 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
           )}
         </div>
       )}
-      {!archivedOnly && weddingList.data && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[
-            ["Nhóm mời", weddingList.data.summary.totalGuests],
-            ["Khách có tên", weddingList.data.summary.namedGuests],
-            ["Suất đã cấp", weddingList.data.summary.totalSlots],
-            ["Lượt sẽ đi", weddingList.data.summary.totalConfirmed],
-          ].map(([label, value]) => (
-            <div key={label} className="rounded-2xl border bg-card p-4">
-              <p className="text-2xl font-semibold tabular-nums">{value}</p>
-              <p className="mt-1 text-xs text-muted-foreground">{label}</p>
-            </div>
-          ))}
-        </div>
-      )}
       {!archivedOnly && activeReceptions.length > 0 && (
         <ReceptionRsvpControl
           weddingId={weddingId}
@@ -464,6 +451,17 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
           onChanged={() => {
             void cache.invalidateQueries({ queryKey: ["guest-planning"] });
             void cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
+          }}
+        />
+      )}
+      {!archivedOnly && weddingList.data && (
+        <GuestSummaryCards
+          summary={weddingList.data.summary}
+          receptionFilter={receptionFilter}
+          statusFilter={statusFilter}
+          onToggleStatus={(nextStatus) => {
+            setStatusFilter(nextStatus);
+            setPage(1);
           }}
         />
       )}
@@ -491,116 +489,158 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
         <p>{t("noViewPermission")}</p>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2" role="group" aria-label={t("filterStatus")}>
-            <Button
-              type="button"
-              variant={!archivedOnly ? "default" : "outline"}
-              aria-pressed={!archivedOnly}
-              onClick={() => {
-                setArchivedOnly(false);
-                setSelected(null);
-                setEditingGuest(false);
-                setPage(1);
-              }}
-            >
-              {t("active")}
-            </Button>
-            <Button
-              type="button"
-              variant={archivedOnly ? "default" : "outline"}
-              aria-pressed={archivedOnly}
-              onClick={() => {
-                setArchivedOnly(true);
-                setSelected(null);
-                setEditingGuest(false);
-                setPage(1);
-              }}
-            >
-              {t("archived")}
-            </Button>
-          </div>
-          <input
-            aria-label={t("searchRecipient")}
-            placeholder={t("searchPlaceholder")}
-            className="w-full rounded-lg border p-3"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-          <div className="grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,17rem)_1fr]">
-            <label className="grid gap-2 text-sm text-muted-foreground">
-              {t("side")}
-              <select
-                className="h-11 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground"
-                value={side}
-                onChange={(event) => {
-                  setSide(event.target.value);
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("filterStatus")}>
+              <button
+                type="button"
+                aria-pressed={!archivedOnly}
+                onClick={() => {
+                  setArchivedOnly(false);
+                  setSelected(null);
+                  setEditingGuest(false);
                   setPage(1);
                 }}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                  !archivedOnly
+                    ? "bg-muted font-semibold text-foreground shadow-2xs"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                }`}
               >
-                <option value="">{t("allSides")}</option>
-                {Object.entries(sideLabels).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {t(`sideValues.${value}`, { defaultValue: label })}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-2 text-sm text-muted-foreground">
-              {t("group")}
-              <select
-                className="h-11 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground"
-                value={groupId}
-                onChange={(event) => {
-                  setGroupId(event.target.value);
+                {t("active")} ({formatNumber(weddingList.data?.summary.totalGuests ?? 0, language)})
+              </button>
+              <button
+                type="button"
+                aria-pressed={archivedOnly}
+                onClick={() => {
+                  setArchivedOnly(true);
+                  setSelected(null);
+                  setEditingGuest(false);
                   setPage(1);
                 }}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                  archivedOnly
+                    ? "bg-muted font-semibold text-foreground shadow-2xs"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                }`}
               >
-                <option value="">{t("allGroups")}</option>
-                {(groups.data?.items ?? []).map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!archivedOnly
-              ? weddingList.data && (
-                  <p className="pb-3 text-sm text-muted-foreground sm:col-span-2 lg:col-span-1 lg:text-right">
-                    {formatNumber(weddingList.data.totalItems, language)} nhóm mời ·{" "}
-                    {formatNumber(weddingList.data.summary.totalSlots, language)} suất
-                  </p>
-                )
-              : list.data && (
-                  <p className="pb-3 text-sm text-muted-foreground sm:col-span-2 lg:col-span-1 lg:text-right">
-                    {formatNumber(list.data.totalItems, language)} {t("archivedCount")}
-                  </p>
+                {t("archived")} (
+                {formatNumber(
+                  archivedOnly
+                    ? (list.data?.totalItems ?? 0)
+                    : (weddingList.data?.summary.archivedParties ?? 0),
+                  language,
                 )}
-          </div>
-          {!archivedOnly && (
-            <div className="grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,17rem)_1fr]">
-              <label className="grid gap-2 text-sm text-muted-foreground">
-                Trạng thái RSVP
-                <select
-                  className="h-11 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground"
-                  value={statusFilter}
+                )
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+              <div className="relative flex-1 min-w-[220px]">
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <input
+                  aria-label={t("searchRecipient")}
+                  placeholder="Tìm tên nhóm hoặc thành viên..."
+                  className="h-10 w-full rounded-full border border-border bg-card pl-10 pr-4 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
+                  value={search}
                   onChange={(e) => {
-                    setStatusFilter(e.target.value);
+                    setSearch(e.target.value);
                     setPage(1);
                   }}
-                >
-                  <option value="">Tất cả trạng thái</option>
-                  <option value="ATTENDING">Có</option>
-                  <option value="PENDING">Chờ phản hồi</option>
-                  <option value="MAYBE">Phân vân</option>
-                  <option value="DECLINED">Không</option>
-                  <option value="UNALLOCATED">Chưa mời tiệc nào</option>
-                </select>
-              </label>
+                />
+              </div>
+              {!archivedOnly && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label={t("side")}
+                    className="h-10 rounded-full border border-border bg-card px-3.5 text-sm text-foreground outline-none transition focus:border-primary/50"
+                    value={side}
+                    onChange={(event) => {
+                      setSide(event.target.value);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="">Tất cả hai bên</option>
+                    {Object.entries(sideLabels).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {t(`sideValues.${value}`, { defaultValue: label })}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={t("group")}
+                    className="h-10 rounded-full border border-border bg-card px-3.5 text-sm text-foreground outline-none transition focus:border-primary/50"
+                    value={groupId}
+                    onChange={(event) => {
+                      setGroupId(event.target.value);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="">Tất cả nhóm</option>
+                    {(groups.data?.items ?? []).map((group) => (
+                      <option key={group.id} value={group.id}>
+                        {group.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="Trạng thái RSVP"
+                    className="h-10 rounded-full border border-border bg-card px-3.5 text-sm text-foreground outline-none transition focus:border-primary/50"
+                    value={statusFilter}
+                    onChange={(e) => {
+                      setStatusFilter(e.target.value);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="ATTENDING">Xác nhận tham dự</option>
+                    <option value="INCOMPLETE_RSVP">Chưa hoàn tất RSVP</option>
+                    <option value="MAYBE">Phân vân</option>
+                    <option value="DECLINED">Không tham dự</option>
+                    <option value="PENDING">Chờ phản hồi</option>
+                    <option value="UNALLOCATED">Chưa mời tiệc nào</option>
+                  </select>
+                </div>
+              )}
             </div>
-          )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              {!archivedOnly
+                ? weddingList.data && (
+                    <p>
+                      Hiển thị{" "}
+                      <span className="font-medium text-foreground">
+                        {formatNumber(weddingList.data.totalItems, language)}/
+                        {formatNumber(weddingList.data.summary.totalGuests, language)} nhóm
+                      </span>{" "}
+                      · {formatNumber(weddingList.data.summary.filteredSlots, language)} suất
+                    </p>
+                  )
+                : list.data && (
+                    <p>
+                      {formatNumber(list.data.totalItems, language)} {t("archivedCount")}
+                    </p>
+                  )}
+              {!archivedOnly && Boolean(search || side || groupId || statusFilter) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setSide("");
+                    setGroupId("");
+                    setStatusFilter("");
+                    setPage(1);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                  <span>Xóa bộ lọc</span>
+                </button>
+              )}
+            </div>
+          </div>
           {groups.isError && (
             <p role="alert" className="text-sm text-destructive">
               {t("groupsUnavailable")}
@@ -632,6 +672,7 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
                         setPage(1);
                       }}
                       search={search}
+                      statusFilter={statusFilter}
                       onManage={(party, receptionId) => {
                         setManagingReceptionId(receptionId);
                         setManaging(party);
