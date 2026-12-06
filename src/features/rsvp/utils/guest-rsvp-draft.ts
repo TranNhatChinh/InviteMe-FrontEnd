@@ -9,7 +9,7 @@ export type DraftPerson = {
 };
 
 export function responsePeople(rsvp: Rsvp): DraftPerson[] {
-  if (rsvp.response?.attendees?.length)
+  if (rsvp.response?.attendees != null)
     return rsvp.response.attendees.map((p) => ({
       ...p,
       fullName: p.fullName ?? "",

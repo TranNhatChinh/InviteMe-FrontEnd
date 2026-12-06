@@ -1,11 +1,13 @@
-import { RSVP_MAX_PARTY_SIZE, type RsvpDecision, type RsvpHub } from "../api/rsvp.api";
+import { type RsvpDecision, type RsvpHub } from "../api/rsvp.api";
 type RsvpHubReception = RsvpHub["receptions"][number];
-export type MemberDecision = RsvpDecision | "NOT_REGISTERED";
+export type MemberDecision = RsvpDecision | "NOT_REGISTERED" | "PENDING";
 export interface WizardMember {
   /** Shared identity across receptions (used for companions). */
   memberIdentityId: string | null;
   fullName: string;
   isPrimary: boolean;
+  isPersisted: boolean;
+  duplicateConfirmedName?: string;
   /** Existing participantId mapped by planningGuestId (when already persisted). */
   participantIdByGuest: Record<string, string | null>;
 }
@@ -38,6 +40,7 @@ export function buildInitialWizardState(
         .flatMap((r) => r.rsvp.participants)
         .find((p) => p.role === "PRIMARY" && p.fullName.trim())?.fullName ?? recipientDisplayName,
     isPrimary: true,
+    isPersisted: Boolean(leaderGuestId),
     participantIdByGuest: {},
   };
 
@@ -45,6 +48,7 @@ export function buildInitialWizardState(
     const primary = rec.rsvp.participants.find((p) => p.role === "PRIMARY");
     primaryMember.participantIdByGuest[rec.planningGuestId] = primary?.id ?? null;
     primaryMember.memberIdentityId ??= primary?.memberIdentityId ?? null;
+    primaryMember.isPersisted = Boolean(primaryMember.memberIdentityId);
   }
 
   const members: WizardMember[] = [primaryMember];
@@ -63,6 +67,7 @@ export function buildInitialWizardState(
           memberIdentityId: comp.memberIdentityId ?? newIdentityId(),
           fullName: comp.fullName,
           isPrimary: false,
+          isPersisted: Boolean(comp.memberIdentityId),
           participantIdByGuest: { [rec.planningGuestId]: comp.id },
         });
       } else {
@@ -78,64 +83,43 @@ export function buildInitialWizardState(
   }
 
   for (const person of knownMembers) {
-    if (companionIndexByKey.has(person.memberIdentityId)) continue;
+    if (
+      person.memberIdentityId === primaryMember.memberIdentityId ||
+      companionIndexByKey.has(person.memberIdentityId)
+    )
+      continue;
     companionIndexByKey.set(person.memberIdentityId, members.length);
     members.push({
       memberIdentityId: person.memberIdentityId,
       fullName: person.fullName,
       isPrimary: false,
+      isPersisted: true,
       participantIdByGuest: {},
     });
   }
 
-  // Ensure at least max(expectedPeople) slots are pre-populated so Step 1 shows Người đi cùng 1, 2...
-  const maxExpected = Math.max(1, ...receptions.map((r) => r.rsvp.maxPeople || 1));
-  while (members.length < maxExpected && members.length < RSVP_MAX_PARTY_SIZE) {
-    members.push({
-      memberIdentityId: newIdentityId(),
-      fullName: "",
-      isPrimary: false,
-      participantIdByGuest: {},
-    });
-  }
-
-  // Build per-reception decision array aligned with `members`
   const decisions: Record<string, MemberDecision[]> = {};
   for (const rec of receptions) {
-    const existingPrimary = rec.rsvp.participants.find((p) => p.role === "PRIMARY");
-    const recResponded = Boolean(rec.rsvp.rsvpId || rec.rsvp.pendingRequest);
-    const defaultPrimary: MemberDecision =
-      existingPrimary?.attendanceStatus === "MAYBE" ||
-      existingPrimary?.attendanceStatus === "DECLINED" ||
-      existingPrimary?.attendanceStatus === "ATTENDING"
-        ? existingPrimary.attendanceStatus
-        : !existingPrimary && (recResponded || leaderGuestId !== null)
-          ? "NOT_REGISTERED"
-          : rec.rsvp.status === "DECLINED"
-            ? "DECLINED"
-            : rec.rsvp.status === "MAYBE"
-              ? "MAYBE"
-              : "ATTENDING";
-
-    decisions[rec.planningGuestId] = members.map((m, idx) => {
-      if (idx === 0) return defaultPrimary;
-      const matchedId = m.participantIdByGuest[rec.planningGuestId];
-      const matchedPart = matchedId
-        ? rec.rsvp.participants.find((p) => p.id === matchedId)
-        : undefined;
-      if (
-        matchedPart &&
-        (matchedPart.attendanceStatus === "ATTENDING" ||
-          matchedPart.attendanceStatus === "MAYBE" ||
-          matchedPart.attendanceStatus === "DECLINED")
-      ) {
-        return matchedPart.attendanceStatus;
+    const receipt = rec.rsvp.response?.attendees;
+    decisions[rec.planningGuestId] = members.map((member) => {
+      const slotId = member.participantIdByGuest[rec.planningGuestId];
+      if (receipt != null) {
+        const answer = receipt.find((p) =>
+          member.isPersisted
+            ? p.memberIdentityId === member.memberIdentityId ||
+              (!p.memberIdentityId && slotId != null && p.participantId === slotId)
+            : slotId != null && p.participantId === slotId,
+        );
+        if (answer?.participantId)
+          member.participantIdByGuest[rec.planningGuestId] = answer.participantId;
+        return answer?.decision ?? "NOT_REGISTERED";
       }
-      if (matchedPart && !recResponded) return "ATTENDING";
-      if (Object.values(m.participantIdByGuest).some(Boolean) && !matchedPart)
-        return "NOT_REGISTERED";
-      if (recResponded || m.fullName.trim()) return "NOT_REGISTERED";
-      return idx < rec.rsvp.maxPeople ? "ATTENDING" : "NOT_REGISTERED";
+      const participant = rec.rsvp.participants.find((p) => p.id === slotId);
+      if (!participant) return "NOT_REGISTERED";
+      const status = participant.attendanceStatus;
+      return status === "ATTENDING" || status === "MAYBE" || status === "DECLINED"
+        ? status
+        : "PENDING";
     });
   }
 
@@ -151,4 +135,22 @@ export function buildInitialWizardState(
       firstWithDietary?.rsvp.response?.dietaryNote ?? firstWithDietary?.rsvp.dietaryNote ?? "",
     note: firstWithNote?.rsvp.response?.note ?? firstWithNote?.rsvp.note ?? "",
   };
+}
+
+// Names are suggestions only; IDs remain the identity key. Preserve accents.
+export function matchingMemberIndexes(members: WizardMember[], index: number): number[] {
+  const member = members[index];
+  if (!member || member.isPersisted) return [];
+  const name = normalizedMemberName(member.fullName);
+  if (!name) return [];
+  return members.flatMap((candidate, i) =>
+    i !== index &&
+    (candidate.isPersisted || i < index) &&
+    normalizedMemberName(candidate.fullName) === name
+      ? [i]
+      : [],
+  );
+}
+export function normalizedMemberName(name: string): string {
+  return name.normalize("NFC").trim().replace(/\s+/g, " ").toLocaleLowerCase("vi");
 }

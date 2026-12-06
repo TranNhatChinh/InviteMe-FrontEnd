@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { RsvpHub } from "../src/features/rsvp/api/rsvp.api";
-import { buildInitialWizardState } from "../src/features/rsvp/utils/rsvp-wizard-state";
+import {
+  buildInitialWizardState,
+  matchingMemberIndexes,
+  normalizedMemberName,
+  type WizardMember,
+} from "../src/features/rsvp/utils/rsvp-wizard-state";
 
 type Reception = RsvpHub["receptions"][number];
 function reception(id: string, people: Array<[string, string | null, string, string]>): Reception {
@@ -41,7 +46,7 @@ test("wizard joins receptions by real identity while retaining distinct people w
   assert.equal(state.members[0]?.fullName, "An");
   assert.deepEqual(state.members[1]?.participantIdByGuest, { groom: "g2", bride: "b2" });
   assert.equal(state.decisions.groom?.[2], "NOT_REGISTERED");
-  assert.equal(state.decisions.bride?.[2], "ATTENDING");
+  assert.equal(state.decisions.bride?.[2], "PENDING");
 });
 
 test("wizard does not infer anonymous people across receptions or invite an absent leader", () => {
@@ -71,4 +76,60 @@ test("known unallocated members remain available without consuming a reception r
   );
   assert.equal(state.members[1]?.memberIdentityId, "mai");
   assert.equal(state.decisions.groom?.[1], "NOT_REGISTERED");
+  assert.equal(state.members[1]?.isPersisted, true);
+});
+
+test("reserved anonymous capacity does not create draft Guest identities", () => {
+  const rec = reception("groom", [["g1", "an", "An", "PRIMARY"]]);
+  rec.rsvp.maxPeople = 4;
+  const state = buildInitialWizardState([rec], "An", "an");
+  assert.equal(state.members.length, 1);
+  assert.equal(state.members[0]?.isPersisted, true);
+  assert.equal(state.decisions.groom?.[0], "PENDING");
+});
+
+test("an explicit empty receipt reopens as no selection while keeping the entire saved roster", () => {
+  const rec = reception("groom", []);
+  rec.rsvp.response = { expectedVersion: 0, decision: "DECLINED", attendees: [] };
+  const state = buildInitialWizardState([rec], "An", "an", [
+    { memberIdentityId: "nhi", fullName: "Nhi", sourceReceptionType: "" },
+  ]);
+  assert.equal(state.members.length, 2);
+  assert.deepEqual(state.decisions.groom, ["NOT_REGISTERED", "NOT_REGISTERED"]);
+  assert.ok(state.members.every((person) => person.isPersisted));
+});
+
+test("pending extra people retain their submitted choices by Guest ID", () => {
+  const rec = reception("groom", [["g1", "an", "An", "PRIMARY"]]);
+  rec.rsvp.response = {
+    expectedVersion: 0,
+    decision: "ATTENDING",
+    attendees: [
+      { participantId: null, memberIdentityId: "nhi", fullName: "Nhi", decision: "MAYBE" },
+    ],
+  };
+  const state = buildInitialWizardState([rec], "An", "an", [
+    { memberIdentityId: "nhi", fullName: "Nhi", sourceReceptionType: "" },
+  ]);
+  assert.deepEqual(state.decisions.groom, ["NOT_REGISTERED", "MAYBE"]);
+});
+
+test("duplicate names suggest existing people without merging distinct identities or stripping accents", () => {
+  const saved: WizardMember = {
+    memberIdentityId: "one",
+    fullName: "Nhi",
+    isPrimary: false,
+    isPersisted: true,
+    participantIdByGuest: {},
+  };
+  const draft: WizardMember = {
+    ...saved,
+    memberIdentityId: "draft",
+    isPersisted: false,
+    fullName: "  NHI  ",
+  };
+  assert.deepEqual(matchingMemberIndexes([saved, draft], 1), [0]);
+  assert.deepEqual(matchingMemberIndexes([saved, draft], 0), []);
+  assert.equal(normalizedMemberName("  Nguyễn   An "), "nguyễn an");
+  assert.notEqual(normalizedMemberName("Nhi"), normalizedMemberName("Nhí"));
 });
