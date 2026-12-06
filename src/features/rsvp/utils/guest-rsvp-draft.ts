@@ -5,7 +5,7 @@ export type DraftPerson = {
   participantId: string | null;
   fullName: string;
   decision: RsvpDecision;
-  memberIdentityId?: string | null;
+  guestId?: string | null;
 };
 
 export function responsePeople(rsvp: Rsvp): DraftPerson[] {
@@ -13,9 +13,9 @@ export function responsePeople(rsvp: Rsvp): DraftPerson[] {
     return rsvp.response.attendees.map((p) => ({
       ...p,
       fullName: p.fullName ?? "",
-      memberIdentityId:
-        p.memberIdentityId ??
-        rsvp.participants?.find((person) => person.id === p.participantId)?.memberIdentityId ??
+      guestId:
+        p.guestId ??
+        rsvp.participants?.find((person) => person.id === p.participantId)?.guestId ??
         null,
     }));
   const source = rsvp.response;
@@ -31,7 +31,7 @@ export function responsePeople(rsvp: Rsvp): DraftPerson[] {
     const rawName = named?.fullName ?? person?.fullName ?? (index === 0 ? rsvp.recipientName : "");
     return {
       participantId: named?.participantId ?? person?.id ?? null,
-      memberIdentityId: person?.memberIdentityId ?? null,
+      guestId: person?.guestId ?? null,
       fullName:
         rawName.startsWith("KhÃ¡ch Ä‘i kÃ¨m ") || rawName.startsWith("Khách đi kèm ")
           ? ""
@@ -76,7 +76,7 @@ export function draftInput(
       participantId: p.participantId,
       fullName: p.fullName.trim() || null,
       decision: p.decision,
-      memberIdentityId: p.memberIdentityId ?? null,
+      guestId: p.guestId ?? null,
     })),
     note: note.trim(),
     dietaryNote: dietaryNote.trim(),

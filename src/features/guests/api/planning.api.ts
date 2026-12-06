@@ -457,7 +457,7 @@ export function restorePlanningGuest(
 export const weddingGuestReceptionStatusSchema = z.object({
   receptionId: z.string(),
   receptionType: z.string(),
-  planningGuestId: z.string().nullable(),
+  receptionInvitationId: z.string().nullable(),
   expectedPeople: z.number(),
   rsvpStatus: z.string().nullable(),
   confirmedPartySize: z.number(),

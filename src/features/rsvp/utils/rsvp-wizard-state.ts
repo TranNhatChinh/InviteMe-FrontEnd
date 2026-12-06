@@ -3,12 +3,12 @@ type RsvpHubReception = RsvpHub["receptions"][number];
 export type MemberDecision = RsvpDecision | "NOT_REGISTERED" | "PENDING";
 export interface WizardMember {
   /** Shared identity across receptions (used for companions). */
-  memberIdentityId: string | null;
+  guestId: string | null;
   fullName: string;
   isPrimary: boolean;
   isPersisted: boolean;
   duplicateConfirmedName?: string;
-  /** Existing participantId mapped by planningGuestId (when already persisted). */
+  /** Existing participantId mapped by receptionInvitationId (when already persisted). */
   participantIdByGuest: Record<string, string | null>;
 }
 
@@ -34,7 +34,7 @@ export function buildInitialWizardState(
   note: string;
 } {
   const primaryMember: WizardMember = {
-    memberIdentityId: leaderGuestId,
+    guestId: leaderGuestId,
     fullName:
       receptions
         .flatMap((r) => r.rsvp.participants)
@@ -46,34 +46,34 @@ export function buildInitialWizardState(
 
   for (const rec of receptions) {
     const primary = rec.rsvp.participants.find((p) => p.role === "PRIMARY");
-    primaryMember.participantIdByGuest[rec.planningGuestId] = primary?.id ?? null;
-    primaryMember.memberIdentityId ??= primary?.memberIdentityId ?? null;
-    primaryMember.isPersisted = Boolean(primaryMember.memberIdentityId);
+    primaryMember.participantIdByGuest[rec.receptionInvitationId] = primary?.id ?? null;
+    primaryMember.guestId ??= primary?.guestId ?? null;
+    primaryMember.isPersisted = Boolean(primaryMember.guestId);
   }
 
   const members: WizardMember[] = [primaryMember];
 
-  // Collect unique companions across receptions (preferring memberIdentityId)
+  // Collect unique companions across receptions (preferring guestId)
   const companionIndexByKey = new Map<string, number>();
   for (const rec of receptions) {
     const companions = rec.rsvp.participants.filter((p) => p.role !== "PRIMARY");
     companions.forEach((comp) => {
-      const key = comp.memberIdentityId ?? `slot:${rec.planningGuestId}:${comp.id}`;
+      const key = comp.guestId ?? `slot:${rec.receptionInvitationId}:${comp.id}`;
       let memberIdx = companionIndexByKey.get(key);
       if (memberIdx === undefined) {
         memberIdx = members.length;
         companionIndexByKey.set(key, memberIdx);
         members.push({
-          memberIdentityId: comp.memberIdentityId ?? newIdentityId(),
+          guestId: comp.guestId ?? newIdentityId(),
           fullName: comp.fullName,
           isPrimary: false,
-          isPersisted: Boolean(comp.memberIdentityId),
-          participantIdByGuest: { [rec.planningGuestId]: comp.id },
+          isPersisted: Boolean(comp.guestId),
+          participantIdByGuest: { [rec.receptionInvitationId]: comp.id },
         });
       } else {
         const existing = members[memberIdx];
         if (existing) {
-          existing.participantIdByGuest[rec.planningGuestId] = comp.id;
+          existing.participantIdByGuest[rec.receptionInvitationId] = comp.id;
           if (!existing.fullName.trim() && comp.fullName.trim()) {
             existing.fullName = comp.fullName;
           }
@@ -84,13 +84,13 @@ export function buildInitialWizardState(
 
   for (const person of knownMembers) {
     if (
-      person.memberIdentityId === primaryMember.memberIdentityId ||
-      companionIndexByKey.has(person.memberIdentityId)
+      person.guestId === primaryMember.guestId ||
+      companionIndexByKey.has(person.guestId)
     )
       continue;
-    companionIndexByKey.set(person.memberIdentityId, members.length);
+    companionIndexByKey.set(person.guestId, members.length);
     members.push({
-      memberIdentityId: person.memberIdentityId,
+      guestId: person.guestId,
       fullName: person.fullName,
       isPrimary: false,
       isPersisted: true,
@@ -101,17 +101,17 @@ export function buildInitialWizardState(
   const decisions: Record<string, MemberDecision[]> = {};
   for (const rec of receptions) {
     const receipt = rec.rsvp.response?.attendees;
-    decisions[rec.planningGuestId] = members.map((member) => {
-      const slotId = member.participantIdByGuest[rec.planningGuestId];
+    decisions[rec.receptionInvitationId] = members.map((member) => {
+      const slotId = member.participantIdByGuest[rec.receptionInvitationId];
       if (receipt != null) {
         const answer = receipt.find((p) =>
           member.isPersisted
-            ? p.memberIdentityId === member.memberIdentityId ||
-              (!p.memberIdentityId && slotId != null && p.participantId === slotId)
+            ? p.guestId === member.guestId ||
+              (!p.guestId && slotId != null && p.participantId === slotId)
             : slotId != null && p.participantId === slotId,
         );
         if (answer?.participantId)
-          member.participantIdByGuest[rec.planningGuestId] = answer.participantId;
+          member.participantIdByGuest[rec.receptionInvitationId] = answer.participantId;
         return answer?.decision ?? "NOT_REGISTERED";
       }
       const participant = rec.rsvp.participants.find((p) => p.id === slotId);

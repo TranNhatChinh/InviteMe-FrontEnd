@@ -164,7 +164,7 @@ export function PartyManagementDrawer({
     else load();
   }
   function lock(locked: boolean) {
-    const invitationId = info?.planningGuestId;
+    const invitationId = info?.receptionInvitationId;
     if (!editable() || !invitationId) return;
     if (!locked && (info.phase === "EXPIRED" || info.phase === "CLOSED")) {
       explain(
@@ -552,7 +552,7 @@ export function PartyManagementDrawer({
                               (guest.published &&
                                 Boolean(
                                   base.receptions.find((r) => r.receptionId === id)
-                                    ?.planningGuestId,
+                                    ?.receptionInvitationId,
                                 )),
                           )
                           .map(([receptionId, expectedPeople]) => ({
@@ -613,7 +613,7 @@ export function PartyManagementDrawer({
                 )}
               </div>
             )}
-            {info?.planningGuestId && info.phase !== "CLOSED" && (
+            {info?.receptionInvitationId && info.phase !== "CLOSED" && (
               <details className="rounded-xl border p-3">
                 <summary className="cursor-pointer text-sm">Tùy chọn riêng cho nhóm</summary>
                 <p className="my-2 text-xs text-muted-foreground">
@@ -689,14 +689,14 @@ export function PartyManagementDrawer({
               Không chọn chỉ gỡ người khỏi suất; số suất và chỗ bàn vẫn giữ nguyên. Không đi là phản
               hồi từ chối và vẫn giữ liên kết với suất.
             </p>
-            {canViewRsvp && info?.planningGuestId && (
+            {canViewRsvp && info?.receptionInvitationId && (
               <Button variant="outline" asChild>
                 <Link href={`/weddings/${weddingId}/receptions/${selectedReception}/rsvp`}>
                   Xem RSVP và duyệt yêu cầu thêm suất
                 </Link>
               </Button>
             )}
-            {canViewSeating && info?.planningGuestId && (
+            {canViewSeating && info?.receptionInvitationId && (
               <Button variant="outline" asChild>
                 <Link href={`/weddings/${weddingId}/receptions/${selectedReception}/seating`}>
                   Mở xếp bàn tiệc này

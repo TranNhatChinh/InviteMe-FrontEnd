@@ -44,7 +44,7 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
       {
         receptionId: recId,
         receptionType: "GROOM",
-        planningGuestId: "invitation",
+        receptionInvitationId: "invitation",
         expectedPeople: 4,
         rsvpStatus: "ATTENDING",
         confirmedPartySize: 1,

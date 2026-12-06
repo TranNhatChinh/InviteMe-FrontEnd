@@ -60,8 +60,8 @@ test("all declined and all maybe responses derive their counts correctly", () =>
 test("response identities follow slot IDs rather than array position or matching names", () => {
   const people = responsePeople({
     participants: [
-      { id: "slot-a", fullName: "Nhi", memberIdentityId: "person-a" },
-      { id: "slot-b", fullName: "Nhi", memberIdentityId: "person-b" },
+      { id: "slot-a", fullName: "Nhi", guestId: "person-a" },
+      { id: "slot-b", fullName: "Nhi", guestId: "person-b" },
     ],
     response: {
       attendees: [
@@ -70,8 +70,8 @@ test("response identities follow slot IDs rather than array position or matching
       ],
     },
   } as Rsvp);
-  assert.equal(people[0]?.memberIdentityId, "person-b");
-  assert.equal(people[1]?.memberIdentityId, null);
+  assert.equal(people[0]?.guestId, "person-b");
+  assert.equal(people[1]?.guestId, null);
 });
 
 test("an empty saved receipt stays empty when reopening instead of generating estimated people", () => {

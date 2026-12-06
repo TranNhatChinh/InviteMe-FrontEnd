@@ -11,13 +11,13 @@ import {
 type Reception = RsvpHub["receptions"][number];
 function reception(id: string, people: Array<[string, string | null, string, string]>): Reception {
   return {
-    planningGuestId: id,
+    receptionInvitationId: id,
     rsvp: {
       maxPeople: people.length,
       status: "PENDING",
       participants: people.map(([slot, person, name, role]) => ({
         id: slot,
-        memberIdentityId: person,
+        guestId: person,
         fullName: name,
         role,
         attendanceStatus: "PENDING",
@@ -72,9 +72,9 @@ test("known unallocated members remain available without consuming a reception r
     [reception("groom", [["g1", "an", "An", "PRIMARY"]])],
     "An",
     "an",
-    [{ memberIdentityId: "mai", fullName: "Mai", sourceReceptionType: "GROOM" }],
+    [{ guestId: "mai", fullName: "Mai", sourceReceptionType: "GROOM" }],
   );
-  assert.equal(state.members[1]?.memberIdentityId, "mai");
+  assert.equal(state.members[1]?.guestId, "mai");
   assert.equal(state.decisions.groom?.[1], "NOT_REGISTERED");
   assert.equal(state.members[1]?.isPersisted, true);
 });
@@ -92,7 +92,7 @@ test("an explicit empty receipt reopens as no selection while keeping the entire
   const rec = reception("groom", []);
   rec.rsvp.response = { expectedVersion: 0, decision: "DECLINED", attendees: [] };
   const state = buildInitialWizardState([rec], "An", "an", [
-    { memberIdentityId: "nhi", fullName: "Nhi", sourceReceptionType: "" },
+    { guestId: "nhi", fullName: "Nhi", sourceReceptionType: "" },
   ]);
   assert.equal(state.members.length, 2);
   assert.deepEqual(state.decisions.groom, ["NOT_REGISTERED", "NOT_REGISTERED"]);
@@ -105,18 +105,18 @@ test("pending extra people retain their submitted choices by Guest ID", () => {
     expectedVersion: 0,
     decision: "ATTENDING",
     attendees: [
-      { participantId: null, memberIdentityId: "nhi", fullName: "Nhi", decision: "MAYBE" },
+      { participantId: null, guestId: "nhi", fullName: "Nhi", decision: "MAYBE" },
     ],
   };
   const state = buildInitialWizardState([rec], "An", "an", [
-    { memberIdentityId: "nhi", fullName: "Nhi", sourceReceptionType: "" },
+    { guestId: "nhi", fullName: "Nhi", sourceReceptionType: "" },
   ]);
   assert.deepEqual(state.decisions.groom, ["NOT_REGISTERED", "MAYBE"]);
 });
 
 test("duplicate names suggest existing people without merging distinct identities or stripping accents", () => {
   const saved: WizardMember = {
-    memberIdentityId: "one",
+    guestId: "one",
     fullName: "Nhi",
     isPrimary: false,
     isPersisted: true,
@@ -124,7 +124,7 @@ test("duplicate names suggest existing people without merging distinct identitie
   };
   const draft: WizardMember = {
     ...saved,
-    memberIdentityId: "draft",
+    guestId: "draft",
     isPersisted: false,
     fullName: "  NHI  ",
   };

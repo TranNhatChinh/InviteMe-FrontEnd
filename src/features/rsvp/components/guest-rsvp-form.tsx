@@ -112,7 +112,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
       : fallbackRsvp
         ? [
             {
-              planningGuestId: fallbackRsvp.guestId,
+              receptionInvitationId: fallbackRsvp.guestId,
               receptionId: fallbackRsvp.guestId,
               receptionType: "JOINT",
               venueName: null,
@@ -158,7 +158,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
   function addCompanion() {
     if (members.length >= RSVP_MAX_PARTY_SIZE) return;
     const nextMember: WizardMember = {
-      memberIdentityId: newIdentityId(),
+      guestId: newIdentityId(),
       fullName: "",
       isPrimary: false,
       isPersisted: false,
@@ -168,8 +168,8 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     setDecisions((prev) => {
       const next: Record<string, MemberDecision[]> = {};
       for (const rec of receptions) {
-        const arr = prev[rec.planningGuestId] ?? [];
-        next[rec.planningGuestId] = [...arr, "NOT_REGISTERED"];
+        const arr = prev[rec.receptionInvitationId] ?? [];
+        next[rec.receptionInvitationId] = [...arr, "NOT_REGISTERED"];
       }
       return next;
     });
@@ -182,8 +182,8 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     setDecisions((prev) => {
       const next: Record<string, MemberDecision[]> = {};
       for (const rec of receptions) {
-        const arr = prev[rec.planningGuestId] ?? [];
-        next[rec.planningGuestId] = arr.filter((_, i) => i !== index);
+        const arr = prev[rec.receptionInvitationId] ?? [];
+        next[rec.receptionInvitationId] = arr.filter((_, i) => i !== index);
       }
       return next;
     });
@@ -211,11 +211,11 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     setError("");
     setStep(2);
   }
-  function setMemberDecision(planningGuestId: string, index: number, decision: MemberDecision) {
+  function setMemberDecision(receptionInvitationId: string, index: number, decision: MemberDecision) {
     setDecisions((prev) => {
-      const arr = [...(prev[planningGuestId] ?? members.map(() => "ATTENDING" as RsvpDecision))];
+      const arr = [...(prev[receptionInvitationId] ?? members.map(() => "ATTENDING" as RsvpDecision))];
       arr[index] = decision;
-      return { ...prev, [planningGuestId]: arr };
+      return { ...prev, [receptionInvitationId]: arr };
     });
   }
 
@@ -232,29 +232,29 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         setError("Chưa có tiệc mở nhận phản hồi hoặc các tiệc đã kết thúc.");
         return;
       }
-      if (responding.some((rec) => decisions[rec.planningGuestId]?.includes("PENDING"))) {
+      if (responding.some((rec) => decisions[rec.receptionInvitationId]?.includes("PENDING"))) {
         setError("Vui lòng chọn phản hồi cho những thành viên đang chờ xác nhận.");
         return;
       }
       let hasOverLimit = false;
       const knownIds = new Set(
         receptions.flatMap((r) =>
-          r.rsvp.participants.flatMap((p) => (p.memberIdentityId ? [p.memberIdentityId] : [])),
+          r.rsvp.participants.flatMap((p) => (p.guestId ? [p.guestId] : [])),
         ),
       );
-      for (const person of hub?.knownCompanions ?? []) knownIds.add(person.memberIdentityId);
+      for (const person of hub?.knownCompanions ?? []) knownIds.add(person.guestId);
       if (hub?.leaderGuestId) knownIds.add(hub.leaderGuestId);
       for (const id of persistedIdentityIds.current) knownIds.add(id);
       const identityIds = new Map<string, string>();
       const newMembers = members.filter(
-        (m) => m.memberIdentityId && !knownIds.has(m.memberIdentityId) && m.fullName.trim(),
+        (m) => m.guestId && !knownIds.has(m.guestId) && m.fullName.trim(),
       );
       const createdMembers = newMembers.length
         ? await createMyPartyMembers(
             api,
             token,
             newMembers.map((m) => ({
-              requestId: m.memberIdentityId as string,
+              requestId: m.guestId as string,
               fullName: m.fullName.trim(),
             })),
           )
@@ -265,27 +265,27 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         persistedIdentityIds.current.add(person.id);
       }
       for (const member of members)
-        if (member.memberIdentityId && knownIds.has(member.memberIdentityId))
-          identityIds.set(member.memberIdentityId, member.memberIdentityId);
+        if (member.guestId && knownIds.has(member.guestId))
+          identityIds.set(member.guestId, member.guestId);
       let workingMembers = members.map((member) => {
-        const id = member.memberIdentityId ? identityIds.get(member.memberIdentityId) : null;
-        return id ? { ...member, memberIdentityId: id, isPersisted: true } : member;
+        const id = member.guestId ? identityIds.get(member.guestId) : null;
+        return id ? { ...member, guestId: id, isPersisted: true } : member;
       });
       setMembers(workingMembers);
       for (const rec of responding) {
         const recDecisions =
-          decisions[rec.planningGuestId] ?? members.map(() => "ATTENDING" as RsvpDecision);
+          decisions[rec.receptionInvitationId] ?? members.map(() => "ATTENDING" as RsvpDecision);
 
         const attendeesPayload = workingMembers.flatMap((member, idx) => {
           const decision = recDecisions[idx] ?? "NOT_REGISTERED";
           if (decision === "NOT_REGISTERED" || decision === "PENDING") return [];
           return [
             {
-              participantId: member.participantIdByGuest[rec.planningGuestId] ?? null,
+              participantId: member.participantIdByGuest[rec.receptionInvitationId] ?? null,
               fullName: member.isPersisted ? null : member.fullName.trim() || null,
               decision,
-              memberIdentityId: member.memberIdentityId
-                ? (identityIds.get(member.memberIdentityId) ?? null)
+              guestId: member.guestId
+                ? (identityIds.get(member.guestId) ?? null)
                 : null,
             },
           ];
@@ -296,7 +296,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         const overallDecision: RsvpDecision =
           attendingCount > 0 ? "ATTENDING" : maybeCount > 0 ? "MAYBE" : "DECLINED";
 
-        const saved = savedResponses.current.get(rec.planningGuestId);
+        const saved = savedResponses.current.get(rec.receptionInvitationId);
         const currentRsvp = saved && saved.version > rec.rsvp.version ? saved : rec.rsvp;
         const input: GuestRsvpInput = {
           expectedVersion: currentRsvp.version,
@@ -312,10 +312,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
             ? await replaceMyRsvp(api, token, input)
             : await createMyRsvp(api, token, input)
           : currentRsvp.rsvpId
-            ? await replaceMyHubRsvp(api, token, rec.planningGuestId, input)
-            : await createMyHubRsvp(api, token, rec.planningGuestId, input);
+            ? await replaceMyHubRsvp(api, token, rec.receptionInvitationId, input)
+            : await createMyHubRsvp(api, token, rec.receptionInvitationId, input);
 
-        savedResponses.current.set(rec.planningGuestId, result.rsvp);
+        savedResponses.current.set(rec.receptionInvitationId, result.rsvp);
         const received = result.rsvp.response?.attendees ?? [];
         let responseIndex = 0;
         const updatedMembers = workingMembers.map((member, idx) => {
@@ -323,19 +323,19 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
           const receivedPerson =
             decision === "NOT_REGISTERED" ? undefined : received[responseIndex++];
           const personId =
-            receivedPerson?.memberIdentityId ??
-            (member.memberIdentityId ? identityIds.get(member.memberIdentityId) : null);
+            receivedPerson?.guestId ??
+            (member.guestId ? identityIds.get(member.guestId) : null);
           return {
             ...member,
-            memberIdentityId: personId ?? member.memberIdentityId,
+            guestId: personId ?? member.guestId,
             isPersisted: member.isPersisted || Boolean(personId),
             participantIdByGuest: {
               ...member.participantIdByGuest,
-              [rec.planningGuestId]:
+              [rec.receptionInvitationId]:
                 decision === "NOT_REGISTERED"
                   ? null
                   : (receivedPerson?.participantId ??
-                    member.participantIdByGuest[rec.planningGuestId] ??
+                    member.participantIdByGuest[rec.receptionInvitationId] ??
                     null),
             },
           };
@@ -429,7 +429,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         : "Chưa xác nhận";
               return (
                 <div
-                  key={rec.planningGuestId}
+                  key={rec.receptionInvitationId}
                   className="rounded-2xl border border-rose-100 bg-rose-50/30 p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
@@ -451,14 +451,14 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   <ul className="mt-3 divide-y divide-rose-100/70 border-t border-rose-100/70 pt-2 text-sm">
                     {initial.members.map((member, index) => (
                       <li
-                        key={member.memberIdentityId ?? index}
+                        key={member.guestId ?? index}
                         className="flex items-center justify-between gap-3 py-1.5 text-[#5e2333]"
                       >
                         <span>{member.fullName || "Suất chưa có tên"}</span>
                         <span className="text-xs text-[#8d616d]">
                           {
                             DECISION_LABELS[
-                              initial.decisions[rec.planningGuestId]?.[index] ?? "NOT_REGISTERED"
+                              initial.decisions[rec.receptionInvitationId]?.[index] ?? "NOT_REGISTERED"
                             ]
                           }
                         </span>
@@ -534,7 +534,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   const fieldError = step1Errors[idx];
                   const duplicates = matchingMemberIndexes(members, idx);
                   return (
-                    <div key={member.memberIdentityId ?? idx} className="space-y-1.5">
+                    <div key={member.guestId ?? idx} className="space-y-1.5">
                       <div className="flex items-center justify-between">
                         <label
                           htmlFor={`companion-${idx}`}
@@ -702,7 +702,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
               {/* Per-reception cards */}
               <div className="space-y-4">
                 {receptions.map((rec) => {
-                  const recDecisions = decisions[rec.planningGuestId] ?? [];
+                  const recDecisions = decisions[rec.receptionInvitationId] ?? [];
                   const dateLabel = rec.startsAt
                     ? new Date(rec.startsAt).toLocaleDateString("vi-VN", {
                         weekday: "long",
@@ -721,7 +721,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
 
                   return (
                     <div
-                      key={rec.planningGuestId}
+                      key={rec.receptionInvitationId}
                       className="rounded-2xl border border-rose-100 bg-[#fffafb] p-4 shadow-xs"
                     >
                       <div className="flex items-start gap-3 border-b border-rose-100/80 pb-3">
@@ -788,7 +788,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           const currentDecision = recDecisions[idx] ?? "NOT_REGISTERED";
                           return (
                             <div
-                              key={member.memberIdentityId ?? idx}
+                              key={member.guestId ?? idx}
                               className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                             >
                               <span className="text-sm font-medium text-[#5e2333]">
@@ -817,10 +817,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                           rec.rsvp.phase === "NOT_OPEN" ||
                                           rec.rsvp.phase === "CLOSED"
                                         }
-                                        name={`dec-${rec.planningGuestId}-${idx}`}
+                                        name={`dec-${rec.receptionInvitationId}-${idx}`}
                                         checked={checked}
                                         onChange={() =>
-                                          setMemberDecision(rec.planningGuestId, idx, dec)
+                                          setMemberDecision(rec.receptionInvitationId, idx, dec)
                                         }
                                         className="accent-[#d86c86]"
                                       />

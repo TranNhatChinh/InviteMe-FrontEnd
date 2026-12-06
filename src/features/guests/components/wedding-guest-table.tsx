@@ -93,7 +93,7 @@ export function WeddingGuestTable({
                           {party.receptions
                             .filter(
                               (r) =>
-                                r.planningGuestId &&
+                                r.receptionInvitationId &&
                                 (r.phase === "OPEN" ||
                                   r.phase === "LOCKED" ||
                                   r.phase === "EXPIRED") &&
@@ -112,7 +112,7 @@ export function WeddingGuestTable({
                       const info = party.receptions.find((r) => r.receptionId === rec.id);
                       return (
                         <td key={rec.id} className="p-4 text-center">
-                          {info?.planningGuestId ? (
+                          {info?.receptionInvitationId ? (
                             <>
                               <p className="font-semibold">{info.expectedPeople} suất</p>
                               <p className="mt-1 text-xs text-emerald-700">
@@ -122,7 +122,7 @@ export function WeddingGuestTable({
                           ) : (
                             <p className="text-xs text-muted-foreground">Chưa mời</p>
                           )}
-                          {info?.planningGuestId && info.lockedSeparately && (
+                          {info?.receptionInvitationId && info.lockedSeparately && (
                             <button
                               type="button"
                               onClick={() => onManage(party, rec.id)}
@@ -174,7 +174,7 @@ export function WeddingGuestTable({
                         </td>
                         {receptions.map((rec) => {
                           const invited = party.receptions.some(
-                            (r) => r.receptionId === rec.id && r.planningGuestId,
+                            (r) => r.receptionId === rec.id && r.receptionInvitationId,
                           );
                           const status = member.statusByReception[rec.id];
                           return (
@@ -204,7 +204,7 @@ export function WeddingGuestTable({
                             key={rec.id}
                             className="p-3 text-center text-xs text-muted-foreground"
                           >
-                            {info?.planningGuestId ? (
+                            {info?.receptionInvitationId ? (
                               info.unnamedSlots ? (
                                 <>
                                   {info.unnamedSlots} suất

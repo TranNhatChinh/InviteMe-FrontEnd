@@ -25,7 +25,7 @@ const submitRsvpSchema = z.object({
         participantId: z.string().uuid().nullable(),
         fullName: z.string().trim().max(150).nullable(),
         decision: decisionSchema,
-        memberIdentityId: z.string().uuid().nullable().optional(),
+        guestId: z.string().uuid().nullable().optional(),
       }),
     )
     .max(RSVP_MAX_PARTY_SIZE)
@@ -84,7 +84,7 @@ export const rsvpSchema = z.object({
       fullName: z.string(),
       role: z.string(),
       attendanceStatus: z.string(),
-      memberIdentityId: z.string().uuid().nullable().optional(),
+      guestId: z.string().uuid().nullable().optional(),
     }),
   ),
   locked: z.boolean(),
@@ -100,12 +100,12 @@ export const rsvpSchema = z.object({
 });
 
 export const rsvpHubCompanionSchema = z.object({
-  memberIdentityId: z.string(),
+  guestId: z.string(),
   fullName: z.string(),
   sourceReceptionType: z.string(),
 });
 export const rsvpHubReceptionSchema = z.object({
-  planningGuestId: z.string(),
+  receptionInvitationId: z.string(),
   receptionId: z.string(),
   receptionType: z.string(),
   venueName: z.string().nullable(),
@@ -144,11 +144,11 @@ export function getMyRsvpHub(api: ApiClient, token: string, signal?: AbortSignal
 export async function createMyHubRsvp(
   api: ApiClient,
   token: string,
-  planningGuestId: string,
+  receptionInvitationId: string,
   input: GuestRsvpInput,
 ): Promise<RsvpWriteResponse> {
   const response = await api.requestWithStatus(
-    `${path(token)}/receptions/${encodeURIComponent(planningGuestId)}`,
+    `${path(token)}/receptions/${encodeURIComponent(receptionInvitationId)}`,
     {
       method: "POST",
       auth: "none",
@@ -162,11 +162,11 @@ export async function createMyHubRsvp(
 export async function replaceMyHubRsvp(
   api: ApiClient,
   token: string,
-  planningGuestId: string,
+  receptionInvitationId: string,
   input: GuestRsvpInput,
 ): Promise<RsvpWriteResponse> {
   const response = await api.requestWithStatus(
-    `${path(token)}/receptions/${encodeURIComponent(planningGuestId)}`,
+    `${path(token)}/receptions/${encodeURIComponent(receptionInvitationId)}`,
     {
       method: "PUT",
       auth: "none",
