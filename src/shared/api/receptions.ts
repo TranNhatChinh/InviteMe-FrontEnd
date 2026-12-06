@@ -19,6 +19,9 @@ export const receptionSchema = z.object({
   venueName: z.string().nullable(),
   venueAddress: z.string().nullable(),
   rsvpDeadline: z.string().nullable(),
+  rsvpOpensAt: z.string().nullable().optional(),
+  rsvpLocked: z.boolean().optional(),
+  rsvpPhase: z.enum(["NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"]).optional(),
   maxCapacity: z.number().int().positive().nullable(),
   defaultPartySlots: z.number().int().min(1).max(10).optional(),
   allowExtraSlotRequests: z.boolean().optional(),
@@ -169,5 +172,24 @@ export function retryReceptionDeletion(
     schema: deletionStatusSchema.refine(
       (x) => x.weddingId === weddingId && x.receptionId === receptionId,
     ),
+  });
+}
+
+export type ReceptionRsvpWindow = {
+  expectedVersion: number;
+  opensAt: string | null;
+  deadline: string | null;
+  locked: boolean;
+};
+export function setReceptionRsvp(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  input: ReceptionRsvpWindow,
+) {
+  return api.request(`${base(weddingId)}/${encodeURIComponent(receptionId)}/rsvp-window`, {
+    method: "PUT",
+    body: input,
+    schema: receptionSchema.refine((r) => r.id === receptionId && r.weddingId === weddingId),
   });
 }

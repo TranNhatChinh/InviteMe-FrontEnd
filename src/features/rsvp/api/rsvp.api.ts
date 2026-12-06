@@ -88,6 +88,7 @@ export const rsvpSchema = z.object({
     }),
   ),
   locked: z.boolean(),
+  phase: z.enum(["NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"]).optional(),
   rsvpDeadline: z.string().nullable(),
   pendingRequest: rsvpRequestSchema.nullable(),
   submittedAt: z.string().nullable(),

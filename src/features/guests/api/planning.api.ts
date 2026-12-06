@@ -465,12 +465,13 @@ export const weddingGuestReceptionStatusSchema = z.object({
   invitationPath: z.string().nullable(),
   invitationSent: z.boolean().optional().default(false),
   phase: z
-    .enum(["NOT_INVITED", "UNPUBLISHED", "OPEN", "LOCKED", "EXPIRED", "CLOSED"])
-    .default("UNPUBLISHED"),
+    .enum(["NOT_INVITED", "NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"])
+    .default("NOT_OPEN"),
   rsvpDeadline: z.string().nullable().optional(),
   unnamedSlots: z.number().default(0),
   unnamedConfirmed: z.number().default(0),
   version: z.number().default(0),
+  lockedSeparately: z.boolean().default(false),
 });
 export const weddingGuestMemberSchema = z.object({
   key: z.string(),
@@ -624,18 +625,7 @@ export function updateParty(
     schema: weddingGuestRowSchema,
   });
 }
-export function publishParty(
-  api: ApiClient,
-  weddingId: string,
-  partyId: string,
-  expectedVersion: number,
-) {
-  return api.request(`${path(weddingId)}/wedding-guests/${partyId}/publish`, {
-    method: "POST",
-    body: { expectedVersion },
-    schema: weddingGuestRowSchema,
-  });
-}
+
 export function removePartyMember(
   api: ApiClient,
   weddingId: string,

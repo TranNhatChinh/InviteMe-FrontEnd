@@ -5,22 +5,24 @@ import type { Reception } from "@/shared/api/receptions";
 import { receptionLabels } from "@/shared/api/receptions";
 import { groupLabels, sideLabels, type WeddingGuestRow } from "../api/planning.api";
 import { attendanceLabels, phaseLabels, phaseTone } from "../utils/party-lifecycle";
-import { GuestRuleDialog, type GuestRuleNotice } from "./guest-rule-dialog";
+
 export function WeddingGuestTable({
   items,
   receptions,
   onCopyLink,
   onManage,
+  onReceptionSelect,
   search = "",
 }: {
   items: WeddingGuestRow[];
   receptions: Reception[];
   onCopyLink: (path: string) => void;
   onManage: (guest: WeddingGuestRow, receptionId?: string) => void;
+  onReceptionSelect?: (id: string) => void;
   search?: string;
 }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [notice, setNotice] = useState<GuestRuleNotice | null>(null);
+
   return (
     <>
       <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-xs">
@@ -31,6 +33,13 @@ export function WeddingGuestTable({
               {receptions.map((r) => (
                 <th key={r.id} className="min-w-40 p-4 text-center">
                   {receptionLabels[r.type]}
+                  <button
+                    type="button"
+                    className={`mx-auto mt-2 block rounded-full border px-2 py-1 text-[11px] ${phaseTone(r.rsvpPhase ?? "NOT_OPEN")}`}
+                    onClick={() => onReceptionSelect?.(r.id)}
+                  >
+                    {phaseLabels[r.rsvpPhase ?? "NOT_OPEN"]}
+                  </button>
                 </th>
               ))}
               <th className="w-20 p-4">
@@ -70,9 +79,6 @@ export function WeddingGuestTable({
                         {sideLabels[party.side as keyof typeof sideLabels] ?? party.side} ·{" "}
                         {groupLabels[party.group]}
                       </p>
-                      <p className="mt-1 pl-6 text-xs font-medium text-muted-foreground">
-                        {party.published ? "Đã phát hành lời mời" : "Chưa phát hành lời mời"}
-                      </p>
                     </td>
                     {receptions.map((rec) => {
                       const info = party.receptions.find((r) => r.receptionId === rec.id);
@@ -88,13 +94,13 @@ export function WeddingGuestTable({
                           ) : (
                             <p className="text-xs text-muted-foreground">Chưa mời</p>
                           )}
-                          {info?.planningGuestId && (
+                          {info?.planningGuestId && info.lockedSeparately && (
                             <button
                               type="button"
                               onClick={() => onManage(party, rec.id)}
                               className={`mt-2 rounded-full border px-2 py-1 text-[11px] ${phaseTone(info.phase)}`}
                             >
-                              {phaseLabels[info.phase]}
+                              Khóa riêng
                             </button>
                           )}
                         </td>
@@ -116,18 +122,7 @@ export function WeddingGuestTable({
                             type="button"
                             aria-label={`Sao chép lời mời ${party.recipientName}`}
                             onClick={() => {
-                              if (
-                                !party.published ||
-                                party.receptions.some((r) => r.phase === "UNPUBLISHED")
-                              )
-                                setNotice({
-                                  title: "Phát hành trước khi chia sẻ",
-                                  description:
-                                    "Hãy kiểm tra các tiệc và số suất, sau đó phát hành lời mời trong phần quản lý nhóm. Phát hành không tự gửi email.",
-                                  actionLabel: "Quản lý nhóm",
-                                  action: () => onManage(party),
-                                });
-                              else if (party.invitationPath) onCopyLink(party.invitationPath);
+                              if (party.invitationPath) onCopyLink(party.invitationPath);
                             }}
                             className="rounded-lg p-2 hover:bg-muted"
                           >
@@ -209,7 +204,6 @@ export function WeddingGuestTable({
           </tbody>
         </table>
       </div>
-      <GuestRuleDialog notice={notice} onClose={() => setNotice(null)} />
     </>
   );
 }

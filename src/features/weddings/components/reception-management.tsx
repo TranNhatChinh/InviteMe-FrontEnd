@@ -15,6 +15,7 @@ import {
   Wine,
   ArrowLeft,
 } from "lucide-react";
+import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control";
 import { ReceptionDeletionPanel } from "./reception-deletion-panel";
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -168,6 +169,16 @@ export function ReceptionManagement({
             <ArrowLeft className="mr-2 inline size-4" />
             Quản lý tiệc cưới
           </Link>
+          {row.status === "ACTIVE" && (
+            <ReceptionRsvpControl
+              weddingId={weddingId}
+              receptions={[row]}
+              selectedId={row.id}
+              onSelect={() => {}}
+              editable={isOwner}
+              allowAll={false}
+            />
+          )}
           {row.status === "DELETING" ? (
             <p role="status">Tiệc đang được xóa. Bạn không thể thay đổi thông tin tiệc này.</p>
           ) : editing ? (

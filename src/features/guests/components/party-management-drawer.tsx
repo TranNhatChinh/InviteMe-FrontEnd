@@ -12,7 +12,6 @@ import {
   createPartyMember,
   getParty,
   updateParty,
-  publishParty,
   removePartyMember,
   setWeddingGuestReceptions,
   setPartyRsvpLock,
@@ -53,7 +52,6 @@ export function PartyManagementDrawer({
   receptions,
   initialReceptionId,
   canEdit,
-  canSend,
   canViewRsvp,
   canViewSeating,
   onChanged,
@@ -65,7 +63,6 @@ export function PartyManagementDrawer({
   receptions: Reception[];
   initialReceptionId?: string;
   canEdit: boolean;
-  canSend: boolean;
   canViewRsvp: boolean;
   canViewSeating: boolean;
   onChanged: (row: WeddingGuestRow) => void;
@@ -171,17 +168,17 @@ export function PartyManagementDrawer({
     if (!editable() || !invitationId) return;
     if (!locked && (info.phase === "EXPIRED" || info.phase === "CLOSED")) {
       explain(
-        "Chưa thể mở lại RSVP",
-        "Tiệc đã hết hạn RSVP hoặc đã kết thúc. Hãy kiểm tra deadline và trạng thái trong cài đặt tiệc trước khi mở lại.",
+        "Chưa thể gỡ khóa riêng",
+        "Tiệc đã hết hạn RSVP hoặc đã kết thúc. Hãy điều chỉnh deadline tại Cài đặt RSVP toàn tiệc trước khi gỡ khóa riêng.",
       );
       return;
     }
     setDialog({
       title: `${locked ? "Khóa" : "Mở lại"} RSVP ${rec ? receptionLabels[rec.type] : "tiệc này"}?`,
       description: locked
-        ? "Khách sẽ không thể tự áp dụng thay đổi RSVP; phản hồi tiếp theo được gửi thành yêu cầu để bạn xử lý. Các tiệc khác vẫn giữ trạng thái hiện tại."
-        : "Khách có thể tự cập nhật RSVP ở tiệc này. Couple sẽ ngừng chỉnh phản hồi và phân bổ người trong lúc RSVP mở.",
-      actionLabel: locked ? "Khóa RSVP tiệc này" : "Mở lại RSVP",
+        ? "Chỉ nhóm này bị khóa tại tiệc đang chọn. Khách sẽ không thể tự áp dụng thay đổi RSVP; phản hồi tiếp theo được gửi thành yêu cầu để bạn xử lý. Các tiệc khác vẫn giữ trạng thái hiện tại."
+        : "Gỡ khóa riêng không vượt khóa toàn tiệc, lịch mở hoặc deadline. Khách chỉ tự cập nhật khi tiệc đang nhận RSVP.",
+      actionLabel: locked ? "Khóa riêng nhóm tại tiệc này" : "Gỡ khóa riêng nhóm",
       action: () => {
         void run(async () => {
           await setPartyRsvpLock(api, weddingId, selectedReception, invitationId, locked);
@@ -195,7 +192,7 @@ export function PartyManagementDrawer({
       title: info?.phase === "OPEN" ? "Cần khóa RSVP trước" : "Không thể sửa phân bổ",
       description: reason,
       ...(info?.phase === "OPEN" && canEdit
-        ? { actionLabel: "Khóa RSVP tiệc này", action: () => lock(true) }
+        ? { actionLabel: "Khóa riêng nhóm tại tiệc này", action: () => lock(true) }
         : {}),
     });
   }
@@ -215,39 +212,6 @@ export function PartyManagementDrawer({
       return;
     }
     setCounts((prev) => ({ ...prev, [id]: next }));
-  }
-  function publish() {
-    if (!editable()) return;
-    if (!canSend) {
-      explain(
-        "Không có quyền phát hành",
-        "Bạn cần quyền gửi lời mời để phát hành và chia sẻ link của nhóm.",
-      );
-      return;
-    }
-    if (dirty) {
-      explain(
-        "Hãy lưu thay đổi trước",
-        "Lưu thông tin nhóm và phân bổ suất trước khi phát hành lời mời.",
-      );
-      return;
-    }
-    if (!base.receptions.some((r) => r.planningGuestId)) {
-      explain(
-        "Chưa có tiệc được mời",
-        "Cấp suất và lưu phân bổ ở ít nhất một tiệc trước khi phát hành lời mời.",
-      );
-      return;
-    }
-    setDialog({
-      title: "Phát hành lời mời cho nhóm?",
-      description:
-        "Sau khi phát hành, người đại diện và các tiệc được mời sẽ được giữ cố định. RSVP bắt đầu theo deadline và trạng thái của từng tiệc. Thao tác này không tự gửi email hoặc tin nhắn.",
-      actionLabel: "Phát hành lời mời",
-      action: () => {
-        void run(() => publishParty(api, weddingId, guest.id, base.version));
-      },
-    });
   }
   const fieldClass = "w-full rounded-xl border bg-background px-3 py-2 text-sm";
   return (
@@ -272,7 +236,7 @@ export function PartyManagementDrawer({
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">{guest.recipientName}</p>
             <span className="mt-2 inline-block rounded-full bg-muted px-2 py-1 text-xs">
-              {guest.published ? "Đã phát hành lời mời" : "Chưa phát hành lời mời"}
+              {guest.published ? "Danh tính nhóm được bảo vệ" : "Đang lập danh sách"}
             </span>
           </div>
           <div className="flex gap-1">
@@ -477,7 +441,7 @@ export function PartyManagementDrawer({
                     setDialog({
                       title: `Xóa ${member.fullName} khỏi nhóm?`,
                       description:
-                        "Chỉ có thể xóa trước phát hành, khi người này không còn được gắn suất ở bất kỳ tiệc nào. Lịch sử vẫn được giữ.",
+                        "Chỉ có thể xóa trước khi mở RSVP, khi người này không còn được gắn suất ở bất kỳ tiệc nào. Lịch sử vẫn được giữ.",
                       actionLabel: "Xóa khỏi nhóm",
                       action: () => {
                         void run(async () => {
@@ -633,11 +597,11 @@ export function PartyManagementDrawer({
                 </p>
                 <p className="mt-2 text-xs leading-relaxed">
                   {info.phase === "OPEN"
-                    ? "Khách đang tự cập nhật phản hồi. Khóa RSVP tiệc này trước khi chỉnh thay khách. Các tiệc khác không bị ảnh hưởng."
+                    ? "Khách đang tự cập nhật phản hồi. Khóa riêng nhóm tại tiệc này trước khi chỉnh thay khách. Các tiệc khác không bị ảnh hưởng."
                     : info.phase === "LOCKED" || info.phase === "EXPIRED"
                       ? "Bạn có thể chỉnh phản hồi và phân bổ người tại tiệc này. Danh tính chung của nhóm vẫn được bảo vệ."
-                      : info.phase === "UNPUBLISHED"
-                        ? "Chưa phát hành lời mời. Bạn có thể chọn người được mời trước khi mở RSVP."
+                      : info.phase === "NOT_OPEN"
+                        ? "Tiệc chưa mở nhận RSVP. Bạn có thể chọn người được mời trước khi mở RSVP."
                         : info.phase === "NOT_INVITED"
                           ? "Nhóm chưa được mời. Cấp suất ở phần trên để bắt đầu."
                           : "Tiệc đã kết thúc; chỉ xem thông tin."}
@@ -649,10 +613,23 @@ export function PartyManagementDrawer({
                 )}
               </div>
             )}
-            {info?.planningGuestId && info.phase !== "UNPUBLISHED" && (
-              <Button variant="outline" disabled={busy} onClick={() => lock(info.phase === "OPEN")}>
-                {info.phase === "OPEN" ? "Khóa RSVP tiệc này" : "Mở lại RSVP tiệc này"}
-              </Button>
+            {info?.planningGuestId && info.phase !== "CLOSED" && (
+              <details className="rounded-xl border p-3">
+                <summary className="cursor-pointer text-sm">Tùy chọn riêng cho nhóm</summary>
+                <p className="my-2 text-xs text-muted-foreground">
+                  Chỉ áp dụng cho nhóm này. Gỡ khóa riêng không vượt lịch mở, khóa toàn tiệc hoặc
+                  deadline.
+                </p>
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => lock(!info.lockedSeparately)}
+                >
+                  {info.lockedSeparately
+                    ? "Gỡ khóa riêng nhóm tại tiệc này"
+                    : "Khóa riêng nhóm tại tiệc này"}
+                </Button>
+              </details>
             )}
             {guest.members.map((member) => (
               <div
@@ -674,13 +651,13 @@ export function PartyManagementDrawer({
                     }
                     const status = e.target.value;
                     if (
-                      info?.phase === "UNPUBLISHED" &&
+                      info?.phase === "NOT_OPEN" &&
                       status !== "NOT_SELECTED" &&
                       status !== "PENDING"
                     ) {
                       explain(
                         "Chưa mở RSVP",
-                        "Trước khi phát hành, bạn chỉ phân bổ người vào suất. Phản hồi sẽ được ghi nhận sau khi phát hành lời mời.",
+                        "Trước khi mở RSVP, bạn chỉ phân bổ người vào suất. Phản hồi sẽ được ghi nhận khi tiệc mở nhận RSVP.",
                       );
                       return;
                     }
@@ -732,24 +709,10 @@ export function PartyManagementDrawer({
           <Button variant="outline" onClick={close}>
             Đóng
           </Button>
-          {(!guest.published || guest.receptions.some((r) => r.phase === "UNPUBLISHED")) && (
-            <Button disabled={busy} onClick={publish}>
-              Phát hành lời mời
-            </Button>
-          )}
-          {guest.published && guest.invitationPath && (
+          {guest.invitationPath && (
             <Button
               variant="outline"
-              onClick={() => {
-                if (guest.receptions.some((r) => r.phase === "UNPUBLISHED")) {
-                  explain(
-                    "Lời mời chưa phát hành đầy đủ",
-                    "Hãy phát hành các tiệc còn lại trước khi sao chép lời mời chung của nhóm.",
-                  );
-                  return;
-                }
-                if (guest.invitationPath) onCopy(guest.invitationPath);
-              }}
+              onClick={() => guest.invitationPath && onCopy(guest.invitationPath)}
             >
               <Copy className="mr-2 size-4" />
               Sao chép link

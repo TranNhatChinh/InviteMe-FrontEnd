@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createRuntime, RuntimeContext } from "../src/core/config/runtime";
+import { receptionSchema } from "../src/shared/api/receptions";
+import { ReceptionRsvpControl } from "../src/shared/components/reception-rsvp-control";
+
+const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
+const receptions = [
+  { id: "c0861487-8158-443b-b6e8-9f70a7809952", type: "GROOM", rsvpPhase: "OPEN" },
+  {
+    id: "c0861487-8158-443b-b6e8-9f70a7809953",
+    type: "BRIDE",
+    rsvpPhase: "EXPIRED",
+    rsvpLocked: true,
+  },
+].map((row) =>
+  receptionSchema.parse({
+    weddingId,
+    status: "ACTIVE",
+    startsAt: null,
+    endsAt: null,
+    timezone: "Asia/Ho_Chi_Minh",
+    venueName: null,
+    venueAddress: null,
+    maxCapacity: null,
+    rsvpDeadline: "2027-06-15T16:59:00Z",
+    rsvpOpensAt: "2027-06-01T00:00:00Z",
+    version: 1,
+    ...row,
+  }),
+);
+
+function render(selectedId: string) {
+  const runtime = createRuntime();
+  return renderToStaticMarkup(
+    createElement(
+      RuntimeContext.Provider,
+      { value: runtime },
+      createElement(
+        QueryClientProvider,
+        { client: runtime.queryClient },
+        createElement(ReceptionRsvpControl, {
+          weddingId,
+          receptions,
+          selectedId,
+          editable: true,
+          onSelect() {},
+        }),
+      ),
+    ),
+  );
+}
+test("all receptions view exposes each window and scoped actions without a wedding-wide mutation", () => {
+  const html = render("");
+  assert.match(html, /Tất cả tiệc · Toàn đám cưới/);
+  assert.match(html, /Đang nhận RSVP/);
+  assert.match(html, /Đã hết hạn RSVP/);
+  assert.match(html, /Gia hạn không tự gỡ khóa/);
+  assert.equal((html.match(/Cài đặt RSVP<\/button>/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /Khóa toàn đám cưới|Phát hành/);
+});
+test("selecting one reception keeps one settings card and clearly names its scope", () => {
+  const html = render(receptions[0]!.id);
+  assert.equal((html.match(/Cài đặt RSVP<\/button>/g) ?? []).length, 1);
+  assert.match(html, /Cài đặt áp dụng cho tất cả nhóm được mời vào tiệc đang chọn/);
+  assert.doesNotMatch(html, /Gia hạn không tự gỡ khóa/);
+});

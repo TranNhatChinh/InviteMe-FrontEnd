@@ -27,6 +27,7 @@ import {
   type PlanningGuestUpdate,
   type PlanningImportCommit,
 } from "../api/planning.api";
+import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control";
 import { PartyManagementDrawer } from "./party-management-drawer";
 import { WeddingGuestTable } from "./wedding-guest-table";
 import { receptionLabels } from "@/shared/api/receptions";
@@ -57,7 +58,7 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
   const { api } = useRuntime();
   const route = useParams<{ receptionId?: string }>();
   const [createReceptionId, setCreateReceptionId] = useState("");
-  const { can } = usePermission();
+  const { can, isOwner } = usePermission();
   const cache = useQueryClient();
   const [importing, setImporting] = useState(false);
   const [creatingGuest, setCreatingGuest] = useState(false);
@@ -141,7 +142,8 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
       key: string;
       receptionId: string;
     }) => createPlanningGuest(api, weddingId, input, key, receptionId),
-    onSuccess: async (guest) => {
+    onSuccess: async (guest, variables) => {
+      setManagingReceptionId(variables.receptionId);
       createAttempt.current = null;
       setCreatingGuest(false);
       if (guest.partyId)
@@ -293,7 +295,8 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
     },
   });
   function saveManualGuest(input: PlanningGuestCreate) {
-    const receptionId = createReceptionId || route.receptionId || activeReceptions[0]?.id;
+    const receptionId =
+      createReceptionId || receptionFilter || route.receptionId || activeReceptions[0]?.id;
     if (!receptionId) {
       setNotice("Hãy tạo tiệc trước khi cấp suất cho nhóm.");
       return;
@@ -306,6 +309,7 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
   const receptionsQuery = useQuery({
     queryKey: receptionKeys.list(weddingId),
     queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
+    refetchInterval: 10000,
   });
   const activeReceptions = (receptionsQuery.data ?? []).filter((r) => r.status === "ACTIVE");
   async function save(body: PlanningImportCommit) {
@@ -391,7 +395,13 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
                 <select
                   className="rounded-xl border bg-card p-3"
                   disabled={createGuest.isPending}
-                  value={createReceptionId || route.receptionId || activeReceptions[0]?.id || ""}
+                  value={
+                    createReceptionId ||
+                    receptionFilter ||
+                    route.receptionId ||
+                    activeReceptions[0]?.id ||
+                    ""
+                  }
                   onChange={(e) => setCreateReceptionId(e.target.value)}
                 >
                   {activeReceptions.map((r) => (
@@ -405,7 +415,11 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
                 defaultExpectedPeople={
                   activeReceptions.find(
                     (r) =>
-                      r.id === (createReceptionId || route.receptionId || activeReceptions[0]?.id),
+                      r.id ===
+                      (createReceptionId ||
+                        receptionFilter ||
+                        route.receptionId ||
+                        activeReceptions[0]?.id),
                   )?.defaultPartySlots ?? 1
                 }
                 groups={groups.data.items}
@@ -437,15 +451,30 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
           ))}
         </div>
       )}
+      {!archivedOnly && activeReceptions.length > 0 && (
+        <ReceptionRsvpControl
+          weddingId={weddingId}
+          receptions={activeReceptions}
+          selectedId={receptionFilter}
+          onSelect={(id) => {
+            setReceptionFilter(id);
+            setPage(1);
+          }}
+          editable={isOwner}
+          onChanged={() => {
+            void cache.invalidateQueries({ queryKey: ["guest-planning"] });
+            void cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
+          }}
+        />
+      )}
       {managing && (
         <PartyManagementDrawer
           key={managing.id}
           weddingId={weddingId}
           guest={partyDetail.data ?? managing}
-          initialReceptionId={managingReceptionId ?? route.receptionId}
+          initialReceptionId={managingReceptionId ?? (receptionFilter || route.receptionId)}
           receptions={activeReceptions}
           canEdit={can("GUEST_EDIT") && Boolean(groups.data?.isWeddingWide)}
-          canSend={can("INVITATION_SEND")}
           canViewRsvp={can("RSVP_VIEW")}
           canViewSeating={can("SEATING_VIEW")}
           onClose={() => setManaging(null)}
@@ -553,24 +582,6 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
           {!archivedOnly && (
             <div className="grid items-end gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,17rem)_minmax(0,17rem)_1fr]">
               <label className="grid gap-2 text-sm text-muted-foreground">
-                Tiệc
-                <select
-                  className="h-11 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground"
-                  value={receptionFilter}
-                  onChange={(e) => {
-                    setReceptionFilter(e.target.value);
-                    setPage(1);
-                  }}
-                >
-                  <option value="">Tất cả tiệc</option>
-                  {activeReceptions.map((rec) => (
-                    <option key={rec.id} value={rec.id}>
-                      {rec.type !== "UNCLASSIFIED" ? receptionLabels[rec.type] : "Tiệc"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid gap-2 text-sm text-muted-foreground">
                 Trạng thái RSVP
                 <select
                   className="h-11 w-full rounded-xl border border-border bg-card px-3 text-base text-foreground"
@@ -616,6 +627,10 @@ export function PlanningDashboard({ weddingId }: { weddingId: string }) {
                       receptions={activeReceptions.filter(
                         (r) => !receptionFilter || r.id === receptionFilter,
                       )}
+                      onReceptionSelect={(id) => {
+                        setReceptionFilter(id);
+                        setPage(1);
+                      }}
                       search={search}
                       onManage={(party, receptionId) => {
                         setManagingReceptionId(receptionId);

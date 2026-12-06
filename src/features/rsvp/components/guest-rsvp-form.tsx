@@ -21,6 +21,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { z } from "zod";
+import { phaseLabels } from "@/shared/lib/rsvp-lifecycle";
 import { ApiError } from "@/core/api/api-error";
 import { useRuntime } from "@/core/config/runtime";
 import {
@@ -224,7 +225,14 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     setNotice("");
     setSaving(true);
     try {
-      if (receptions.some((rec) => decisions[rec.planningGuestId]?.includes("PENDING"))) {
+      const responding = receptions.filter(
+        (rec) => rec.rsvp.phase !== "NOT_OPEN" && rec.rsvp.phase !== "CLOSED",
+      );
+      if (!responding.length) {
+        setError("Chưa có tiệc mở nhận phản hồi hoặc các tiệc đã kết thúc.");
+        return;
+      }
+      if (responding.some((rec) => decisions[rec.planningGuestId]?.includes("PENDING"))) {
         setError("Vui lòng chọn phản hồi cho những thành viên đang chờ xác nhận.");
         return;
       }
@@ -264,7 +272,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         return id ? { ...member, memberIdentityId: id, isPersisted: true } : member;
       });
       setMembers(workingMembers);
-      for (const rec of receptions) {
+      for (const rec of responding) {
         const recDecisions =
           decisions[rec.planningGuestId] ?? members.map(() => "ATTENDING" as RsvpDecision);
 
@@ -756,6 +764,16 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         </div>
                       </div>
 
+                      {rec.rsvp.phase && rec.rsvp.phase !== "OPEN" && (
+                        <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+                          {phaseLabels[rec.rsvp.phase]}.{" "}
+                          {rec.rsvp.phase === "NOT_OPEN"
+                            ? "Bạn có thể xem thông tin và quay lại khi tiệc mở RSVP."
+                            : rec.rsvp.phase === "CLOSED"
+                              ? "Tiệc đã kết thúc, không thể gửi phản hồi."
+                              : "Thay đổi gửi lúc này là yêu cầu chờ Couple xử lý; phản hồi hiện tại chưa tự thay đổi."}
+                        </p>
+                      )}
                       <p className="mt-3 text-xs text-[#7d5862]">
                         Chọn “Không chọn cho tiệc này” để bỏ một người khỏi danh sách hiện tại hoặc
                         dùng suất cho người khác. “Không thể đến” là phản hồi từ chối và vẫn giữ
@@ -795,6 +813,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                     >
                                       <input
                                         type="radio"
+                                        disabled={
+                                          rec.rsvp.phase === "NOT_OPEN" ||
+                                          rec.rsvp.phase === "CLOSED"
+                                        }
                                         name={`dec-${rec.planningGuestId}-${idx}`}
                                         checked={checked}
                                         onChange={() =>
@@ -879,7 +901,12 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={
+                    saving ||
+                    receptions.every(
+                      (rec) => rec.rsvp.phase === "NOT_OPEN" || rec.rsvp.phase === "CLOSED",
+                    )
+                  }
                   className="flex h-12 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#df768e] to-[#d2607b] text-sm font-semibold text-white shadow-sm transition hover:brightness-105 disabled:opacity-50"
                 >
                   <Send className="size-4" />
