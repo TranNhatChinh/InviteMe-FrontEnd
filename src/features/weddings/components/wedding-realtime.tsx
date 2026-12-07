@@ -92,7 +92,24 @@ export function WeddingRealtime({ weddingId }: { weddingId: string }) {
 
         if (change.type === "RsvpRemindersChanged" && change.entityId === weddingId)
           refresh(["rsvp-reminders", weddingId], null);
-        if (change.type === "WeddingSetupChanged") invalidate();
+        if (change.type === "WeddingSetupChanged") {
+          invalidate();
+          refresh(["website", weddingId], null);
+          refresh(["wedding-events", weddingId], null);
+        }
+        if (change.type === "ReceptionCreated" || change.type === "ReceptionUpdated") {
+          refresh(receptionKeys.list(weddingId), null);
+          refresh(receptionKeys.detail(weddingId, change.entityId), null);
+          refresh(["wedding-events", weddingId], null);
+          refresh(["website", weddingId], null);
+          refresh(["wedding-plan", weddingId], null);
+          invalidate();
+        }
+        if (change.type === "ReceptionRsvpWindowChanged") {
+          refresh(receptionKeys.list(weddingId), null);
+          refresh(receptionKeys.detail(weddingId, change.entityId), null);
+          refresh(["host-rsvp", weddingId], null);
+        }
         if (change.type.startsWith("WeddingWebsite") || change.type.startsWith("Invitation"))
           invalidatePublication();
         if (change.type.startsWith("Rsvp")) invalidateRsvp();

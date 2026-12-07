@@ -485,6 +485,7 @@ function ReceptionForm({
       {save.isError && (
         <ReceptionError
           error={save.error}
+          weddingId={weddingId}
           retry={() =>
             void client.invalidateQueries({
               queryKey: row
@@ -503,7 +504,31 @@ function ReceptionForm({
   );
 }
 
-function ReceptionError({ error, retry }: { error: unknown; retry?: () => void }) {
+function ReceptionError({ error, weddingId, retry }: { error: unknown; weddingId: string; retry?: () => void }) {
+  if (
+    error instanceof ApiError &&
+    error.backendCode === "PLAN_LIMIT_REACHED" &&
+    error.entitlement?.feature === "receptions"
+  ) {
+    const { limit, used, requested } = error.entitlement;
+    return (
+      <div role="alert" className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
+        <div className="space-y-1">
+          <p className="text-sm font-semibold">Đã đạt giới hạn số tiệc của gói hiện tại</p>
+          <p className="text-sm text-muted-foreground">
+            {limit == null
+              ? `Đã dùng ${used} tiệc.`
+              : `Gói hiện tại cho phép tối đa ${limit} tiệc; bạn đã dùng ${used}.`}{" "}
+            Hãy xem gói dịch vụ để thêm {requested} tiệc.
+          </p>
+        </div>
+        <Button asChild type="button" variant="outline">
+          <Link href={`/weddings/${weddingId}/plan`}>Xem gói dịch vụ</Link>
+        </Button>
+      </div>
+    );
+  }
+
   const messages: Record<string, string> = {
     RECEPTION_TYPE_EXISTS: "Loại tiệc này đã tồn tại. Tải lại danh sách để xem tiệc đã tạo.",
     RECEPTION_CONCURRENCY_CONFLICT:
