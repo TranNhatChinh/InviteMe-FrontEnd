@@ -5,11 +5,19 @@ export type DraftPerson = {
   participantId: string | null;
   fullName: string;
   decision: RsvpDecision;
+  guestId?: string | null;
 };
 
 export function responsePeople(rsvp: Rsvp): DraftPerson[] {
-  if (rsvp.response?.attendees?.length)
-    return rsvp.response.attendees.map((p) => ({ ...p, fullName: p.fullName ?? "" }));
+  if (rsvp.response?.attendees != null)
+    return rsvp.response.attendees.map((p) => ({
+      ...p,
+      fullName: p.fullName ?? "",
+      guestId:
+        p.guestId ??
+        rsvp.participants?.find((person) => person.id === p.participantId)?.guestId ??
+        null,
+    }));
   const source = rsvp.response;
   const count = Math.min(
     RSVP_MAX_PARTY_SIZE,
@@ -17,16 +25,22 @@ export function responsePeople(rsvp: Rsvp): DraftPerson[] {
   );
   return Array.from({ length: count }, (_, index) => {
     const named = source?.people?.[index];
-    const person = rsvp.participants[index];
+    const person = named?.participantId
+      ? rsvp.participants?.find((p) => p.id === named.participantId)
+      : rsvp.participants?.[index];
     const rawName = named?.fullName ?? person?.fullName ?? (index === 0 ? rsvp.recipientName : "");
     return {
       participantId: named?.participantId ?? person?.id ?? null,
-      fullName: rawName.startsWith("KhÃ¡ch Ä‘i kÃ¨m ") ? "" : rawName,
+      guestId: person?.guestId ?? null,
+      fullName:
+        rawName.startsWith("KhÃ¡ch Ä‘i kÃ¨m ") || rawName.startsWith("Khách đi kèm ")
+          ? ""
+          : rawName,
       decision:
         source?.decision ??
         (!rsvp.rsvpId
           ? "ATTENDING"
-          : person?.attendanceStatus === "PENDING"
+          : person?.attendanceStatus === "MAYBE"
             ? "MAYBE"
             : person?.attendanceStatus === "DECLINED"
               ? "DECLINED"
@@ -58,7 +72,12 @@ export function draftInput(
     expectedVersion: version,
     decision: count.attending > 0 ? "ATTENDING" : count.maybe > 0 ? "MAYBE" : "DECLINED",
     partySize: count.attending || count.maybe || null,
-    attendees: people.map((p) => ({ ...p, fullName: p.fullName.trim() || null })),
+    attendees: people.map((p) => ({
+      participantId: p.participantId,
+      fullName: p.fullName.trim() || null,
+      decision: p.decision,
+      guestId: p.guestId ?? null,
+    })),
     note: note.trim(),
     dietaryNote: dietaryNote.trim(),
   };

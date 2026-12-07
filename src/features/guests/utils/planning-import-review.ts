@@ -1,4 +1,8 @@
-import type { PlanningImportDecision, PlanningImportPreview } from "../api/planning.api";
+import type {
+  PlanningImportDecision,
+  PlanningImportPreview,
+  PlanningImportReceptionAllocation,
+} from "../api/planning.api";
 import type { CoupleRow } from "./couple-import";
 
 export type ImportActions = Record<number, PlanningImportDecision["action"]>;
@@ -51,41 +55,6 @@ export function importDuplicateContext(
           : "Cần xác minh",
   };
 }
-export function separateContactErrors(
-  check: PlanningImportPreview["rows"][number],
-  row: CoupleRow,
-  values: string[],
-) {
-  const phoneKey = (value: string) => {
-    const digits = value.replace(/[^0-9]/g, "");
-    if (/^0[35789][0-9]{8}$/.test(digits)) return `84${digits.slice(1)}`;
-    if (/^[35789][0-9]{8}$/.test(digits)) return `84${digits}`;
-    return digits;
-  };
-  return (
-    [
-      ["phone", 5, "SĐT"],
-      ["email", 7, "Email"],
-    ] as const
-  ).flatMap(([field, index, label]) => {
-    const key = (value: string) =>
-      field === "phone" ? phoneKey(value) : value.trim().toLowerCase();
-    const incoming = key(values[index] ?? "");
-    if (!incoming) return [];
-    const conflict = check.matches.some((match) => {
-      const difference = match.differences.find((diff) => diff.field === field);
-      const existing = match.guest
-        ? match.guest[field]
-        : difference
-          ? difference.existing
-          : row.values[index];
-      return !!existing && key(existing) === incoming;
-    });
-    return conflict
-      ? [`${label} vẫn trùng. Hãy sửa hoặc bỏ trống ${label} để tạo lời mời riêng.`]
-      : [];
-  });
-}
 export type ImportRowStatus =
   "VALID" | "WARNING" | "DECISION" | "ERROR" | "SKIPPED" | "UPDATE" | "PENDING";
 export function importRowStatus(
@@ -104,7 +73,7 @@ export function importRowStatus(
   )
     return "ERROR";
   if (!checked) return "PENDING";
-  if (actions[row.line] === "UPDATE") return "UPDATE";
+  if (actions[row.line] === "UPDATE" || actions[row.line] === "ALLOCATE_EXISTING") return "UPDATE";
   if (checked.status === "NEED_DECISION" && actions[row.line] !== "CREATE_SEPARATE")
     return "DECISION";
   if (checked.status !== "NEW" || row.warnings.length) return "WARNING";
@@ -121,7 +90,15 @@ export const importRowChip: Record<ImportRowStatus, string> = {
   PENDING: "Đang kiểm tra…",
 };
 export type ImportReviewFilter =
-  "ALL" | "READY" | "DECISION" | "WARNING" | "ERROR" | "SKIPPED" | "UPDATE" | "PENDING";
+  | "ALL"
+  | "READY"
+  | "NEEDS_REVIEW"
+  | "DECISION"
+  | "WARNING"
+  | "ERROR"
+  | "SKIPPED"
+  | "UPDATE"
+  | "PENDING";
 export function matchesImportFilter(
   filter: ImportReviewFilter,
   status: ImportRowStatus,
@@ -129,8 +106,10 @@ export function matchesImportFilter(
   hasWarnings: boolean,
 ) {
   if (filter === "ALL") return true;
+  if (filter === "NEEDS_REVIEW") return status === "ERROR" || status === "DECISION";
   if (filter === "READY") return status === "VALID" || status === "WARNING" || status === "UPDATE";
-  if (filter === "UPDATE") return status !== "SKIPPED" && action === "UPDATE";
+  if (filter === "UPDATE")
+    return status !== "SKIPPED" && (action === "UPDATE" || action === "ALLOCATE_EXISTING");
   if (filter === "WARNING") return status !== "SKIPPED" && hasWarnings;
   return status === filter;
 }
@@ -156,16 +135,36 @@ export function importSummary(
   rows: CoupleRow[],
   preview: PlanningImportPreview,
   actions: ImportActions,
+  allocations?: Record<number, PlanningImportReceptionAllocation[]>,
 ) {
   const selected = rows.filter((row) => actions[row.line] === "CREATE_SEPARATE");
+  const reused = rows.filter(
+    (row) => actions[row.line] === "UPDATE" || actions[row.line] === "ALLOCATE_EXISTING",
+  );
+  const unchanged = new Set(
+    (preview.updates ?? []).filter((plan) => plan.noChange).map((plan) => plan.rowNumber),
+  );
   const places =
-    selected.reduce((sum, row) => sum + (row.expected ?? 1), 0) +
+    selected.reduce(
+      (sum, row) =>
+        sum +
+        (allocations?.[row.line]?.reduce(
+          (total, allocation) => total + allocation.expectedPeople,
+          0,
+        ) ??
+          row.expected ??
+          1),
+      0,
+    ) +
     (preview.updates ?? [])
-      .filter((x) => actions[x.rowNumber] === "UPDATE")
+      .filter(
+        (x) => actions[x.rowNumber] === "UPDATE" || actions[x.rowNumber] === "ALLOCATE_EXISTING",
+      )
       .reduce((sum, x) => sum + x.placeDelta, 0);
   return {
     created: selected.length,
-    updated: rows.filter((row) => actions[row.line] === "UPDATE").length,
+    updated: reused.filter((row) => !unchanged.has(row.line)).length,
+    unchanged: reused.filter((row) => unchanged.has(row.line)).length,
     skipped: rows.filter((row) => actions[row.line] === "SKIP").length,
     unresolved: preview.rows.filter((row) => !actions[row.rowNumber]).length,
     places,

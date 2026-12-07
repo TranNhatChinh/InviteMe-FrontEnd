@@ -11,6 +11,53 @@ import {
 } from "@/features/guests";
 import type { CoupleRow } from "@/features/guests";
 
+import type { Reception } from "@/features/weddings/api/reception.api";
+
+const mockReceptions: Reception[] = [
+  {
+    id: "11111111-1111-1111-1111-111111111111",
+    weddingId: "00000000-0000-0000-0000-000000000000",
+    type: "GROOM",
+    status: "ACTIVE",
+    startsAt: "2026-01-20T10:30:00Z",
+    endsAt: null,
+    timezone: "Asia/Ho_Chi_Minh",
+    venueName: "Nhà hàng Hoa Sen",
+    venueAddress: null,
+    rsvpDeadline: null,
+    maxCapacity: 200,
+    version: 1,
+  },
+  {
+    id: "22222222-2222-2222-2222-222222222222",
+    weddingId: "00000000-0000-0000-0000-000000000000",
+    type: "BRIDE",
+    status: "ACTIVE",
+    startsAt: "2026-01-21T10:30:00Z",
+    endsAt: null,
+    timezone: "Asia/Ho_Chi_Minh",
+    venueName: "Trung tâm Tiệc cưới Diamond",
+    venueAddress: null,
+    rsvpDeadline: null,
+    maxCapacity: 200,
+    version: 1,
+  },
+  {
+    id: "33333333-3333-3333-3333-333333333333",
+    weddingId: "00000000-0000-0000-0000-000000000000",
+    type: "JOINT",
+    status: "ACTIVE",
+    startsAt: null,
+    endsAt: null,
+    timezone: "Asia/Ho_Chi_Minh",
+    venueName: null,
+    venueAddress: null,
+    rsvpDeadline: null,
+    maxCapacity: 300,
+    version: 1,
+  },
+];
+
 type Candidate = PlanningImportPreview["rows"][number]["matches"][number];
 const names = [
   "Nguyễn Văn An",
@@ -115,7 +162,12 @@ async function handleCheck(
   return {
     previewToken: "development-only",
     expiresAt: "2099-01-01T00:00:00Z",
-    quotaRemaining: 30,
+    quotaRemaining: 100,
+    receptionCapacities: {
+      "11111111-1111-1111-1111-111111111111": 150,
+      "22222222-2222-2222-2222-222222222222": 150,
+      "33333333-3333-3333-3333-333333333333": 250,
+    },
     proposedPlaces: 10,
     errors: [],
     rows: checks,
@@ -141,19 +193,33 @@ async function handleCheck(
 async function handleImport(input: PlanningImportCommit): Promise<PlanningImportResult> {
   const created = input.decisions.filter((decision) => decision.action === "CREATE_SEPARATE");
   const updated = input.decisions.filter((decision) => decision.action === "UPDATE");
+  const createdRows = input.rows.filter((row) =>
+    created.some((decision) => decision.rowNumber === row.rowNumber),
+  );
+  const createdPlaceCount = createdRows.reduce(
+    (sum, row) =>
+      sum +
+      (row.receptionAllocations
+        ? row.receptionAllocations.reduce((s, a) => s + a.expectedPeople, 0)
+        : (row.expectedPeople ?? 1)),
+    0,
+  );
   return {
     importId: "mock-import-id",
     createdGuestCount: created.length,
-    createdPlaceCount: input.rows
-      .filter((row) => created.some((decision) => decision.rowNumber === row.rowNumber))
-      .reduce((sum, row) => sum + (row.expectedPeople ?? 1), 0),
-    items: created.map((decision) => ({
-      rowNumber: decision.rowNumber,
-      guestId: `new-${decision.rowNumber}`,
-      expectedPeople:
-        input.rows.find((row) => row.rowNumber === decision.rowNumber)?.expectedPeople ?? 1,
-      action: "CREATE_SEPARATE",
-    })),
+    createdPlaceCount,
+    items: created.map((decision) => {
+      const row = input.rows.find((r) => r.rowNumber === decision.rowNumber);
+      const expectedPeople = row?.receptionAllocations
+        ? row.receptionAllocations.reduce((s, a) => s + a.expectedPeople, 0)
+        : (row?.expectedPeople ?? 1);
+      return {
+        rowNumber: decision.rowNumber,
+        guestId: `new-${decision.rowNumber}`,
+        expectedPeople,
+        action: "CREATE_SEPARATE",
+      };
+    }),
     updatedGuestCount: updated.length,
     updated: updated.map((decision) => ({
       rowNumber: decision.rowNumber,
@@ -179,6 +245,7 @@ export function ImportPreview() {
   return (
     <main id="main-content" className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
       <CoupleImport
+        receptions={mockReceptions}
         onClose={() => router.push("/")}
         onCheck={handleCheck}
         onImport={handleImport}

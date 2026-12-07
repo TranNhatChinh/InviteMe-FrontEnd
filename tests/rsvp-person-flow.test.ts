@@ -8,6 +8,15 @@ import {
 import { guestRsvpInputSchema, type Rsvp } from "../src/features/rsvp/api/rsvp.api";
 
 const a = "c0861487-8158-443b-b6e8-9f70a7809951";
+test("an empty attendee selection can be submitted without inventing a declined person", () => {
+  const input = guestRsvpInputSchema.parse({
+    expectedVersion: 1,
+    decision: "DECLINED",
+    attendees: [],
+  });
+  assert.deepEqual(input.attendees, []);
+  assert.equal(input.partySize, undefined);
+});
 test("mixed answers derive one summary without losing independent choices or optional names", () => {
   const people = [
     { participantId: a, fullName: " An ", decision: "ATTENDING" as const },
@@ -46,4 +55,28 @@ test("all declined and all maybe responses derive their counts correctly", () =>
   const maybe = draftInput(1, [{ ...people[0]!, decision: "MAYBE" }], "", "");
   assert.equal(maybe.decision, "MAYBE");
   assert.equal(maybe.partySize, 1);
+});
+
+test("response identities follow slot IDs rather than array position or matching names", () => {
+  const people = responsePeople({
+    participants: [
+      { id: "slot-a", fullName: "Nhi", guestId: "person-a" },
+      { id: "slot-b", fullName: "Nhi", guestId: "person-b" },
+    ],
+    response: {
+      attendees: [
+        { participantId: "slot-b", fullName: "Nhi", decision: "ATTENDING" },
+        { participantId: null, fullName: null, decision: "MAYBE" },
+      ],
+    },
+  } as Rsvp);
+  assert.equal(people[0]?.guestId, "person-b");
+  assert.equal(people[1]?.guestId, null);
+});
+
+test("an empty saved receipt stays empty when reopening instead of generating estimated people", () => {
+  assert.deepEqual(
+    responsePeople({ response: { attendees: [] }, maxPeople: 4, partySize: 0 } as unknown as Rsvp),
+    [],
+  );
 });

@@ -25,9 +25,9 @@ const submitRsvpSchema = z.object({
         participantId: z.string().uuid().nullable(),
         fullName: z.string().trim().max(150).nullable(),
         decision: decisionSchema,
+        guestId: z.string().uuid().nullable().optional(),
       }),
     )
-    .min(1)
     .max(RSVP_MAX_PARTY_SIZE)
     .nullable()
     .optional(),
@@ -84,9 +84,11 @@ export const rsvpSchema = z.object({
       fullName: z.string(),
       role: z.string(),
       attendanceStatus: z.string(),
+      guestId: z.string().uuid().nullable().optional(),
     }),
   ),
   locked: z.boolean(),
+  phase: z.enum(["NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"]).optional(),
   rsvpDeadline: z.string().nullable(),
   pendingRequest: rsvpRequestSchema.nullable(),
   submittedAt: z.string().nullable(),
@@ -97,8 +99,34 @@ export const rsvpSchema = z.object({
   maybePartySize: z.number().int().nonnegative().optional(),
 });
 
+export const rsvpHubCompanionSchema = z.object({
+  guestId: z.string(),
+  fullName: z.string(),
+  sourceReceptionType: z.string(),
+});
+export const rsvpHubReceptionSchema = z.object({
+  receptionInvitationId: z.string(),
+  receptionId: z.string(),
+  receptionType: z.string(),
+  venueName: z.string().nullable(),
+  startsAt: z.string().nullable(),
+  rsvp: rsvpSchema,
+});
+export const rsvpHubSchema = z.object({
+  weddingGuestId: z.string(),
+  leaderGuestId: z.string().uuid().nullable().optional(),
+  leaderFullName: z.string().nullable().optional(),
+  weddingTitle: z.string(),
+  recipientName: z.string(),
+  honorific: z.string().nullable(),
+  receptions: z.array(rsvpHubReceptionSchema),
+  knownCompanions: z.array(rsvpHubCompanionSchema),
+});
+
 export type GuestRsvpInput = z.infer<typeof guestRsvpInputSchema>;
 export type Rsvp = z.infer<typeof rsvpSchema>;
+export type RsvpHub = z.infer<typeof rsvpHubSchema>;
+export type RsvpHubCompanion = z.infer<typeof rsvpHubCompanionSchema>;
 export type RsvpDecision = z.infer<typeof decisionSchema>;
 export type RsvpRequest = z.infer<typeof rsvpRequestSchema>;
 export type RsvpWriteResponse = { rsvp: Rsvp; status: number; queued: boolean };
@@ -107,6 +135,46 @@ const path = (token: string) => `/rsvp/${encodeURIComponent(token)}`;
 
 export function getMyRsvp(api: ApiClient, token: string, signal?: AbortSignal) {
   return api.request(path(token), { auth: "none", signal, schema: rsvpSchema });
+}
+
+export function getMyRsvpHub(api: ApiClient, token: string, signal?: AbortSignal) {
+  return api.request(`${path(token)}/hub`, { auth: "none", signal, schema: rsvpHubSchema });
+}
+
+export async function createMyHubRsvp(
+  api: ApiClient,
+  token: string,
+  receptionInvitationId: string,
+  input: GuestRsvpInput,
+): Promise<RsvpWriteResponse> {
+  const response = await api.requestWithStatus(
+    `${path(token)}/receptions/${encodeURIComponent(receptionInvitationId)}`,
+    {
+      method: "POST",
+      auth: "none",
+      body: guestRsvpInputSchema.parse(input),
+      schema: rsvpSchema,
+    },
+  );
+  return { rsvp: response.data, status: response.status, queued: response.status === 202 };
+}
+
+export async function replaceMyHubRsvp(
+  api: ApiClient,
+  token: string,
+  receptionInvitationId: string,
+  input: GuestRsvpInput,
+): Promise<RsvpWriteResponse> {
+  const response = await api.requestWithStatus(
+    `${path(token)}/receptions/${encodeURIComponent(receptionInvitationId)}`,
+    {
+      method: "PUT",
+      auth: "none",
+      body: guestRsvpInputSchema.parse(input),
+      schema: rsvpSchema,
+    },
+  );
+  return { rsvp: response.data, status: response.status, queued: response.status === 202 };
 }
 
 async function writeMyRsvp(
@@ -130,4 +198,32 @@ export function createMyRsvp(api: ApiClient, token: string, input: GuestRsvpInpu
 
 export function replaceMyRsvp(api: ApiClient, token: string, input: GuestRsvpInput) {
   return writeMyRsvp(api, token, "PUT", input);
+}
+
+// Creates a real party member once; RequestId makes retries safe across reception submissions.
+export function createMyPartyMember(
+  api: ApiClient,
+  token: string,
+  requestId: string,
+  fullName: string,
+) {
+  return api.request(`${path(token)}/members`, {
+    method: "POST",
+    auth: "none",
+    body: { requestId, fullName },
+    schema: z.object({ id: z.uuid(), fullName: z.string() }),
+  });
+}
+
+export function createMyPartyMembers(
+  api: ApiClient,
+  token: string,
+  members: { requestId: string; fullName: string }[],
+) {
+  return api.request(`${path(token)}/members/batch`, {
+    method: "POST",
+    auth: "none",
+    body: { members },
+    schema: z.array(z.object({ requestId: z.uuid(), id: z.uuid(), fullName: z.string() })),
+  });
 }

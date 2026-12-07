@@ -15,6 +15,7 @@ import {
   Wine,
   ArrowLeft,
 } from "lucide-react";
+import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control";
 import { ReceptionDeletionPanel } from "./reception-deletion-panel";
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -62,8 +63,9 @@ export function ReceptionManagement({
     queryFn: ({ signal }) => getReception(api, weddingId, receptionId ?? "", signal),
     enabled: env.multiReception && Boolean(receptionId),
     // Preserve in-progress values. Server version checks still reject stale saves.
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
+    staleTime: 0,
+    refetchOnWindowFocus: !editing,
+    refetchInterval: editing ? false : 10000,
   });
   if (!env.multiReception) return <p>Trang này hiện chưa khả dụng.</p>;
   if (list.isPending || (receptionId && detail.isPending))
@@ -173,6 +175,9 @@ export function ReceptionManagement({
             <ArrowLeft className="mr-2 inline size-4" />
             Quản lý tiệc cưới
           </Link>
+          {row.status === "ACTIVE" && (
+            <ReceptionRsvpControl weddingId={weddingId} receptions={[row]} editable={isOwner} />
+          )}
           {row.status === "DELETING" ? (
             <p role="status">Tiệc đang được xóa. Bạn không thể thay đổi thông tin tiệc này.</p>
           ) : editing ? (
@@ -290,8 +295,17 @@ function ReceptionForm({
         return updateReception(api, weddingId, row.id, input);
       }
       if (!creatingType) throw new Error("Chưa chọn loại tiệc.");
-      const { startsAt, endsAt, timezone, venueName, venueAddress, rsvpDeadline, maxCapacity } =
-        input;
+      const {
+        startsAt,
+        endsAt,
+        timezone,
+        venueName,
+        venueAddress,
+        rsvpDeadline,
+        maxCapacity,
+        defaultPartySlots,
+        allowExtraSlotRequests,
+      } = input;
       return createReception(api, weddingId, creatingType, {
         startsAt,
         endsAt,
@@ -300,12 +314,17 @@ function ReceptionForm({
         venueAddress,
         rsvpDeadline,
         maxCapacity,
+        defaultPartySlots,
+        allowExtraSlotRequests,
       });
     },
     onSuccess: (saved) => {
       setDirty(false);
       client.setQueryData(receptionKeys.detail(weddingId, saved.id), saved);
       void client.invalidateQueries({ queryKey: receptionKeys.list(weddingId) });
+      void client.invalidateQueries({ queryKey: ["guest-planning"] });
+      void client.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
+      void client.invalidateQueries({ queryKey: ["host-rsvp", weddingId] });
       onDone();
     },
   });
@@ -329,6 +348,12 @@ function ReceptionForm({
         throw new Error("Giờ kết thúc phải sau giờ bắt đầu.");
       if (rsvpDeadline && startsAt && rsvpDeadline > startsAt)
         throw new Error("Hạn RSVP phải trước hoặc bằng giờ bắt đầu tiệc.");
+      const rawMaxCapacity = text("maxCapacity");
+      if (!rawMaxCapacity)
+        throw new Error("Vui lòng nhập sức chứa cho tiệc.");
+      const maxCapacity = Number(rawMaxCapacity);
+      if (!Number.isInteger(maxCapacity) || maxCapacity < 1 || maxCapacity > 2147483647)
+        throw new Error("Sức chứa phải là số nguyên dương từ 1 trở lên.");
       save.mutate({
         expectedVersion: row?.version ?? 1,
         startsAt,
@@ -337,7 +362,9 @@ function ReceptionForm({
         timezone,
         venueName: text("venueName") || null,
         venueAddress: text("venueAddress") || null,
-        maxCapacity: text("maxCapacity") ? Number(text("maxCapacity")) : null,
+        maxCapacity,
+        defaultPartySlots: Number(text("defaultPartySlots") || 1),
+        allowExtraSlotRequests: data.get("allowExtraSlotRequests") === "on",
       });
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Thông tin chưa hợp lệ.");
@@ -404,17 +431,49 @@ function ReceptionForm({
           </span>
         </label>
         <label className="space-y-2 text-sm">
-          Sức chứa
+          <span>
+            Sức chứa <span className="text-destructive">*</span>
+          </span>
           <Input
             name="maxCapacity"
             type="number"
             min={1}
             max={2147483647}
             step={1}
+            required
+            placeholder="Ví dụ: 100"
             defaultValue={row?.maxCapacity ?? ""}
           />
           <span className="block text-xs text-muted-foreground">
-            Số người tối đa của tiệc, khác với giới hạn khách của gói dịch vụ.
+            Bắt buộc nhập số người tối đa của tiệc, khác với giới hạn khách của gói dịch vụ.
+          </span>
+        </label>
+        <label className="space-y-2 text-sm">
+          Số suất mời mặc định mỗi nhóm
+          <Input
+            name="defaultPartySlots"
+            type="number"
+            min={1}
+            max={10}
+            step={1}
+            defaultValue={row?.defaultPartySlots ?? 1}
+          />
+          <span className="block text-xs text-muted-foreground">
+            Áp dụng khi không khai báo số suất riêng, bao gồm người đại diện nếu tham dự. Đổi mặc
+            định không cập nhật các nhóm đã cấp suất.
+          </span>
+        </label>
+        <label className="flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            name="allowExtraSlotRequests"
+            defaultChecked={row?.allowExtraSlotRequests ?? true}
+          />
+          <span>
+            Cho phép yêu cầu thêm suất
+            <span className="mt-1 block text-xs text-muted-foreground">
+              Khách được gửi phản hồi vượt số suất đã cấp; suất thêm phải được Couple duyệt.
+            </span>
           </span>
         </label>
       </fieldset>
@@ -426,6 +485,7 @@ function ReceptionForm({
       {save.isError && (
         <ReceptionError
           error={save.error}
+          weddingId={weddingId}
           retry={() =>
             void client.invalidateQueries({
               queryKey: row
@@ -444,7 +504,31 @@ function ReceptionForm({
   );
 }
 
-function ReceptionError({ error, retry }: { error: unknown; retry?: () => void }) {
+function ReceptionError({ error, weddingId, retry }: { error: unknown; weddingId: string; retry?: () => void }) {
+  if (
+    error instanceof ApiError &&
+    error.backendCode === "PLAN_LIMIT_REACHED" &&
+    error.entitlement?.feature === "receptions"
+  ) {
+    const { limit, used, requested } = error.entitlement;
+    return (
+      <div role="alert" className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
+        <div className="space-y-1">
+          <p className="text-sm font-semibold">Đã đạt giới hạn số tiệc của gói hiện tại</p>
+          <p className="text-sm text-muted-foreground">
+            {limit == null
+              ? `Đã dùng ${used} tiệc.`
+              : `Gói hiện tại cho phép tối đa ${limit} tiệc; bạn đã dùng ${used}.`}{" "}
+            Hãy xem gói dịch vụ để thêm {requested} tiệc.
+          </p>
+        </div>
+        <Button asChild type="button" variant="outline">
+          <Link href={`/weddings/${weddingId}/plan`}>Xem gói dịch vụ</Link>
+        </Button>
+      </div>
+    );
+  }
+
   const messages: Record<string, string> = {
     RECEPTION_TYPE_EXISTS: "Loại tiệc này đã tồn tại. Tải lại danh sách để xem tiệc đã tạo.",
     RECEPTION_CONCURRENCY_CONFLICT:

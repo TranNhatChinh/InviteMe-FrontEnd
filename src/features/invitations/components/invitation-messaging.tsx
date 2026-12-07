@@ -235,12 +235,15 @@ export function InvitationMessaging({
   const dirty = edits !== null;
   const selectedRecipientIds = useMemo(() => [...selectedIds].sort(), [selectedIds]);
 
+  const recipientsPath = scope
+    ? `/weddings/${encodeURIComponent(weddingId)}/guest-planning/guests`
+    : `/weddings/${encodeURIComponent(weddingId)}/guest-planning/wedding-guests`;
   const recipientsQuery = useQuery({
-    queryKey: ["invitation-messaging", weddingId, "all-recipients"],
+    queryKey: ["invitation-messaging", weddingId, scope ? "scoped" : "wedding", "all-recipients"],
     queryFn: ({ signal }) =>
       loadAllMessageRecipients((page) =>
         api.request(
-          `/weddings/${encodeURIComponent(weddingId)}/guest-planning/guests?${new URLSearchParams({ page: String(page), pageSize: "100", archivedOnly: "false" })}`,
+          `${recipientsPath}?${new URLSearchParams({ page: String(page), pageSize: "100", archivedOnly: "false" })}`,
           { signal, schema: guestPageSchema },
         ),
       ),

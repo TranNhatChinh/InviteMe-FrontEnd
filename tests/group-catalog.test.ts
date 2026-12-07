@@ -72,16 +72,20 @@ test("the same group label on opposite wedding sides never becomes one affinity 
     assert.notEqual(plan["2"]?.[0], plan["3"]?.[0]);
   }
 });
-test("Excel template can be read directly and has the same five contacts and ten expected places", async () => {
+test("the ten-column Excel template imports seven people in four groups", async () => {
   const bytes = Uint8Array.from(
     readFileSync(new URL("../public/templates/khach-moi.xlsx", import.meta.url)),
   );
   const rows = await readCoupleFile(new File([bytes], "khach-moi.xlsx"));
-  assert.equal(rows.length, 5);
+  assert.equal(rows.length, 4);
+  assert.deepEqual(
+    rows.map((row) => row.people?.length ?? 1),
+    [3, 2, 1, 1],
+  );
   assert.ok(rows.every((row) => !row.errors.length));
   assert.equal(
     rows.reduce((sum, row) => sum + (row.expected ?? 0), 0),
     10,
   );
-  assert.equal(rows.filter((row) => !findGroup(row.values[4] ?? "", defaultGroups)).length, 0);
+  assert.ok(rows.every((row) => !row.values[4] || findGroup(row.values[4], defaultGroups)));
 });

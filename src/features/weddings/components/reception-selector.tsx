@@ -14,6 +14,7 @@ import { listReceptions, receptionKeys } from "../api/reception.api";
 import { receptionPath, receptionSelectionHref } from "../lib/reception-navigation";
 
 export { receptionPath } from "../lib/reception-navigation";
+
 const changeEvent = "inviteme:reception-selection";
 function subscribe(listener: () => void) {
   window.addEventListener("storage", listener);
@@ -57,18 +58,37 @@ export function useSelectedReception(weddingId: string) {
   }, [routeId, weddingId]);
   return routeId ?? (list.data?.some((row) => row.id === stored) ? stored : null);
 }
-export function ReceptionSelector({ weddingId }: { weddingId: string }) {
+
+export function ReceptionSelector({
+  weddingId,
+  selectedId: selectedIdProp,
+  autoSelect = false,
+}: {
+  weddingId: string;
+  selectedId?: string;
+  autoSelect?: boolean;
+}) {
   const { language } = useLocale();
   const { access } = usePermission();
   const { t } = useTranslation("cohost");
   const { api } = useRuntime();
   const router = useRouter();
   const pathname = usePathname();
-  const selectedId = useSelectedReception(weddingId);
+  const selectedFromStore = useSelectedReception(weddingId);
+  const selectedId = selectedIdProp ?? selectedFromStore ?? "";
   const receptions = useQuery({
     queryKey: receptionKeys.list(weddingId),
     queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
   });
+  const active = receptions.data?.filter((row) => row.status === "ACTIVE") ?? [];
+  const onlyId = active.length === 1 ? active[0]?.id : undefined;
+
+  useEffect(() => {
+    if (!autoSelect || selectedId || !onlyId) return;
+    const href = receptionSelectionHref(pathname, weddingId, onlyId);
+    if (href) router.replace(href);
+  }, [autoSelect, onlyId, pathname, router, selectedId, weddingId]);
+
   if (receptions.isPending)
     return (
       <p role="status" className="px-2 text-sm text-muted-foreground">
@@ -78,20 +98,20 @@ export function ReceptionSelector({ weddingId }: { weddingId: string }) {
   if (receptions.isError)
     return (
       <button
+        type="button"
         className="px-2 text-left text-sm text-destructive"
         onClick={() => void receptions.refetch()}
       >
         {t("workspace.receptionLoadFailed")} {t("workspace.retry")}
       </button>
     );
-  const selected = receptions.data.find((row) => row.id === selectedId);
   const assignedOnly = Boolean(access?.receptionIds);
   return (
-    <div className="space-y-1">
+    <div className="w-full max-w-60">
       <ReceptionSwitcherMenu
-        value={selected?.id ?? ""}
+        value={selectedId}
         managementHref={receptionPath(weddingId)}
-        options={receptions.data.map((row) => ({
+        options={active.map((row) => ({
           id: row.id,
           label: t(`receptionTypes.${row.type}`),
           description: assignedOnly
@@ -125,7 +145,8 @@ export function ReceptionSelector({ weddingId }: { weddingId: string }) {
               }
         }
         onSelect={(id) => {
-          if (!receptions.data.some((row) => row.id === id)) return;
+          if (id === selectedId || !active.some((row) => row.id === id)) return;
+          if (document.querySelector('[data-reception-saving="true"]')) return;
           if (
             document.querySelector('[data-reception-dirty="true"]') &&
             !window.confirm("Bạn có thay đổi chưa lưu. Chuyển sang tiệc khác?")

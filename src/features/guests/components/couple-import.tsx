@@ -4,9 +4,24 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "@/i18n/format";
 import { useLanguage } from "@/i18n/language-context";
-import { ArrowLeft, Download, FileSpreadsheet, Upload, Armchair, ChevronDown } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarHeart,
+  Check,
+  Download,
+  FileSpreadsheet,
+  Upload,
+  Armchair,
+  ChevronDown,
+} from "lucide-react";
 import { Button } from "@/shared/ui/button";
-import { coupleHeaders, validateCoupleRows, type CoupleRow } from "../utils/couple-import";
+import {
+  coupleHeaders,
+  groupImportRow,
+  validateCoupleRows,
+  type CoupleRow,
+  type ImportPerson,
+} from "../utils/couple-import";
 import { CoupleSeatingPreview } from "./couple-seating-preview";
 import { defaultGroups, findGroup } from "../utils/group-catalog";
 import { readCoupleFile } from "../utils/read-couple-file";
@@ -17,8 +32,10 @@ import {
   type PlanningImportCommit,
   type PlanningImportDecision,
   type PlanningImportPreview,
+  type PlanningImportReceptionAllocation,
   type PlanningImportResult,
 } from "../api/planning.api";
+import { receptionLabels, type Reception } from "@/shared/api/receptions";
 import { importActions, importSummary, type ImportActions } from "../utils/planning-import-review";
 import { PlanningImportReview } from "./planning-import-review";
 
@@ -35,29 +52,61 @@ const rowMessageKeys: Record<string, string> = {
   "Dòng cần đủ 8 ô, kể cả ô để trống.": "rowCells",
 };
 const importGuide = [
-  ["Tên người nhận", "Bắt buộc, tối đa 150 ký tự.", "Nguyễn Văn An"],
-  ["Danh xưng", "Không bắt buộc, tối đa 50 ký tự.", "Bác, Cô, Anh, Chị"],
   [
-    "Tổng người dự kiến",
-    "Số nguyên từ 1–10, tính cả người nhận và người đi cùng. Để trống dùng 1.",
+    "Họ và tên",
+    "Bắt buộc cho mọi dòng. Mỗi dòng là một người; điền cùng Mã nhóm nếu họ nhận chung một lời mời.",
+    "Nguyễn Văn An",
+  ],
+  [
+    "Danh xưng",
+    "Chỉ áp dụng cho người đại diện / khách riêng lẻ (tối đa 50 ký tự). Thành viên đi cùng bỏ trống.",
+    "Bác, Cô, Anh, Chị",
+  ],
+  [
+    "Số suất mời",
+    "Chỉ áp dụng cho người đại diện / khách riêng lẻ (từ 1 đến 10). Thành viên đi cùng bỏ trống; nếu nhập sẽ bị bỏ qua.",
     "Gia đình 4 người nhập 4",
   ],
-  ["Phía khách mời", "Nhà gái, Nhà trai hoặc Chung. Để trống là Chưa xác định.", "Nhà gái"],
+  [
+    "Phía khách mời",
+    "Chỉ áp dụng cho người đại diện / khách riêng lẻ: Nhà gái, Nhà trai hoặc Chung. Thành viên đi cùng bỏ trống.",
+    "Nhà gái",
+  ],
   [
     "Nhóm khách",
-    "Gia đình, VIP (Khách quan trọng), Họ hàng, Bạn bè, Đồng nghiệp, Đối tác, Hàng xóm hoặc Khác. Để trống dùng Khác.",
+    "Chỉ áp dụng cho người đại diện / khách riêng lẻ: Gia đình, VIP, Họ hàng, Bạn bè, Đồng nghiệp, Đối tác, Hàng xóm hoặc Khác.",
     "Họ hàng",
   ],
   [
     "SĐT",
-    "Không bắt buộc. Có 7–15 chữ số; nên để ô dạng văn bản để giữ số 0 đầu.",
+    "Không bắt buộc (áp dụng cho cả người đại diện và thành viên đi cùng). Có 7–15 chữ số; nên để ô dạng văn bản để giữ số 0 đầu.",
     "0912 345 678 hoặc +84912345678",
   ],
-  ["Ghi chú", "Không bắt buộc, tối đa 2.000 ký tự.", "Gia đình có trẻ nhỏ"],
-  ["Email", "Không bắt buộc; nếu có phải đúng định dạng, tối đa 254 ký tự.", "an@example.com"],
+  [
+    "Email",
+    "Không bắt buộc (áp dụng cho cả người đại diện và thành viên đi cùng); đúng định dạng, tối đa 254 ký tự.",
+    "an@example.com",
+  ],
+  [
+    "Ghi chú",
+    "Chỉ áp dụng cho người đại diện / khách riêng lẻ (tối đa 2.000 ký tự). Thành viên đi cùng bỏ trống.",
+    "Gia đình có trẻ nhỏ",
+  ],
+  [
+    "Mã nhóm",
+    "Để trống nếu là khách riêng lẻ. Điền cùng số nguyên dương (1, 2...) để gom thành một nhóm; nhóm chỉ có 1 người mặc định là người đại diện.",
+    "1",
+  ],
+  [
+    "Người đại diện",
+    "Nhóm nhiều người: điền \"Có\" ở 1 người đại diện, để trống ở thành viên đi cùng (chỉ dùng Họ và tên, SĐT, Email, Mã nhóm).",
+    "Có (hoặc để trống)",
+  ],
 ];
 
 export function CoupleImport({
+  receptions = [],
+  initialReceptionId,
   onClose,
   onImport,
   onCheck,
@@ -66,11 +115,15 @@ export function CoupleImport({
   initialRows,
   initialFilename,
 }: {
+  receptions?: Reception[];
+  initialReceptionId?: string;
   onClose: () => void;
   onImport?: (input: PlanningImportCommit) => Promise<PlanningImportResult>;
   onCheck?: (
     rows: CoupleRow[],
     decisions?: PlanningImportDecision[],
+    rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
+    defaultReceptionIds?: string[],
   ) => Promise<PlanningImportPreview>;
   weddingTitle?: string;
   isMock?: boolean;
@@ -103,16 +156,65 @@ export function CoupleImport({
   const [failedCheck, setFailedCheck] = useState<string | null>(null);
   const [actions, setActions] = useState<ImportActions>({});
   const [updates, setUpdates] = useState<Record<number, PlanningImportDecision>>({});
-  const [completed, setCompleted] = useState<PlanningImportResult | null>(null);
+  const initialTarget =
+    receptions.find((reception) => reception.id === initialReceptionId) ??
+    (receptions.length === 1 ? receptions[0] : undefined);
+  const [defaultReceptionIds, setDefaultReceptionIds] = useState<string[]>(() =>
+    initialTarget ? [initialTarget.id] : [],
+  );
+  const needsReception = receptions.length > 0 && defaultReceptionIds.length === 0;
+  const buildRowAllocations = (sourceRows: CoupleRow[], defaults: string[]) => {
+    const next: Record<number, PlanningImportReceptionAllocation[]> = {};
+    for (const row of sourceRows) {
+      const list: PlanningImportReceptionAllocation[] = [];
+      for (const rec of receptions) {
+        const override = rec.type !== "UNCLASSIFIED" ? row.receptionPeople?.[rec.type] : undefined;
+        if (override !== undefined) {
+          if (override !== null && override > 0)
+            list.push({ receptionId: rec.id, expectedPeople: override });
+        } else if (defaults.includes(rec.id)) {
+          list.push({
+            receptionId: rec.id,
+            expectedPeople: row.defaulted
+              ? Math.max(rec.defaultPartySlots ?? 1, row.people?.length ?? 1)
+              : Number(row.values[2]) || 1,
+            ...(row.people ? { memberRowNumbers: row.people.map((person) => person.line) } : {}),
+          });
+        }
+      }
+      next[row.line] = list;
+    }
+    return next;
+  };
+  const [rowAllocations, setRowAllocations] = useState<
+    Record<number, PlanningImportReceptionAllocation[]>
+  >(() => (initialRows ? buildRowAllocations(initialRows, defaultReceptionIds) : {}));
+  const [completed] = useState<PlanningImportResult | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const submitted = useRef<PlanningImportCommit | null>(null);
-  const activeRows = rows?.filter((row) => !excluded.has(row.line)) ?? [];
+  const activeRows = (rows?.filter((row) => !excluded.has(row.line)) ?? []).map((row) => {
+    const overflow = rowAllocations[row.line]?.some(
+      (allocation) => (allocation.memberRowNumbers?.length ?? 0) > allocation.expectedPeople,
+    );
+    return overflow
+      ? {
+          ...row,
+          errors: [...row.errors, "Số người đã chọn vượt số suất. Sửa phân bổ tiệc để tiếp tục."],
+        }
+      : row;
+  });
+  const reviewRows =
+    rows?.map((row) => activeRows.find((current) => current.line === row.line) ?? row) ?? [];
   const checkRows = activeRows.filter((row) => !row.errors.length);
   const signatureFor = (nextActions: typeof actions, nextUpdates: typeof updates) =>
     JSON.stringify({
-      rows: activeRows.map((row) => ({ line: row.line, values: row.values })),
+      rows: activeRows.map((row) => ({ line: row.line, values: row.values, people: row.people })),
+      allocations: rowAllocations,
+      defaultReceptionIds,
       decisions: activeRows.map((row) =>
-        nextActions[row.line] === "UPDATE" ? nextUpdates[row.line] : nextActions[row.line],
+        nextUpdates[row.line]?.action === nextActions[row.line]
+          ? nextUpdates[row.line]
+          : nextActions[row.line],
       ),
     });
   const signature = signatureFor(actions, updates);
@@ -121,7 +223,9 @@ export function CoupleImport({
     latestSignature.current = signature;
   }, [signature]);
   const preview = checked?.signature === signature ? checked.value : null;
-  const summary = preview ? importSummary(activeRows, preview, actions) : null;
+  const summary = preview
+    ? importSummary(activeRows, preview, actions, receptions.length ? rowAllocations : undefined)
+    : null;
   const canCheck = checkRows.length > 0;
   const hasLocalErrors = activeRows.some((row) => row.errors.length > 0);
   function rowStatus(row: CoupleRow) {
@@ -150,18 +254,18 @@ export function CoupleImport({
         checkRows,
         checkRows.flatMap((row): PlanningImportDecision[] => {
           const action = actions[row.line];
-          if (action === "UPDATE") {
-            const decision = updates[row.line];
-            return decision ? [decision] : [];
-          }
+          const decision = updates[row.line];
+          if (decision?.action === action && decision) return [decision];
           return action ? [{ rowNumber: row.line, action }] : [];
         }),
+        rowAllocations,
+        defaultReceptionIds,
       );
       if (latestSignature.current !== source) return;
       const next = importActions(value);
       // Preserve decisions only for rows whose candidates/diffs have not changed.
       const rowValues = Object.fromEntries(
-        checkRows.map((row) => [row.line, JSON.stringify(row.values)]),
+        checkRows.map((row) => [row.line, JSON.stringify([row.values, row.people])]),
       );
       if (previousCheck.current)
         for (const row of value.rows) {
@@ -235,14 +339,12 @@ export function CoupleImport({
       )
         return;
       submitted.current = {
-        ...importBody(activeRows),
+        ...importBody(activeRows, rowAllocations, defaultReceptionIds),
         previewToken: preview.previewToken,
         decisions: activeRows.flatMap((row) => {
           const action = actions[row.line];
-          if (action === "UPDATE") {
-            const decision = updates[row.line];
-            return decision ? [decision] : [];
-          }
+          const decision = updates[row.line];
+          if (decision?.action === action && decision) return [decision];
           return action ? [{ rowNumber: row.line, action }] : [];
         }),
       };
@@ -252,8 +354,9 @@ export function CoupleImport({
     setError("");
     setServerErrors({});
     try {
-      setCompleted(await onImport(submitted.current));
+      await onImport(submitted.current);
       setUncertain(false);
+      onClose();
     } catch (e) {
       const issues: Record<number, string[]> = {};
       if (e instanceof ApiError)
@@ -294,6 +397,10 @@ export function CoupleImport({
   }
   async function choose(file?: File) {
     if (!file) return;
+    if (needsReception) {
+      setError("Vui lòng chọn tiệc mời khách trước khi import.");
+      return;
+    }
     setFailedCheck(null);
     setExcluded(new Set());
     setChecked(null);
@@ -319,6 +426,7 @@ export function CoupleImport({
       const data = await readCoupleFile(file);
       if (id !== request.current) return;
       setRows(data);
+      setRowAllocations(buildRowAllocations(data, defaultReceptionIds));
     } catch {
       if (id === request.current) setError(t("errors.readFile"));
     } finally {
@@ -440,28 +548,169 @@ export function CoupleImport({
     return (
       <fieldset data-guest-import disabled={saving} className="min-w-0">
         <PlanningImportReview
-          rows={rows}
+          rows={reviewRows}
           filename={filename}
           preview={preview}
           actions={actions}
           updates={updates}
+          receptions={receptions}
+          rowAllocations={rowAllocations}
+          defaultReceptionIds={defaultReceptionIds}
+          onChangeRowAllocation={(line, receptionId, expectedPeople) => {
+            setRowAllocations((prev) => {
+              const current = prev[line] ?? [];
+              const filtered = current.filter((a) => a.receptionId !== receptionId);
+              if (expectedPeople !== null && expectedPeople >= 1) {
+                const people = rows.find((row) => row.line === line)?.people;
+                const members =
+                  current.find((allocation) => allocation.receptionId === receptionId)
+                    ?.memberRowNumbers ?? people?.map((person) => person.line);
+                filtered.push({
+                  receptionId,
+                  expectedPeople: Math.min(10, expectedPeople),
+                  ...(members ? { memberRowNumbers: members } : {}),
+                });
+              }
+              return { ...prev, [line]: filtered };
+            });
+          }}
+          onChangeMembers={(line, receptionId, memberRowNumbers) =>
+            setRowAllocations((current) => ({
+              ...current,
+              [line]: (current[line] ?? []).map((allocation) =>
+                allocation.receptionId === receptionId
+                  ? { ...allocation, memberRowNumbers }
+                  : allocation,
+              ),
+            }))
+          }
+          onEditGroup={(line, people: ImportPerson[]) => {
+            const current = rows.find((row) => row.line === line);
+            if (!current) return;
+            const sourceErrors = current.sourceErrors?.filter(
+              (message) =>
+                !message.includes("Người đại diện") &&
+                people.some((person) => message.startsWith(`Dòng ${person.line}:`)),
+            );
+            const revised = groupImportRow(line, current.groupCode, people, sourceErrors);
+            setRows(rows.map((row) => (row.line === line ? revised : row)));
+            const validLines = new Set(people.map((person) => person.line));
+            setRowAllocations((previous) => ({
+              ...previous,
+              [line]: (previous[line] ?? []).map((allocation) => ({
+                ...allocation,
+                memberRowNumbers: allocation.memberRowNumbers?.filter((memberLine) =>
+                  validLines.has(memberLine),
+                ),
+              })),
+            }));
+            setActions((previous) => {
+              const next = { ...previous };
+              delete next[line];
+              return next;
+            });
+            setUpdates((previous) => {
+              const next = { ...previous };
+              delete next[line];
+              return next;
+            });
+            setServerErrors((previous) => ({ ...previous, [line]: [] }));
+          }}
+          onRepairGroupCode={(line, code) => {
+            const row = rows.find((item) => item.line === line);
+            if (!row?.sourcePerson) return;
+            const target =
+              code === undefined ? undefined : rows.find((item) => item.groupCode === code);
+            const person = { ...row.sourcePerson, values: row.values };
+            const members = [...(target?.people ?? []), person];
+            const remaining = [
+              ...(target?.sourceErrors ?? []),
+              ...(row.sourceErrors ?? []).filter(
+                (issue) => !issue.includes("Mã nhóm") && !issue.includes("Người đại diện"),
+              ),
+            ];
+            const revised = groupImportRow(target?.line ?? line, code, members, remaining);
+            const changed = rows.flatMap((item) =>
+              item.line === revised.line ? [revised] : item.line === line ? [] : [item],
+            );
+            setRows(changed);
+            setRowAllocations((previous) => {
+              const old = previous[revised.line] ?? [];
+              const current = old.length
+                ? old.map((allocation) => ({
+                    ...allocation,
+                    memberRowNumbers:
+                      code === undefined
+                        ? undefined
+                        : [...(allocation.memberRowNumbers ?? []), person.line],
+                  }))
+                : (buildRowAllocations([revised], defaultReceptionIds)[revised.line] ?? []);
+              return { ...previous, [revised.line]: current };
+            });
+            setActions((previous) => {
+              const next = { ...previous };
+              delete next[line];
+              delete next[revised.line];
+              return next;
+            });
+            setUpdates((previous) => {
+              const next = { ...previous };
+              delete next[line];
+              delete next[revised.line];
+              return next;
+            });
+            setServerErrors((previous) => ({ ...previous, [line]: [], [revised.line]: [] }));
+          }}
+          onApplyDefaultReceptions={(nextDefaults) => {
+            setDefaultReceptionIds(nextDefaults);
+            if (rows) setRowAllocations(buildRowAllocations(rows, nextDefaults));
+          }}
           onUpdate={async (decision) => {
             if (!onCheck) return ["Không thể kiểm tra thay đổi lúc này."];
             const nextUpdates = { ...updates, [decision.rowNumber]: decision };
-            const nextActions = { ...actions, [decision.rowNumber]: "UPDATE" as const };
+            const nextActions = { ...actions, [decision.rowNumber]: decision.action };
             const decisions = checkRows.flatMap((row): PlanningImportDecision[] => {
               const action = nextActions[row.line];
-              if (action === "UPDATE") {
-                const update = nextUpdates[row.line];
-                return update ? [update] : [];
-              }
+              const update = nextUpdates[row.line];
+              if (update?.action === action && update) return [update];
               return action ? [{ rowNumber: row.line, action }] : [];
             });
-            const value = await onCheck(checkRows, decisions);
+            const value = await onCheck(checkRows, decisions, rowAllocations, defaultReceptionIds);
             if (latestSignature.current !== signature)
               return ["Danh sách đã thay đổi. Vui lòng thử lại."];
             const errors = value.errors
               .filter((issue) => issue.rowNumber === decision.rowNumber || issue.rowNumber === 0)
+              .map((issue) => issue.message);
+            if (errors.length) return [...new Set(errors)];
+            if (!value.previewToken) return ["Không thể kiểm tra thay đổi. Vui lòng thử lại."];
+            setUpdates(nextUpdates);
+            setActions(nextActions);
+            setChecked({ signature: signatureFor(nextActions, nextUpdates), value });
+            setServerErrors({});
+            setFailedCheck(null);
+            setError("");
+            return [];
+          }}
+          onUpdateBatch={async (batch) => {
+            if (!onCheck || !batch.length) return [];
+            const nextUpdates = { ...updates };
+            const nextActions = { ...actions };
+            for (const decision of batch) {
+              nextUpdates[decision.rowNumber] = decision;
+              nextActions[decision.rowNumber] = decision.action;
+            }
+            const decisions = checkRows.flatMap((row): PlanningImportDecision[] => {
+              const action = nextActions[row.line];
+              const update = nextUpdates[row.line];
+              if (update?.action === action && update) return [update];
+              return action ? [{ rowNumber: row.line, action }] : [];
+            });
+            const value = await onCheck(checkRows, decisions, rowAllocations, defaultReceptionIds);
+            if (latestSignature.current !== signature)
+              return ["Danh sách đã thay đổi. Vui lòng thử lại."];
+            const rowSet = new Set(batch.map((d) => d.rowNumber));
+            const errors = value.errors
+              .filter((issue) => rowSet.has(issue.rowNumber) || issue.rowNumber === 0)
               .map((issue) => issue.message);
             if (errors.length) return [...new Set(errors)];
             if (!value.previewToken) return ["Không thể kiểm tra thay đổi. Vui lòng thử lại."];
@@ -485,7 +734,19 @@ export function CoupleImport({
             const old = rows.find((row) => row.line === line);
             if (old && JSON.stringify(old.values) === JSON.stringify(values)) return;
             setRows(
-              validateCoupleRows(rows.map((row) => (row.line === line ? { ...row, values } : row))),
+              rows.map((row) => {
+                if (row.line !== line) return row;
+                if (row.people)
+                  return groupImportRow(
+                    line,
+                    row.groupCode,
+                    row.people.map((person) =>
+                      person.representative ? { ...person, values } : person,
+                    ),
+                    row.sourceErrors,
+                  );
+                return { ...row, ...validateCoupleRows([{ line, values }])[0] };
+              }),
             );
             setExcluded((previous) => {
               const next = new Set(previous);
@@ -529,9 +790,6 @@ export function CoupleImport({
                 return next;
               });
           }}
-          onCreateSeparate={(line) =>
-            setActions((previous) => ({ ...previous, [line]: "CREATE_SEPARATE" }))
-          }
           onSkipExact={() =>
             setActions((previous) => ({
               ...previous,
@@ -542,6 +800,12 @@ export function CoupleImport({
                   )
                   .map((row) => [row.rowNumber, "SKIP"]) ?? [],
               ),
+            }))
+          }
+          onAcceptNameMatches={(lines) =>
+            setActions((previous) => ({
+              ...previous,
+              ...Object.fromEntries(lines.map((line) => [line, "CREATE_SEPARATE" as const])),
             }))
           }
           onRestart={() => {
@@ -577,6 +841,81 @@ export function CoupleImport({
       <header className="space-y-3">
         <h1 className="font-serif text-3xl sm:text-4xl">Nhập khách mời</h1>
       </header>
+      {receptions.length > 0 && (
+        <section
+          className={`space-y-3 rounded-2xl border p-5 sm:p-6 ${
+            needsReception && error
+              ? "border-red-300 bg-red-50/40"
+              : "bg-card"
+          }`}
+        >
+          <div>
+            <h2 className="text-base font-semibold text-foreground">Chọn tiệc mời khách</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Chọn một tiệc để phân bổ khách từ file Excel.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            {receptions.map((rec) => {
+              const checked = defaultReceptionIds[0] === rec.id;
+              const label =
+                rec.type === "JOINT"
+                  ? "Tiệc chung"
+                  : rec.type === "UNCLASSIFIED"
+                    ? "Tiệc mặc định"
+                    : `Tiệc ${receptionLabels[rec.type].toLowerCase()}`;
+              return (
+                <label
+                  key={rec.id}
+                  className={`inline-flex cursor-pointer items-center gap-2.5 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
+                    checked
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-card text-foreground hover:border-primary/40"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="import-target-reception"
+                    className="sr-only"
+                    disabled={busy}
+                    checked={checked}
+                    onChange={() => {
+                      setDefaultReceptionIds([rec.id]);
+                      setError("");
+                    }}
+                  />
+                  <CalendarHeart
+                    className={`size-4 shrink-0 ${checked ? "text-primary" : "text-muted-foreground"}`}
+                    aria-hidden="true"
+                  />
+                  <span>{label}</span>
+                  <span
+                    aria-hidden="true"
+                    className={`ml-1 flex size-5 shrink-0 items-center justify-center rounded-full transition-colors ${
+                      checked ? "bg-primary text-white" : "bg-muted-foreground/25"
+                    }`}
+                  >
+                    {checked && <Check className="size-3 stroke-[3]" />}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {(() => {
+              const selectedRec = receptions.find((r) => r.id === defaultReceptionIds[0]);
+              if (!selectedRec) return "Chưa chọn tiệc · Cần chọn 1 tiệc để tiếp tục.";
+              const selectedLabel =
+                selectedRec.type === "JOINT"
+                  ? "Tiệc chung"
+                  : selectedRec.type === "UNCLASSIFIED"
+                    ? "Tiệc mặc định"
+                    : `Tiệc ${receptionLabels[selectedRec.type].toLowerCase()}`;
+              return `Đã chọn ${selectedLabel} · Có thể đổi lại trước khi nhập.`;
+            })()}
+          </p>
+        </section>
+      )}
       <div className="grid gap-5 lg:grid-cols-2">
         <section
           className="space-y-5 rounded-2xl border bg-card p-6 sm:p-8"
@@ -623,13 +962,20 @@ export function CoupleImport({
             variant="outline"
             className="mx-auto"
             disabled={busy}
-            onClick={() => input.current?.click()}
+            onClick={() => {
+              if (needsReception) {
+                setError("Vui lòng chọn tiệc mời khách trước khi import.");
+                return;
+              }
+              input.current?.click();
+            }}
           >
             {busy ? t("readingFile") : t("chooseFile")}
           </Button>
           <input
             ref={input}
             type="file"
+            disabled={busy}
             accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             className="sr-only"
             aria-label={t("chooseFileAria")}
@@ -650,8 +996,8 @@ export function CoupleImport({
         </summary>
         <div className="space-y-4 border-t p-4">
           <p className="text-sm text-muted-foreground">
-            Giữ nguyên tên và thứ tự 8 cột trong mẫu. Mỗi dòng là một lời mời; thay các dòng ví dụ
-            bằng danh sách của bạn. File CSV/XLSX tối đa 5 MB và 500 dòng khách.
+            Giữ nguyên tên và thứ tự 10 cột trong mẫu. Chỉ cần họ và tên. File CSV/XLSX tối đa 5 MB
+            và 500 dòng khách.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[600px] text-left text-sm">
@@ -672,6 +1018,22 @@ export function CoupleImport({
                     <td className="p-2">{example}</td>
                   </tr>
                 ))}
+                <tr className="border-t align-top">
+                  <th scope="row" className="p-2 font-medium">
+                    Mã nhóm
+                  </th>
+                  <td className="p-2">
+                    Số nguyên dương. Người cùng mã nhận chung một lời mời. Để trống nếu mời riêng.
+                  </td>
+                  <td className="p-2">1</td>
+                </tr>
+                <tr className="border-t align-top">
+                  <th scope="row" className="p-2 font-medium">
+                    Người đại diện
+                  </th>
+                  <td className="p-2">Chọn Có ở đúng một người của mỗi nhóm có mã.</td>
+                  <td className="p-2">Có</td>
+                </tr>
               </tbody>
             </table>
           </div>

@@ -11,7 +11,7 @@ import { ErrorState } from "@/shared/feedback/error-state";
 import { ReceptionScopeContext } from "@/shared/layout/reception-scope-context";
 import { getReception, receptionKeys } from "../api/reception.api";
 import { receptionApi, receptionQueryClient } from "../lib/reception-workspace";
-import { receptionPath } from "./reception-selector";
+import { ReceptionSelector, receptionPath } from "./reception-selector";
 
 export function ReceptionWorkspaceProvider({
   weddingId,
@@ -65,6 +65,7 @@ export function ReceptionWorkspaceProvider({
   if (!env.multiReception) return <p>{t("workspace.multiReceptionUnavailable")}</p>;
   if (reception.isPending) return <p role="status">{t("workspace.loadingReception")}</p>;
   const isManagement = pathname === receptionPath(weddingId, receptionId);
+  const isSeating = pathname.endsWith("/seating");
   const purgedManagement =
     isManagement &&
     reception.isError &&
@@ -100,6 +101,7 @@ export function ReceptionWorkspaceProvider({
         >
           {reception.data &&
             pathname !== receptionPath(weddingId, receptionId) &&
+            !isSeating &&
             !pathname.endsWith("/invitations") && (
               <p className="mb-3 inline-flex rounded-full bg-[#f9edf0] px-3 py-1.5 text-xs font-medium text-[#754953]">
                 {t("workspace.currentReception", {

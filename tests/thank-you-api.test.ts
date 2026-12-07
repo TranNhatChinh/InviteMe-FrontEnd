@@ -59,6 +59,7 @@ test("one thank-you send applies the same approved template to the entire explic
     templateId: "one-approved-template",
     guestIds: guests,
     channels: ["EMAIL"],
+    confirmReceptionsEnded: false,
   });
   assert.deepEqual(request.headers, { "Idempotency-Key": "stable-key" });
 });
