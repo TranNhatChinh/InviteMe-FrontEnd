@@ -12,6 +12,17 @@ export interface WizardMember {
   participantIdByGuest: Record<string, string | null>;
 }
 
+/** Keep original roster indexes: a filtered reception list must not edit another person's answer. */
+export function receptionMemberIndexes(
+  members: WizardMember[],
+  decisions: readonly MemberDecision[] = [],
+  selected = true,
+): number[] {
+  return members.flatMap((_, index) =>
+    ((decisions[index] ?? "NOT_REGISTERED") !== "NOT_REGISTERED") === selected ? [index] : [],
+  );
+}
+
 export function newIdentityId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -83,10 +94,7 @@ export function buildInitialWizardState(
   }
 
   for (const person of knownMembers) {
-    if (
-      person.guestId === primaryMember.guestId ||
-      companionIndexByKey.has(person.guestId)
-    )
+    if (person.guestId === primaryMember.guestId || companionIndexByKey.has(person.guestId))
       continue;
     companionIndexByKey.set(person.guestId, members.length);
     members.push({
