@@ -62,7 +62,13 @@ function errorMessage(error: unknown, t: (key: string) => string) {
   return t("reminder.errors.generic");
 }
 
-export function RsvpReminderCenter({ weddingId }: { weddingId: string }) {
+export function RsvpReminderCenter({
+  weddingId,
+  showHeader = true,
+}: {
+  weddingId: string;
+  showHeader?: boolean;
+}) {
   const { t } = useTranslation("guests");
   const { language } = useLocale();
   const { api } = useRuntime();
@@ -284,8 +290,12 @@ export function RsvpReminderCenter({ weddingId }: { weddingId: string }) {
   }
 
   return (
-    <div className="space-y-8">
-      <PageHeader title={t("reminder.title")} description={t("reminder.description")} />
+    <div
+      className="space-y-8"
+      data-reception-saving={busy !== null}
+      data-reception-dirty={selectedCount > 0}
+    >
+      {showHeader && <PageHeader title={t("reminder.title")} description={t("reminder.description")} />}
 
       {actionError && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">
@@ -344,107 +354,6 @@ export function RsvpReminderCenter({ weddingId }: { weddingId: string }) {
               <p>{t("reminder.emailNotConfigured")}</p>
             </div>
           )}
-
-          <section
-            className="space-y-5 rounded-2xl border bg-card p-5 sm:p-6"
-            aria-labelledby="reminder-settings-heading"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h2 id="reminder-settings-heading" className="text-lg font-semibold">
-                  {t("reminder.automaticTitle")}
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {t("reminder.automaticDescription")}
-                </p>
-              </div>
-              {canManage ? (
-                <Button
-                  variant={summary.autoEnabled ? "outline" : "default"}
-                  onClick={() => void toggleAutomatic()}
-                  disabled={
-                    busy !== null ||
-                    (!summary.autoEnabled &&
-                      (!summary.emailConfigured ||
-                        plan.isPending ||
-                        planUnavailable ||
-                        !plan.data ||
-                        Boolean(automaticGate?.locked)))
-                  }
-                >
-                  <BellRing aria-hidden="true" />
-                  {busy === "settings"
-                    ? t("reminder.saving")
-                    : summary.autoEnabled
-                      ? t("reminder.disable")
-                      : t("reminder.enable")}
-                </Button>
-              ) : (
-                <span className="rounded-full bg-muted px-3 py-1 text-sm">
-                  {t("reminder.readOnly")}
-                </span>
-              )}
-            </div>
-
-            <dl className="grid grid-cols-2 divide-x divide-y rounded-xl border bg-muted/20 sm:grid-cols-3 sm:divide-y-0">
-              <Metric label={t("reminder.notResponded")} value={summary.notResponded} />
-              <Metric label={t("reminder.maybe")} value={summary.maybe ?? 0} />
-              <Metric label={t("reminder.canRemindNow")} value={summary.canRemindNow} />
-              <Metric label={t("reminder.pendingSending")} value={summary.counts.pending} />
-              <Metric label={t("reminder.sentSuccessfully")} value={summary.counts.sent} />
-              <Metric label={t("reminder.sendFailed")} value={summary.counts.failed} />
-              <Metric label={t("reminder.cancelled")} value={summary.counts.cancelled} />
-            </dl>
-
-            <div className="grid gap-4 border-t pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <div className="space-y-2">
-                <h3 className="font-medium">{t("reminder.rounds")}</h3>
-                {summary.autoRounds.map((round) => (
-                  <div
-                    key={round.kind}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
-                  >
-                    <span>{t(`reminder.kind.${round.kind}`)}</span>
-                    <span className="text-muted-foreground">
-                      {round.state === "OFF"
-                        ? t("reminder.noSchedule")
-                        : t(
-                            round.state === "STARTED"
-                              ? "reminder.startedAt"
-                              : "reminder.scheduledAt",
-                            {
-                              date: formatDate(
-                                round.at,
-                                summary.timezone,
-                                language,
-                                t("reminder.notSet"),
-                              ),
-                            },
-                          )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <div className="space-y-2 text-sm">
-                <h3 className="font-medium">{t("reminder.sendingRules")}</h3>
-                <p>
-                  {t("reminder.rsvpDeadline")}:{" "}
-                  <strong>
-                    {formatDate(
-                      summary.rsvpDeadline,
-                      summary.timezone,
-                      language,
-                      t("reminder.notSet"),
-                    )}
-                  </strong>
-                </p>
-                <p>
-                  {t("reminder.sendingHours")}: <strong>{summary.sendingHours}</strong>
-                </p>
-                <p>{t("reminder.maxReminders", { count: summary.maxRemindersPerGuest })}</p>
-              </div>
-            </div>
-          </section>
 
           {canManage && (
             <section
@@ -638,6 +547,107 @@ export function RsvpReminderCenter({ weddingId }: { weddingId: string }) {
               )}
             </section>
           )}
+
+          <section
+            className="space-y-5 rounded-2xl border bg-card p-5 sm:p-6"
+            aria-labelledby="reminder-settings-heading"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h2 id="reminder-settings-heading" className="text-lg font-semibold">
+                  {t("reminder.automaticTitle")}
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t("reminder.automaticDescription")}
+                </p>
+              </div>
+              {canManage ? (
+                <Button
+                  variant={summary.autoEnabled ? "outline" : "default"}
+                  onClick={() => void toggleAutomatic()}
+                  disabled={
+                    busy !== null ||
+                    (!summary.autoEnabled &&
+                      (!summary.emailConfigured ||
+                        plan.isPending ||
+                        planUnavailable ||
+                        !plan.data ||
+                        Boolean(automaticGate?.locked)))
+                  }
+                >
+                  <BellRing aria-hidden="true" />
+                  {busy === "settings"
+                    ? t("reminder.saving")
+                    : summary.autoEnabled
+                      ? t("reminder.disable")
+                      : t("reminder.enable")}
+                </Button>
+              ) : (
+                <span className="rounded-full bg-muted px-3 py-1 text-sm">
+                  {t("reminder.readOnly")}
+                </span>
+              )}
+            </div>
+
+            <dl className="grid grid-cols-2 divide-x divide-y rounded-xl border bg-muted/20 sm:grid-cols-3 sm:divide-y-0">
+              <Metric label={t("reminder.notResponded")} value={summary.notResponded} />
+              <Metric label={t("reminder.maybe")} value={summary.maybe ?? 0} />
+              <Metric label={t("reminder.canRemindNow")} value={summary.canRemindNow} />
+              <Metric label={t("reminder.pendingSending")} value={summary.counts.pending} />
+              <Metric label={t("reminder.sentSuccessfully")} value={summary.counts.sent} />
+              <Metric label={t("reminder.sendFailed")} value={summary.counts.failed} />
+              <Metric label={t("reminder.cancelled")} value={summary.counts.cancelled} />
+            </dl>
+
+            <div className="grid gap-4 border-t pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <div className="space-y-2">
+                <h3 className="font-medium">{t("reminder.rounds")}</h3>
+                {summary.autoRounds.map((round) => (
+                  <div
+                    key={round.kind}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"
+                  >
+                    <span>{t(`reminder.kind.${round.kind}`)}</span>
+                    <span className="text-muted-foreground">
+                      {round.state === "OFF"
+                        ? t("reminder.noSchedule")
+                        : t(
+                            round.state === "STARTED"
+                              ? "reminder.startedAt"
+                              : "reminder.scheduledAt",
+                            {
+                              date: formatDate(
+                                round.at,
+                                summary.timezone,
+                                language,
+                                t("reminder.notSet"),
+                              ),
+                            },
+                          )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-2 text-sm">
+                <h3 className="font-medium">{t("reminder.sendingRules")}</h3>
+                <p>
+                  {t("reminder.rsvpDeadline")}:{" "}
+                  <strong>
+                    {formatDate(
+                      summary.rsvpDeadline,
+                      summary.timezone,
+                      language,
+                      t("reminder.notSet"),
+                    )}
+                  </strong>
+                </p>
+                <p>
+                  {t("reminder.sendingHours")}: <strong>{summary.sendingHours}</strong>
+                </p>
+                <p>{t("reminder.maxReminders", { count: summary.maxRemindersPerGuest })}</p>
+              </div>
+            </div>
+          </section>
         </>
       )}
 

@@ -42,6 +42,7 @@
   "invitationUnavailable": "Chưa thể mở thiệp",
   "invitationInvalidLink": "Thiệp chưa được xuất bản hoặc liên kết không còn khả dụng. Vui lòng liên hệ người gửi.",
   "invitationLoadFailed": "Không tải được thiệp. Vui lòng thử lại.",
+  "invitationBranding": "Được tạo cùng InviteMe",
   "personalInvitation": "Thiệp mời cá nhân",
   "productInformation": "THÔNG TIN SẢN PHẨM",
   "termsTitle": "Điều khoản sử dụng",

@@ -42,6 +42,7 @@
   "invitationUnavailable": "This invitation can't be opened",
   "invitationInvalidLink": "This invitation hasn't been published or the link is no longer available. Contact the sender.",
   "invitationLoadFailed": "Couldn't load the invitation. Please try again.",
+  "invitationBranding": "Made with InviteMe",
   "personalInvitation": "Personal invitation",
   "productInformation": "PRODUCT INFORMATION",
   "termsTitle": "Terms of use",

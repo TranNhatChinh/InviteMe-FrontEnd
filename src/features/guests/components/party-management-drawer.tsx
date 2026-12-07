@@ -52,6 +52,7 @@ export function PartyManagementDrawer({
   receptions,
   initialReceptionId,
   canEdit,
+  canEditReception,
   canViewRsvp,
   canViewSeating,
   onChanged,
@@ -63,6 +64,7 @@ export function PartyManagementDrawer({
   receptions: Reception[];
   initialReceptionId?: string;
   canEdit: boolean;
+  canEditReception: boolean;
   canViewRsvp: boolean;
   canViewSeating: boolean;
   onChanged: (row: WeddingGuestRow) => void;
@@ -165,7 +167,7 @@ export function PartyManagementDrawer({
   }
   function lock(locked: boolean) {
     const invitationId = info?.receptionInvitationId;
-    if (!editable() || !invitationId) return;
+    if (!canEditReception || !invitationId) return;
     if (!locked && (info.phase === "EXPIRED" || info.phase === "CLOSED")) {
       explain(
         "Chưa thể gỡ khóa riêng",
@@ -191,7 +193,7 @@ export function PartyManagementDrawer({
     setDialog({
       title: info?.phase === "OPEN" ? "Cần khóa RSVP trước" : "Không thể sửa phân bổ",
       description: reason,
-      ...(info?.phase === "OPEN" && canEdit
+      ...(info?.phase === "OPEN" && canEditReception
         ? { actionLabel: "Khóa riêng nhóm tại tiệc này", action: () => lock(true) }
         : {}),
     });
@@ -201,12 +203,7 @@ export function PartyManagementDrawer({
     if (!Number.isInteger(next) || next < 0 || next > 500) return;
     const previous = base.receptions.find((r) => r.receptionId === id)?.expectedPeople ?? 0;
     const current = guest.receptions.find((r) => r.receptionId === id);
-    const reason = allocationEditReason(
-      guest.published,
-      current?.phase ?? "NOT_INVITED",
-      previous,
-      next,
-    );
+    const reason = allocationEditReason(current?.phase ?? "NOT_INVITED", previous, next);
     if (reason) {
       explain("Không thể thay đổi số suất", reason);
       return;
@@ -309,6 +306,7 @@ export function PartyManagementDrawer({
               ) : (
                 <select
                   value={profile.leaderGuestId ?? ""}
+                  disabled={!canEdit || busy}
                   onChange={(e) => {
                     if (editable()) setProfile((p) => ({ ...p, leaderGuestId: e.target.value }));
                   }}
@@ -327,6 +325,7 @@ export function PartyManagementDrawer({
                 Phía khách mời
                 <select
                   value={profile.side}
+                  disabled={!canEdit || busy}
                   onChange={(e) => {
                     if (editable()) setProfile((p) => ({ ...p, side: e.target.value }));
                   }}
@@ -343,6 +342,7 @@ export function PartyManagementDrawer({
                 Nhóm khách
                 <select
                   value={profile.group}
+                  disabled={!canEdit || busy}
                   onChange={(e) => {
                     if (editable())
                       setProfile((p) => ({ ...p, group: e.target.value as typeof p.group }));
@@ -390,9 +390,11 @@ export function PartyManagementDrawer({
                 className={fieldClass}
               />
             </label>
-            <Button type="submit" disabled={busy}>
-              Lưu thông tin nhóm
-            </Button>
+            {canEdit && (
+              <Button type="submit" disabled={busy}>
+                Lưu thông tin nhóm
+              </Button>
+            )}
           </form>
           <section className="space-y-3 border-t pt-5">
             <h3 className="font-semibold">Thành viên ({guest.members.length})</h3>
@@ -412,6 +414,7 @@ export function PartyManagementDrawer({
                 </span>
                 <button
                   type="button"
+                  hidden={!canEdit}
                   disabled={busy}
                   className="text-xs text-muted-foreground underline"
                   onClick={() => {
@@ -462,7 +465,7 @@ export function PartyManagementDrawer({
                 </button>
               </div>
             ))}
-            {canEdit ? (
+            {canEdit && (
               <PartyMemberForm
                 onAdd={async (name, requestId) => {
                   await createPartyMember(api, weddingId, guest.id, name, requestId);
@@ -471,10 +474,6 @@ export function PartyManagementDrawer({
                   onChanged(row);
                 }}
               />
-            ) : (
-              <Button variant="outline" onClick={editable}>
-                🔒 Thêm thành viên
-              </Button>
             )}
           </section>
           <section className="space-y-3 border-t pt-5">
@@ -498,7 +497,7 @@ export function PartyManagementDrawer({
                   <div className="flex items-center gap-1">
                     <Button
                       variant="ghost"
-                      disabled={busy}
+                      disabled={busy || !canEdit}
                       aria-label={`Giảm suất ${receptionLabels[reception.type]}`}
                       onClick={() => countChanged(reception.id, value - 1)}
                     >
@@ -510,12 +509,13 @@ export function PartyManagementDrawer({
                       max={500}
                       aria-label={`Số suất ${receptionLabels[reception.type]}`}
                       value={value}
+                      readOnly={!canEdit || busy}
                       onChange={(e) => countChanged(reception.id, Number(e.target.value))}
                       className="w-16 rounded-lg border bg-background p-2 text-center text-sm"
                     />
                     <Button
                       variant="ghost"
-                      disabled={busy}
+                      disabled={busy || !canEdit}
                       aria-label={`Tăng suất ${receptionLabels[reception.type]}`}
                       onClick={() =>
                         countChanged(
@@ -536,6 +536,7 @@ export function PartyManagementDrawer({
               check-in.
             </p>
             <Button
+              hidden={!canEdit}
               disabled={busy}
               onClick={() => {
                 if (editable())
@@ -613,7 +614,7 @@ export function PartyManagementDrawer({
                 )}
               </div>
             )}
-            {info?.receptionInvitationId && info.phase !== "CLOSED" && (
+            {canEditReception && info?.receptionInvitationId && info.phase !== "CLOSED" && (
               <details className="rounded-xl border p-3">
                 <summary className="cursor-pointer text-sm">Tùy chọn riêng cho nhóm</summary>
                 <p className="my-2 text-xs text-muted-foreground">
@@ -640,10 +641,10 @@ export function PartyManagementDrawer({
                 <select
                   aria-label={`Phản hồi ${member.fullName} tại ${rec ? receptionLabels[rec.type] : "tiệc"}`}
                   value={member.statusByReception[selectedReception] ?? "NOT_SELECTED"}
-                  disabled={busy}
+                  disabled={busy || !canEditReception}
                   className={fieldClass}
                   onChange={(e) => {
-                    if (!editable()) return;
+                    if (!canEditReception) return;
                     const reason = memberEditReason(info?.phase ?? "NOT_INVITED");
                     if (reason) {
                       blockedMember(reason);

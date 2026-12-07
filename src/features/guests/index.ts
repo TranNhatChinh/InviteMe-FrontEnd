@@ -12,10 +12,15 @@ export type {
 export { InvitationWording } from "./components/invitation-wording";
 export { SeatLookupCounter } from "./components/seat-lookup-counter";
 export { CheckInOverview } from "./components/check-in-overview";
+export { getCheckInSummary } from "./api/check-in-summary.api";
 export { CheckInPermissionFallback } from "./components/check-in-permission-fallback";
 
 export { SeatingCanvas } from "./components/seating-canvas";
-export type { SeatingPlan } from "./api/planning-seating.api";
+export {
+  getSeatingPlan,
+  getSeatingPublication,
+  type SeatingPlan,
+} from "./api/planning-seating.api";
 
 export {
   SeatingObjectPalette,

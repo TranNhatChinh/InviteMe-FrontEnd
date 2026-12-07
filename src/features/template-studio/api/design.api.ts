@@ -105,6 +105,7 @@ export const publicInvitationSchema = z.object({
   music: invitationMusicSchema.nullish(),
   document: studioDocumentSchema,
   content: z.string(),
+  brandingBadge: z.boolean().default(false),
 });
 const path = (id: string) => `/weddings/${encodeURIComponent(id)}/invitation-design`;
 export const publishInvitationDesign = (

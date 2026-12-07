@@ -106,7 +106,8 @@ export type RsvpGuestFilters = {
 };
 
 const base = (weddingId: string) => `/weddings/${encodeURIComponent(weddingId)}`;
-const rsvps = (weddingId: string) => `${base(weddingId)}/rsvps`;
+const rsvps = (weddingId: string, receptionId?: string) =>
+  `${base(weddingId)}${receptionId ? `/receptions/${encodeURIComponent(receptionId)}` : ""}/rsvps`;
 const params = (values: Record<string, string | number | undefined>) => {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(values))
@@ -132,8 +133,9 @@ export function getRsvpDashboard(
   side?: string,
   groupId?: string,
   signal?: AbortSignal,
+  receptionId?: string,
 ) {
-  return api.request(`${rsvps(weddingId)}/dashboard${params({ side, group: groupId })}`, {
+  return api.request(`${rsvps(weddingId, receptionId)}/dashboard${params({ side, group: groupId })}`, {
     signal,
     schema: rsvpDashboardSchema,
   });
@@ -222,9 +224,10 @@ export function listRsvpRequests(
   status = "PENDING",
   pageNumber = 1,
   signal?: AbortSignal,
+  receptionId?: string,
 ) {
   return api.request(
-    `${rsvps(weddingId)}/requests${params({ status, page: pageNumber, pageSize: 25 })}`,
+    `${rsvps(weddingId, receptionId)}/requests${params({ status, page: pageNumber, pageSize: 25 })}`,
     { signal, schema: page(rsvpRequestSchema) },
   );
 }

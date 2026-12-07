@@ -15,7 +15,7 @@ export const attendanceLabels: Record<string, string> = {
   NOT_SELECTED: "Không chọn",
 };
 export const identityLockReason =
-  "Nhóm đã có tiệc mở nhận RSVP hoặc đã có phản hồi. Không thể đổi người đại diện, xóa thành viên hoặc thay đổi các tiệc được mời. Khóa RSVP một tiệc không mở quyền sửa danh tính chung.";
+  "Nhóm đã có tiệc mở nhận RSVP hoặc đã có phản hồi. Không thể đổi người đại diện hoặc xóa thành viên. Vẫn có thể mời nhóm sang tiệc mới. Việc gỡ lời mời phụ thuộc trạng thái RSVP của từng tiệc.";
 export function memberEditReason(phase: InvitationPhase): string | null {
   if (phase === "OPEN")
     return "Khách đang tự cập nhật phản hồi. Hãy khóa riêng nhóm hoặc khóa toàn tiệc trước khi chỉnh thay khách. Các tiệc khác vẫn giữ trạng thái hiện tại.";
@@ -26,12 +26,10 @@ export function memberEditReason(phase: InvitationPhase): string | null {
   return null;
 }
 export function allocationEditReason(
-  published: boolean,
   phase: InvitationPhase,
   previous: number,
   next: number,
 ): string | null {
-  if (published && phase === "NOT_INVITED" && next > 0) return identityLockReason;
   if (phase === "CLOSED") return memberEditReason(phase);
   return next < previous ? memberEditReason(phase) : null;
 }

@@ -316,6 +316,7 @@
   },
   "errors": {
     "network": "Couldn't connect to the server. Check your connection and try again.",
+    "coverQuotaReached": "Your plan’s photo storage is full. Delete unused photos or upgrade your plan, then try again.",
     "coverTooLarge": "The image exceeds the 5 MB limit.",
     "coverUnsupported": "Use a JPEG, PNG, or WebP image.",
     "slugTaken": "This URL is already in use. Choose another one.",

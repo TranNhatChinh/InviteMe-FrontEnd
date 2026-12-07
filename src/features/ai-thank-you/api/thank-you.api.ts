@@ -61,6 +61,7 @@ const thankYouGuestPageSchema = z.object({
   items: z.array(
     z.object({
       id: z.string(),
+      partyId: z.string().nullish(),
       receptionId: z.string().nullable().optional(),
       thankYouIdentityId: z.string().nullable().optional(),
       thankYouSendStatus: z.string().nullable().optional(),

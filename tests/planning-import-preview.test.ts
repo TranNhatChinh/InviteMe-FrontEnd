@@ -317,6 +317,48 @@ test("duplicate context distinguishes DB, Excel and conflicting contacts without
   assert.equal(empty.label, "Cần xác minh");
 });
 
+test("an existing party is marked as cross-reception only when the target lacks its invitation", () => {
+  const [item] = validateCoupleRows([row()]);
+  const check: PlanningImportPreview["rows"][number] = {
+    rowNumber: 2,
+    status: "NEED_DECISION",
+    reasons: ["SHARED_PHONE"],
+    matchCount: 1,
+    matches: [
+      {
+        guestId: "party-an",
+        sourceRowNumber: null,
+        recipientName: "Nguyễn Văn An",
+        differences: [],
+        guest: {
+          id: "party-an",
+          version: 1,
+          recipientName: "Nguyễn Văn An",
+          honorific: "Bác",
+          expectedPeople: 4,
+          side: "GROOM",
+          group: "FAMILY",
+          phone: "0912345678",
+          email: null,
+          note: null,
+          seated: false,
+          invitationSent: true,
+          hasRsvp: false,
+          confirmedPeople: 0,
+          protectedPlaces: 0,
+          existingReceptions: [{ receptionId: "groom", receptionType: "GROOM", expectedPeople: 4 }],
+        },
+      },
+    ],
+  };
+  assert.equal(importDuplicateContext(check, item!, ["bride"]).label, "Đã có ở tiệc khác");
+  assert.equal(importDuplicateContext(check, item!, ["groom"]).label, "Trùng khách đã có");
+  assert.equal(
+    importDuplicateContext({ ...check, matchCount: 2 }, item!, ["bride"]).isCrossReceptionInvite,
+    false,
+  );
+});
+
 test("four summary cards count validated creates and updates while keeping warnings non-blocking", () => {
   const counts = importReviewTotals([
     "VALID",

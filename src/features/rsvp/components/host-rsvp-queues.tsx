@@ -16,7 +16,13 @@ import { LoadingState } from "@/shared/feedback/loading-state";
 import { EmptyState } from "@/shared/feedback/empty-state";
 import { hostRsvpKeys, listRsvpRequests, resolveRsvpRequest } from "../api/host-rsvp.api";
 
-export function HostRsvpQueues({ weddingId }: { weddingId: string }) {
+export function HostRsvpQueues({
+  weddingId,
+  showHeader = true,
+}: {
+  weddingId: string;
+  showHeader?: boolean;
+}) {
   const { t } = useTranslation("guests");
   const { language } = useLocale();
   const { api } = useRuntime();
@@ -68,8 +74,8 @@ export function HostRsvpQueues({ weddingId }: { weddingId: string }) {
     );
 
   return (
-    <div className="space-y-8">
-      <PageHeader title={t("queues.title")} description={t("queues.description")} />
+    <div className="space-y-8" data-reception-saving={Boolean(busyId)}>
+      {showHeader && <PageHeader title={t("queues.title")} description={t("queues.description")} />}
       {error && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">
           {error}

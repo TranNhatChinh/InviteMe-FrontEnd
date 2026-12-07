@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate, formatNumber } from "@/i18n/format";
@@ -48,12 +48,20 @@ function message(error: unknown, t: (key: string) => string) {
   return t("hostRsvp.errors.generic");
 }
 
-export function HostRsvpDashboard({ weddingId }: { weddingId: string }) {
+export function HostRsvpDashboard({
+  weddingId,
+  navigation,
+  requestsHref,
+}: {
+  weddingId: string;
+  navigation?: ReactNode;
+  requestsHref?: string;
+}) {
   const { t } = useTranslation("guests");
   const { language } = useLocale();
   const { api } = useRuntime();
   const cache = useQueryClient();
-  const { can } = usePermission();
+  const { can, isWeddingWide } = usePermission();
   const [status, setStatus] = useState<RsvpListStatus | "">("");
   const [search, setSearch] = useState("");
   const [side, setSide] = useState("");
@@ -117,6 +125,7 @@ export function HostRsvpDashboard({ weddingId }: { weddingId: string }) {
           </Button>
         }
       />
+      {navigation}
       <DemoRsvpPanel weddingId={weddingId} />
       {actionError && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">
@@ -174,7 +183,7 @@ export function HostRsvpDashboard({ weddingId }: { weddingId: string }) {
           key={settings.data.version}
           weddingId={weddingId}
           settings={settings.data}
-          editable={can("GUEST_EDIT")}
+          editable={isWeddingWide("GUEST_EDIT")}
         />
       )}
       {settings.isError && (
@@ -330,6 +339,7 @@ export function HostRsvpDashboard({ weddingId }: { weddingId: string }) {
       </section>
       {selected && (
         <HostRsvpDetailDrawer
+          requestsHref={requestsHref}
           key={selected.guestId}
           weddingId={weddingId}
           guest={selected}

@@ -21,6 +21,7 @@ import { getWebsite } from "../api/website.api";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate } from "@/i18n/format";
 import { ReceptionSelector, useSelectedReception } from "./reception-selector";
+import { receptionToolHref } from "../lib/reception-navigation";
 // eslint-disable-next-line architecture/boundaries -- The sidebar mirrors full plan-based feature availability from the shared plan contract.
 import { planEntitlementState, useWeddingPlan, type PlanEntitlement } from "@/features/plans";
 
@@ -268,7 +269,12 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
           items: available
             .filter((section) => section.group === group.label)
             .map((section) => ({
-              href: `${weddingPath}/${section.slug}`,
+              href:
+                section.slug === "guests" &&
+                selectedReceptionId &&
+                access?.receptionIds?.includes(selectedReceptionId)
+                  ? receptionToolHref(weddingId, "guests", selectedReceptionId)
+                  : `${weddingPath}/${section.slug}`,
               label: section.label,
               icon: section.icon,
               locked: Boolean(

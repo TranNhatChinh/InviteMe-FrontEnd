@@ -14,6 +14,7 @@ export { DemoRsvpPanel } from "./components/demo-rsvp-panel";
 export { HostRsvpQueues } from "./components/host-rsvp-queues";
 export { RsvpPermissionFallback } from "./components/rsvp-permission-fallback";
 export { RsvpReminderCenter } from "./components/rsvp-reminder-center";
+export { getRsvpReminderSummary } from "./api/rsvp-reminders.api";
 export {
   acknowledgeRsvpOverLimit,
   exportRsvpGuests,

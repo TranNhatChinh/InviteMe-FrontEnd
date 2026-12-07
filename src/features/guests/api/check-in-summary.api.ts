@@ -22,16 +22,23 @@ export const checkInSummarySchema = z.object({
 
 export type CheckInSummary = z.infer<typeof checkInSummarySchema>;
 
-export function getCheckInSummary(api: ApiClient, weddingId: string, signal?: AbortSignal) {
-  return api.request(
-    `/weddings/${encodeURIComponent(weddingId)}/guest-planning/check-ins/summary`,
-    { signal, schema: checkInSummarySchema },
-  );
+const checkInBase = (weddingId: string, receptionId?: string) =>
+  receptionId
+    ? `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/guest-planning/check-ins`
+    : `/weddings/${encodeURIComponent(weddingId)}/guest-planning/check-ins`;
+
+export function getCheckInSummary(
+  api: ApiClient,
+  weddingId: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(`${checkInBase(weddingId, receptionId)}/summary`, {
+    signal,
+    schema: checkInSummarySchema,
+  });
 }
 
 export function exportCheckInsExcel(api: ApiClient, weddingId: string, receptionId?: string) {
-  const base = receptionId
-    ? `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/guest-planning`
-    : `/weddings/${encodeURIComponent(weddingId)}/guest-planning`;
-  return api.download(`${base}/check-ins/export.xlsx`);
+  return api.download(`${checkInBase(weddingId, receptionId)}/export.xlsx`);
 }

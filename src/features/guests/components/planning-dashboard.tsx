@@ -7,7 +7,8 @@ import { useRuntime } from "@/core/config/runtime";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
 import { Info, Search, X } from "lucide-react";
-import { useWeddingPlan } from "@/features/plans/hooks/use-wedding-plan";
+// eslint-disable-next-line architecture/boundaries -- The guest dashboard uses the shared plan quota query.
+import { useWeddingPlan } from "@/features/plans";
 import { PlanningImportTasks } from "./planning-import-tasks";
 import { CoupleImport } from "./couple-import";
 import {
@@ -35,6 +36,7 @@ import { WeddingGuestTable } from "./wedding-guest-table";
 import { GuestSummaryCards } from "./guest-summary-cards";
 import { receptionLabels } from "@/shared/api/receptions";
 import { useWorkspaceContext } from "@/shared/layout/workspace-context";
+import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { Copy, ExternalLink, Pencil } from "lucide-react";
 import { PlanningGuestCreateForm } from "./planning-guest-create-form";
 import { GuestDetailDrawer } from "./guest-detail-drawer";
@@ -62,11 +64,19 @@ export function PlanningDashboard({
   initialReceptionId?: string;
 }) {
   const { t } = useTranslation("guestPlanning");
+  const { t: tCohost } = useTranslation("cohost");
   const { language } = useLocale();
   const { api } = useRuntime();
   const { wedding } = useWorkspaceContext();
+  const receptionScope = useReceptionScope();
+  const receptionId = receptionScope?.receptionId;
   const [createReceptionId, setCreateReceptionId] = useState("");
-  const { can, isOwner } = usePermission();
+  const { access, can, isOwner, isWeddingWide } = usePermission();
+  const canEditParty =
+    !receptionId &&
+    (isOwner ||
+      (access?.receptionIds == null && isWeddingWide("GUEST_EDIT") && isWeddingWide("GUEST_VIEW")));
+  const canEditReception = isWeddingWide("GUEST_EDIT");
   const cache = useQueryClient();
   const [importing, setImporting] = useState(false);
   const [creatingGuest, setCreatingGuest] = useState(false);
@@ -75,7 +85,8 @@ export function PlanningDashboard({
   const [search, setSearch] = useState("");
   const [side, setSide] = useState("");
   const [groupId, setGroupId] = useState("");
-  const [receptionFilter, setReceptionFilter] = useState(initialReceptionId ?? "");
+  const [selectedReceptionFilter, setReceptionFilter] = useState(initialReceptionId ?? "");
+  const receptionFilter = receptionId ?? selectedReceptionFilter;
   const [statusFilter, setStatusFilter] = useState("");
   const [managing, setManaging] = useState<WeddingGuestRow | null>(null);
   const [managingReceptionId, setManagingReceptionId] = useState<string | undefined>();
@@ -98,11 +109,14 @@ export function PlanningDashboard({
     refetchInterval: 10000,
   });
   const weddingPlan = useWeddingPlan(weddingId, !archivedOnly);
-  const activeReceptions = (receptionsQuery.data ?? []).filter((r) => r.status === "ACTIVE");
+  const activeReceptions = (receptionsQuery.data ?? []).filter(
+    (r) => r.status === "ACTIVE" && (!receptionId || r.id === receptionId),
+  );
   const selectedReception = receptionFilter
     ? activeReceptions.find((r) => r.id === receptionFilter)
     : undefined;
   const archiveReceptionId =
+    receptionId ??
     activeReceptions.find((r) => r.id === receptionFilter)?.id ??
     (activeReceptions.length === 1 ? activeReceptions[0]?.id : undefined);
   const needsArchiveReception = activeReceptions.length > 1 && !archiveReceptionId;
@@ -166,7 +180,7 @@ export function PlanningDashboard({
   const groups = useQuery({
     queryKey: ["guest-planning-groups", weddingId],
     queryFn: ({ signal }) => listPlanningGroups(api, weddingId, signal),
-    enabled: can("GUEST_VIEW"),
+    enabled: can("GUEST_EDIT"),
   });
   const selectedCreateReception =
     activeReceptions.find((r) => r.id === (createReceptionId || receptionFilter)) ??
@@ -209,6 +223,16 @@ export function PlanningDashboard({
       if (quota) {
         setNotice(quota);
         return;
+      }
+      if (error instanceof ApiError && error.status === 422) {
+        if (error.backendCode === "GUEST_CONTACT_IN_USE") {
+          setNotice(t("errors.contactInUse"));
+          return;
+        }
+        if (error.backendCode === "RECEPTION_CLOSED") {
+          setNotice(t("errors.receptionClosed"));
+          return;
+        }
       }
       setNotice(
         error instanceof ApiError &&
@@ -374,7 +398,7 @@ export function PlanningDashboard({
     attempt.current = null;
     return result;
   }
-  if (importing)
+  if (importing && canEditParty)
     return (
       <CoupleImport
         receptions={activeReceptions}
@@ -389,11 +413,18 @@ export function PlanningDashboard({
     );
   return (
     <section data-guest-dashboard="" className="space-y-5">
-      {can("GUEST_VIEW") && can("GUEST_EDIT") && groups.data?.isWeddingWide && (
-        <PlanningImportTasks weddingId={weddingId} />
-      )}
+      {canEditParty && <PlanningImportTasks weddingId={weddingId} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-serif text-3xl">{t("title")}</h1>
+        <div>
+          <h1 className="font-serif text-3xl">{t("title")}</h1>
+          {receptionScope?.type && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {tCohost("workspace.currentReception", {
+                reception: tCohost(`receptionTypes.${receptionScope.type}`),
+              })}
+            </p>
+          )}
+        </div>
         {can("GUEST_EDIT") && !archivedOnly && (
           <div className="flex flex-wrap gap-2">
             <Button
@@ -406,15 +437,17 @@ export function PlanningDashboard({
             >
               {creatingGuest ? t("closeForm") : t("addGuest")}
             </Button>
-            <Button
-              disabled={receptionsQuery.isPending || receptionsQuery.isError}
-              onClick={() => {
-                attempt.current = null;
-                setImporting(true);
-              }}
-            >
-              {t("import")}
-            </Button>
+            {canEditParty && (
+              <Button
+                disabled={receptionsQuery.isPending || receptionsQuery.isError}
+                onClick={() => {
+                  attempt.current = null;
+                  setImporting(true);
+                }}
+              >
+                {t("import")}
+              </Button>
+            )}
           </div>
         )}
       </div>
@@ -437,7 +470,7 @@ export function PlanningDashboard({
                 Tiệc cấp suất ban đầu
                 <select
                   className="rounded-xl border bg-card p-3"
-                  disabled={createGuest.isPending}
+                  disabled={createGuest.isPending || Boolean(receptionId)}
                   value={selectedCreateReception?.id ?? ""}
                   onChange={(e) => setCreateReceptionId(e.target.value)}
                 >
@@ -481,7 +514,7 @@ export function PlanningDashboard({
       {!archivedOnly && (activeReceptions.length > 0 || weddingList.data) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold">Thống kê khách mời</h2>
-          {activeReceptions.length > 0 && (
+          {!receptionId && activeReceptions.length > 0 && (
             <label className="flex items-center gap-2 text-sm">
               Phạm vi xem
               <select
@@ -573,7 +606,8 @@ export function PlanningDashboard({
           guest={partyDetail.data ?? managing}
           initialReceptionId={managingReceptionId ?? (receptionFilter || undefined)}
           receptions={activeReceptions}
-          canEdit={can("GUEST_EDIT") && Boolean(groups.data?.isWeddingWide)}
+          canEdit={canEditParty}
+          canEditReception={canEditReception}
           canViewRsvp={can("RSVP_VIEW")}
           canViewSeating={can("SEATING_VIEW")}
           onClose={() => setManaging(null)}
@@ -797,10 +831,14 @@ export function PlanningDashboard({
                       receptions={activeReceptions.filter(
                         (r) => !receptionFilter || r.id === receptionFilter,
                       )}
-                      onReceptionSelect={(id) => {
-                        setReceptionFilter(id);
-                        setPage(1);
-                      }}
+                      onReceptionSelect={
+                        receptionId
+                          ? undefined
+                          : (id) => {
+                              setReceptionFilter(id);
+                              setPage(1);
+                            }
+                      }
                       search={search}
                       statusFilter={statusFilter}
                       onManage={(party, receptionId) => {

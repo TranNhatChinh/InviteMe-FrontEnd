@@ -248,6 +248,8 @@
   "imported": "Imported {{guests}} recipients · {{people}} expected guests.",
   "importedDuplicateWarning": "{{count}} rows may have duplicate names or phone numbers; they were kept as separate guests.",
   "errors": {
+    "contactInUse": "This phone number or email is already in use. Check the guest list and add an invitation for the existing party if it’s the same guest.",
+    "receptionClosed": "This reception has ended. You can no longer add guests to it.",
     "groupRequired": "Select a guest group within your assigned scope.",
     "createForbidden": "You don't have permission to create guests in this wedding.",
     "scopeChanged": "This guest group is no longer in your scope. Reload the groups and try again.",

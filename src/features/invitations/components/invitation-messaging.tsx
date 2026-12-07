@@ -111,7 +111,11 @@ function friendlyError(error: unknown, t: (key: string) => string): string {
   if (error.backendCode === "SMS_COPY_BUDGET_TOO_SMALL") return t("errors.smsCopyBudgetTooSmall");
   if (error.backendCode === "AI_SMS_COPY_INVALID") return t("errors.smsAiInvalidOutput");
   if (error.backendCode === "AI_SMS_COPY_TOO_LONG") return t("errors.smsAiTooLong");
-  if (error.backendCode === "INVITATION_LINK_INVALID") return t("errors.invalidInvitationLink");
+  if (
+    error.backendCode === "INVITATION_LINK_INVALID" ||
+    error.backendCode === "GUEST_INVITATION_TOKEN_REQUIRED"
+  )
+    return t("errors.invalidInvitationLink");
   if (error.backendCode === "CONCURRENCY_CONFLICT" || error.status === 409)
     return t("errors.conflict");
   if (error.status === 422) return t("errors.invalidRequest");
@@ -392,6 +396,9 @@ export function InvitationMessaging({
       persistBatchId(storageId, batch.id);
       setVisibleJobs(50);
       void queryClient.invalidateQueries({ queryKey: batchQueryKey(weddingId, batch.id) });
+      void queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
+      void queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
+      void queryClient.invalidateQueries({ queryKey: ["guest-planning", "wedding-guests", weddingId] });
     },
     onError: async (error) => {
       if (!(error instanceof ApiError) || error.code === "network") {

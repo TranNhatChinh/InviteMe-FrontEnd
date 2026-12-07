@@ -187,8 +187,11 @@ export function GuestInvitationAccess({ token }: { token: string }) {
                 <div className="mt-3 space-y-2">
                   {seats.data.seats
                     .filter((seat) => seat.status !== "UNUSED")
-                    .map((seat) => (
-                      <p key={seat.position} className="rounded-lg bg-muted p-3 text-sm">
+                    .map((seat, index) => (
+                      <p
+                        key={`${seat.table ?? "unassigned"}-${seat.seatNumber ?? "none"}-${seat.position}-${index}`}
+                        className="rounded-lg bg-muted p-3 text-sm"
+                      >
                         <span className="font-medium">
                           {seat.personName ?? t("guestNumber", { number: seat.position })}
                         </span>

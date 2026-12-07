@@ -235,13 +235,14 @@ export function RsvpWindowDialog({
         : isOpen
           ? new Date().toISOString()
           : null;
-      const due =
-        deadline === isoToLocalDateTime(row.rsvpDeadline, row.timezone)
-          ? (row.rsvpDeadline ?? null)
-          : deadline
-            ? localDateTimeToIso(deadline, row.timezone)
-            : null;
-      if (opensAt && due && new Date(opensAt) >= new Date(due))
+      const unchanged = deadline === isoToLocalDateTime(row.rsvpDeadline, row.timezone);
+      const due = unchanged
+        ? (row.rsvpDeadlineOverride ?? null)
+        : deadline
+          ? localDateTimeToIso(deadline, row.timezone)
+          : null;
+      const effectiveDue = unchanged ? row.rsvpDeadline : (due ?? row.weddingRsvpDeadline);
+      if (opensAt && effectiveDue && new Date(opensAt) >= new Date(effectiveDue))
         throw new Error("Hạn phản hồi phải sau thời điểm mở.");
       await onSave({
         expectedVersion: row.version,

@@ -39,6 +39,7 @@ export function WeddingGuestTable({
                   {receptionLabels[r.type]}
                   <button
                     type="button"
+                    disabled={!onReceptionSelect}
                     className={`mx-auto mt-2 inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[11px] font-medium ${phaseTone(r.rsvpPhase ?? "NOT_OPEN")}`}
                     onClick={() => onReceptionSelect?.(r.id)}
                   >

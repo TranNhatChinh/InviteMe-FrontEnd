@@ -14,9 +14,11 @@ import { formatNumber } from "@/i18n/format";
 export function CheckInOverview({
   weddingId,
   receptionId,
+  showHeader = true,
 }: {
   weddingId: string;
   receptionId?: string;
+  showHeader?: boolean;
 }) {
   const { t } = useTranslation("guests");
   const { language } = useLocale();
@@ -87,7 +89,7 @@ export function CheckInOverview({
 
   return (
     <section className="space-y-6">
-      <PageHeader title={t("checkIn.title")} description={t("checkIn.description")} />
+      {showHeader && <PageHeader title={t("checkIn.title")} description={t("checkIn.description")} />}
       {exportError && (
         <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {exportError}

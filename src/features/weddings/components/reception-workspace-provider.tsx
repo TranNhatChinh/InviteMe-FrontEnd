@@ -10,8 +10,9 @@ import { env } from "@/core/config/env";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { ReceptionScopeContext } from "@/shared/layout/reception-scope-context";
 import { getReception, receptionKeys } from "../api/reception.api";
+import { getWeddingAccess } from "../api/wedding.api";
 import { receptionApi, receptionQueryClient } from "../lib/reception-workspace";
-import { ReceptionSelector, receptionPath } from "./reception-selector";
+import { receptionPath, receptionToolSection } from "../lib/reception-navigation";
 
 export function ReceptionWorkspaceProvider({
   weddingId,
@@ -31,7 +32,12 @@ export function ReceptionWorkspaceProvider({
     () => 0,
   );
   const workspace = useMemo(() => {
-    const scope = { weddingId, receptionId };
+    const scope = {
+      weddingId,
+      receptionId,
+      getReceptionAccess: (id: string, signal?: AbortSignal) =>
+        getWeddingAccess(parent.api, weddingId, signal, id),
+    };
     const queryClient = receptionQueryClient(scope, generation);
     const refreshQuota = () => {
       void queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
@@ -102,6 +108,7 @@ export function ReceptionWorkspaceProvider({
           {reception.data &&
             pathname !== receptionPath(weddingId, receptionId) &&
             !isSeating &&
+            !receptionToolSection(pathname, weddingId) &&
             !pathname.endsWith("/invitations") && (
               <p className="mb-3 inline-flex rounded-full bg-[#f9edf0] px-3 py-1.5 text-xs font-medium text-[#754953]">
                 {t("workspace.currentReception", {

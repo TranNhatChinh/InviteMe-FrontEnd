@@ -83,7 +83,8 @@ export type RsvpReminderHistoryRow = z.infer<typeof rsvpReminderHistoryRowSchema
 export type RsvpReminderKind = "AUTO_3D" | "AUTO_1D" | "MANUAL";
 export type RsvpReminderStatus = "PENDING" | "SENDING" | "SENT" | "FAILED" | "CANCELLED";
 
-const base = (weddingId: string) => `/weddings/${encodeURIComponent(weddingId)}/rsvps/reminders`;
+const base = (weddingId: string, receptionId?: string) =>
+  `/weddings/${encodeURIComponent(weddingId)}${receptionId ? `/receptions/${encodeURIComponent(receptionId)}` : ""}/rsvps/reminders`;
 const query = (values: Record<string, string | number | undefined>) => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(values))
@@ -100,8 +101,16 @@ export const rsvpReminderKeys = {
   ) => ["rsvp-reminders", weddingId, "history", filters] as const,
 };
 
-export function getRsvpReminderSummary(api: ApiClient, weddingId: string, signal?: AbortSignal) {
-  return api.request(`${base(weddingId)}/summary`, { signal, schema: rsvpReminderSummarySchema });
+export function getRsvpReminderSummary(
+  api: ApiClient,
+  weddingId: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(`${base(weddingId, receptionId)}/summary`, {
+    signal,
+    schema: rsvpReminderSummarySchema,
+  });
 }
 
 export function saveRsvpReminderSettings(api: ApiClient, weddingId: string, autoEnabled: boolean) {
