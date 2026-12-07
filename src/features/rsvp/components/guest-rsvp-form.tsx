@@ -19,7 +19,6 @@ import {
   User,
   Users,
   Utensils,
-  X,
 } from "lucide-react";
 import { z } from "zod";
 import { phaseLabels } from "@/shared/lib/rsvp-lifecycle";
@@ -47,12 +46,11 @@ import {
   newIdentityId,
   matchingMemberIndexes,
   normalizedMemberName,
-  receptionMemberIndexes,
   type MemberDecision,
   type WizardMember,
 } from "../utils/rsvp-wizard-state";
 
-const DECISIONS: readonly MemberDecision[] = ["ATTENDING", "MAYBE", "DECLINED"];
+const DECISIONS: readonly MemberDecision[] = ["ATTENDING", "MAYBE", "DECLINED", "NOT_REGISTERED"];
 
 const DECISION_LABELS: Record<MemberDecision, string> = {
   PENDING: "Chưa phản hồi",
@@ -144,7 +142,6 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
 
   const [editing, setEditing] = useState(!allResponded);
   const [step, setStep] = useState<1 | 2>(1);
-  const [memberPicker, setMemberPicker] = useState<string | null>(null);
   const [members, setMembers] = useState<WizardMember[]>(initial.members);
   const [decisions, setDecisions] = useState<Record<string, MemberDecision[]>>(initial.decisions);
   const [dietary, setDietary] = useState(initial.dietary);
@@ -214,15 +211,9 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     setError("");
     setStep(2);
   }
-  function setMemberDecision(
-    receptionInvitationId: string,
-    index: number,
-    decision: MemberDecision,
-  ) {
+  function setMemberDecision(receptionInvitationId: string, index: number, decision: MemberDecision) {
     setDecisions((prev) => {
-      const arr = [
-        ...(prev[receptionInvitationId] ?? members.map(() => "NOT_REGISTERED" as MemberDecision)),
-      ];
+      const arr = [...(prev[receptionInvitationId] ?? members.map(() => "ATTENDING" as RsvpDecision))];
       arr[index] = decision;
       return { ...prev, [receptionInvitationId]: arr };
     });
@@ -233,7 +224,6 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     setError("");
     setNotice("");
     setSaving(true);
-    let submittingReception: string | null = null;
     try {
       const responding = receptions.filter(
         (rec) => rec.rsvp.phase !== "NOT_OPEN" && rec.rsvp.phase !== "CLOSED",
@@ -283,10 +273,8 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
       });
       setMembers(workingMembers);
       for (const rec of responding) {
-        submittingReception = receptionTitle(rec.receptionType);
         const recDecisions =
-          decisions[rec.receptionInvitationId] ??
-          members.map(() => "NOT_REGISTERED" as MemberDecision);
+          decisions[rec.receptionInvitationId] ?? members.map(() => "ATTENDING" as RsvpDecision);
 
         const attendeesPayload = workingMembers.flatMap((member, idx) => {
           const decision = recDecisions[idx] ?? "NOT_REGISTERED";
@@ -296,7 +284,9 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
               participantId: member.participantIdByGuest[rec.receptionInvitationId] ?? null,
               fullName: member.isPersisted ? null : member.fullName.trim() || null,
               decision,
-              guestId: member.guestId ? (identityIds.get(member.guestId) ?? null) : null,
+              guestId: member.guestId
+                ? (identityIds.get(member.guestId) ?? null)
+                : null,
             },
           ];
         });
@@ -333,7 +323,8 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
           const receivedPerson =
             decision === "NOT_REGISTERED" ? undefined : received[responseIndex++];
           const personId =
-            receivedPerson?.guestId ?? (member.guestId ? identityIds.get(member.guestId) : null);
+            receivedPerson?.guestId ??
+            (member.guestId ? identityIds.get(member.guestId) : null);
           return {
             ...member,
             guestId: personId ?? member.guestId,
@@ -363,7 +354,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
       void cache.invalidateQueries({ queryKey: ["guest-seats", token] });
       setNotice(
         hasOverLimit
-          ? "Phản hồi đã được ghi nhận. Một số thay đổi đang chờ cô dâu chú rể xác nhận."
+          ? "Phản hồi đã được ghi nhận. Phần người đi cùng vượt suất mời đã được gửi tới cô dâu chú rể xét duyệt."
           : "Cảm ơn bạn. Phản hồi cho các tiệc đã được ghi nhận.",
       );
       setEditing(false);
@@ -371,11 +362,9 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
       refresh();
     } catch (cause) {
       setError(
-        `${submittingReception ? `${submittingReception}: ` : ""}${
-          cause instanceof ApiError
-            ? cause.message
-            : "Không thể gửi phản hồi lúc này. Vui lòng thử lại."
-        }`,
+        cause instanceof ApiError
+          ? cause.message
+          : "Không thể gửi phản hồi lúc này. Vui lòng thử lại.",
       );
     } finally {
       setSaving(false);
@@ -459,42 +448,26 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                       {statusText}
                     </span>
                   </div>
-                  {receptionMemberIndexes(
-                    initial.members,
-                    initial.decisions[rec.receptionInvitationId],
-                  ).length === 0 && (
-                    <p className="mt-3 text-xs text-[#8d616d]">
-                      Chưa chọn thành viên nào cho tiệc này.
-                    </p>
-                  )}
                   <ul className="mt-3 divide-y divide-rose-100/70 border-t border-rose-100/70 pt-2 text-sm">
-                    {receptionMemberIndexes(
-                      initial.members,
-                      initial.decisions[rec.receptionInvitationId],
-                    ).map((index) => {
-                      const member = initial.members[index];
-                      if (!member) return null;
-                      return (
-                        <li
-                          key={member.guestId ?? index}
-                          className="flex items-center justify-between gap-3 py-1.5 text-[#5e2333]"
-                        >
-                          <span>{member.fullName || "Suất chưa có tên"}</span>
-                          <span className="text-xs text-[#8d616d]">
-                            {
-                              DECISION_LABELS[
-                                initial.decisions[rec.receptionInvitationId]?.[index] ??
-                                  "NOT_REGISTERED"
-                              ]
-                            }
-                          </span>
-                        </li>
-                      );
-                    })}
+                    {initial.members.map((member, index) => (
+                      <li
+                        key={member.guestId ?? index}
+                        className="flex items-center justify-between gap-3 py-1.5 text-[#5e2333]"
+                      >
+                        <span>{member.fullName || "Suất chưa có tên"}</span>
+                        <span className="text-xs text-[#8d616d]">
+                          {
+                            DECISION_LABELS[
+                              initial.decisions[rec.receptionInvitationId]?.[index] ?? "NOT_REGISTERED"
+                            ]
+                          }
+                        </span>
+                      </li>
+                    ))}
                   </ul>
                   {rec.rsvp.pendingRequest && (
                     <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                      Yêu cầu thay đổi đang chờ cô dâu chú rể xác nhận.
+                      Yêu cầu thêm suất đang chờ cô dâu chú rể xác nhận.
                     </p>
                   )}
                 </div>
@@ -730,18 +703,6 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
               <div className="space-y-4">
                 {receptions.map((rec) => {
                   const recDecisions = decisions[rec.receptionInvitationId] ?? [];
-                  const selectedIndexes = receptionMemberIndexes(members, recDecisions);
-                  const availableIndexes = receptionMemberIndexes(
-                    members,
-                    recDecisions,
-                    false,
-                  ).filter(
-                    (index) =>
-                      members[index]?.fullName.trim() ||
-                      members[index]?.participantIdByGuest[rec.receptionInvitationId],
-                  );
-                  const readOnly =
-                    saving || rec.rsvp.phase === "NOT_OPEN" || rec.rsvp.phase === "CLOSED";
                   const dateLabel = rec.startsAt
                     ? new Date(rec.startsAt).toLocaleDateString("vi-VN", {
                         weekday: "long",
@@ -772,6 +733,11 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                             <h3 className="font-semibold text-[#5e2333]">
                               {receptionTitle(rec.receptionType)}
                             </h3>
+                            {members.length > rec.rsvp.maxPeople && (
+                              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                                Mời {rec.rsvp.maxPeople} suất (chọn thêm sẽ gửi duyệt)
+                              </span>
+                            )}
                           </div>
                           {(dateLabel || timeLabel || rec.venueName) && (
                             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#8d616d]">
@@ -809,18 +775,12 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         </p>
                       )}
                       <p className="mt-3 text-xs text-[#7d5862]">
-                        Chỉ những thành viên được chọn cho tiệc này xuất hiện bên dưới. Bấm dấu × để
-                        bỏ khỏi tiệc; người đó vẫn được giữ trong danh sách thành viên chung.
+                        Chọn “Không chọn cho tiệc này” để bỏ một người khỏi danh sách hiện tại hoặc
+                        dùng suất cho người khác. “Không thể đến” là phản hồi từ chối và vẫn giữ
+                        suất đã mời.
                       </p>
                       <div className="mt-3 divide-y divide-rose-100/60">
-                        {selectedIndexes.length === 0 && (
-                          <p className="py-4 text-sm text-[#8d616d]">
-                            Chưa chọn thành viên nào cho tiệc này.
-                          </p>
-                        )}
-                        {selectedIndexes.map((idx) => {
-                          const member = members[idx];
-                          if (!member) return null;
+                        {members.map((member, idx) => {
                           const label =
                             idx === 0
                               ? member.fullName
@@ -831,31 +791,14 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                               key={member.guestId ?? idx}
                               className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                             >
-                              <div className="flex items-center justify-between gap-2 sm:flex-1">
-                                <span className="text-sm font-medium text-[#5e2333]">
-                                  {label}
-                                  {currentDecision === "PENDING" && (
-                                    <span className="ml-2 text-xs font-normal text-amber-700">
-                                      Chưa phản hồi
-                                    </span>
-                                  )}
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={readOnly}
-                                  onClick={() =>
-                                    setMemberDecision(
-                                      rec.receptionInvitationId,
-                                      idx,
-                                      "NOT_REGISTERED",
-                                    )
-                                  }
-                                  aria-label={`Bỏ ${label} khỏi ${receptionTitle(rec.receptionType)}`}
-                                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[#8d616d] transition hover:bg-rose-100 hover:text-[#9c324e] disabled:opacity-40"
-                                >
-                                  <X className="size-4" />
-                                </button>
-                              </div>
+                              <span className="text-sm font-medium text-[#5e2333]">
+                                {label}
+                                {currentDecision === "PENDING" && (
+                                  <span className="ml-2 text-xs font-normal text-amber-700">
+                                    Chưa phản hồi
+                                  </span>
+                                )}
+                              </span>
                               <div className="flex flex-wrap gap-1.5">
                                 {DECISIONS.map((dec) => {
                                   const checked = currentDecision === dec;
@@ -870,7 +813,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                     >
                                       <input
                                         type="radio"
-                                        disabled={readOnly}
+                                        disabled={
+                                          rec.rsvp.phase === "NOT_OPEN" ||
+                                          rec.rsvp.phase === "CLOSED"
+                                        }
                                         name={`dec-${rec.receptionInvitationId}-${idx}`}
                                         checked={checked}
                                         onChange={() =>
@@ -887,69 +833,6 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           );
                         })}
                       </div>
-                      <button
-                        type="button"
-                        disabled={readOnly}
-                        aria-expanded={memberPicker === rec.receptionInvitationId}
-                        aria-controls={`member-picker-${rec.receptionInvitationId}`}
-                        onClick={() =>
-                          setMemberPicker((current) =>
-                            current === rec.receptionInvitationId
-                              ? null
-                              : rec.receptionInvitationId,
-                          )
-                        }
-                        className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-[#9c324e] transition hover:bg-rose-50 disabled:opacity-40"
-                      >
-                        <Plus className="size-4" />
-                        Chọn thành viên
-                      </button>
-                      {memberPicker === rec.receptionInvitationId && (
-                        <div
-                          id={`member-picker-${rec.receptionInvitationId}`}
-                          className="mt-3 space-y-2 border-t border-rose-100 pt-3"
-                        >
-                          <p className="text-xs font-medium text-[#7d5862]">
-                            Chọn từ danh sách thành viên chung
-                          </p>
-                          {availableIndexes.length === 0 && (
-                            <p className="text-xs text-[#8d616d]">
-                              Không còn thành viên chưa chọn cho tiệc này.
-                            </p>
-                          )}
-                          {availableIndexes.map((idx) => {
-                            const member = members[idx];
-                            if (!member) return null;
-                            const label = member.fullName.trim() || "Suất chưa có tên";
-                            return (
-                              <button
-                                type="button"
-                                key={member.guestId ?? idx}
-                                disabled={readOnly}
-                                onClick={() => {
-                                  setMemberDecision(rec.receptionInvitationId, idx, "PENDING");
-                                  setMemberPicker(null);
-                                }}
-                                className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-rose-100 bg-white px-3 py-2 text-left text-sm text-[#5e2333] transition hover:bg-rose-50 disabled:opacity-40"
-                              >
-                                <span>{label}</span>
-                                <Plus className="size-4 shrink-0 text-[#c8647c]" />
-                              </button>
-                            );
-                          })}
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() => {
-                              setMemberPicker(null);
-                              setStep(1);
-                            }}
-                            className="py-2 text-xs font-medium text-[#9c324e] underline disabled:opacity-40"
-                          >
-                            Thêm người mới? Quay lại bước 1
-                          </button>
-                        </div>
-                      )}
                     </div>
                   );
                 })}

@@ -5,60 +5,8 @@ import {
   buildInitialWizardState,
   matchingMemberIndexes,
   normalizedMemberName,
-  receptionMemberIndexes,
   type WizardMember,
 } from "../src/features/rsvp/utils/rsvp-wizard-state";
-
-test("each reception shows only its selected people and retains original roster indexes", () => {
-  const state = buildInitialWizardState(
-    [reception("groom", [["g1", "an", "An", "PRIMARY"]])],
-    "An",
-    "an",
-    [
-      { guestId: "nhi-one", fullName: "Nhi", sourceReceptionType: "" },
-      { guestId: "nhi-two", fullName: "Nhi", sourceReceptionType: "" },
-      { guestId: "mai", fullName: "Mai", sourceReceptionType: "" },
-    ],
-  );
-  const groom = ["ATTENDING", "NOT_REGISTERED", "DECLINED", "PENDING"] as const;
-  const bride = ["NOT_REGISTERED", "MAYBE", "NOT_REGISTERED", "NOT_REGISTERED"] as const;
-  assert.deepEqual(receptionMemberIndexes(state.members, groom), [0, 2, 3]);
-  assert.deepEqual(receptionMemberIndexes(state.members, bride), [1]);
-  assert.deepEqual(receptionMemberIndexes(state.members, groom, false), [1]);
-  assert.equal(state.members[receptionMemberIndexes(state.members, bride)[0]!]!.guestId, "nhi-one");
-});
-
-test("removing a person from one reception preserves identity, slot binding for undo and other receptions", () => {
-  const state = buildInitialWizardState(
-    [
-      reception("groom", [
-        ["g1", "an", "An", "PRIMARY"],
-        ["g2", "nhi", "Nhi", "COMPANION"],
-      ]),
-      reception("bride", [
-        ["b1", "an", "An", "PRIMARY"],
-        ["b2", "nhi", "Nhi", "COMPANION"],
-      ]),
-    ],
-    "An",
-    "an",
-  );
-  const rosterBefore = structuredClone(state.members);
-  state.decisions.groom![1] = "NOT_REGISTERED";
-  assert.deepEqual(receptionMemberIndexes(state.members, state.decisions.groom), [0]);
-  assert.deepEqual(receptionMemberIndexes(state.members, state.decisions.bride), [0, 1]);
-  assert.deepEqual(state.members, rosterBefore);
-  state.decisions.groom![1] = "PENDING";
-  assert.deepEqual(receptionMemberIndexes(state.members, state.decisions.groom), [0, 1]);
-  assert.equal(state.members[1]!.participantIdByGuest.groom, "g2");
-});
-
-test("unselected roster and missing decisions never automatically add people to a reception", () => {
-  const state = buildInitialWizardState([reception("groom", [])], "An", "an");
-  assert.deepEqual(receptionMemberIndexes(state.members, []), []);
-  assert.deepEqual(receptionMemberIndexes(state.members), []);
-  assert.deepEqual(receptionMemberIndexes(state.members, [], false), [0]);
-});
 
 type Reception = RsvpHub["receptions"][number];
 function reception(id: string, people: Array<[string, string | null, string, string]>): Reception {
@@ -156,7 +104,9 @@ test("pending extra people retain their submitted choices by Guest ID", () => {
   rec.rsvp.response = {
     expectedVersion: 0,
     decision: "ATTENDING",
-    attendees: [{ participantId: null, guestId: "nhi", fullName: "Nhi", decision: "MAYBE" }],
+    attendees: [
+      { participantId: null, guestId: "nhi", fullName: "Nhi", decision: "MAYBE" },
+    ],
   };
   const state = buildInitialWizardState([rec], "An", "an", [
     { guestId: "nhi", fullName: "Nhi", sourceReceptionType: "" },
