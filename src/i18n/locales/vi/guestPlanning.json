@@ -421,6 +421,7 @@
   "importedDuplicateWarning": "Có {{count}} dòng có thể trùng tên/SĐT; vẫn giữ riêng.",
   "errors": {
     "contactInUse": "Số điện thoại hoặc email đã được dùng. Hãy kiểm tra danh sách khách và cấp thêm suất cho nhóm hiện có nếu đúng là cùng khách.",
+    "contactInUseScoped": "Số điện thoại hoặc email này đã có trong danh sách của tiệc đang chọn hoặc đang thuộc một nhóm khách khác ngoài phạm vi của bạn. Hãy kiểm tra danh sách hoặc nhờ chủ tiệc hỗ trợ.",
     "receptionClosed": "Tiệc đã kết thúc nên không thể thêm khách.",
     "groupRequired": "Hãy chọn nhóm khách thuộc phạm vi được giao.",
     "createForbidden": "Bạn không có quyền tạo khách trong wedding này.",

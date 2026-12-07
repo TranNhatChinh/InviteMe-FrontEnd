@@ -23,6 +23,40 @@ export function receptionMemberIndexes(
   );
 }
 
+/** Detect whether the guest actually changed a locked/expired reception's selection, decisions or notes. */
+export function hasReceptionRsvpChanged(
+  receptionInvitationId: string,
+  initialMembers: readonly WizardMember[],
+  initialDecisions: readonly MemberDecision[] = [],
+  currentMembers: readonly WizardMember[],
+  currentDecisions: readonly MemberDecision[] = [],
+  initialNote = "",
+  currentNote = "",
+  initialDietary = "",
+  currentDietary = "",
+  includeNotes = true,
+): boolean {
+  if (
+    includeNotes &&
+    (initialNote.trim() !== currentNote.trim() || initialDietary.trim() !== currentDietary.trim())
+  ) {
+    return true;
+  }
+  const snapshot = (members: readonly WizardMember[], decisions: readonly MemberDecision[]) =>
+    members.flatMap((member, index) => {
+      const decision = decisions[index] ?? "NOT_REGISTERED";
+      if (decision === "NOT_REGISTERED") return [];
+      const slotId = member.participantIdByGuest[receptionInvitationId] ?? "";
+      const key =
+        member.isPersisted && member.guestId ? `g:${member.guestId}` : `s:${slotId}:${index}`;
+      const name = member.isPersisted ? "" : member.fullName.trim();
+      return [`${key}|${name}|${decision}`];
+    });
+  const before = snapshot(initialMembers, initialDecisions);
+  const after = snapshot(currentMembers, currentDecisions);
+  return before.length !== after.length || before.some((entry, idx) => entry !== after[idx]);
+}
+
 export function newIdentityId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();

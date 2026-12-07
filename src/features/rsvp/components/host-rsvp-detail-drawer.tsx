@@ -228,6 +228,8 @@ export function HostRsvpDetailDrawer({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
+      data-reception-saving={saving}
+      data-reception-dirty={formDirty}
       onKeyDown={trapDialogFocus}
       onCancel={(event) => {
         event.preventDefault();
