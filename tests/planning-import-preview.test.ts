@@ -12,7 +12,6 @@ import {
   importSummary,
   importRowStatus,
   importDuplicateContext,
-  separateContactErrors,
   importRowChip,
   importReviewTotals,
   matchesImportFilter,
@@ -173,6 +172,7 @@ test("BR09 BR14 unresolved rows block confirmation and skip changes only new quo
   assert.deepEqual(skip, {
     created: 1,
     updated: 0,
+    unchanged: 0,
     skipped: 1,
     unresolved: 0,
     places: 2,
@@ -315,25 +315,6 @@ test("duplicate context distinguishes DB, Excel and conflicting contacts without
   assert.equal(missingSnapshot.canUpdate, false);
   const empty = importDuplicateContext({ ...check, matches: [], matchCount: 1 }, item);
   assert.equal(empty.label, "Cần xác minh");
-});
-
-test("creating a separate invitation must change all shared contacts including normalized variants", () => {
-  const item = validateCoupleRows([row()])[0]!;
-  const check = {
-    rowNumber: 2,
-    status: "NEED_DECISION" as const,
-    reasons: ["SHARED_PHONE", "SHARED_EMAIL"],
-    matches: [{ guestId: "a", sourceRowNumber: null, recipientName: "An", differences: [] }],
-    matchCount: 1,
-  };
-  const values = [...item.values];
-  values[5] = "+84 912 345 678";
-  values[7] = "AN@EXAMPLE.COM";
-  assert.equal(separateContactErrors(check, item, values).length, 2);
-  values[5] = "0900000000";
-  assert.equal(separateContactErrors(check, item, values).length, 1);
-  values[7] = "";
-  assert.deepEqual(separateContactErrors(check, item, values), []);
 });
 
 test("four summary cards count validated creates and updates while keeping warnings non-blocking", () => {

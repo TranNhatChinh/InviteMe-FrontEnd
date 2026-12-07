@@ -172,6 +172,7 @@ export function SeatingCanvas({
     };
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [layoutEdited, setLayoutEdited] = useState(false);
   const [movingId, setMovingId] = useState<string | null>(null);
   const drag = useRef<{
     id: string;
@@ -286,6 +287,7 @@ export function SeatingCanvas({
   });
 
   function place(id: string, point: Point) {
+    setLayoutEdited(true);
     const rect = surface.current?.getBoundingClientRect();
     if (rect) previousOrigin.current = { x: rect.left - left * zoom, y: rect.top - upper * zoom };
     if (id.startsWith("resizeStage:")) {
@@ -455,6 +457,7 @@ export function SeatingCanvas({
 
   return (
     <div
+      data-reception-dirty={layoutEdited}
       className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#faf9f7]"
       onKeyDown={(event) => {
         if (event.key === "Escape") setSelectedId(null);
@@ -749,6 +752,7 @@ export function SeatingCanvas({
             if (await onSaveLayout(snapshot, layoutVersion)) {
               setBaseVersion(layoutVersion + 1);
               setBaseLayout(snapshot);
+              setLayoutEdited(false);
             }
           }}
         >

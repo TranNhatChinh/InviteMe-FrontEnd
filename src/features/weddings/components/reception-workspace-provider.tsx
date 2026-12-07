@@ -8,9 +8,9 @@ import { RuntimeContext, useRuntime } from "@/core/config/runtime";
 import { env } from "@/core/config/env";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { ReceptionScopeContext } from "@/shared/layout/reception-scope-context";
-import { getReception, receptionKeys, receptionLabels } from "../api/reception.api";
+import { getReception, receptionKeys } from "../api/reception.api";
 import { receptionApi, receptionQueryClient } from "../lib/reception-workspace";
-import { receptionPath } from "./reception-selector";
+import { ReceptionSelector, receptionPath } from "./reception-selector";
 
 export function ReceptionWorkspaceProvider({
   weddingId,
@@ -63,6 +63,7 @@ export function ReceptionWorkspaceProvider({
   if (!env.multiReception) return <p>Trang này hiện chưa khả dụng.</p>;
   if (reception.isPending) return <p role="status">Đang tải tiệc cưới…</p>;
   const isManagement = pathname === receptionPath(weddingId, receptionId);
+  const isSeating = pathname.endsWith("/seating");
   const purgedManagement =
     isManagement &&
     reception.isError &&
@@ -98,16 +99,12 @@ export function ReceptionWorkspaceProvider({
         >
           {reception.data &&
             pathname !== receptionPath(weddingId, receptionId) &&
+            !isSeating &&
             !pathname.endsWith("/invitations") && (
-              <p className="mb-4 text-sm text-muted-foreground">
-                Tiệc đang chọn:{" "}
-                <Link
-                  className="font-semibold text-primary hover:underline"
-                  href={receptionPath(weddingId, receptionId)}
-                >
-                  {receptionLabels[reception.data.type]}
-                </Link>
-              </p>
+              <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
+                <span className="font-medium">Tiệc đang thao tác</span>
+                <ReceptionSelector weddingId={weddingId} selectedId={receptionId} />
+              </div>
             )}
           {children}
         </ReceptionScopeContext>

@@ -111,6 +111,16 @@ const updateGuestSnapshot = z.object({
   hasRsvp: z.boolean(),
   confirmedPeople: z.number(),
   protectedPlaces: z.number(),
+  memberNames: z.array(z.string()).nullish(),
+  existingReceptions: z
+    .array(
+      z.object({
+        receptionId: z.string(),
+        receptionType: z.string(),
+        expectedPeople: z.number(),
+      }),
+    )
+    .nullish(),
 });
 export const importPreviewSchema = z.object({
   updates: z
@@ -146,6 +156,7 @@ export const importPreviewSchema = z.object({
           guestId: z.string().nullable(),
           sourceRowNumber: z.number().nullable(),
           recipientName: z.string(),
+          matchedMemberId: z.string().nullish(),
           guest: updateGuestSnapshot.nullish(),
           differences: z.array(
             z.object({
@@ -166,13 +177,18 @@ export type PlanningImportDecision = {
   rowNumber: number;
   action: "SKIP" | "CREATE_SEPARATE" | "UPDATE" | "ALLOCATE_EXISTING";
   targetGuestId?: string;
+  targetMemberId?: string;
   expectedVersion?: number;
   selectedFields?: string[];
+  allowSharedContact?: boolean;
+  addMissingMembers?: boolean;
+  addMissingMemberRowNumbers?: number[];
   updateValues?: ReturnType<typeof importBody>["rows"][number];
 };
 export type PlanningImportReceptionAllocation = {
   receptionId: string;
   expectedPeople: number;
+  memberRowNumbers?: number[];
 };
 export type PlanningImportCommit = ReturnType<typeof importBody> & {
   previewToken: string;
@@ -282,28 +298,56 @@ export function importBody(
     throw new Error("Sửa hoặc loại các dòng lỗi trước khi kiểm tra.");
   return {
     ...(defaultReceptionIds ? { defaultReceptionIds } : {}),
-    rows: rows.map((r) => ({
-      rowNumber: r.line,
-      recipientName: r.values[0],
-      honorific: r.values[1] || null,
-      expectedPeople: r.defaulted ? null : r.expected,
-      side:
-        ({ "Nhà gái": "BRIDE", "Nhà trai": "GROOM", Chung: "MUTUAL" } as Record<string, string>)[
-          r.values[3] ?? ""
-        ] ?? null,
-      group: r.values[4]
-        ? groupKind.parse(
-            Object.entries(groupLabels).find(([, label]) => label === r.values[4])?.[0],
-          )
-        : null,
-      phone: r.values[5] || null,
-      email: r.values[7] || null,
-      note: r.values[6] || null,
-      ...(rowAllocations?.[r.line] ? { receptionAllocations: rowAllocations[r.line] } : {}),
-    })),
+    rows: rows.map((r) => {
+      const representative = r.people?.find((person) => person.representative)?.line ?? r.line;
+      const payloadLine = (line: number) =>
+        line === representative ? r.line : line === r.line ? representative : line;
+      const allocations = rowAllocations?.[r.line];
+      return {
+        rowNumber: r.line,
+        recipientName: r.values[0],
+        honorific: r.values[1] || null,
+        expectedPeople: r.defaulted ? null : r.expected,
+        side:
+          ({ "Nhà gái": "BRIDE", "Nhà trai": "GROOM", Chung: "MUTUAL" } as Record<string, string>)[
+            r.values[3] ?? ""
+          ] ?? null,
+        group: r.values[4]
+          ? groupKind.parse(
+              Object.entries(groupLabels).find(([, label]) => label === r.values[4])?.[0],
+            )
+          : null,
+        phone: r.values[5] || null,
+        email: r.values[7] || null,
+        note: r.values[6] || null,
+        ...(r.people
+          ? {
+              members: r.people
+                .filter((person) => !person.representative)
+                .map((person) => ({
+                  rowNumber: payloadLine(person.line),
+                  fullName: person.values[0] ?? "",
+                  phone: person.values[5] || null,
+                  email: person.values[7] || null,
+                })),
+            }
+          : {}),
+        ...(allocations
+          ? {
+              receptionAllocations: allocations.map((allocation) => ({
+                ...allocation,
+                ...(allocation.memberRowNumbers
+                  ? { memberRowNumbers: allocation.memberRowNumbers.map(payloadLine) }
+                  : {}),
+              })),
+            }
+          : {}),
+      };
+    }),
   };
 }
-const path = (id: string) => `/weddings/${encodeURIComponent(id)}/guest-planning`;
+const path = (id: string, receptionId?: string) =>
+  `/weddings/${encodeURIComponent(id)}${receptionId ? `/receptions/${encodeURIComponent(receptionId)}` : ""}/guest-planning`;
 export function importGuests(api: ApiClient, id: string, body: PlanningImportCommit, key: string) {
   return api.request(`${path(id)}/imports`, {
     method: "POST",
@@ -326,8 +370,13 @@ export function checkImportGuests(
     schema: importPreviewSchema,
   });
 }
-export function getPlanningCapacity(api: ApiClient, id: string, signal?: AbortSignal) {
-  return api.request(`${path(id)}/capacity`, {
+export function getPlanningCapacity(
+  api: ApiClient,
+  id: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(`${path(id, receptionId)}/capacity`, {
     signal,
     schema: z.object({
       remaining: z.number().nullable(),
@@ -344,7 +393,7 @@ export function listPlanningGuests(
   search: string,
   signal?: AbortSignal,
   archivedOnly = false,
-  filters: { side?: string; groupId?: string } = {},
+  filters: { side?: string; groupId?: string; receptionId?: string } = {},
 ) {
   const params = new URLSearchParams({
     page: String(page),
@@ -354,7 +403,7 @@ export function listPlanningGuests(
   });
   if (filters.side) params.set("side", filters.side);
   if (filters.groupId) params.set("group", filters.groupId);
-  return api.request(`${path(id)}/guests?${params}`, {
+  return api.request(`${path(id, filters.receptionId)}/guests?${params}`, {
     signal,
     schema: z.object({
       items: z.array(planningGuestSchema),
@@ -370,9 +419,10 @@ export function getPlanningGuest(
   guestId: string,
   signal?: AbortSignal,
   includeArchived = false,
+  receptionId?: string,
 ) {
   return api.request(
-    `${path(id)}/guests/${encodeURIComponent(guestId)}${includeArchived ? "?includeArchived=true" : ""}`,
+    `${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}${includeArchived ? "?includeArchived=true" : ""}`,
     {
       signal,
       schema: planningDetailSchema,
@@ -385,8 +435,9 @@ export function updatePlanningGuest(
   id: string,
   guestId: string,
   input: PlanningGuestUpdate,
+  receptionId?: string,
 ) {
-  return api.request(`${path(id)}/guests/${encodeURIComponent(guestId)}`, {
+  return api.request(`${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}`, {
     method: "PUT",
     body: (({ groupId, ...rest }) => ({ ...rest, group: groupId ?? "OTHER" }))(
       planningGuestUpdateSchema.parse(input),
@@ -422,9 +473,10 @@ export function archivePlanningGuest(
   id: string,
   guestId: string,
   expectedVersion: number,
+  receptionId?: string,
 ) {
   return api.request(
-    `${path(id)}/guests/${encodeURIComponent(guestId)}?${new URLSearchParams({ expectedVersion: String(expectedVersion) })}`,
+    `${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}?${new URLSearchParams({ expectedVersion: String(expectedVersion) })}`,
     {
       method: "DELETE",
       schema: z.object({ id: z.string(), version: z.number(), archivedAt: z.string() }),
@@ -444,9 +496,10 @@ export function restorePlanningGuest(
   id: string,
   guestId: string,
   expectedVersion: number,
+  receptionId?: string,
 ) {
   return api.request(
-    `${path(id)}/guests/${encodeURIComponent(guestId)}/restore?${new URLSearchParams({ expectedVersion: String(expectedVersion) })}`,
+    `${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}/restore?${new URLSearchParams({ expectedVersion: String(expectedVersion) })}`,
     {
       method: "POST",
       schema: planningGuestSchema,

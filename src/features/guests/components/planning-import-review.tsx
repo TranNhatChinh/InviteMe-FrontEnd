@@ -2,20 +2,33 @@
 
 import { useState } from "react";
 import { PlanningImportUpdateEditor, updateFields, updateValue } from "./planning-import-update";
-import { FileSpreadsheet, LoaderCircle, Pencil } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  FileSpreadsheet,
+  LoaderCircle,
+  Pencil,
+  UserPlus,
+} from "lucide-react";
 import type {
   PlanningImportDecision,
   PlanningImportPreview,
   PlanningImportReceptionAllocation,
 } from "../api/planning.api";
 import { receptionLabels, type Reception } from "@/shared/api/receptions";
-import { coupleHeaders, validateCoupleRows, type CoupleRow } from "../utils/couple-import";
+import {
+  coupleHeaders,
+  validateCoupleRows,
+  type CoupleRow,
+  type ImportPerson,
+} from "../utils/couple-import";
 import { defaultGroups, findGroup } from "../utils/group-catalog";
 import {
   importReasonLabels,
   importRowStatus,
   importDuplicateContext,
-  separateContactErrors,
   importSummary,
   importRowChip,
   importReviewTotals,
@@ -99,6 +112,7 @@ const presentation: Record<
 const filterLabels: Record<ImportReviewFilter, string> = {
   ALL: "Tất cả",
   READY: "Sẵn sàng nhập",
+  NEEDS_REVIEW: "Cần xử lý",
   DECISION: "Cần quyết định",
   WARNING: "Có cảnh báo",
   ERROR: "Lỗi cần sửa",
@@ -107,7 +121,7 @@ const filterLabels: Record<ImportReviewFilter, string> = {
   PENDING: "Đang kiểm tra",
 };
 const summaryCards = [
-  { filter: "ALL", label: "Tổng số dòng", total: "total", tile: "border-stone-200 bg-white" },
+  { filter: "ALL", label: "Nhóm trong file", total: "total", tile: "border-stone-200 bg-white" },
   { filter: "READY", label: "Sẵn sàng nhập", total: "ready", tile: presentation.VALID.tile },
   {
     filter: "DECISION",
@@ -215,8 +229,6 @@ function ImportRowEditor({
   row,
   onSave,
   onClose,
-  creating = false,
-  validate = () => [],
   receptions = [],
   allocations = [],
   onChangeAllocation,
@@ -224,8 +236,6 @@ function ImportRowEditor({
   row: CoupleRow;
   onSave: (values: string[]) => void;
   onClose: () => void;
-  creating?: boolean;
-  validate?: (values: string[]) => string[];
   receptions?: Reception[];
   allocations?: PlanningImportReceptionAllocation[];
   onChangeAllocation?: (receptionId: string, expectedPeople: number | null) => void;
@@ -244,11 +254,6 @@ function ImportRowEditor({
       setErrors(checked?.errors ?? ["Không đọc được dữ liệu dòng."]);
       return;
     }
-    const issues = validate(checked.values);
-    if (issues.length) {
-      setErrors(issues);
-      return;
-    }
     onSave(checked.values);
     onClose();
   }
@@ -256,12 +261,8 @@ function ImportRowEditor({
   return (
     <Modal
       open
-      title={`${creating ? "Tạo khách mới" : "Sửa dữ liệu"} — dòng ${row.line}`}
-      description={
-        creating
-          ? "Sửa hoặc bỏ trống liên hệ bị trùng. Dòng sẽ được kiểm tra lại trước khi tạo lời mời riêng; khách đã có được giữ nguyên."
-          : "Chỉ sửa dòng Excel đang nhập. Khách đã có được giữ nguyên."
-      }
+      title={`Sửa dữ liệu — dòng ${row.line}`}
+      description="Thay đổi chỉ áp dụng cho dữ liệu đang nhập."
       onClose={onClose}
     >
       <div className="space-y-5 font-sans">
@@ -349,6 +350,7 @@ export function PlanningImportReview({
   actions,
   updates,
   onUpdate,
+  onUpdateBatch,
   excluded,
   serverErrors,
   checking,
@@ -360,14 +362,17 @@ export function PlanningImportReview({
   onEdit,
   onSkip,
   onRestore,
-  onCreateSeparate,
   onSkipExact,
+  onAcceptNameMatches,
   onRestart,
   onSubmit,
   onRetry,
   receptions = [],
   rowAllocations = {},
   onChangeRowAllocation,
+  onChangeMembers,
+  onEditGroup,
+  onRepairGroupCode,
 }: {
   rows: CoupleRow[];
   filename: string;
@@ -375,6 +380,7 @@ export function PlanningImportReview({
   actions: ImportActions;
   updates: Record<number, PlanningImportDecision>;
   onUpdate: (decision: PlanningImportDecision) => Promise<string[]>;
+  onUpdateBatch?: (decisions: PlanningImportDecision[]) => Promise<string[]>;
   excluded: ReadonlySet<number>;
   serverErrors: Record<number, string[]>;
   checking: boolean;
@@ -386,8 +392,8 @@ export function PlanningImportReview({
   onEdit: (line: number, values: string[]) => void;
   onSkip: (row: CoupleRow) => void;
   onRestore: (row: CoupleRow) => void;
-  onCreateSeparate: (line: number) => void;
   onSkipExact: () => void;
+  onAcceptNameMatches?: (lines: number[]) => void;
   onRestart: () => void;
   onSubmit: () => void;
   onRetry: () => void;
@@ -400,6 +406,9 @@ export function PlanningImportReview({
     expectedPeople: number | null,
   ) => void;
   onApplyDefaultReceptions?: (receptionIds: string[]) => void;
+  onChangeMembers?: (line: number, receptionId: string, members: number[]) => void;
+  onEditGroup?: (line: number, people: ImportPerson[]) => void;
+  onRepairGroupCode?: (line: number, code?: number) => void;
 }) {
   const [filter, setFilter] = useState<ImportReviewFilter>("ALL");
   const [updating, setUpdating] = useState<CoupleRow | null>(null);
@@ -407,16 +416,44 @@ export function PlanningImportReview({
   const [allocationError, setAllocationError] = useState<{ row: number; message: string } | null>(
     null,
   );
-  const [creating, setCreating] = useState<CoupleRow | null>(null);
+  const [resolvingDecision, setResolvingDecision] = useState(false);
+  async function resolveDecision(decision: PlanningImportDecision) {
+    setResolvingDecision(true);
+    setAllocationError(null);
+    try {
+      const errors = await onUpdate(decision);
+      if (errors.length) setAllocationError({ row: decision.rowNumber, message: errors.join(" ") });
+      else setResolving((line) => (line === decision.rowNumber ? null : line));
+    } catch (error) {
+      setAllocationError({
+        row: decision.rowNumber,
+        message:
+          decision.action === "ALLOCATE_EXISTING" &&
+          receptions.length > 0 &&
+          (rowAllocations[decision.rowNumber] ?? []).length === 0
+            ? "Hãy chọn ít nhất 1 tiệc ở mục 'Mời dự' (bấm Đổi tiệc) trước khi dùng lại nhóm đã có."
+            : error instanceof Error
+              ? error.message
+              : "Không thể kiểm tra lựa chọn của nhóm.",
+      });
+    } finally {
+      setResolvingDecision(false);
+    }
+  }
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState<CoupleRow | null>(null);
+  const [editingMember, setEditingMember] = useState<{ line: number; person: ImportPerson } | null>(
+    null,
+  );
   const [editingReceptionsForRow, setEditingReceptionsForRow] = useState<number | null>(null);
 
   const states = new Map(
     rows.map((row) => [row.line, importRowStatus(row, preview, actions, excluded, serverErrors)]),
   );
   const active = rows.filter((row) => !excluded.has(row.line));
-  const summary = preview ? importSummary(active, preview, actions) : null;
+  const summary = preview
+    ? importSummary(active, preview, actions, receptions.length ? rowAllocations : undefined)
+    : null;
   const createdWithWarnings = active.filter(
     (row) => actions[row.line] === "CREATE_SEPARATE" && states.get(row.line) === "WARNING",
   ).length;
@@ -471,6 +508,17 @@ export function PlanningImportReview({
         actions[row.rowNumber] !== "SKIP" &&
         row.reasons.some((reason) => reason.startsWith("EXACT_DUPLICATE")),
     ).length ?? 0;
+  const nameOnly =
+    preview?.rows
+      .filter(
+        (row) =>
+          row.status === "NEED_DECISION" &&
+          !actions[row.rowNumber] &&
+          !row.reasons.some((reason) =>
+            ["SHARED_PHONE", "SHARED_EMAIL", "CONFLICTING_IMPORT_CONTACTS"].includes(reason),
+          ),
+      )
+      .map((row) => row.rowNumber) ?? [];
 
   const disabled =
     saving ||
@@ -533,7 +581,10 @@ export function PlanningImportReview({
               <span className="break-all">{filename || "khach-moi.xlsx"}</span>
             </span>
             <span>·</span>
-            <span>Đọc được {rows.length} dòng</span>
+            <span>
+              {rows.length} nhóm · {rows.reduce((sum, row) => sum + (row.people?.length ?? 1), 0)}{" "}
+              khách có tên
+            </span>
             {(isMock || filename.includes("mock") || filename.includes("demo")) && (
               <>
                 <span>·</span>
@@ -638,6 +689,15 @@ export function PlanningImportReview({
         >
           Bỏ qua tất cả dòng trùng hệt ({exact})
         </Button>
+        {nameOnly.length > 0 && onAcceptNameMatches && (
+          <Button
+            variant="outline"
+            disabled={checking || saving}
+            onClick={() => onAcceptNameMatches(nameOnly)}
+          >
+            Xác nhận khác người ({nameOnly.length} nhóm trùng tên)
+          </Button>
+        )}
       </div>
 
       {error && (
@@ -655,31 +715,202 @@ export function PlanningImportReview({
         </Button>
       )}
 
+      {preview && (() => {
+        const previewMap = new Map(preview.rows.map((item) => [item.rowNumber, item]));
+        const confidentRows: Array<{
+          row: CoupleRow;
+          targetGuestId: string;
+          targetMemberId?: string;
+        }> = [];
+        const needsConfirmRows: CoupleRow[] = [];
+        const newPartyRows: CoupleRow[] = [];
+
+        for (const row of active) {
+          const check = previewMap.get(row.line);
+          const status = states.get(row.line) ?? "PENDING";
+          if (!check) continue;
+          const ctx = importDuplicateContext(check, row);
+          const singleCandidate = ctx.candidates.length === 1 ? ctx.candidates[0]?.match : undefined;
+          const isConfident =
+            check.status === "NEED_DECISION" &&
+            !check.reasons.includes("CONFLICTING_IMPORT_CONTACTS") &&
+            Boolean(singleCandidate?.guestId) &&
+            (check.reasons.includes("EXACT_DUPLICATE_IN_WEDDING") ||
+              check.reasons.includes("SAME_NAME_AND_CONTACT_CHANGED"));
+
+          if (isConfident && singleCandidate?.guestId) {
+            confidentRows.push({
+              row,
+              targetGuestId: singleCandidate.guestId,
+              targetMemberId: singleCandidate.matchedMemberId ?? undefined,
+            });
+          } else if (status === "DECISION") {
+            needsConfirmRows.push(row);
+          } else if (check.status === "NEW" && (status === "VALID" || status === "WARNING")) {
+            newPartyRows.push(row);
+          }
+        }
+
+        if (!confidentRows.length && !needsConfirmRows.length && !newPartyRows.length) return null;
+
+        const pendingConfident = confidentRows.filter(
+          (item) => actions[item.row.line] !== "ALLOCATE_EXISTING",
+        );
+        const canBatchAllocate =
+          pendingConfident.length > 0 &&
+          (!receptions.length ||
+            pendingConfident.every((item) => (rowAllocations[item.row.line] ?? []).length > 0));
+
+        const formatNames = (items: CoupleRow[]) => {
+          const names = items.map((r) => r.values[0]?.trim() || `Dòng ${r.line}`);
+          if (names.length <= 3) return names.join(", ");
+          return `${names.slice(0, 3).join(", ")} và ${names.length - 3} nhóm khác`;
+        };
+
+        async function confirmAllConfident() {
+          if (!pendingConfident.length) return;
+          const decisions: PlanningImportDecision[] = pendingConfident.map((item) => ({
+            rowNumber: item.row.line,
+            action: "ALLOCATE_EXISTING",
+            targetGuestId: item.targetGuestId,
+            targetMemberId: item.targetMemberId,
+            addMissingMembers: false,
+          }));
+          setResolvingDecision(true);
+          setAllocationError(null);
+          try {
+            const errs = onUpdateBatch
+              ? await onUpdateBatch(decisions)
+              : (await Promise.all(decisions.map((d) => onUpdate(d)))).flat();
+            const firstPending = pendingConfident[0];
+            const firstErr = errs[0];
+            if (firstPending && firstErr) {
+              setAllocationError({
+                row: firstPending.row.line,
+                message: firstErr,
+              });
+            }
+          } finally {
+            setResolvingDecision(false);
+          }
+        }
+
+        return (
+          <section
+            aria-label="Kết quả kiểm tra danh sách"
+            className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)] sm:p-5"
+          >
+            <h2 className="text-sm font-semibold text-stone-900">Kết quả kiểm tra danh sách</h2>
+            <div className="space-y-2">
+              {confidentRows.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3">
+                  <div className="flex items-start gap-2.5">
+                    <CheckCircle2
+                      className="mt-0.5 size-4 shrink-0 text-emerald-600"
+                      aria-hidden="true"
+                    />
+                    <div className="text-xs">
+                      <p className="font-semibold text-stone-900">
+                        {confidentRows.length} Thông tin khớp
+                      </p>
+                      <p className="mt-0.5 text-stone-600">
+                        {formatNames(confidentRows.map((x) => x.row))} —{" "}
+                        {pendingConfident.length === 0
+                          ? "Đã xác nhận sử dụng nhóm hiện có"
+                          : "Có thể sử dụng nhóm hiện có"}
+                      </p>
+                    </div>
+                  </div>
+                  {pendingConfident.length > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={!canBatchAllocate || resolvingDecision || checking || saving}
+                      onClick={() => void confirmAllConfident()}
+                    >
+                      {pendingConfident.length === 1
+                        ? "Xác nhận sử dụng nhóm hiện có"
+                        : `Xác nhận sử dụng cả ${pendingConfident.length} nhóm hiện có`}
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {needsConfirmRows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFilter("NEEDS_REVIEW")}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-left transition-colors hover:border-amber-300"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle
+                      className="mt-0.5 size-4 shrink-0 text-amber-600"
+                      aria-hidden="true"
+                    />
+                    <div className="text-xs">
+                      <p className="font-semibold text-stone-900">
+                        {needsConfirmRows.length} Cần xác nhận
+                      </p>
+                      <p className="mt-0.5 text-stone-600">
+                        {formatNames(needsConfirmRows)} — Chưa đủ thông tin xác định
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="size-4 shrink-0 text-stone-400" aria-hidden="true" />
+                </button>
+              )}
+
+              {newPartyRows.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFilter("READY")}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-left transition-colors hover:border-stone-300"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <UserPlus
+                      className="mt-0.5 size-4 shrink-0 text-stone-600"
+                      aria-hidden="true"
+                    />
+                    <div className="text-xs">
+                      <p className="font-semibold text-stone-900">
+                        {newPartyRows.length} Nhóm mới
+                      </p>
+                      <p className="mt-0.5 text-stone-600">
+                        {formatNames(newPartyRows)} — Chưa phát hiện trùng
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="size-4 shrink-0 text-stone-400" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </section>
+        );
+      })()}
+
       <div className="space-y-3">
         <h2 className="text-base font-semibold">Danh sách khách nhập</h2>
         <div role="group" aria-label="Bộ lọc danh sách khách nhập" className="flex flex-wrap gap-2">
-          {(Object.keys(filterLabels) as ImportReviewFilter[])
-            .filter((key) => key !== "PENDING" || pending > 0 || filter === "PENDING")
-            .map((key) => (
-              <button
-                type="button"
-                key={key}
-                aria-pressed={filter === key}
-                onClick={() => setFilter(key)}
-                className={cn(
-                  "rounded-full border px-3 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a62b4c]",
-                  filter === key
-                    ? "border-[#a62b4c] bg-rose-50 font-semibold text-[#a62b4c]"
-                    : "border-stone-200 bg-white text-stone-600",
-                )}
-              >
-                {filterLabels[key]} ({rows.filter((row) => matching(row, key)).length})
-              </button>
-            ))}
+          {(["ALL", "NEEDS_REVIEW", "READY"] as const).map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+              className={cn(
+                "rounded-full border px-3 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a62b4c]",
+                filter === key
+                  ? "border-[#a62b4c] bg-rose-50 font-semibold text-[#a62b4c]"
+                  : "border-stone-200 bg-white text-stone-600",
+              )}
+            >
+              {key === "READY" ? "Hợp lệ" : filterLabels[key]} (
+              {rows.filter((row) => matching(row, key)).length})
+            </button>
+          ))}
         </div>
         <p className="text-xs text-stone-500">
-          Đang lọc: <strong>{filterLabels[filter]}</strong> · {visible.length} dòng. Bộ lọc cảnh báo
-          và cập nhật có thể cùng chứa một dòng.
+          Đang lọc <strong>{filterLabels[filter]}</strong> · {visible.length} nhóm
         </p>
       </div>
 
@@ -693,6 +924,15 @@ export function PlanningImportReview({
 
         {visible.map((row) => {
           const status = states.get(row.line) ?? "PENDING";
+          const reusePlan =
+            actions[row.line] === "ALLOCATE_EXISTING"
+              ? preview?.updates?.find((plan) => plan.rowNumber === row.line)
+              : undefined;
+          const chipLabel = reusePlan
+            ? reusePlan.noChange
+              ? "Đã mời · Giữ nguyên"
+              : "Dùng nhóm đã có"
+            : importRowChip[status];
           const style = presentation[status];
           const checked = checks.get(row.line);
           const skipped = status === "SKIPPED";
@@ -720,6 +960,7 @@ export function PlanningImportReview({
           const isGroupInvalid = row.values[4] && !findGroup(row.values[4], defaultGroups);
           const hasCountIssue = row.expected === null || row.expected < 1 || row.expected > 10;
           const rowAllocs = rowAllocations[row.line] ?? [];
+          const members = row.people ?? [];
           const displayName = row.values[0]
             ? row.values[1]
               ? `${row.values[1]} ${row.values[0]}`
@@ -734,24 +975,11 @@ export function PlanningImportReview({
                   ? "Khách chung"
                   : "Chưa rõ phía";
           const groupLabel = row.values[4] || "Khác";
-          const sideMismatchWarning =
-            !skipped &&
-            receptions.length > 0 &&
-            ((row.values[3] === "Nhà trai" &&
-              rowAllocs.some(
-                (a) => receptions.find((r) => r.id === a.receptionId)?.type === "BRIDE",
-              )) ||
-              (row.values[3] === "Nhà gái" &&
-                rowAllocs.some(
-                  (a) => receptions.find((r) => r.id === a.receptionId)?.type === "GROOM",
-                )))
-              ? `Khách ${row.values[3].toLocaleLowerCase("vi")} nhưng đang mời tiệc phía còn lại — kiểm tra lại với Excel.`
-              : null;
 
           return (
             <article
               key={row.line}
-              aria-label={`Dòng ${row.line}: ${importRowChip[status]}`}
+              aria-label={`Dòng ${row.line}: ${chipLabel}`}
               className={cn(
                 "rounded-2xl border bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.02)] transition-shadow",
                 style.card,
@@ -782,7 +1010,7 @@ export function PlanningImportReview({
                           )}
                           aria-hidden="true"
                         />
-                        {importRowChip[status]}
+                        {chipLabel}
                       </span>
                     </div>
 
@@ -822,6 +1050,66 @@ export function PlanningImportReview({
                           Ghi chú <span className="text-stone-700">{row.values[6]}</span>
                         </span>
                       )}
+                      {row.people && (
+                        <details className="mt-2 text-xs">
+                          <summary className="font-medium">
+                            Mã nhóm {row.groupCode} · {row.people.length} khách có tên
+                          </summary>
+                          <div className="mt-2 space-y-1">
+                            {row.people.map((person) => (
+                              <div
+                                key={person.line}
+                                className="flex flex-wrap items-center gap-2 py-1"
+                              >
+                                <label className="flex items-center gap-2">
+                                  <input
+                                    type="radio"
+                                    name={`import-leader-${row.line}`}
+                                    checked={
+                                      person.representative &&
+                                      members.filter((member) => member.representative).length === 1
+                                    }
+                                    onChange={() =>
+                                      onEditGroup?.(
+                                        row.line,
+                                        members.map((member) => ({
+                                          ...member,
+                                          representative: member.line === person.line,
+                                        })),
+                                      )
+                                    }
+                                  />
+                                  {person.values[0] || `Dòng ${person.line} chưa có họ tên`}
+                                  {person.representative && (
+                                    <span className="text-muted-foreground">· Người đại diện</span>
+                                  )}
+                                </label>
+                                <button
+                                  type="button"
+                                  className="underline"
+                                  onClick={() => setEditingMember({ line: row.line, person })}
+                                >
+                                  Sửa dòng {person.line}
+                                </button>
+                                {members.length > 1 && (
+                                  <button
+                                    type="button"
+                                    className="underline"
+                                    onClick={() =>
+                                      onEditGroup?.(
+                                        row.line,
+                                        members.filter((member) => member.line !== person.line),
+                                      )
+                                    }
+                                  >
+                                    Bỏ dòng {person.line}
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
                     </div>
 
                     {/* Flat Mời dự row (no outer box-in-box) */}
@@ -849,7 +1137,10 @@ export function PlanningImportReview({
                                         key={rec.id}
                                         className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700"
                                       >
-                                        {label} · {alloc.expectedPeople} người
+                                        {label} · {alloc.expectedPeople} suất
+                                        {alloc.memberRowNumbers
+                                          ? ` · ${alloc.memberRowNumbers.length} có tên`
+                                          : ""}
                                       </span>
                                     );
                                   })
@@ -869,12 +1160,6 @@ export function PlanningImportReview({
                               </button>
                             </div>
 
-                            {sideMismatchWarning && (
-                              <p className="mt-1.5 text-xs font-medium text-amber-700">
-                                {sideMismatchWarning}
-                              </p>
-                            )}
-
                             {isEditingRecs && (
                               <div className="mt-2">
                                 <ReceptionAllocationEditor
@@ -887,6 +1172,166 @@ export function PlanningImportReview({
                                   }
                                   onClose={() => setEditingReceptionsForRow(null)}
                                 />
+                                {row.people &&
+                                  onChangeMembers &&
+                                  rowAllocs.map((allocation) => {
+                                    const reception = receptions.find(
+                                      (item) => item.id === allocation.receptionId,
+                                    );
+                                    const selected = allocation.memberRowNumbers ?? [];
+                                    if (!reception) return null;
+                                    const overLimit = selected.length > allocation.expectedPeople;
+                                    const excess = selected.length - allocation.expectedPeople;
+                                    return (
+                                      <fieldset
+                                        key={allocation.receptionId}
+                                        className="mt-2.5 max-w-md space-y-3 rounded-xl border border-stone-200 bg-white p-3.5 text-xs shadow-sm"
+                                      >
+                                        <div className="flex items-start justify-between gap-3">
+                                          <div>
+                                            <p className="font-semibold text-stone-900">
+                                              Nhóm {row.values[0] || "khách"}
+                                            </p>
+                                            <p className="mt-0.5 text-[11px] text-stone-500">
+                                              {members.length} thành viên có tên
+                                            </p>
+                                          </div>
+                                          <div className="text-right">
+                                            <span className="block text-[11px] text-stone-500">
+                                              Số suất mời
+                                            </span>
+                                            <div className="mt-1 inline-flex items-center gap-2">
+                                              <button
+                                                type="button"
+                                                aria-label={`Giảm số suất ${receptionLabels[reception.type]}`}
+                                                disabled={allocation.expectedPeople <= 1}
+                                                onClick={() =>
+                                                  onChangeRowAllocation(
+                                                    row.line,
+                                                    allocation.receptionId,
+                                                    Math.max(1, allocation.expectedPeople - 1),
+                                                  )
+                                                }
+                                                className="flex size-6 items-center justify-center rounded-full border border-stone-300 text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+                                              >
+                                                −
+                                              </button>
+                                              <strong className="w-5 text-center text-sm font-semibold tabular-nums text-stone-900">
+                                                {allocation.expectedPeople}
+                                              </strong>
+                                              <button
+                                                type="button"
+                                                aria-label={`Tăng số suất ${receptionLabels[reception.type]}`}
+                                                disabled={allocation.expectedPeople >= 10}
+                                                onClick={() =>
+                                                  onChangeRowAllocation(
+                                                    row.line,
+                                                    allocation.receptionId,
+                                                    Math.min(10, allocation.expectedPeople + 1),
+                                                  )
+                                                }
+                                                className="flex size-6 items-center justify-center rounded-full border border-stone-300 text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+                                              >
+                                                +
+                                              </button>
+                                            </div>
+                                          </div>
+                                        </div>
+
+                                        <div className="overflow-hidden rounded-xl border border-stone-200">
+                                          <div className="flex items-center justify-between bg-rose-50/70 px-3 py-2 font-medium text-stone-800">
+                                            <span>Thành viên</span>
+                                            <span>{receptionLabels[reception.type]}</span>
+                                          </div>
+                                          <div className="divide-y divide-stone-100">
+                                            {members.map((person) => {
+                                              const isChecked = selected.includes(person.line);
+                                              return (
+                                                <label
+                                                  key={person.line}
+                                                  className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2.5 hover:bg-stone-50/70"
+                                                >
+                                                  <div>
+                                                    <span className="block font-medium text-stone-900">
+                                                      {person.values[0] || `Dòng ${person.line}`}
+                                                    </span>
+                                                    {person.representative && (
+                                                      <span className="block text-[11px] text-stone-500">
+                                                        Đại diện
+                                                      </span>
+                                                    )}
+                                                  </div>
+                                                  <input
+                                                    type="checkbox"
+                                                    className="sr-only"
+                                                    checked={isChecked}
+                                                    onChange={(event) =>
+                                                      onChangeMembers(
+                                                        row.line,
+                                                        allocation.receptionId,
+                                                        event.target.checked
+                                                          ? [...selected, person.line]
+                                                          : selected.filter(
+                                                              (line) => line !== person.line,
+                                                            ),
+                                                      )
+                                                    }
+                                                  />
+                                                  <span
+                                                    aria-hidden="true"
+                                                    className={cn(
+                                                      "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+                                                      isChecked
+                                                        ? "border-stone-900 bg-stone-900 text-white"
+                                                        : "border-stone-300 bg-white",
+                                                    )}
+                                                  >
+                                                    {isChecked && <Check className="size-3 stroke-[3]" />}
+                                                  </span>
+                                                </label>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+
+                                        <div className="flex items-center justify-between text-xs">
+                                          <span className="text-stone-600">
+                                            Thành viên được phân bổ
+                                          </span>
+                                          <strong
+                                            className={cn(
+                                              "tabular-nums",
+                                              overLimit ? "text-red-600" : "text-stone-900",
+                                            )}
+                                          >
+                                            {selected.length}/{allocation.expectedPeople} suất
+                                          </strong>
+                                        </div>
+
+                                        {overLimit && (
+                                          <p
+                                            role="alert"
+                                            className="flex items-center gap-1.5 text-xs font-medium text-red-600"
+                                          >
+                                            <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                                            <span>
+                                              Vượt {excess} suất. Tăng số suất mời hoặc bỏ chọn thành viên.
+                                            </span>
+                                          </p>
+                                        )}
+
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          disabled={overLimit}
+                                          onClick={() => setEditingReceptionsForRow(null)}
+                                          className="w-full"
+                                        >
+                                          Xác nhận phân bổ
+                                        </Button>
+                                      </fieldset>
+                                    );
+                                  })}
                               </div>
                             )}
                           </div>
@@ -978,6 +1423,42 @@ export function PlanningImportReview({
                       </div>
                     );
                   })()}
+                {!skipped &&
+                  actions[row.line] === "ALLOCATE_EXISTING" &&
+                  (() => {
+                    const decision = updates[row.line];
+                    const plan = preview?.updates?.find((item) => item.rowNumber === row.line);
+                    const matched = checked?.matches.find(
+                      (item) =>
+                        item.guestId === decision?.targetGuestId &&
+                        (item.matchedMemberId ?? undefined) === decision?.targetMemberId,
+                    );
+                    if (!plan) return null;
+                    return (
+                      <div className="mt-3 space-y-1 rounded-xl bg-sky-50 p-3 text-sm text-sky-950">
+                        <p className="font-semibold">
+                          Dùng nhóm đã có{" "}
+                          {matched?.recipientName ? `· ${matched.recipientName}` : ""}
+                        </p>
+                        {receptions
+                          .filter((reception) => (plan.receptionDeltas?.[reception.id] ?? 0) > 0)
+                          .map((reception) => (
+                            <p key={reception.id}>
+                              {receptionLabels[reception.type]} · Thêm{" "}
+                              {plan.receptionDeltas?.[reception.id]} suất
+                            </p>
+                          ))}
+                        {plan.warnings.map((warning, index) => (
+                          <p key={`${warning.code}-${index}`}>{warning.message}</p>
+                        ))}
+                        {decision?.targetMemberId && (
+                          <p>
+                            Giữ người đại diện của nhóm. Phân bổ người đang nhập vào lời mời mới.
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
                 {/* Callout Boxes (chỉ hiện khi có cảnh báo hoặc lỗi) */}
                 {!skipped && status === "ERROR" && (
                   <div className="mt-3.5 space-y-2 rounded-xl bg-[#fef2f2] p-3 text-xs">
@@ -989,6 +1470,43 @@ export function PlanningImportReview({
                         {message}
                       </div>
                     ))}
+                    {row.sourcePerson &&
+                      row.sourceErrors?.some(
+                        (message) =>
+                          message.includes("Mã nhóm") || message.includes("Người đại diện"),
+                      ) && (
+                        <form
+                          className="flex flex-wrap items-end gap-2"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            const value = String(
+                              new FormData(event.currentTarget).get("groupCode") ?? "",
+                            ).trim();
+                            if (
+                              !value ||
+                              (/^\d+$/.test(value) &&
+                                Number.isSafeInteger(Number(value)) &&
+                                Number(value) > 0)
+                            )
+                              onRepairGroupCode?.(row.line, value ? Number(value) : undefined);
+                          }}
+                        >
+                          <label className="grid gap-1">
+                            Mã nhóm mới (trống nếu mời riêng)
+                            <input
+                              name="groupCode"
+                              type="number"
+                              min={1}
+                              max={Number.MAX_SAFE_INTEGER}
+                              step={1}
+                              className="rounded-md border bg-white p-2"
+                            />
+                          </label>
+                          <Button type="submit" size="sm" variant="outline">
+                            Áp dụng mã nhóm
+                          </Button>
+                        </form>
+                      )}
                   </div>
                 )}
 
@@ -998,32 +1516,41 @@ export function PlanningImportReview({
                   checked &&
                   (resolving === row.line ? (
                     <PlanningImportDuplicate
-                      key={JSON.stringify(checked)}
+                      key={`${row.line}-${actions[row.line] ?? ""}-${JSON.stringify(updates[row.line] ?? null)}`}
                       row={row}
                       check={checked}
+                      currentAction={skipped ? "SKIP" : actions[row.line]}
+                      currentDecision={updates[row.line]}
                       onUpdate={() => setUpdating(row)}
+                      receptions={receptions}
+                      allocations={rowAllocations[row.line] ?? []}
+                      hasReceptions={!receptions.length || (rowAllocations[row.line] ?? []).length > 0}
                       allocationError={
                         allocationError?.row === row.line ? allocationError.message : undefined
                       }
-                      onAllocate={(targetId) => {
-                        setAllocationError(null);
-                        void onUpdate({
+                      busy={resolvingDecision}
+                      onAllocate={(
+                        targetId,
+                        addMissingMembers,
+                        targetMemberId,
+                        addMissingMemberRowNumbers,
+                      ) =>
+                        void resolveDecision({
                           rowNumber: row.line,
                           action: "ALLOCATE_EXISTING",
                           targetGuestId: targetId,
+                          addMissingMembers,
+                          addMissingMemberRowNumbers,
+                          targetMemberId,
                         })
-                          .then((errors) => {
-                            if (!errors.length) setResolving(null);
-                            else setAllocationError({ row: row.line, message: errors.join(" ") });
-                          })
-                          .catch(() =>
-                            setAllocationError({
-                              row: row.line,
-                              message: "Chưa kiểm tra được phân bổ. Vui lòng thử lại.",
-                            }),
-                          );
-                      }}
-                      onCreate={() => setCreating(row)}
+                      }
+                      onCreate={() =>
+                        void resolveDecision({
+                          rowNumber: row.line,
+                          action: "CREATE_SEPARATE",
+                          allowSharedContact: true,
+                        })
+                      }
                       onSkip={() => {
                         onSkip(row);
                         setResolving(null);
@@ -1082,7 +1609,7 @@ export function PlanningImportReview({
           <p className={cn("mt-0.5 text-xs", overQuota ? "text-red-700" : "text-stone-500")}>
             {overQuota
               ? "Số suất import vượt quota còn lại. Bỏ qua một số dòng trước khi xác nhận."
-              : `Dự kiến tạo mới ${summary?.created ?? 0} · Cập nhật ${summary?.updated ?? 0} · Bỏ qua ${count("SKIPPED")}. Chưa lưu thay đổi.`}
+              : `Tạo mới ${summary?.created ?? 0} · Cập nhật ${summary?.updated ?? 0} · Giữ nguyên ${summary?.unchanged ?? 0} · Bỏ qua ${count("SKIPPED")}. Chưa lưu thay đổi.`}
           </p>
         </div>
 
@@ -1145,28 +1672,6 @@ export function PlanningImportReview({
           </div>
         </Modal>
       )}
-      {creating && (
-        <ImportRowEditor
-          key={creating.line}
-          row={creating}
-          creating
-          validate={(values) => {
-            const check = checks.get(creating.line);
-            return check
-              ? separateContactErrors(check, creating, values)
-              : ["Đang kiểm tra dữ liệu, vui lòng thử lại."];
-          }}
-          onClose={() => setCreating(null)}
-          onSave={(values) => {
-            if (JSON.stringify(values) === JSON.stringify(creating.values)) {
-              const check = checks.get(creating.line);
-              if (check && !importDuplicateContext(check, creating).contactConflict)
-                onCreateSeparate(creating.line);
-            } else onEdit(creating.line, values);
-            setResolving(null);
-          }}
-        />
-      )}
       {updating && updatingCheck && (
         <PlanningImportUpdateEditor
           key={updating.line}
@@ -1177,6 +1682,30 @@ export function PlanningImportReview({
           onClose={() => {
             setUpdating(null);
             setResolving(null);
+          }}
+        />
+      )}
+      {editingMember && (
+        <ImportRowEditor
+          key={`member-${editingMember.person.line}`}
+          row={{
+            line: editingMember.person.line,
+            values: editingMember.person.values,
+            expected: null,
+            defaulted: true,
+            errors: [],
+            warnings: [],
+          }}
+          onClose={() => setEditingMember(null)}
+          onSave={(values) => {
+            const group = rows.find((row) => row.line === editingMember.line);
+            if (group?.people)
+              onEditGroup?.(
+                group.line,
+                group.people.map((person) =>
+                  person.line === editingMember.person.line ? { ...person, values } : person,
+                ),
+              );
           }}
         />
       )}

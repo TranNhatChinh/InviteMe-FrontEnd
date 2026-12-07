@@ -171,14 +171,7 @@ export function ReceptionManagement({
             Quản lý tiệc cưới
           </Link>
           {row.status === "ACTIVE" && (
-            <ReceptionRsvpControl
-              weddingId={weddingId}
-              receptions={[row]}
-              selectedId={row.id}
-              onSelect={() => {}}
-              editable={isOwner}
-              allowAll={false}
-            />
+            <ReceptionRsvpControl weddingId={weddingId} receptions={[row]} editable={isOwner} />
           )}
           {row.status === "DELETING" ? (
             <p role="status">Tiệc đang được xóa. Bạn không thể thay đổi thông tin tiệc này.</p>

@@ -9,6 +9,7 @@ import { attendanceLabels, phaseLabels, phaseTone } from "../utils/party-lifecyc
 export function WeddingGuestTable({
   items,
   receptions,
+  selectedReceptionId,
   onCopyLink,
   onManage,
   onReceptionSelect,
@@ -17,6 +18,7 @@ export function WeddingGuestTable({
 }: {
   items: WeddingGuestRow[];
   receptions: Reception[];
+  selectedReceptionId?: string;
   onCopyLink: (path: string) => void;
   onManage: (guest: WeddingGuestRow, receptionId?: string) => void;
   onReceptionSelect?: (id: string) => void;
@@ -58,6 +60,16 @@ export function WeddingGuestTable({
           <tbody>
             {items.map((party) => {
               const open = expanded.has(party.id) || Boolean(search.trim());
+              const members = selectedReceptionId
+                ? party.members.filter((member) =>
+                    Object.hasOwn(member.statusByReception, selectedReceptionId),
+                  )
+                : party.members;
+              const hasUnnamedSlots = party.receptions.some(
+                (r) =>
+                  (!selectedReceptionId || r.receptionId === selectedReceptionId) &&
+                  r.unnamedSlots > 0,
+              );
               return (
                 <Fragment key={party.id}>
                   <tr className="border-t bg-muted/15 align-top">
@@ -83,7 +95,7 @@ export function WeddingGuestTable({
                         {party.honorific} {party.recipientName}
                       </button>
                       <p className="mt-1 pl-6 text-xs text-muted-foreground">
-                        {party.members.length} thành viên ·{" "}
+                        {members.length} thành viên ·{" "}
                         {sideLabels[party.side as keyof typeof sideLabels] ?? party.side} ·{" "}
                         {groupLabels[party.group]}
                       </p>
@@ -161,7 +173,7 @@ export function WeddingGuestTable({
                     </td>
                   </tr>
                   {open &&
-                    party.members.map((member) => (
+                    members.map((member) => (
                       <tr key={member.key} className="border-t border-border/60">
                         <td className="py-3 pl-10 pr-4">
                           <span className="flex items-center gap-2">
@@ -189,7 +201,7 @@ export function WeddingGuestTable({
                         <td />
                       </tr>
                     ))}
-                  {open && party.receptions.some((r) => r.unnamedSlots > 0) && (
+                  {open && hasUnnamedSlots && (
                     <tr className="border-t border-border/60 bg-muted/10">
                       <td className="py-3 pl-10 text-xs text-muted-foreground">
                         <span className="flex items-center gap-2">

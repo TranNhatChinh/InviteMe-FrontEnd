@@ -36,7 +36,7 @@ const receptions = [
   }),
 );
 
-function render(selectedId: string) {
+function render(rows = receptions) {
   const runtime = createRuntime();
   return renderToStaticMarkup(
     createElement(
@@ -47,28 +47,27 @@ function render(selectedId: string) {
         { client: runtime.queryClient },
         createElement(ReceptionRsvpControl, {
           weddingId,
-          receptions,
-          selectedId,
+          receptions: rows,
           editable: true,
-          onSelect() {},
         }),
       ),
     ),
   );
 }
 test("all receptions view exposes each window and scoped actions without a wedding-wide mutation", () => {
-  const html = render("");
-  assert.match(html, /Tất cả tiệc · Toàn đám cưới/);
+  const html = render();
+  assert.doesNotMatch(html, /Phạm vi xem/);
+  assert.match(html, /Tình trạng RSVP theo tiệc/);
   assert.match(html, /Đang nhận RSVP/);
   assert.match(html, /Đã hết hạn RSVP/);
   assert.match(html, /Gia hạn không tự gỡ khóa/);
-  assert.equal((html.match(/Cài đặt RSVP<\/button>/g) ?? []).length, 2);
+  assert.equal((html.match(/Cài đặt<\/button>/g) ?? []).length, 2);
   assert.doesNotMatch(html, /Khóa toàn đám cưới|Phát hành/);
 });
-test("selecting one reception keeps one settings card and clearly names its scope", () => {
-  const html = render(receptions[0]!.id);
-  assert.equal((html.match(/Cài đặt RSVP<\/button>/g) ?? []).length, 1);
-  assert.match(html, /Cài đặt áp dụng cho tất cả nhóm được mời vào tiệc đang chọn/);
+test("the reception management view keeps one settings card and clearly names its scope", () => {
+  const html = render(receptions.slice(0, 1));
+  assert.equal((html.match(/Cài đặt<\/button>/g) ?? []).length, 1);
+  assert.match(html, /Tình trạng RSVP theo tiệc/);
   assert.doesNotMatch(html, /Gia hạn không tự gỡ khóa/);
 });
 

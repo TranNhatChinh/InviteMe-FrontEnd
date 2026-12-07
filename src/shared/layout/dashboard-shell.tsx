@@ -145,10 +145,15 @@ function localizeNavigationLabel(label: string, t: (key: string) => string) {
   return translations[label] ?? label;
 }
 
+function weddingNavigationPath(pathname: string) {
+  return pathname.replace(/^\/weddings\/([^/]+)\/receptions\/[^/]+\/([^/].*)$/, "/weddings/$1/$2");
+}
+
 function isActiveRoute(pathname: string, href: string) {
   if (href === "/admin") return pathname === "/admin" || pathname === "/admin/dashboard";
   if (href === "/weddings") return pathname === "/weddings" || pathname === "/weddings/new";
-  return pathname === href || pathname.startsWith(`${href}/`);
+  const navigationPath = weddingNavigationPath(pathname);
+  return navigationPath === href || navigationPath.startsWith(`${href}/`);
 }
 
 function createBreadcrumbs(
@@ -158,7 +163,7 @@ function createBreadcrumbs(
   homeHref: string,
   wedding: ReturnType<typeof useWorkspaceContext>["wedding"],
 ) {
-  const weddingMatch = /^\/weddings\/([^/]+)(?:\/(.*))?$/.exec(pathname);
+  const weddingMatch = /^\/weddings\/([^/]+)(?:\/(.*))?$/.exec(weddingNavigationPath(pathname));
   if (weddingMatch) {
     const rawWeddingId = weddingMatch[1];
     const rawSection = weddingMatch[2] ?? "overview";
@@ -172,7 +177,9 @@ function createBreadcrumbs(
         href: wedding?.id === weddingId ? wedding.href : undefined,
       },
     ];
-    const section = decodeURIComponent(rawSection).replace(/\/$/, "");
+    const section = decodeURIComponent(rawSection)
+      .replace(/\/$/, "")
+      .replace(/^receptions\/[^/]+$/, "receptions");
     if (section !== "overview") {
       const parentSection = section.startsWith("rsvp/") ? "rsvp" : section;
       const parentLabel = weddingRouteLabels[parentSection];

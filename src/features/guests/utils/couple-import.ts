@@ -11,6 +11,21 @@ export const coupleHeaders = [
   "Email",
 ] as const;
 
+export const guestImportHeaders = [
+  "Họ và tên",
+  "Danh xưng",
+  "Số suất mời",
+  "Phía khách mời",
+  "Nhóm khách",
+  "SĐT",
+  "Email",
+  "Ghi chú",
+  "Mã nhóm",
+  "Người đại diện",
+] as const;
+
+export type ImportPerson = { line: number; values: string[]; representative: boolean };
+
 export const coupleExamples = [
   ["Nguyễn Văn An", "Bác", "4", "Nhà gái", "Họ hàng", "", "Gia đình có hai trẻ nhỏ cần ghế"],
   ["Trần Thị Hoa", "Cô", "2", "Nhà gái", "Họ hàng", "", "Muốn ngồi gần lối ra"],
@@ -29,6 +44,10 @@ export type CoupleRow = {
   errors: string[];
   warnings: string[];
   receptionPeople?: Partial<Record<ReceptionAllocationType, number | null>>;
+  groupCode?: number;
+  people?: ImportPerson[];
+  sourceErrors?: string[];
+  sourcePerson?: ImportPerson;
 };
 
 const optionalReceptionHeaders: Record<string, ReceptionAllocationType> = {
@@ -122,6 +141,52 @@ function parseCoupleRecords(records: { line: number; cells: string[] }[]): Coupl
     }
   }
   const baseHeader = header?.slice(0, baseHeaderLength);
+  if (
+    baseHeader?.length === guestImportHeaders.length &&
+    guestImportHeaders.every((name, index) => name === baseHeader[index])
+  ) {
+    if (header?.length !== guestImportHeaders.length)
+      throw new Error("Mẫu mới chỉ có 10 cột. Chọn tiệc và số suất trong màn xem trước.");
+    if (!records.length || records.length > 500)
+      throw new Error("File cần từ 1 đến 500 dòng khách.");
+    const groups = new Map<number | string, ImportPerson[]>();
+    const invalid = new Map<number, string[]>();
+    for (const { line, cells } of records) {
+      const values = Array.from({ length: 10 }, (_, index) => (cells[index] ?? "").trim());
+      const code = values[8] ?? "";
+      const leader = (values[9] ?? "").toLocaleLowerCase("vi");
+      const group =
+        /^\d+$/.test(code) && Number.isSafeInteger(Number(code)) && Number(code) > 0
+          ? Number(code)
+          : null;
+      const errors = [];
+      if (code && group === null)
+        errors.push(`Dòng ${line}: Mã nhóm phải là số nguyên dương hoặc để trống.`);
+      if (!["", "có", "không", "true", "false"].includes(leader))
+        errors.push(`Dòng ${line}: Người đại diện phải là Có, Không hoặc để trống.`);
+      if (cells.slice(10).some((value) => value.trim()))
+        errors.push(`Dòng ${line}: File mẫu có 10 cột.`);
+      if (errors.length) invalid.set(line, errors);
+      const key = group ?? `row-${line}`;
+      const person = {
+        line,
+        values: [...values.slice(0, 6), values[7] ?? "", values[6] ?? ""],
+        representative: leader === "có" || leader === "true",
+      };
+      groups.set(key, [...(groups.get(key) ?? []), person]);
+    }
+    return [...groups.entries()].map(([key, people]) => {
+      const groupCode = typeof key === "number" ? key : undefined;
+      const [first] = people;
+      if (!first) throw new Error("Nhóm chưa có khách.");
+      return groupImportRow(
+        first.line,
+        groupCode,
+        people,
+        people.flatMap((person) => invalid.get(person.line) ?? []),
+      );
+    });
+  }
   // Match both the current template and the previously published variants.
   const columns = [
     [...coupleHeaders],
@@ -133,10 +198,10 @@ function parseCoupleRecords(records: { line: number; cells: string[] }[]): Coupl
       names.filter((name) => name !== "Email" && name !== "Phía khách mời"),
     ])
     .find(
-      (names) => baseHeader?.length === names.length && names.every((name, i) => name === baseHeader[i]),
+      (names) =>
+        baseHeader?.length === names.length && names.every((name, i) => name === baseHeader[i]),
     );
-  if (!columns)
-    throw new Error("File cần đúng 8 cột theo thứ tự trong mẫu. Hãy giữ nguyên dòng tiêu đề.");
+  if (!columns) throw new Error("File cần đúng tiêu đề và thứ tự cột theo mẫu Khách mời.");
   if (!records.length) throw new Error("File chưa có khách. Thêm ít nhất một người nhận thiệp.");
   if (records.length > 500)
     throw new Error("Mỗi file tối đa 500 dòng khách. Hãy chia thành nhiều file.");
@@ -157,8 +222,58 @@ function parseCoupleRecords(records: { line: number; cells: string[] }[]): Coupl
   );
 }
 
+export function groupImportRow(
+  line: number,
+  groupCode: number | undefined,
+  people: ImportPerson[],
+  sourceErrors: string[] = [],
+): CoupleRow {
+  const leaders = people.filter((person) => person.representative);
+  const representative = leaders[0] ?? people[0];
+  if (!representative) throw new Error("Nhóm chưa có khách.");
+  const [row] = validateCoupleRows([{ line, values: representative.values }]);
+  if (!row) throw new Error("Nhóm chưa có khách.");
+  const errors = [...row.errors, ...sourceErrors];
+  const warnings = [...row.warnings];
+  if (groupCode !== undefined && leaders.length !== 1)
+    errors.push("Chọn đúng một người đại diện cho nhóm.");
+  for (const member of people.filter((person) => person !== representative)) {
+    const [checked] = validateCoupleRows([
+      {
+        line: member.line,
+        values: [
+          member.values[0] ?? "",
+          "",
+          "",
+          "",
+          "",
+          member.values[5] ?? "",
+          "",
+          member.values[7] ?? "",
+        ],
+      },
+    ]);
+    errors.push(...(checked?.errors.map((error) => `Dòng ${member.line}: ${error}`) ?? []));
+    if ([1, 2, 3, 4, 6].some((index) => member.values[index]))
+      warnings.push(`Dòng ${member.line}: dùng thông tin nhóm và số suất ở dòng người đại diện.`);
+  }
+  return {
+    ...row,
+    errors,
+    warnings,
+    groupCode,
+    people: groupCode !== undefined ? people : undefined,
+    sourceErrors,
+    sourcePerson: groupCode === undefined ? representative : undefined,
+  };
+}
+
 export function validateCoupleRows(
-  rows: { line: number; values: string[]; receptionRaw?: Partial<Record<ReceptionAllocationType, string>> }[],
+  rows: {
+    line: number;
+    values: string[];
+    receptionRaw?: Partial<Record<ReceptionAllocationType, string>>;
+  }[],
 ): CoupleRow[] {
   const seenNames = new Set<string>(),
     seenPhones = new Set<string>();
@@ -191,10 +306,18 @@ export function validateCoupleRows(
       (email.length > 254 || at <= 0 || at === email.length - 1 || at !== email.lastIndexOf("@"))
     )
       errors.push("Email không đúng định dạng hoặc vượt quá 254 ký tự.");
+    if (email && /^[=+@-]/.test(email))
+      errors.push("Email không được bắt đầu bằng =, +, @ hoặc -.");
     if (!name) errors.push("Thiếu tên người nhận.");
     if (name.length > 150) errors.push("Tên người nhận không được vượt quá 150 ký tự.");
+    if (name && /^[=+@-]/.test(name))
+      errors.push("Tên người nhận không được bắt đầu bằng =, +, @ hoặc -.");
     if ((values[1] ?? "").length > 50) errors.push("Danh xưng không được vượt quá 50 ký tự.");
+    if ((values[1] ?? "") && /^[=+@-]/.test(values[1] ?? ""))
+      errors.push("Danh xưng không được bắt đầu bằng =, +, @ hoặc -.");
     if ((values[6] ?? "").length > 2000) errors.push("Ghi chú không được vượt quá 2.000 ký tự.");
+    if ((values[6] ?? "") && /^[=+@-]/.test(values[6] ?? ""))
+      errors.push("Ghi chú không được bắt đầu bằng =, +, @ hoặc -.");
     const expected = rawCount === "" ? 1 : /^\d+$/.test(rawCount) ? Number(rawCount) : null;
     if (expected === null || !Number.isSafeInteger(expected) || expected < 1 || expected > 10)
       errors.push(
@@ -226,7 +349,10 @@ export function validateCoupleRows(
     let receptionPeople: Partial<Record<ReceptionAllocationType, number | null>> | undefined;
     if (receptionRaw && Object.keys(receptionRaw).length > 0) {
       receptionPeople = {};
-      for (const [type, raw] of Object.entries(receptionRaw) as [ReceptionAllocationType, string][]) {
+      for (const [type, raw] of Object.entries(receptionRaw) as [
+        ReceptionAllocationType,
+        string,
+      ][]) {
         const lower = raw.toLocaleLowerCase("vi");
         if (lower === "0" || lower === "không" || lower === "no") {
           receptionPeople[type] = 0;

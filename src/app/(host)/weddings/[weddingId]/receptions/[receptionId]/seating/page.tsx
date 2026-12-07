@@ -1,5 +1,6 @@
 import { PlanningSeating } from "@/features/guests";
 import { DemoRsvpPanel } from "@/features/rsvp";
+import { ReceptionSelector } from "@/features/weddings";
 import { PermissionGuard } from "@/shared/components/permission-guard";
 import { EmptyState } from "@/shared/feedback/empty-state";
 
@@ -23,7 +24,12 @@ export default async function Page({
         key={`${weddingId}:${receptionId}`}
         weddingId={weddingId}
         receptionId={receptionId}
-        headerAction={<DemoRsvpPanel weddingId={weddingId} compact />}
+        headerAction={
+          <>
+            <ReceptionSelector weddingId={weddingId} selectedId={receptionId} />
+            <DemoRsvpPanel weddingId={weddingId} compact />
+          </>
+        }
       />
     </PermissionGuard>
   );

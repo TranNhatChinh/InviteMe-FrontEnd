@@ -4,11 +4,29 @@ import { readFileSync } from "node:fs";
 import {
   coupleExamples,
   coupleHeaders,
+  guestImportHeaders,
   coupleCsv,
   parseCoupleCsv,
   validateCoupleRows,
 } from "../src/features/guests/utils/couple-import";
 const header = coupleHeaders.join(",");
+test("the grouped template keeps the selected representative and rejects invalid group codes", () => {
+  const [group, separate, invalid] = parseCoupleCsv(
+    coupleCsv([
+      guestImportHeaders,
+      ["Nhi", "", "", "", "", "", "", "", 1, "FALSE"],
+      ["An", "", 3, "", "", "", "an@example.com", "", 1, "TRUE"],
+      ["Mai", "", "", "", "", "", "", "", "", ""],
+      ["Linh", "", "", "", "", "", "", "", "G02", ""],
+    ]),
+  );
+  assert.equal(group?.values[0], "An");
+  assert.equal(group?.expected, 3);
+  assert.equal(group?.people?.length, 2);
+  assert.equal(group?.errors.length, 0);
+  assert.equal(separate?.errors.length, 0);
+  assert.match(invalid?.errors.join() ?? "", /Mã nhóm phải là số nguyên dương/);
+});
 test("optional contacts allow blanks, preserve phone zero and validate provided values", () => {
   for (const [phone, email] of [
     ["", ""],

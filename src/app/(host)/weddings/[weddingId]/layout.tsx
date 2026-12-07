@@ -15,7 +15,7 @@ export default async function Layout({
   const { weddingId } = await params;
   return (
     <WeddingAccessProvider weddingId={weddingId}>
-      <div className="space-y-6 [&:has([data-guest-import])>[data-wedding-header]]:hidden [&:has([data-seating-studio])>[data-wedding-header]]:hidden [&:has([data-reception-screen])>[data-wedding-header]]:hidden">
+      <div className="space-y-6 [&:has([data-guest-dashboard])>[data-wedding-header]]:hidden [&:has([data-guest-import])>[data-wedding-header]]:hidden [&:has([data-seating-studio])>[data-wedding-header]]:hidden [&:has([data-reception-screen])>[data-wedding-header]]:hidden">
         <div data-wedding-header className="space-y-6">
           <WeddingRealtime weddingId={weddingId} />
           <WeddingNavigation weddingId={weddingId} />

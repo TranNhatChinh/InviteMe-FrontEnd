@@ -412,6 +412,16 @@ export function PlanningSeating({
   const activeMessage = isStaleConnectionError ? "" : message;
 
   const plan = generationDraft?.plan ?? preview ?? planQuery.data;
+  const hasUnsavedCanvasOptions =
+    objects !== null ||
+    plan?.tables.some(({ id }) => {
+      const saved = plan.canvasLayout?.tables[id];
+      const point = tablePositions[id];
+      return Boolean(
+        (tableShapes[id] && tableShapes[id] !== saved?.shape) ||
+        (point && (point.x !== saved?.x || point.y !== saved?.y)),
+      );
+    });
   const roomObjects: SeatingCanvasObject[] = objects ?? [
     ...(plan?.canvasLayout?.objects.map(({ id, type }) => ({ id, kind: type })) ?? []),
   ];
@@ -865,6 +875,8 @@ export function PlanningSeating({
       >
         <section
           data-seating-studio
+          data-reception-dirty={Boolean(generationDraft || hasUnsavedCanvasOptions)}
+          data-reception-saving={saving || publishing}
           className="fixed inset-0 z-30 flex h-dvh flex-col overflow-auto bg-background lg:overflow-hidden [&>*]:shrink-0"
         >
           <header className="relative isolate flex min-h-20 flex-wrap items-center gap-x-5 gap-y-3 overflow-hidden border-b border-primary/15 bg-gradient-to-r from-card via-background to-primary/5 px-4 py-3 sm:px-7">
@@ -887,7 +899,11 @@ export function PlanningSeating({
                 aria-label={t("studio.exit")}
                 title={t("studio.exit")}
                 onClick={(event) => {
-                  if (saving || (generationDraft && !window.confirm(t("studio.exitDraft"))))
+                  if (
+                    saving ||
+                    (document.querySelector('[data-reception-dirty="true"]') &&
+                      !window.confirm(t("studio.exitDraft")))
+                  )
                     event.preventDefault();
                 }}
               >
@@ -1477,12 +1493,19 @@ export function PlanningSeating({
                   onSaveLayout={
                     generationDraft
                       ? undefined
-                      : (layout: CanvasLayout, version: number) =>
-                          change(
+                      : async (layout: CanvasLayout, version: number) => {
+                          const saved = await change(
                             { action: "UPDATE_CANVAS_LAYOUT", canvasLayout: layout },
                             undefined,
                             version,
-                          )
+                          );
+                          if (saved) {
+                            setObjects(null);
+                            setTablePositions({});
+                            setTableShapes({});
+                          }
+                          return saved;
+                        }
                   }
                   onRemoveObject={(id) =>
                     setObjects(roomObjects.filter((object) => object.id !== id))

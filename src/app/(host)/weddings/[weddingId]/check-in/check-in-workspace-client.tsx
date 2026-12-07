@@ -4,7 +4,6 @@ import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
 import { SharedGuestQuota } from "@/features/plans";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useLocale } from "@/i18n/language-context";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -78,12 +77,6 @@ export function CheckInWorkspaceClient({
           className="rounded-xl border bg-card p-4"
           aria-label={t("reception.currentReception")}
         >
-          <Link
-            href={`/weddings/${encodeURIComponent(weddingId)}/receptions`}
-            className="float-right rounded-lg border px-3 py-2 text-sm"
-          >
-            {t("reception.changeReception")}
-          </Link>
           <p className="text-xs text-muted-foreground">{t("reception.currentReception")}</p>
           <h2 className="mt-1 text-lg font-semibold">
             {t(`reception.receptionTypes.${scope.type ?? "UNCLASSIFIED"}`)}
