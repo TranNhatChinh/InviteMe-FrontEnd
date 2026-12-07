@@ -1,4 +1,9 @@
 {
+  "exportExcel": "Export Excel",
+  "exporting": "Exporting…",
+  "exportFailed": "Could not export the gift book. Check your plan or try again.",
+  "exportScopeRequired": "Export requires wedding-wide gift access.",
+  "exportPlanRequired": "Your current plan does not include gift book exports.",
   "configureInStudio": "Choose invitation QR codes in Studio → Wedding gifts",
   "instantQrHelp": "Scan the account you wish to send your gift to. Your banking app fills in the account and transfer note; enter your own amount.",
   "qrUnavailable": "QR gifts are currently unavailable for this invitation.",
@@ -83,6 +88,7 @@
       "QR": "Online QR"
     },
     "giver": "Given by",
+    "selectReceptionGuest": "Search by name and select a guest from this reception.",
     "giverSearchHint": "Type at least 2 letters to search the guest list; otherwise just write the name.",
     "changeGiver": "Change",
     "sides": {
@@ -128,6 +134,7 @@
     "cancelTitle": "Cancel this gift?",
     "cancelDescription": "The record from {{name}} becomes Cancelled and leaves the gift book.",
     "errors": {
+      "receptionGuest": "Select a guest from this reception.",
       "giver": "Pick a guest or write the giver’s name.",
       "itemName": "Write the present.",
       "quantity": "Quantity from 1 to 1,000.",
@@ -159,5 +166,20 @@
   "plan": {
     "giftQrOwnerDescription": "The {{planName}} plan does not include QR gifts. You can still view the gift ledger and record gifts manually.",
     "giftQrContactOwner": "The {{planName}} plan does not include QR gifts. You can still view the ledger; contact the wedding owner if you need an upgrade."
+  },
+  "qrPresentation": {
+    "label": "Wedding gifts",
+    "title": "A little love, a lasting memory",
+    "thanks": "Thank you for your kind wishes and for sharing in our happiness.",
+    "footer": "Your love is the most precious gift.",
+    "recipient": "Gift recipient",
+    "bride": "Bride",
+    "groom": "Groom",
+    "openImage": "Open QR image to save",
+    "copyAccount": "Copy account number",
+    "transferContent": "Transfer reference",
+    "copyContent": "Copy reference",
+    "unavailable": "The QR image is unavailable. You can use the account details below.",
+    "notConfigured": "Wedding gifts have not been configured."
   }
 }

@@ -106,7 +106,7 @@ function localizeNavigationLabel(label: string, t: (key: string) => string) {
     "Lễ cưới": t("weddings"),
     Weddings: t("weddings"),
     "Tất cả lễ cưới": t("allWeddings"),
-    "Wedding workspace": t("weddingWorkspace"),
+    "Wedding workspace": t("weddingSpace"),
     "Tổng quan": t("dashboard"),
     Dashboard: t("dashboard"),
     Overview: t("adminOverview"),
@@ -138,11 +138,13 @@ function localizeNavigationLabel(label: string, t: (key: string) => string) {
     "Gói dịch vụ": t("plans"),
     "Cài đặt tài khoản": t("accountSettings"),
     "Không gian cưới": t("weddingSpace"),
+    "Tiệc được giao": t("assignedReceptions"),
     "Khách mời & RSVP": t("guestsAndRsvp"),
     "Tiệc cưới": t("reception"),
     "Quản lý": t("manage"),
   };
-  return translations[label] ?? label;
+  const normalizedLabel = label.trim().replace(/\s+/g, " ");
+  return translations[normalizedLabel] ?? normalizedLabel;
 }
 
 function weddingNavigationPath(pathname: string) {

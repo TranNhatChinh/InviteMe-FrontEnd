@@ -14,6 +14,25 @@
   "avatarUrl": "Đường dẫn ảnh đại diện",
   "avatarPreview": "Xem trước ảnh đại diện",
   "avatarHint": "Đường dẫn ảnh sẽ được lưu khi bạn nhấn “Lưu hồ sơ”. Hãy dùng đường dẫn HTTPS trực tiếp đến tệp ảnh.",
+  "avatar": {
+    "title": "Ảnh đại diện",
+    "hint": "Hỗ trợ JPEG, PNG hoặc WebP, tối đa 5 MB.",
+    "upload": "Tải ảnh lên",
+    "change": "Đổi ảnh",
+    "uploading": "Đang tải lên…",
+    "uploadAria": "Chọn ảnh đại diện",
+    "remove": "Xóa ảnh",
+    "pendingUpload": "Đã chọn ảnh mới — nhấn “Lưu hồ sơ” để tải lên.",
+    "pendingRemove": "Ảnh sẽ bị xóa khi bạn nhấn “Lưu hồ sơ”.",
+    "cancelChange": "Hoàn tác",
+    "uploadFailed": "Chưa thể tải ảnh đại diện lên. Vui lòng thử lại.",
+    "removeFailed": "Chưa thể xóa ảnh đại diện. Vui lòng thử lại.",
+    "validation": {
+      "unsupported": "Chỉ hỗ trợ ảnh JPEG, PNG hoặc WebP.",
+      "tooLarge": "Ảnh vượt quá dung lượng tối đa 5 MB.",
+      "empty": "Tệp ảnh trống. Vui lòng chọn ảnh khác."
+    }
+  },
   "profileSaved": "Thông tin tài khoản đã được lưu.",
   "saveProfile": "Lưu hồ sơ",
   "saving": "Đang lưu…",
@@ -48,6 +67,7 @@
   "activeWeddingOwned": "Bạn đang sở hữu đám cưới còn hoạt động. Hãy đóng hoặc chuyển quyền sở hữu trước khi xóa tài khoản.",
   "reauthRequired": "Cần xác thực lại bằng phương thức đăng nhập của tài khoản.",
   "credentialsInvalid": "Không thể xác thực tài khoản hoặc phiên đăng nhập đã hết hạn.",
+  "deleteReauthFailed": "Mật khẩu xác nhận không đúng hoặc xác thực Google không hợp lệ. Vui lòng thử lại.",
   "deleteFailed": "Chưa thể xóa tài khoản. Vui lòng thử lại.",
   "accountLoading": "Đang tải thông tin tài khoản…",
   "validation": {

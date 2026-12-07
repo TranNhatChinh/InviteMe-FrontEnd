@@ -2,6 +2,53 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSeatingCollaborationStore } from "../src/features/guests/stores/seating-collaboration";
 
+test("reception snapshots and pointer targets stay isolated within the wedding", () => {
+  const store = createSeatingCollaborationStore("w", "r1");
+  const lease = {
+    userId: "same-user",
+    connectionId: "other-tab",
+    dragId: "drag",
+    displayName: "An",
+    placeIds: ["p"],
+    expiresAt: "2026-12-04T10:00:00Z",
+    tableId: null,
+    seatNumber: null,
+  };
+  const snapshot = { weddingId: "w", receptionId: "r1", revision: 1, leases: [lease] };
+  store.getState().replace(snapshot);
+  assert.equal(store.getState().leases.length, 1);
+  for (const scope of [
+    { weddingId: "other", receptionId: "r1" },
+    { weddingId: "w", receptionId: "r2" },
+    { weddingId: "w", receptionId: null },
+  ]) {
+    store.getState().replace({ ...snapshot, ...scope, revision: 99, leases: [] });
+  }
+  assert.equal(store.getState().revision, 1);
+  const pointer = {
+    weddingId: "w",
+    receptionId: "r1",
+    connectionId: "other-tab",
+    dragId: "drag",
+    anchor: "board",
+    x: 0.5,
+    y: 0.5,
+    sequence: 1,
+    hasTarget: true,
+    tableId: "table",
+    seatNumber: 2,
+  };
+  store.getState().updateTarget({ ...pointer, receptionId: "r2" });
+  assert.equal(store.getState().leases[0]?.tableId, null);
+  store.getState().updateTarget(pointer);
+  assert.equal(store.getState().leases[0]?.seatNumber, 2);
+  const legacyStore = createSeatingCollaborationStore("w");
+  legacyStore.getState().replace(snapshot);
+  assert.equal(legacyStore.getState().leases.length, 0);
+  legacyStore.getState().replace({ ...snapshot, receptionId: null });
+  assert.equal(legacyStore.getState().leases.length, 1);
+});
+
 test("snapshots replace locks, reject other weddings and out-of-order updates; reconnect resets revision", () => {
   const store = createSeatingCollaborationStore("one");
   const lease = {

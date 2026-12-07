@@ -1,5 +1,6 @@
 {
   "title": "Danh sách khách mời",
+  "importBreadcrumb": "Nhập Excel / CSV",
   "seating": {
     "headerTitle": "Sơ đồ chỗ ngồi",
     "back": "Quay lại",

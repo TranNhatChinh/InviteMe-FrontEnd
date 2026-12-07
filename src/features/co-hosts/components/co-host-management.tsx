@@ -32,8 +32,11 @@ import {
   type CoHost,
   type PermissionScope,
 } from "../api/co-host.api";
-import { ScopeEditor } from "./scope-editor";
-import { PERMISSION_AREAS, PERMISSION_LABELS } from "../utils/scopes";
+import { ReceptionScopeEditor, type ReceptionOption } from "./reception-scope-editor";
+// eslint-disable-next-line architecture/boundaries -- Use the wedding reception catalog for co-host grants.
+import { listReceptions } from "@/features/weddings";
+import { env } from "@/core/config/env";
+import { PERMISSION_LABELS } from "../utils/scopes";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate, formatNumber } from "@/i18n/format";
 // eslint-disable-next-line architecture/boundaries -- Wedding plan entitlements are shared by all wedding workspace features.
@@ -66,7 +69,7 @@ function scopeDescription(
     return t("legacyScope");
   }
   return grant.weddingWide
-    ? t("wholeWedding")
+    ? t(grant.receptionId ? "wholeReception" : "wholeWedding")
     : grant.groupIds.map((id) => names.get(id) ?? t("deletedGroup")).join(", ");
 }
 
@@ -75,10 +78,11 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
   const { t: tPlans } = useTranslation("plans");
   const { language } = useLocale();
   const { api } = useRuntime();
-  const { isOwner } = usePermission();
+  const { isOwner, access } = usePermission();
   const plan = useWeddingPlan(weddingId, isOwner);
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<string | null>(null);
+  const [inviteFormVersion, setInviteFormVersion] = useState(0);
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
   const inviteSchema = useMemo(
@@ -112,31 +116,47 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
     enabled: isOwner,
   });
 
+  const receptionsQuery = useQuery({
+    queryKey: ["weddings", weddingId, "cohost-receptions"],
+    queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
+    enabled: isOwner && env.multiReception,
+  });
+
   async function refresh() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: coHostKeys.members(weddingId) }),
       queryClient.invalidateQueries({ queryKey: coHostKeys.invitations(weddingId) }),
+      queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
     ]);
   }
 
   const invite = useMutation({
-    mutationFn: ({ email, grants }: { email: string; grants: PermissionScope[] }) =>
-      createCoHostInvitation(api, weddingId, email, grants),
-    onSuccess: async (result) => {
-      form.reset();
+    mutationFn: ({
+      email,
+      grants,
+    }: {
+      email: string;
+      grants: PermissionScope[];
+      resend?: boolean;
+    }) => createCoHostInvitation(api, weddingId, email, grants),
+    onSuccess: async (result, request) => {
+      if (!request.resend) {
+        form.reset();
+        setInviteFormVersion((version) => version + 1);
+      }
       setNotice(
         result.status === "SENT"
           ? t("inviteSent", { email: result.email })
           : t("inviteQueuedButEmailFailed", { email: result.email }),
       );
       setActionError("");
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: coHostKeys.invitations(weddingId) }),
-        queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
-      ]);
+      await refresh();
     },
-    onError: async (error) => {
-      setActionError(friendlyError(error, t("actions.sendInvite"), t));
+    onError: async (error, request) => {
+      setNotice("");
+      setActionError(
+        friendlyError(error, t(request.resend ? "actions.resendInvite" : "actions.sendInvite"), t),
+      );
       if (error instanceof ApiError && error.backendCode === "PLAN_LIMIT_REACHED")
         await queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
     },
@@ -179,6 +199,12 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
   if (groups.isError)
     return <ErrorState error={groups.error} retry={() => void groups.refetch()} />;
 
+  const receptionOptions = (receptionsQuery.data ?? [])
+    .filter((row) => row.status === "ACTIVE")
+    .map((row) => ({ id: row.id, label: t(`receptionTypes.${row.type}`) }));
+  const receptionNames = new Map(receptionOptions.map((row) => [row.id, row.label]));
+  const receptionBackendMismatch = receptionOptions.length > 0 && !access?.supportsReceptionGrants;
+  const receptionCatalogReady = !env.multiReception || (receptionsQuery.isSuccess && !receptionBackendMismatch);
   const groupNames = new Map(groups.data.map((group) => [group.id, group.name]));
   const activeMembers = members.data.filter((member) => member.status === "ACTIVE");
   const openInvitations = invitations.data.filter((invitation) =>
@@ -246,6 +272,9 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
           {actionError}
         </p>
       )}
+      {receptionBackendMismatch && (
+        <p role="status" className="text-sm text-muted-foreground">{t("receptionBackendMismatch")}</p>
+      )}
       {coHostGate?.locked && (
         <FeatureLimitNotice
           title={t(
@@ -311,6 +340,8 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
                     key={member.userId}
                     member={member}
                     groups={groups.data}
+                    receptions={receptionOptions}
+                    receptionCatalogReady={receptionCatalogReady}
                     editing={editing === member.userId}
                     busy={saveScopes.isPending || revokeMember.isPending}
                     onEdit={() => setEditing(editing === member.userId ? null : member.userId)}
@@ -334,7 +365,7 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
                 variant="ghost"
                 size="sm"
                 disabled={invitations.isFetching}
-                onClick={() => void invitations.refetch()}
+                onClick={() => void refresh()}
               >
                 <RefreshCw aria-hidden="true" /> {t("refresh")}
               </Button>
@@ -366,25 +397,57 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
                           minute: "2-digit",
                         })}
                       </p>
-                      <GrantSummary grants={invitation.grants} groupNames={groupNames} />
+                      <GrantSummary
+                        grants={invitation.grants}
+                        groupNames={groupNames}
+                        receptionNames={receptionNames}
+                      />
                     </div>
-                    <ConfirmDialog
-                      trigger={
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="shrink-0 self-start"
-                        >
-                          {t("revokeInvite")}
-                        </Button>
-                      }
-                      title={t("revokeInviteConfirmTitle")}
-                      description={t("revokeInviteConfirmDescription", { email: invitation.email })}
-                      cancelLabel={t("keepInvite")}
-                      confirmLabel={revokeInvitation.isPending ? t("revoking") : t("revoke")}
-                      onConfirm={() => revokeInvitation.mutate(invitation.id)}
-                    />
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={
+                          invite.isPending ||
+                          revokeInvitation.isPending ||
+                          !invitation.grants.length
+                        }
+                        onClick={() =>
+                          invite.mutate({
+                            email: invitation.email,
+                            grants: invitation.grants,
+                            resend: true,
+                          })
+                        }
+                      >
+                        {invite.isPending &&
+                        invite.variables?.resend &&
+                        invite.variables.email === invitation.email
+                          ? t("sendingInvite")
+                          : t("resendInvite")}
+                      </Button>
+                      <ConfirmDialog
+                        trigger={
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="shrink-0 self-start"
+                            disabled={invite.isPending || revokeInvitation.isPending}
+                          >
+                            {t("revokeInvite")}
+                          </Button>
+                        }
+                        title={t("revokeInviteConfirmTitle")}
+                        description={t("revokeInviteConfirmDescription", {
+                          email: invitation.email,
+                        })}
+                        cancelLabel={t("keepInvite")}
+                        confirmLabel={revokeInvitation.isPending ? t("revoking") : t("revoke")}
+                        onConfirm={() => revokeInvitation.mutate(invitation.id)}
+                      />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -415,15 +478,27 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
                 />
               )}
             </FormField>
-            <ScopeEditor
-              groups={groups.data}
-              submitLabel={t("sendInvite")}
-              busy={invite.isPending}
-              onSubmit={(grants) =>
-                void form.handleSubmit((values) => invite.mutate({ email: values.email, grants }))()
-              }
-            />
-            {invite.isPending && (
+            {receptionsQuery.isError && env.multiReception && (
+              <ErrorState
+                error={receptionsQuery.error}
+                retry={() => void receptionsQuery.refetch()}
+              />
+            )}
+            {receptionCatalogReady && (
+              <ReceptionScopeEditor
+                key={inviteFormVersion}
+                groups={groups.data}
+                receptions={receptionOptions}
+                submitLabel={t("sendInvite")}
+                busy={invite.isPending || revokeInvitation.isPending}
+                onSubmit={(grants) =>
+                  void form.handleSubmit((values) =>
+                    invite.mutate({ email: values.email, grants }),
+                  )()
+                }
+              />
+            )}
+            {invite.isPending && !invite.variables?.resend && (
               <p role="status" className="text-sm text-muted-foreground">
                 {t("sendingInvite")}
               </p>
@@ -451,6 +526,8 @@ function initials(name: string) {
 function CoHostRow({
   member,
   groups,
+  receptions,
+  receptionCatalogReady,
   editing,
   busy,
   onEdit,
@@ -458,6 +535,8 @@ function CoHostRow({
   onRevoke,
 }: {
   member: CoHost;
+  receptions: ReceptionOption[];
+  receptionCatalogReady: boolean;
   groups: { id: string; name: string }[];
   editing: boolean;
   busy: boolean;
@@ -492,13 +571,20 @@ function CoHostRow({
         <div className="min-w-0 flex-1 space-y-1">
           <p className="truncate font-medium">{member.fullName}</p>
           <p className="truncate text-sm text-muted-foreground">{member.email}</p>
-          {!editing && <GrantSummary grants={member.scopes ?? []} groupNames={groupNames} />}
+          {!editing && (
+            <GrantSummary
+              grants={grants}
+              groupNames={groupNames}
+              receptionNames={new Map(receptions.map((row) => [row.id, row.label]))}
+            />
+          )}
         </div>
         <Button
           type="button"
           variant="outline"
           size="sm"
           className="shrink-0"
+          disabled={!receptionCatalogReady}
           aria-expanded={editing}
           onClick={onEdit}
         >
@@ -507,8 +593,9 @@ function CoHostRow({
       </div>
       {editing && (
         <div className="sm:pl-[3.25rem]">
-          <ScopeEditor
+          <ReceptionScopeEditor
             groups={groups}
+            receptions={receptions}
             initialGrants={grants}
             submitLabel={t("saveScope")}
             busy={busy}
@@ -538,38 +625,35 @@ function CoHostRow({
 function GrantSummary({
   grants,
   groupNames,
+  receptionNames,
 }: {
   grants: PermissionScope[];
   groupNames: Map<string, string>;
+  receptionNames: Map<string, string>;
 }) {
   const { t } = useTranslation("cohost");
   if (!grants.length) return <p className="text-sm text-muted-foreground">{t("noPermissions")}</p>;
-  const byPermission = new Map(grants.map((grant) => [grant.permission, grant]));
+  const receptionIds = [...new Set(grants.map((grant) => grant.receptionId ?? null))];
   return (
-    <dl className="grid gap-x-3 gap-y-1 pt-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
-      {PERMISSION_AREAS.map((area) => {
-        const areaGrants = area.permissions.flatMap((permission) => {
-          const grant = byPermission.get(permission);
-          return grant ? [grant] : [];
-        });
-        if (!areaGrants.length) return null;
-        return (
-          <div key={area.key} className="contents">
-            <dt className="text-muted-foreground">{t(`areas.${area.key}`)}</dt>
-            <dd className="flex min-w-0 flex-wrap gap-x-1">
-              {areaGrants.map((grant, index) => (
-                <span key={grant.permission} className="whitespace-nowrap">
-                  {index > 0 && <span className="text-muted-foreground"> · </span>}
-                  {t(`permissions.${grant.permission}`)}{" "}
-                  <span className="text-muted-foreground">
-                    ({scopeDescription(grant, groupNames, t)})
-                  </span>
-                </span>
-              ))}
-            </dd>
-          </div>
-        );
-      })}
-    </dl>
+    <ul className="space-y-2 text-sm">
+      {receptionIds.map((receptionId) => (
+        <li key={receptionId ?? "wedding"}>
+          <p className="font-medium">
+            {receptionId
+              ? (receptionNames.get(receptionId) ?? t("unavailableReception"))
+              : t("wholeWedding")}
+          </p>
+          <p className="text-muted-foreground">
+            {grants
+              .filter((grant) => (grant.receptionId ?? null) === receptionId)
+              .map(
+                (grant) =>
+                  `${t(`permissions.${grant.permission}`)} (${scopeDescription(grant, groupNames, t)})`,
+              )
+              .join(" · ")}
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }

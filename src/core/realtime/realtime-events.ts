@@ -49,6 +49,8 @@ export const planningChangeSchema = z.object({
     "ReceptionRsvpWindowChanged",
     "ReceptionDeleting",
     "ReceptionDeleted",
+    "WeddingAccessChanged",
+    "ReceptionDataChanged",
   ]),
   entityId: z.string(),
   version: z.number().int().nonnegative().nullable().optional(),

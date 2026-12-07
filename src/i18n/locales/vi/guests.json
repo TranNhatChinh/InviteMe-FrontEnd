@@ -370,6 +370,8 @@
     }
   },
   "queues": {
+    "weddingWideTitle": "Cần quyền xem phản hồi của toàn bộ khách mời",
+    "weddingWideDescription": "Yêu cầu thay đổi của khách cần quyền xem RSVP toàn đám cưới. Quyền chỉ theo một số nhóm khách không thể xem mục này.",
     "accessRestrictedTitle": "Cần quyền xem thông tin xác nhận tham dự",
     "accessRestrictedDescription": "Bạn không có quyền xem các yêu cầu của khách trong đám cưới này.",
     "title": "Yêu cầu thay đổi xác nhận tham dự",

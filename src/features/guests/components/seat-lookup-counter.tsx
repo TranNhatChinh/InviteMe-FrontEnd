@@ -143,11 +143,13 @@ export function SeatLookupCounter({
   walkInSettings,
   walkInSettingsLoading = false,
   walkInSettingsFailed = false,
+  walkInOnly = false,
 }: {
   weddingId: string;
   walkInSettings: { rsvpCheckInPolicy: "REQUIRED" | "OPTIONAL"; allowWalkIns: boolean } | null;
   walkInSettingsLoading?: boolean;
   walkInSettingsFailed?: boolean;
+  walkInOnly?: boolean;
 }) {
   const { t } = useTranslation("guests");
   const { language } = useLocale();
@@ -168,7 +170,9 @@ export function SeatLookupCounter({
       : !mayCreateWalkIn
         ? t("reception.walkInPermissionRequired")
         : t("reception.walkInsDisabled");
-  const [mode, setMode] = useState<"QR" | "SEARCH" | "WALK_IN" | "ARRIVALS">("QR");
+  const [mode, setMode] = useState<"QR" | "SEARCH" | "WALK_IN" | "ARRIVALS">(
+    walkInOnly ? "WALK_IN" : "QR",
+  );
   const [code, setCode] = useState("");
   const [lookupCode, setLookupCode] = useState<string | null>(null);
   const [guest, setGuest] = useState<SeatLookup | ReceptionGuest | null>(null);
@@ -219,7 +223,7 @@ export function SeatLookupCounter({
     setReturnPaused(false);
     setCounterDisplay(null);
     setReturnCountdown(COUNTER_DISPLAY_SECONDS);
-    setMode("QR");
+    setMode(walkInOnly ? "WALK_IN" : "QR");
     setCode("");
     setLookupCode(null);
     setGuest(null);
@@ -237,7 +241,7 @@ export function SeatLookupCounter({
     setForbidden(false);
     setAutoStartCamera(resumeCameraOnReturn);
     setResumeCameraOnReturn(false);
-  }, [resumeCameraOnReturn]);
+  }, [resumeCameraOnReturn, walkInOnly]);
 
   useEffect(() => {
     if (!counterDisplay || returnPaused) return;
@@ -540,7 +544,7 @@ export function SeatLookupCounter({
       setError(t("reception.errors.walkInName"));
       return;
     }
-    if (!walkInGuestId && recipientName.length >= 2) {
+    if (!walkInOnly && !walkInGuestId && recipientName.length >= 2) {
       try {
         const candidates = await searchReceptionGuests(api, weddingId, recipientName);
         const candidateName = normalizeGuestName(recipientName);
@@ -830,59 +834,60 @@ export function SeatLookupCounter({
       </header>
 
       <div className={styles.workspace}>
-        <div role="tablist" aria-label={t("reception.modesLabel")} className={styles.modeTabs}>
-          {(
-            [
-              ["QR", t("reception.scanQr"), QrCode],
-              ["SEARCH", t("reception.searchGuest"), Search],
-              ["WALK_IN", t("reception.walkIn"), UserPlus],
-              ["ARRIVALS", "Sổ đến quầy", UserRoundCheck],
-            ] as const
-          ).map(([value, label, Icon], index) => (
-            <button
-              key={value}
-              ref={(element) => {
-                modeTabs.current[index] = element;
-              }}
-              id={"check-in-tab-" + value.toLowerCase()}
-              type="button"
-              role="tab"
-              aria-selected={mode === value}
-              tabIndex={mode === value ? 0 : -1}
-              onKeyDown={(event) => {
-                const currentIndex = index;
-                let nextIndex = currentIndex;
-                if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % 4;
-                else if (event.key === "ArrowLeft") nextIndex = (currentIndex + 3) % 4;
-                else if (event.key === "Home") nextIndex = 0;
-                else if (event.key === "End") nextIndex = 3;
-                else return;
-                event.preventDefault();
-                const nextMode = (["QR", "SEARCH", "WALK_IN", "ARRIVALS"] as const)[nextIndex];
-                if (!nextMode) return;
-                setMode(nextMode);
-                setError("");
-                setMessage("");
-                setResumeCameraOnReturn(false);
-                setAutoStartCamera(false);
-                modeTabs.current[nextIndex]?.focus();
-              }}
-              onClick={() => {
-                setMode(value);
-                setError("");
-                setMessage("");
-                setResumeCameraOnReturn(false);
-                setAutoStartCamera(false);
-              }}
-              className={styles.modeTab}
-              data-active={mode === value}
-            >
-              <Icon aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          ))}
-        </div>
-
+        {!walkInOnly && (
+          <div role="tablist" aria-label={t("reception.modesLabel")} className={styles.modeTabs}>
+            {(
+              [
+                ["QR", t("reception.scanQr"), QrCode],
+                ["SEARCH", t("reception.searchGuest"), Search],
+                ["WALK_IN", t("reception.walkIn"), UserPlus],
+                ["ARRIVALS", "Sổ đến quầy", UserRoundCheck],
+              ] as const
+            ).map(([value, label, Icon], index) => (
+              <button
+                key={value}
+                ref={(element) => {
+                  modeTabs.current[index] = element;
+                }}
+                id={"check-in-tab-" + value.toLowerCase()}
+                type="button"
+                role="tab"
+                aria-selected={mode === value}
+                tabIndex={mode === value ? 0 : -1}
+                onKeyDown={(event) => {
+                  const currentIndex = index;
+                  let nextIndex = currentIndex;
+                  if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % 4;
+                  else if (event.key === "ArrowLeft") nextIndex = (currentIndex + 3) % 4;
+                  else if (event.key === "Home") nextIndex = 0;
+                  else if (event.key === "End") nextIndex = 3;
+                  else return;
+                  event.preventDefault();
+                  const nextMode = (["QR", "SEARCH", "WALK_IN", "ARRIVALS"] as const)[nextIndex];
+                  if (!nextMode) return;
+                  setMode(nextMode);
+                  setError("");
+                  setMessage("");
+                  setResumeCameraOnReturn(false);
+                  setAutoStartCamera(false);
+                  modeTabs.current[nextIndex]?.focus();
+                }}
+                onClick={() => {
+                  setMode(value);
+                  setError("");
+                  setMessage("");
+                  setResumeCameraOnReturn(false);
+                  setAutoStartCamera(false);
+                }}
+                className={styles.modeTab}
+                data-active={mode === value}
+              >
+                <Icon aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {mode === "ARRIVALS" && (
           <ReceptionArrivalLedger
             weddingId={weddingId}
@@ -1093,7 +1098,8 @@ export function SeatLookupCounter({
           <form
             id="check-in-panel-walk_in"
             role="tabpanel"
-            aria-labelledby="check-in-tab-walk_in"
+            aria-labelledby={walkInOnly ? undefined : "check-in-tab-walk_in"}
+            aria-label={walkInOnly ? t("reception.walkIn") : undefined}
             onSubmit={submitWalkIn}
             className={styles.walkInPanel}
           >

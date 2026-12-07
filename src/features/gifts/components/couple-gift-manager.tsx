@@ -56,6 +56,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
   const queryClient = useQueryClient();
   const { can, isWeddingWide, isOwner } = usePermission();
   const editable = can("GIFT_EDIT") && isWeddingWide("GIFT_EDIT");
+  const hasWeddingWideGiftView = can("GIFT_VIEW") && isWeddingWide("GIFT_VIEW");
   const weddingPlan = useWeddingPlan(weddingId, can("GIFT_VIEW"));
   const giftQrGate =
     weddingPlan.data && !weddingPlan.isError
@@ -63,6 +64,11 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
       : null;
 
   const [activeTab, setActiveTab] = useState<GiftManagerTab>("overview");
+  const giftExportGate =
+    weddingPlan.data && !weddingPlan.isError
+      ? planEntitlementState(weddingPlan.data, "giftExport")
+      : null;
+  const canExport = hasWeddingWideGiftView && giftExportGate?.locked === false;
   const [sideFilter, setSideFilter] = useState<"ALL" | "GROOM" | "BRIDE">("ALL");
   const [pageNumber, setPageNumber] = useState(1);
   const [search, setSearch] = useState("");
@@ -70,6 +76,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
   const [exporting, setExporting] = useState(false);
 
   async function handleExportExcel() {
+    if (!canExport || exporting) return;
     setExporting(true);
     setError("");
     try {
@@ -81,7 +88,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
       link.click();
       URL.revokeObjectURL(url);
     } catch {
-      setError("Không thể xuất file Excel quà mừng. Vui lòng kiểm tra gói dịch vụ hoặc thử lại.");
+      setError(t("exportFailed"));
     } finally {
       setExporting(false);
     }
@@ -698,11 +705,18 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                 variant="outline"
                 size="sm"
                 className="rounded-full"
-                disabled={exporting}
+                disabled={exporting || !canExport}
+                title={
+                  !hasWeddingWideGiftView
+                    ? t("exportScopeRequired")
+                    : giftExportGate?.locked
+                      ? t("exportPlanRequired")
+                      : undefined
+                }
                 onClick={() => void handleExportExcel()}
               >
                 <Download size={15} className="mr-1" />
-                {exporting ? "Đang xuất..." : "Xuất Excel"}
+                {exporting ? t("exporting") : t("exportExcel")}
               </Button>
               {editable && (
                 <Button

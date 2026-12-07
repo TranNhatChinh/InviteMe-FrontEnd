@@ -105,13 +105,15 @@ export function createProfileSchema(messages = vietnameseMessages) {
       .refine((value) => {
         if (!value) return true;
         if (value.length > 2048) return false;
+        if (value.startsWith("/media/")) return true;
         try {
           const url = new URL(value);
           return url.protocol === "http:" || url.protocol === "https:";
         } catch {
           return false;
         }
-      }, messages.avatarUrlInvalid),
+      }, messages.avatarUrlInvalid)
+      .optional(),
   });
 }
 export const profileSchema = createProfileSchema();

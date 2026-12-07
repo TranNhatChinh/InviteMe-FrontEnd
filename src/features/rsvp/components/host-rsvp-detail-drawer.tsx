@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { ApiError } from "@/core/api/api-error";
 import { useRuntime } from "@/core/config/runtime";
+import { usePermission } from "@/shared/components/permission-guard";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate, formatNumber } from "@/i18n/format";
 import { Button } from "@/shared/ui/button";
@@ -62,6 +63,8 @@ export function HostRsvpDetailDrawer({
   const { language } = useLocale();
   const { api } = useRuntime();
   const router = useRouter();
+  const { can, isWeddingWide } = usePermission();
+  const canResolveRequests = can("GUEST_EDIT") && isWeddingWide("GUEST_EDIT");
   const cache = useQueryClient();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -152,7 +155,7 @@ export function HostRsvpDetailDrawer({
 
   async function decideExtra(decision: "approve" | "reject") {
     const request = detail.data?.pendingRequest;
-    if (!request || saving) return;
+    if (!request || saving || !canResolveRequests) return;
     setSaving(true);
     setError("");
     setNotice("");
@@ -393,7 +396,7 @@ export function HostRsvpDetailDrawer({
                     ))}
                   </ul>
                 )}
-                {editable && (
+                {canResolveRequests && (
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Button
                       disabled={saving || formDirty}

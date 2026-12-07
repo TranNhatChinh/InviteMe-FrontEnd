@@ -400,13 +400,12 @@ export function RsvpWindowDialog({
                 </span>
               ) : (
                 <span
-                  className={`size-2 rounded-full ${
-                    closed
-                      ? "bg-rose-500"
-                      : started || countdown.expired
-                        ? "bg-amber-500"
-                        : "bg-stone-400"
-                  }`}
+                  className={`size-2 rounded-full ${closed
+                    ? "bg-rose-500"
+                    : started || countdown.expired
+                      ? "bg-amber-500"
+                      : "bg-stone-400"
+                    }`}
                 />
               )}
               <span className="text-stone-600">

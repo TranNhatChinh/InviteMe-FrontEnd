@@ -33,7 +33,7 @@ export function useSeatingCollaboration(
 ) {
   const { realtime } = useRuntime();
   const store = useMemo(
-    () => createSeatingCollaborationStore(receptionId ? `${weddingId}:${receptionId}` : weddingId),
+    () => createSeatingCollaborationStore(weddingId, receptionId),
     [weddingId, receptionId],
   );
   const leases = useStore(store, (state) => state.leases);
@@ -169,7 +169,9 @@ export function useSeatingCollaboration(
       document.removeEventListener("visibilitychange", onHidden);
       cancel(false, true);
       if (receptionId && realtime.getStatus() === "connected") {
-        void realtime.invokeSeating("LeaveReceptionSeating", weddingId, receptionId).catch(() => undefined);
+        void realtime
+          .invokeSeating("LeaveReceptionSeating", weddingId, receptionId)
+          .catch(() => undefined);
       }
     };
   }, [realtime, weddingId, receptionId, store, cancel, onError, pointerSender]);
@@ -199,7 +201,12 @@ export function useSeatingCollaboration(
           pointerSender.push({ operation, point: pointer.current, sequence: ++sequence.current });
         heartbeat.current = setInterval(() => {
           const renew = receptionId
-            ? realtime.invokeSeating("RenewReceptionSeatingDrag", weddingId, receptionId, lease.token)
+            ? realtime.invokeSeating(
+                "RenewReceptionSeatingDrag",
+                weddingId,
+                receptionId,
+                lease.token,
+              )
             : realtime.invokeSeating("RenewSeatingDrag", weddingId, lease.token);
           void renew.catch((error: unknown) => {
             if (active.current === operation && !operation.saving) {
@@ -231,7 +238,12 @@ export function useSeatingCollaboration(
     if (operation.cancelled) throw new Error("SEATING_DRAG_CANCELLED");
     try {
       if (receptionId) {
-        await realtime.invokeSeating("RenewReceptionSeatingDrag", weddingId, receptionId, lease.token);
+        await realtime.invokeSeating(
+          "RenewReceptionSeatingDrag",
+          weddingId,
+          receptionId,
+          lease.token,
+        );
       } else {
         await realtime.invokeSeating("RenewSeatingDrag", weddingId, lease.token);
       }

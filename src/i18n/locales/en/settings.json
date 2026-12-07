@@ -14,6 +14,25 @@
   "avatarUrl": "Profile image URL",
   "avatarPreview": "Profile image preview",
   "avatarHint": "Your image address is saved when you select “Save profile”. Use a direct HTTPS address to the image file.",
+  "avatar": {
+    "title": "Profile photo",
+    "hint": "JPEG, PNG, or WebP, up to 5 MB.",
+    "upload": "Upload photo",
+    "change": "Change photo",
+    "uploading": "Uploading…",
+    "uploadAria": "Choose a profile photo",
+    "remove": "Remove photo",
+    "pendingUpload": "New photo selected — click “Save profile” to upload.",
+    "pendingRemove": "Photo will be removed when you click “Save profile”.",
+    "cancelChange": "Undo",
+    "uploadFailed": "Couldn't upload your profile photo. Please try again.",
+    "removeFailed": "Couldn't remove your profile photo. Please try again.",
+    "validation": {
+      "unsupported": "Only JPEG, PNG, or WebP images are supported.",
+      "tooLarge": "Image must be 5 MB or smaller.",
+      "empty": "The selected image file is empty."
+    }
+  },
   "profileSaved": "Your account details have been saved.",
   "saveProfile": "Save profile",
   "saving": "Saving…",
@@ -48,6 +67,7 @@
   "activeWeddingOwned": "You own an active wedding. Close it or transfer ownership before deleting your account.",
   "reauthRequired": "Verify your identity using your account's sign-in method.",
   "credentialsInvalid": "Your sign-in details are incorrect or your session has expired.",
+  "deleteReauthFailed": "The confirmation password is incorrect or Google verification is invalid. Please try again.",
   "deleteFailed": "Couldn't delete your account. Please try again.",
   "accountLoading": "Loading account information…",
   "validation": {

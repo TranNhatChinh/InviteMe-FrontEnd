@@ -41,6 +41,7 @@ import { PlanningImportDuplicate } from "./planning-import-duplicate";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
 import { cn } from "@/shared/lib/utils";
+import { useTranslation } from "react-i18next";
 
 const fields: Record<string, string> = {
   recipientName: "Tên",
@@ -357,7 +358,7 @@ export function PlanningImportReview({
   failedCheck,
   saving,
   error,
-  weddingTitle = "Đám cưới Minh & Lan",
+  weddingTitle,
   isMock = false,
   onEdit,
   onSkip,
@@ -544,6 +545,7 @@ export function PlanningImportReview({
       actions[row.line],
       hasWarnings(row),
     );
+  const { t } = useTranslation("guestPlanning");
   const visible = rows.filter((row) => matching(row, filter));
   const checks = new Map(preview?.rows.map((row) => [row.rowNumber, row]));
   const updatingCheck = updating ? checks.get(updating.line) : undefined;
@@ -552,11 +554,11 @@ export function PlanningImportReview({
     <section aria-label="Kiểm tra file khách mời" className="space-y-6 font-sans text-stone-900">
       {/* Breadcrumbs */}
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-stone-500">
-        <span>{weddingTitle}</span>
+        {weddingTitle && <span>{weddingTitle}</span>}
+        {weddingTitle && <span className="text-stone-300">/</span>}
+        <span>{t("title")}</span>
         <span className="text-stone-300">/</span>
-        <span>Quản lý khách mời</span>
-        <span className="text-stone-300">/</span>
-        <span className="font-semibold text-stone-900">Import Excel</span>
+        <span className="font-semibold text-stone-900">{t("importBreadcrumb")}</span>
       </nav>
 
       {overCapacity && (

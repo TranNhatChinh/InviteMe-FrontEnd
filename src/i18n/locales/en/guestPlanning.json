@@ -1,5 +1,6 @@
 {
   "title": "Guest list",
+  "importBreadcrumb": "Import Excel / CSV",
   "detailUnavailable": "This guest is no longer available or is outside your access scope.",
   "guestInformation": "Guest information",
   "honorific": "Honorific",

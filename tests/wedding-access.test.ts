@@ -5,6 +5,27 @@ import { isWeddingWidePermission } from "../src/core/auth/wedding-access";
 import { createApiClient } from "../src/core/api/api-client";
 import { getWeddingAccess } from "../src/features/weddings/api/wedding.api";
 
+test("backend group-scoped grants normalize without becoming wedding-wide permissions", () => {
+  const access = weddingAccessSchema.parse({
+    weddingId: "wedding-1",
+    isOwner: false,
+    permissions: ["RSVP_VIEW", "GUEST_EDIT"],
+    scopes: [
+      { permission: "RSVP_VIEW", weddingWide: true, groups: [] },
+      {
+        permission: "GUEST_EDIT",
+        weddingWide: false,
+        groups: [{ group: "FRIENDS", name: "Bạn bè" }],
+      },
+    ],
+  });
+  const guestEditScope = access.scopes?.find((scope) => scope.permission === "GUEST_EDIT");
+  assert.ok(guestEditScope);
+  assert.deepEqual(guestEditScope.groups, [{ id: "FRIENDS", name: "Bạn bè" }]);
+  assert.equal(isWeddingWidePermission(access, "RSVP_VIEW"), true);
+  assert.equal(isWeddingWidePermission(access, "GUEST_EDIT"), false);
+});
+
 test("workspace access accepts the current backend owner's gift recording permission", async (context) => {
   const permissions = [
     "WEDDING_VIEW",

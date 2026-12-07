@@ -5,8 +5,9 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/lib/utils";
 import type { CoHostPermission, PermissionScope } from "../api/co-host.api";
-import { CO_HOST_PERMISSIONS, isWeddingWideOnly } from "../api/co-host.api";
+import { isWeddingWideOnly } from "../api/co-host.api";
 import {
+  grantsFromScopeDraft,
   includeSeatingViewScope,
   PERMISSION_AREAS,
   permissionScopeError,
@@ -22,12 +23,16 @@ export function ScopeEditor({
   busy,
   onSubmit,
   footerStart,
+  reception = false,
+  onChange,
 }: {
   groups: { id: string; name: string }[];
   initialGrants?: PermissionScope[] | null;
   submitLabel: string;
   busy: boolean;
-  onSubmit: (grants: PermissionScope[]) => void;
+  onSubmit?: (grants: PermissionScope[]) => void;
+  reception?: boolean;
+  onChange?: (grants: PermissionScope[]) => void;
   /** Rendered at the left of the save row, e.g. a destructive action that belongs to the same object. */
   footerStart?: ReactNode;
 }) {
@@ -38,7 +43,9 @@ export function ScopeEditor({
   const [showErrors, setShowErrors] = useState(false);
 
   function updateDraft(update: (current: ScopeDraft) => ScopeDraft) {
-    setDraft((current) => includeSeatingViewScope(update(current)));
+    const next = includeSeatingViewScope(update(draft));
+    setDraft(next);
+    onChange?.(grantsFromScopeDraft(next));
   }
 
   function setScope(permission: CoHostPermission, patch: Partial<ScopeDraft[CoHostPermission]>) {
@@ -68,17 +75,7 @@ export function ScopeEditor({
     });
   }
 
-  const grants = CO_HOST_PERMISSIONS.flatMap((permission) => {
-    const scope = draft[permission];
-    if (!scope.enabled) return [];
-    return [
-      {
-        permission,
-        weddingWide: scope.weddingWide,
-        groupIds: scope.weddingWide ? [] : [...new Set(scope.groupIds)],
-      },
-    ];
-  });
+  const grants = grantsFromScopeDraft(draft);
 
   function save() {
     setShowErrors(true);
@@ -92,7 +89,7 @@ export function ScopeEditor({
       return;
     }
     setError("");
-    onSubmit(grants);
+    onSubmit?.(grants);
   }
 
   return (
@@ -132,12 +129,14 @@ export function ScopeEditor({
                       <p id={hintId} className="mt-0.5 text-sm text-muted-foreground">
                         {lockedBySeatingEdit
                           ? t("seatingViewLocked")
-                          : t(`permissionHints.${permission}`)}
+                          : reception && isWeddingWideOnly(permission)
+                            ? t("receptionWideHint")
+                            : t(`permissionHints.${permission}`)}
                       </p>
                     </div>
                     {scope.enabled && isWeddingWideOnly(permission) && scope.weddingWide && (
                       <span className="mt-0.5 shrink-0 text-xs text-muted-foreground">
-                        {t("wholeWedding")}
+                        {t(reception ? "wholeReception" : "wholeWedding")}
                       </span>
                     )}
                   </div>
@@ -150,7 +149,7 @@ export function ScopeEditor({
                         className="inline-flex rounded-lg bg-muted p-1"
                       >
                         {[
-                          { value: true, label: t("wholeWedding") },
+                          { value: true, label: t(reception ? "wholeReception" : "wholeWedding") },
                           { value: false, label: t("selectedGroups") },
                         ].map((option) => (
                           <label
@@ -231,17 +230,19 @@ export function ScopeEditor({
         </fieldset>
       ))}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">{footerStart}</div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-sm text-muted-foreground" aria-live="polite">
-            {t("selectedCount", { count: grants.length })}
-          </span>
-          <Button type="button" disabled={busy} onClick={save}>
-            {busy ? t("saving") : submitLabel}
-          </Button>
+      {onSubmit && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">{footerStart}</div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm text-muted-foreground" aria-live="polite">
+              {t("selectedCount", { count: grants.length })}
+            </span>
+            <Button type="button" disabled={busy} onClick={save}>
+              {busy ? t("saving") : submitLabel}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
       {error && (
         <p role="alert" className="text-right text-sm text-destructive">
           {error}

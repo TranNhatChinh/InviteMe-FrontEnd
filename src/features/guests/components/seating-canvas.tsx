@@ -18,6 +18,7 @@ import { resizeStage } from "../utils/seating-stage-resize";
 
 import {
   seatingObjectIcons,
+  seatingObjectImages,
   seatingPaletteMime,
   type SeatingCanvasObject,
   type SeatingTableItem,
@@ -607,6 +608,7 @@ export function SeatingCanvas({
             )}
             {objectLayout.map(({ id, kind, point }) => {
               const Icon = seatingObjectIcons[kind];
+              const illustration = seatingObjectImages[kind];
               return (
                 <div
                   key={id}
@@ -621,7 +623,7 @@ export function SeatingCanvas({
                   onPointerCancel={finish}
                   onLostPointerCapture={finish}
                   onKeyDown={(event) => moveWithKey(event, id, point)}
-                  className={`absolute flex items-center justify-center gap-2 rounded-xl text-sm font-medium text-stone-800 ${kind === "stage" ? "" : "border border-stone-300 bg-stone-100"} ${kind === "aisle" ? "h-72 w-32 border-dashed" : kind === "stage" ? "" : "h-20 w-[190px]"} ${frameClass(id)}`}
+                  className={`absolute flex items-center justify-center gap-2 rounded-xl text-sm font-medium text-stone-800 ${illustration ? "" : "border border-stone-300 bg-stone-100"} ${kind === "aisle" ? "h-72 w-32" : kind === "stage" ? "" : "h-20 w-[190px]"} ${frameClass(id)}`}
                   style={{
                     left: point.x - left,
                     top: point.y - upper,
@@ -630,13 +632,13 @@ export function SeatingCanvas({
                       : {}),
                   }}
                 >
-                  {kind === "stage" ? (
+                  {illustration ? (
                     <>
                       <Image
-                        src="/images/seating/palette/stage-floral.png"
+                        src={illustration}
                         alt=""
                         fill
-                        sizes="250px"
+                        sizes={kind === "stage" ? "250px" : kind === "aisle" ? "128px" : "190px"}
                         draggable={false}
                         className="pointer-events-none select-none object-contain"
                       />

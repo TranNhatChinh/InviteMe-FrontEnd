@@ -17,7 +17,7 @@ export type AccountDto = z.infer<typeof accountSchema>;
 export type ProfileInput = {
   displayName: string;
   phone: string | null;
-  avatarUrl: string | null;
+  avatarUrl?: string | null;
 };
 
 /**
@@ -129,6 +129,24 @@ export const authApi = {
       method: "PUT",
       auth: "required",
       body: input,
+      schema: accountSchema,
+    }),
+
+  uploadAvatar: (api: ApiClient, image: File) => {
+    const body = new FormData();
+    body.set("image", image);
+    return api.request("/auth/me/avatar", {
+      method: "POST",
+      auth: "required",
+      body,
+      schema: accountSchema,
+    });
+  },
+
+  deleteAvatar: (api: ApiClient) =>
+    api.request("/auth/me/avatar", {
+      method: "DELETE",
+      auth: "required",
       schema: accountSchema,
     }),
 

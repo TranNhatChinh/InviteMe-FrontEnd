@@ -27,6 +27,7 @@ import { useDashboardReception } from "../hooks/use-dashboard-reception";
 import { OverviewReceptionHeader, OverviewReceptionSchedule } from "./overview-reception-schedule";
 import { OverviewWebsiteCard } from "./overview-website-card";
 import { resolveWeddingMediaUrl } from "./wedding-cover-uploader";
+import { CoHostWeddingWorkspace } from "./co-host-workspace";
 
 const subscribeOverviewClock = (callback: () => void) => {
   const id = setInterval(callback, 60_000);
@@ -81,6 +82,7 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
   const searchParams = useSearchParams();
   const { api } = useRuntime();
   const { can, access } = usePermission();
+  const { t: tCoHost } = useTranslation("cohost");
   const { user } = useCurrentUser();
   const now = useSyncExternalStore(subscribeOverviewClock, getOverviewClock, () => null);
   const reception = useDashboardReception(weddingId, user?.id ?? user?.email, now);
@@ -94,6 +96,16 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
     return <ErrorState error={wedding.error} retry={() => void wedding.refetch()} />;
   const data = wedding.data;
   const cover = resolveWeddingMediaUrl(data.coverImageUrl);
+  if (access && !access.isOwner)
+    return (
+      <CoHostWeddingWorkspace
+        weddingId={weddingId}
+        weddingName={data.name}
+        weddingSlug={data.slug}
+        coverImageUrl={cover}
+      />
+    );
+
   const coHostWorkAreas = [
     {
       permission: "GUEST_VIEW" as const,
@@ -270,6 +282,10 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
                 })}
               </div>
             </>
+          ) : access.receptionIds ? (
+            <Link className="text-sm font-medium text-primary underline" href={"/weddings/" + encodeURIComponent(weddingId) + "/receptions"}>
+              {tCoHost("openAssignedReceptions")}
+            </Link>
           ) : (
             <p className="rounded-xl border border-dashed border-[#d9cabe] bg-[#fffdfa] p-4 text-sm leading-6 text-muted-foreground">
               {t("noAssignedWork")}
