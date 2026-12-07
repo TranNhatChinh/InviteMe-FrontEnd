@@ -316,6 +316,7 @@
   },
   "errors": {
     "network": "Không thể kết nối máy chủ. Vui lòng kiểm tra mạng và thử lại.",
+    "coverQuotaReached": "Kho ảnh của gói đã đầy. Hãy xóa ảnh không dùng hoặc nâng cấp gói rồi thử lại.",
     "coverTooLarge": "Ảnh vượt quá dung lượng tối đa 5 MB.",
     "coverUnsupported": "Ảnh không đúng định dạng JPEG, PNG hoặc WebP.",
     "slugTaken": "Đường dẫn này đã được sử dụng. Vui lòng chọn đường dẫn khác.",

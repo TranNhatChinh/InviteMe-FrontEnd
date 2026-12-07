@@ -34,6 +34,7 @@ type HostRsvpDetailDrawerProps = {
   weddingId: string;
   guest: RsvpGuestRow;
   editable: boolean;
+  requestsHref?: string;
   close: () => void;
 };
 
@@ -57,6 +58,7 @@ export function HostRsvpDetailDrawer({
   weddingId,
   guest,
   editable,
+  requestsHref = `/weddings/${encodeURIComponent(weddingId)}/waitlist`,
   close,
 }: HostRsvpDetailDrawerProps) {
   const { t } = useTranslation("guests");
@@ -106,7 +108,7 @@ export function HostRsvpDetailDrawer({
     if (action === "close") close();
     if (action === "reset-form") setFormRevision((revision) => revision + 1);
     if (action === "navigate-requests") {
-      router.push(`/weddings/${encodeURIComponent(weddingId)}/waitlist`);
+      router.push(requestsHref);
     }
   }
 
@@ -519,20 +521,22 @@ export function HostRsvpDetailDrawer({
             {detail.data.pendingRequest && detail.data.pendingRequest.reason !== "EXTRA_PEOPLE" && (
               <section className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
                 <p>{t("hostRsvp.guestPendingChange")}</p>
-                <Link
-                  href={`/weddings/${encodeURIComponent(weddingId)}/waitlist`}
-                  className="mt-2 inline-block font-medium underline underline-offset-4"
-                  onClick={(event) => {
-                    if (saving) {
-                      event.preventDefault();
-                    } else if (formDirty) {
-                      event.preventDefault();
-                      setConfirmation("navigate-requests");
-                    }
-                  }}
-                >
-                  {t("hostRsvp.openChangeRequests")}
-                </Link>
+                {isWeddingWide("RSVP_VIEW") && (
+                  <Link
+                    href={requestsHref}
+                    className="mt-2 inline-block font-medium underline underline-offset-4"
+                    onClick={(event) => {
+                      if (saving) {
+                        event.preventDefault();
+                      } else if (formDirty) {
+                        event.preventDefault();
+                        setConfirmation("navigate-requests");
+                      }
+                    }}
+                  >
+                    {t("hostRsvp.openChangeRequests")}
+                  </Link>
+                )}
               </section>
             )}
 

@@ -400,7 +400,108 @@
     "page": "Trang {{page}}/{{last}}",
     "next": "Sau"
   },
+  "receptionTools": {
+    "overview": "Tổng quan theo tiệc",
+    "opening": "Đang mở tiệc…",
+    "loadingReceptions": "Đang tải các tiệc được phép truy cập…",
+    "loadingStats": "Đang tải số liệu…",
+    "statsError": "Không tải được số liệu của tiệc này.",
+    "retry": "Thử lại",
+    "retryReceptions": "Tải lại danh sách tiệc",
+    "currentReception": "Đang xem · {{reception}}",
+    "switchReception": "Đổi tiệc",
+    "discardChanges": "Bạn có thay đổi chưa lưu. Bạn muốn rời màn hình này?",
+    "openReception": "{{action}} · {{reception}}",
+    "noAccess": "Chưa có tiệc phù hợp với quyền của bạn",
+    "noAccessHelp": "Nếu cần làm việc ở tiệc khác, hãy liên hệ chủ tiệc để kiểm tra quyền.",
+    "noReceptions": "Chưa thiết lập tiệc cưới",
+    "noReceptionsHelp": "Thêm tiệc để sử dụng chức năng này.",
+    "manageReceptions": "Quản lý tiệc cưới",
+    "giftBook": "Mở sổ quà mừng",
+    "walkInAccess": "Bạn có thể ghi nhận khách vãng lai tại tiệc này.",
+    "nextRound": "Lịch nhắc tới · {{date}}",
+    "noUpcomingRound": "Chưa có lịch nhắc tự động sắp tới.",
+    "seatingScope": "Trong phạm vi nhóm được giao",
+    "seatingPublished": "Khách có thể xem chỗ ngồi",
+    "seatingUnpublished": "Khách chưa thấy chỗ ngồi",
+    "seatingPublicationLoading": "Đang kiểm tra quyền xem chỗ ngồi của khách…",
+    "seatingPublicationError": "Không tải được trạng thái hiển thị chỗ ngồi.",
+    "backToReception": "Về không gian tiệc",
+    "sections": {
+      "guests": {
+        "title": "Danh sách khách mời",
+        "description": "Chọn tiệc để mở danh sách khách mời.",
+        "open": "Mở danh sách khách"
+      },
+      "reminders": {
+        "title": "Nhắc xác nhận tham dự",
+        "description": "Xem ai có thể nhắc và lịch nhắc của từng tiệc.",
+        "open": "Mở nhắc phản hồi"
+      },
+      "requests": {
+        "title": "Yêu cầu của khách",
+        "description": "Xem yêu cầu đổi phản hồi hoặc thêm người theo từng tiệc.",
+        "open": "Xem yêu cầu"
+      },
+      "checkIn": {
+        "title": "Đón khách",
+        "description": "Theo dõi số khách đã đến và mở quầy của từng tiệc.",
+        "open": "Mở đón khách"
+      },
+      "gifts": {
+        "title": "Quầy ghi nhận",
+        "description": "Ghi nhận phong bì và quà hiện vật theo từng tiệc.",
+        "open": "Mở quầy ghi nhận"
+      },
+      "seating": {
+        "title": "Sơ đồ chỗ ngồi",
+        "description": "Theo dõi bàn, suất đã xếp và trạng thái hiển thị chỗ ngồi của từng tiệc.",
+        "open": "Mở sơ đồ chỗ ngồi"
+      }
+    },
+    "metrics": {
+      "tables": "Số bàn",
+      "seatsAssigned": "Suất đã xếp",
+      "seatsUnassigned": "Suất chưa xếp",
+      "eligible": "Có thể nhắc",
+      "failed": "Gửi thất bại",
+      "pending": "Chờ xử lý",
+      "arrived": "Đã đến",
+      "expected": "Suất dự kiến",
+      "envelopes": "Phong bì",
+      "items": "Quà đã nhận"
+    }
+  },
   "hostRsvp": {
+    "workspace": {
+      "overviewDescription": "Theo dõi phản hồi theo từng tiệc cưới.",
+      "loadingReceptions": "Đang tải các tiệc có thể xem phản hồi…",
+      "openingReception": "Đang mở phản hồi của tiệc…",
+      "loadingSummary": "Đang tải số liệu…",
+      "summaryUnavailable": "Chưa tải được số liệu của tiệc này.",
+      "responded": "Đã phản hồi",
+      "unanswered": "Chưa phản hồi",
+      "viewResponses": "Xem phản hồi",
+      "viewReception": "Xem phản hồi · {{reception}}",
+      "retry": "Thử lại",
+      "noReceptions": "Chưa thiết lập tiệc cưới",
+      "createReceptionHelp": "Thêm một tiệc để theo dõi phản hồi của khách.",
+      "manageReceptions": "Quản lý tiệc cưới",
+      "navigation": "Điều hướng xác nhận tham dự",
+      "currentReception": "Đang xem · {{reception}}",
+      "switchReception": "Đổi tiệc",
+      "retryReceptions": "Tải lại danh sách tiệc",
+      "overview": "Tổng quan phản hồi",
+      "reminders": "Nhắc phản hồi",
+      "requests": "Xử lý yêu cầu",
+      "phase": {
+        "NOT_OPEN": "Chưa mở phản hồi",
+        "OPEN": "Đang nhận phản hồi",
+        "LOCKED": "Đã khóa phản hồi",
+        "EXPIRED": "Đã hết hạn phản hồi",
+        "CLOSED": "Tiệc đã kết thúc"
+      }
+    },
     "accessRestrictedTitle": "Cần quyền xem thông tin xác nhận tham dự",
     "accessRestrictedDescription": "Bạn không có quyền xem câu trả lời tham dự của đám cưới này.",
     "errors": {

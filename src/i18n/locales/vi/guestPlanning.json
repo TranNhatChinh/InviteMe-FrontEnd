@@ -420,6 +420,8 @@
   "imported": "Đã nhập {{guests}} đầu mối · {{people}} người dự kiến.",
   "importedDuplicateWarning": "Có {{count}} dòng có thể trùng tên/SĐT; vẫn giữ riêng.",
   "errors": {
+    "contactInUse": "Số điện thoại hoặc email đã được dùng. Hãy kiểm tra danh sách khách và cấp thêm suất cho nhóm hiện có nếu đúng là cùng khách.",
+    "receptionClosed": "Tiệc đã kết thúc nên không thể thêm khách.",
     "groupRequired": "Hãy chọn nhóm khách thuộc phạm vi được giao.",
     "createForbidden": "Bạn không có quyền tạo khách trong wedding này.",
     "scopeChanged": "Nhóm khách không còn trong phạm vi được giao. Hãy tải lại nhóm rồi thử lại.",

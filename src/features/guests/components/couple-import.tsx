@@ -206,10 +206,14 @@ export function CoupleImport({
   const reviewRows =
     rows?.map((row) => activeRows.find((current) => current.line === row.line) ?? row) ?? [];
   const checkRows = activeRows.filter((row) => !row.errors.length);
-  const signatureFor = (nextActions: typeof actions, nextUpdates: typeof updates) =>
+  const signatureFor = (
+    nextActions: typeof actions,
+    nextUpdates: typeof updates,
+    allocations = rowAllocations,
+  ) =>
     JSON.stringify({
       rows: activeRows.map((row) => ({ line: row.line, values: row.values, people: row.people })),
-      allocations: rowAllocations,
+      allocations,
       defaultReceptionIds,
       decisions: activeRows.map((row) =>
         nextUpdates[row.line]?.action === nextActions[row.line]
@@ -665,8 +669,19 @@ export function CoupleImport({
             setDefaultReceptionIds(nextDefaults);
             if (rows) setRowAllocations(buildRowAllocations(rows, nextDefaults));
           }}
-          onUpdate={async (decision) => {
+          onUpdate={async (decision, memberAllocation) => {
             if (!onCheck) return ["Không thể kiểm tra thay đổi lúc này."];
+            const allocations = memberAllocation
+              ? {
+                  ...rowAllocations,
+                  [decision.rowNumber]: (rowAllocations[decision.rowNumber] ?? []).map(
+                    (allocation) =>
+                      allocation.receptionId === memberAllocation.receptionId
+                        ? { ...allocation, memberRowNumbers: memberAllocation.memberRowNumbers }
+                        : allocation,
+                  ),
+                }
+              : rowAllocations;
             const nextUpdates = { ...updates, [decision.rowNumber]: decision };
             const nextActions = { ...actions, [decision.rowNumber]: decision.action };
             const decisions = checkRows.flatMap((row): PlanningImportDecision[] => {
@@ -675,7 +690,7 @@ export function CoupleImport({
               if (update?.action === action && update) return [update];
               return action ? [{ rowNumber: row.line, action }] : [];
             });
-            const value = await onCheck(checkRows, decisions, rowAllocations, defaultReceptionIds);
+            const value = await onCheck(checkRows, decisions, allocations, defaultReceptionIds);
             if (latestSignature.current !== signature)
               return ["Danh sách đã thay đổi. Vui lòng thử lại."];
             const errors = value.errors
@@ -683,9 +698,11 @@ export function CoupleImport({
               .map((issue) => issue.message);
             if (errors.length) return [...new Set(errors)];
             if (!value.previewToken) return ["Không thể kiểm tra thay đổi. Vui lòng thử lại."];
+            // Store the same allocation and decision that the server used to sign the preview.
+            if (memberAllocation) setRowAllocations(allocations);
             setUpdates(nextUpdates);
             setActions(nextActions);
-            setChecked({ signature: signatureFor(nextActions, nextUpdates), value });
+            setChecked({ signature: signatureFor(nextActions, nextUpdates, allocations), value });
             setServerErrors({});
             setFailedCheck(null);
             setError("");

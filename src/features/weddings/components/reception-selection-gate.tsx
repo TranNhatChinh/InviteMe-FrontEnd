@@ -7,12 +7,6 @@ import { env } from "@/core/config/env";
 import { ReceptionSelector, receptionPath } from "./reception-selector";
 
 const requiredSections: Record<string, string> = {
-  seating: "Sơ đồ bàn",
-  "check-in": "Đón khách",
-  "gift-desk": "Quầy ghi quà",
-  rsvp: "Xác nhận tham dự",
-  waitlist: "Yêu cầu RSVP",
-  "rsvp/reminders": "Nhắc RSVP",
   studio: "Thiết kế thiệp mời",
   "invitation-templates": "Mẫu thiệp mời",
 };
@@ -41,14 +35,6 @@ export function ReceptionSelectionGate({
         <Link className="hover:underline" href={receptionPath(weddingId)}>
           Quản lý tiệc cưới
         </Link>
-        {section === "rsvp" && (
-          <Link
-            className="hover:underline"
-            href={`/weddings/${encodeURIComponent(weddingId)}/guests`}
-          >
-            Xem RSVP toàn đám cưới
-          </Link>
-        )}
       </div>
     </section>
   );

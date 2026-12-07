@@ -41,7 +41,15 @@ const parseAmount = (value: string) => {
  * The reception desk: whoever sits there (the couple or a co-host with GIFT_RECORD) writes down each envelope, present
  * or transfer shown on a phone, and sees what was already written so nothing is entered twice.
  */
-export function GiftDesk({ weddingId, receptionId }: { weddingId: string; receptionId?: string }) {
+export function GiftDesk({
+  weddingId,
+  receptionId,
+  showHeader = true,
+}: {
+  weddingId: string;
+  receptionId?: string;
+  showHeader?: boolean;
+}) {
   const { t } = useTranslation("gifts", { keyPrefix: "desk" });
   const { language } = useLocale();
   const { api } = useRuntime();
@@ -63,7 +71,8 @@ export function GiftDesk({ weddingId, receptionId }: { weddingId: string; recept
   const [notice, setNotice] = useState("");
 
   const canSearchGuests = Boolean(receptionId) || can("CHECKIN_MANAGE");
-  const canCancel = can("GIFT_EDIT");
+  // The gift book owns cancellation. The reception API only records and receives gifts.
+  const canCancel = !receptionId && can("GIFT_EDIT");
 
   const gifts = useQuery({
     queryKey: deskKey(weddingId, receptionId),
@@ -128,8 +137,7 @@ export function GiftDesk({ weddingId, receptionId }: { weddingId: string; recept
     setNotice("");
     const next: Record<string, string> = {};
     const who = giver ? { guestId: giver.guestId } : { giverName: giverName.trim() };
-    if (!giver && (receptionId || !giverName.trim()))
-      next.giver = t(receptionId ? "errors.receptionGuest" : "errors.giver");
+    if (!giver && !giverName.trim()) next.giver = t("errors.giver");
 
     let input: RecordGiftInput | null = null;
     if (method === "ITEM") {
@@ -183,19 +191,25 @@ export function GiftDesk({ weddingId, receptionId }: { weddingId: string; recept
   const describedBy = (key: string) => (errors[key] ? `${formId}-${key}-error` : undefined);
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t("title")}
-        description={
-          gifts.data
-            ? t("summary", {
-                cash: formatNumber(counts.cash, language),
-                items: formatNumber(counts.items, language),
-                transfers: formatNumber(counts.transfers, language),
-              })
-            : t("description")
-        }
-      />
+    <div
+      className="space-y-6"
+      data-reception-saving={record.isPending || cancel.isPending}
+      data-reception-dirty={Boolean(giver || giverName.trim() || amount || itemName.trim() || itemValue || proof)}
+    >
+      {showHeader && (
+        <PageHeader
+          title={t("title")}
+          description={
+            gifts.data
+              ? t("summary", {
+                  cash: formatNumber(counts.cash, language),
+                  items: formatNumber(counts.items, language),
+                  transfers: formatNumber(counts.transfers, language),
+                })
+              : t("description")
+          }
+        />
+      )}
 
       {notice && (
         <p role="status" className="rounded-lg bg-success/10 px-4 py-3 text-sm text-foreground">
@@ -415,7 +429,7 @@ export function GiftDesk({ weddingId, receptionId }: { weddingId: string; recept
           <h2 id={`${formId}-list`} className="text-lg font-semibold">
             {t("listTitle")}{" "}
             <span className="font-normal text-muted-foreground">
-              {formatNumber(gifts.data?.length ?? 0, language)}
+              {gifts.isSuccess ? formatNumber(gifts.data.length, language) : ""}
             </span>
           </h2>
           {gifts.isPending ? (

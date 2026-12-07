@@ -5,12 +5,15 @@ import type {
 } from "../api/planning.api";
 import type { CoupleRow } from "./couple-import";
 
+export type ImportMemberAllocation = { receptionId: string; memberRowNumbers: number[] };
+
 export type ImportActions = Record<number, PlanningImportDecision["action"]>;
 
 /** Describe each actual candidate; never infer an existing guest from the incoming row. */
 export function importDuplicateContext(
   check: PlanningImportPreview["rows"][number],
   row: CoupleRow,
+  targetReceptionIds: readonly string[] = [],
 ) {
   const candidates = check.matches.map((match) => {
     const contacts = (
@@ -24,35 +27,48 @@ export function importDuplicateContext(
           row.values[index]?.trim() && !match.differences.some((diff) => diff.field === field),
       )
       .map(([, , label]) => label);
+    const existingReceptions = match.guest?.existingReceptions;
+    const isInAnotherReception =
+      Boolean(match.guestId) &&
+      !!existingReceptions?.length &&
+      targetReceptionIds.some((id) => !existingReceptions.some((r) => r.receptionId === id));
     const source = match.guestId
       ? `${match.recipientName} trong hệ thống`
       : `dòng ${match.sourceRowNumber}: ${match.recipientName} trong file Excel`;
     return {
       match,
-      message: contacts.length
-        ? `${contacts.join(" và ")} trùng với ${source}.`
-        : `Cùng tên với ${source}; cần xác minh có phải cùng khách.`,
+      isInAnotherReception,
+      message: isInAnotherReception
+        ? `${match.recipientName} đã có ở tiệc khác. Chọn Cùng nhóm nếu đây là cùng khách và muốn mời thêm tiệc.`
+        : contacts.length
+          ? `${contacts.join(" và ")} trùng với ${source}.`
+          : `Cùng tên với ${source}; cần xác minh có phải cùng khách.`,
     };
   });
   const database = check.matches.filter((match) => match.guestId);
   const ambiguous = database.length > 1 || check.matchCount > check.matches.length;
   const target =
     !ambiguous && database.length === 1 && database[0]?.guest ? database[0] : undefined;
+  const isCrossReceptionInvite =
+    !ambiguous && candidates.length === 1 && !!candidates[0]?.isInAnotherReception;
   return {
     candidates,
     ambiguous,
     target,
+    isCrossReceptionInvite,
     canUpdate: !!target?.differences.length,
     contactConflict: check.reasons.some(
       (reason) => reason === "SHARED_PHONE" || reason === "SHARED_EMAIL",
     ),
     label: ambiguous
       ? "Cần xác minh"
-      : database.length
-        ? "Trùng khách đã có"
-        : check.matches.length
-          ? "Trùng trong Excel"
-          : "Cần xác minh",
+      : isCrossReceptionInvite
+        ? "Đã có ở tiệc khác"
+        : database.length
+          ? "Trùng khách đã có"
+          : check.matches.length
+            ? "Trùng trong Excel"
+            : "Cần xác minh",
   };
 }
 export type ImportRowStatus =

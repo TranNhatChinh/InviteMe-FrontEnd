@@ -400,7 +400,108 @@
     "page": "Page {{page}}/{{last}}",
     "next": "Next"
   },
+  "receptionTools": {
+    "overview": "Reception overview",
+    "opening": "Opening reception…",
+    "loadingReceptions": "Loading receptions you can access…",
+    "loadingStats": "Loading counts…",
+    "statsError": "Could not load counts for this reception.",
+    "retry": "Retry",
+    "retryReceptions": "Reload receptions",
+    "currentReception": "Viewing · {{reception}}",
+    "switchReception": "Switch reception",
+    "discardChanges": "You have unsaved changes. Leave this screen?",
+    "openReception": "{{action}} · {{reception}}",
+    "noAccess": "No receptions match your permissions",
+    "noAccessHelp": "Ask the wedding owner to review your access if you need to work in another reception.",
+    "noReceptions": "No receptions yet",
+    "noReceptionsHelp": "Add a reception to use this feature.",
+    "manageReceptions": "Manage receptions",
+    "giftBook": "Open gift book",
+    "walkInAccess": "You can record walk-ins at this reception.",
+    "nextRound": "Next reminder · {{date}}",
+    "noUpcomingRound": "No upcoming automatic reminder.",
+    "seatingScope": "Within your assigned groups",
+    "seatingPublished": "Guests can see their seats",
+    "seatingUnpublished": "Seats are hidden from guests",
+    "seatingPublicationLoading": "Checking guest visibility…",
+    "seatingPublicationError": "Could not check guest visibility.",
+    "backToReception": "Back to reception",
+    "sections": {
+      "guests": {
+        "title": "Guest list",
+        "description": "Choose a reception to view its guest list.",
+        "open": "Open guest list"
+      },
+      "reminders": {
+        "title": "RSVP reminders",
+        "description": "See who can be reminded and when the next reminder is due.",
+        "open": "Open reminders"
+      },
+      "requests": {
+        "title": "Guest requests",
+        "description": "Review RSVP changes and requests for extra guests by reception.",
+        "open": "View requests"
+      },
+      "checkIn": {
+        "title": "Guest check-in",
+        "description": "Track arrivals and open the check-in desk for each reception.",
+        "open": "Open check-in"
+      },
+      "gifts": {
+        "title": "Gift desk",
+        "description": "Record envelopes and physical gifts for each reception.",
+        "open": "Open gift desk"
+      },
+      "seating": {
+        "title": "Seating plan",
+        "description": "View tables, seat assignments and guest visibility by reception.",
+        "open": "Open seating plan"
+      }
+    },
+    "metrics": {
+      "tables": "Tables",
+      "seatsAssigned": "Assigned seats",
+      "seatsUnassigned": "Unassigned seats",
+      "eligible": "Eligible for a reminder",
+      "failed": "Failed sends",
+      "pending": "Pending",
+      "arrived": "Arrived",
+      "expected": "Expected places",
+      "envelopes": "Envelopes",
+      "items": "Gifts received"
+    }
+  },
   "hostRsvp": {
+    "workspace": {
+      "overviewDescription": "Track responses for each wedding reception.",
+      "loadingReceptions": "Loading receptions you can view…",
+      "openingReception": "Opening reception responses…",
+      "loadingSummary": "Loading response counts…",
+      "summaryUnavailable": "Couldn't load the response counts for this reception.",
+      "responded": "Responded",
+      "unanswered": "No response",
+      "viewResponses": "View responses",
+      "viewReception": "View responses · {{reception}}",
+      "retry": "Retry",
+      "noReceptions": "No receptions yet",
+      "createReceptionHelp": "Add a reception to start tracking guest responses.",
+      "manageReceptions": "Manage receptions",
+      "navigation": "RSVP navigation",
+      "currentReception": "Viewing · {{reception}}",
+      "switchReception": "Switch reception",
+      "retryReceptions": "Reload receptions",
+      "overview": "Response overview",
+      "reminders": "Send reminders",
+      "requests": "Review requests",
+      "phase": {
+        "NOT_OPEN": "RSVP not open",
+        "OPEN": "Accepting responses",
+        "LOCKED": "RSVP locked",
+        "EXPIRED": "RSVP deadline passed",
+        "CLOSED": "Reception ended"
+      }
+    },
     "accessRestrictedTitle": "RSVP access required",
     "accessRestrictedDescription": "You don't have permission to view RSVP responses for this wedding.",
     "errors": {

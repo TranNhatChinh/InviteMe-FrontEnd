@@ -88,7 +88,7 @@
       "QR": "QR online"
     },
     "giver": "Người mừng",
-    "selectReceptionGuest": "Tìm theo tên rồi chọn khách thuộc tiệc này.",
+    "selectReceptionGuest": "Tìm và chọn khách trong tiệc, hoặc nhập tên người mừng nếu họ chưa có trong danh sách.",
     "giverSearchHint": "Gõ ít nhất 2 chữ để tìm trong danh sách khách; không có thì cứ ghi tên.",
     "changeGiver": "Đổi người",
     "sides": {

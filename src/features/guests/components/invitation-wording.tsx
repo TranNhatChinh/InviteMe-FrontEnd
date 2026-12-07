@@ -9,7 +9,8 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { LoadingState } from "@/shared/feedback/loading-state";
 import { ErrorState } from "@/shared/feedback/error-state";
-import { listPlanningGuests } from "../api/planning.api";
+import { useReceptionScope } from "@/shared/layout/reception-scope-context";
+import { listPlanningGuests, listWeddingGuests } from "../api/planning.api";
 import {
   wordingApi,
   wordingPresetsSchema,
@@ -105,9 +106,24 @@ function WordingEditor({
   const draft = payload(presets);
   const validation = wordingPresetsSchema.safeParse(draft);
   const dirty = JSON.stringify(draft) !== JSON.stringify(settings.presets);
+  const receptionId = useReceptionScope()?.receptionId;
   const guests = useQuery({
-    queryKey: ["wording-guests", settings.weddingId, search, page],
-    queryFn: ({ signal }) => listPlanningGuests(api, settings.weddingId, page, search, signal),
+    queryKey: ["wording-guests", settings.weddingId, receptionId ?? "wedding", search, page],
+    queryFn: async ({ signal }) => {
+      const result = receptionId
+        ? await listPlanningGuests(api, settings.weddingId, page, search, signal, false, {
+            receptionId,
+          })
+        : await listWeddingGuests(api, settings.weddingId, page, search, signal);
+      return {
+        ...result,
+        items: result.items.map(({ id, recipientName, honorific }) => ({
+          id,
+          recipientName,
+          honorific,
+        })),
+      };
+    },
     enabled: canPreview,
   });
   const save = useMutation({
@@ -435,7 +451,7 @@ function WordingEditor({
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={page * 20 >= guests.data.totalItems}
+                    disabled={page * guests.data.pageSize >= guests.data.totalItems}
                     onClick={() => {
                       setPage(page + 1);
                       setGuestId("");

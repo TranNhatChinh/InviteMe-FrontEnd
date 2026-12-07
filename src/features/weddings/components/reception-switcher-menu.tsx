@@ -25,7 +25,7 @@ export function ReceptionSwitcherMenu({
   options: ReceptionOption[];
   value: string;
   onSelect: (id: string) => void;
-  managementHref: string;
+  managementHref?: string;
   labels: ReceptionSwitcherLabels;
 }) {
   const [open, setOpen] = useState(false);
@@ -211,18 +211,20 @@ export function ReceptionSwitcherMenu({
                 </button>
               );
             })}
-            <div className="mt-1 border-t border-border/70 pt-1">
-              <Link
-                href={managementHref}
-                role="menuitem"
-                tabIndex={-1}
-                onClick={() => close()}
-                className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-primary/10 focus-visible:bg-primary/10 focus-visible:outline-none"
-              >
-                <Layers3 className="size-5 text-primary" aria-hidden="true" />
-                {copy.manage}
-              </Link>
-            </div>
+            {managementHref && (
+              <div className="mt-1 border-t border-border/70 pt-1">
+                <Link
+                  href={managementHref}
+                  role="menuitem"
+                  tabIndex={-1}
+                  onClick={() => close()}
+                  className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium hover:bg-primary/10 focus-visible:bg-primary/10 focus-visible:outline-none"
+                >
+                  <Layers3 className="size-5 text-primary" aria-hidden="true" />
+                  {copy.manage}
+                </Link>
+              </div>
+            )}
           </div>,
           document.body,
         )}

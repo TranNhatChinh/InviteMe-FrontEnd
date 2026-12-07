@@ -825,7 +825,13 @@ export function SeatLookupCounter({
   }
 
   return (
-    <section className={styles.counter}>
+    <section
+      className={styles.counter}
+      data-reception-saving={checkInPending || walkInPending || voidPending}
+      data-reception-dirty={Boolean(
+        selectedIds.length || walkInName.trim() || walkInNames.trim() || voidReason.trim() || capacityAttempt
+      )}
+    >
       <header className={styles.pageHeader}>
         <div>
           <h1 className={styles.pageTitle}>{t("reception.title")}</h1>

@@ -8,7 +8,11 @@ import { useRuntime } from "@/core/config/runtime";
 import { WeddingAccessContext } from "@/shared/components/permission-guard";
 import { SessionLoading } from "@/shared/feedback/session-loading";
 import { ErrorState } from "@/shared/feedback/error-state";
-import { receptionPath } from "../lib/reception-navigation";
+import {
+  receptionPath,
+  receptionToolHref,
+  receptionToolSection,
+} from "../lib/reception-navigation";
 import { getWeddingAccess } from "../api/wedding.api";
 
 export function WeddingAccessProvider({
@@ -20,6 +24,7 @@ export function WeddingAccessProvider({
 }) {
   const { api, session } = useRuntime();
   const { t } = useTranslation("cohost");
+  const { t: tGuests } = useTranslation("guests");
   const pathname = usePathname();
   const prefix = receptionPath(weddingId) + "/";
   const receptionId = pathname.startsWith(prefix)
@@ -49,12 +54,17 @@ export function WeddingAccessProvider({
   if (!session.authenticated || access.isPending) return <SessionLoading />;
   if (access.isError)
     return <ErrorState error={access.error} retry={() => void access.refetch()} />;
-  if (scoped && !allowed)
+  if (scoped && !allowed) {
+    const tool = receptionToolSection(pathname, weddingId);
     return (
-      <Link className="text-primary underline" href={receptionPath(weddingId)}>
-        {t("openAssignedReceptions")}
+      <Link
+        className="text-primary underline"
+        href={tool ? receptionToolHref(weddingId, tool) : receptionPath(weddingId)}
+      >
+        {tool ? tGuests("receptionTools.overview") : t("openAssignedReceptions")}
       </Link>
     );
+  }
   if (scoped && receptionAccess.isPending) return <SessionLoading />;
   if (scoped && receptionAccess.isError)
     return (

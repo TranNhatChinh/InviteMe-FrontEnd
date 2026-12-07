@@ -1,5 +1,5 @@
-import { HostRsvpQueues, RsvpPermissionFallback } from "@/features/rsvp";
-import { PermissionGuard } from "@/shared/components/permission-guard";
+import { HostRsvpQueues } from "@/features/rsvp";
+import { ReceptionToolDetail } from "@/app/_components/reception-tool-workspace";
 
 export default async function Page({
   params,
@@ -8,11 +8,8 @@ export default async function Page({
 }) {
   const { weddingId, receptionId } = await params;
   return (
-    <PermissionGuard
-      permission="RSVP_VIEW"
-      fallback={<RsvpPermissionFallback section="requests" />}
-    >
-      <HostRsvpQueues key={`${weddingId}:${receptionId}`} weddingId={weddingId} />
-    </PermissionGuard>
+    <ReceptionToolDetail weddingId={weddingId} receptionId={receptionId} tool="waitlist">
+      <HostRsvpQueues key={receptionId} weddingId={weddingId} showHeader={false} />
+    </ReceptionToolDetail>
   );
 }

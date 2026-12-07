@@ -10,7 +10,10 @@ import {
   type PlanningImportReceptionAllocation,
 } from "../api/planning.api";
 import { validateCoupleRows, type CoupleRow, type ImportPerson } from "../utils/couple-import";
-import { importDuplicateContext } from "../utils/planning-import-review";
+import {
+  importDuplicateContext,
+  type ImportMemberAllocation,
+} from "../utils/planning-import-review";
 import { updateValue } from "./planning-import-update";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/lib/utils";
@@ -87,6 +90,7 @@ export function PlanningImportDuplicate({
     selectedFields?: string[],
     updateValues?: ReturnType<typeof importBody>["rows"][number],
     memberUpdates?: NonNullable<PlanningImportDecision["memberUpdates"]>,
+    memberAllocation?: ImportMemberAllocation,
   ) => void;
   hasReceptions?: boolean;
   allocationError?: string;
@@ -95,7 +99,7 @@ export function PlanningImportDuplicate({
   busy?: boolean;
 }) {
   const conflictingContacts = check.reasons.includes("CONFLICTING_IMPORT_CONTACTS");
-  const context = importDuplicateContext(check, row);
+  const context = importDuplicateContext(check, row, allocations.map((a) => a.receptionId));
   const guest = context.target?.guest;
 
   const sameLeaderConflict = (() => {
@@ -1577,7 +1581,8 @@ export function PlanningImportDuplicate({
           onClick={() => {
             if (!selectedOption) return;
             if (selectedOption.kind === "allocate" && onAllocate) {
-              if (targetAllocation && onChangeMembers) {
+              let memberAllocation: ImportMemberAllocation | undefined;
+              if (row.people?.length && targetAllocation) {
                 const leaderSelected = existingMemberDetails.some(
                   (m) => m.isLeader && selectedExistingIds.includes(m.id),
                 );
@@ -1586,11 +1591,14 @@ export function PlanningImportDuplicate({
                   .map((m) => incomingByName.get(normalizeName(m.fullName))?.line)
                   .filter((n): n is number => typeof n === "number");
                 const newMemberLines = allocatedNewMembers.map((m) => m.line);
-                onChangeMembers(row.line, targetAllocation.receptionId, [
-                  ...(leaderSelected ? [representativeLine] : []),
-                  ...matchedMemberLines,
-                  ...newMemberLines,
-                ]);
+                memberAllocation = {
+                  receptionId: targetAllocation.receptionId,
+                  memberRowNumbers: [
+                    ...(leaderSelected ? [representativeLine] : []),
+                    ...matchedMemberLines,
+                    ...newMemberLines,
+                  ],
+                };
               }
               const builtRow =
                 selectedFields.length > 0
@@ -1615,6 +1623,7 @@ export function PlanningImportDuplicate({
                 selectedFields.length > 0 ? selectedFields : undefined,
                 builtRow,
                 preparedMemberUpdates.length > 0 ? preparedMemberUpdates : undefined,
+                memberAllocation,
               );
             } else if (selectedOption.kind === "create") {
               onCreate();

@@ -4,7 +4,12 @@ import {
   receptionApiPath,
   receptionQueryClient,
 } from "../src/features/weddings/lib/reception-workspace";
-import { receptionSelectionHref } from "../src/features/weddings/lib/reception-navigation";
+import {
+  receptionSelectionHref,
+  receptionToolAccess,
+  receptionToolHref,
+  receptionToolSection,
+} from "../src/features/weddings/lib/reception-navigation";
 import { normalizeHttpError } from "../src/core/api/api-error";
 import { sharedGuestQuotaError } from "../src/shared/lib/guest-quota-error";
 
@@ -61,6 +66,16 @@ test("late Groom results cannot overwrite Bride or another authenticated session
 });
 
 test("selector preserves operational screen and leaves shared Story on the same URL", () => {
+  assert.equal(receptionToolSection("/weddings/wedding-a/guests", "wedding-a"), "guests");
+  assert.equal(
+    receptionToolSection("/weddings/wedding-a/receptions/groom/guests", "wedding-a"),
+    "guests",
+  );
+  assert.deepEqual(receptionToolAccess.guests, { permissions: ["GUEST_VIEW"], wideOnly: false });
+  assert.equal(
+    receptionToolHref("wedding-a", "guests", "bride"),
+    "/weddings/wedding-a/receptions/bride/guests",
+  );
   assert.equal(
     receptionSelectionHref("/weddings/wedding-a/receptions/groom/guests", "wedding-a", "bride"),
     "/weddings/wedding-a/receptions/bride/guests",
@@ -157,6 +172,28 @@ test("seating navigation, query keys, and API paths stay reception-scoped", asyn
   assert.equal(
     receptionSelectionHref("/weddings/wedding-a/receptions/groom/seating", "wedding-a", null),
     "/weddings/wedding-a/seating",
+  );
+
+  assert.equal(receptionToolSection("/weddings/wedding-a/seating", "wedding-a"), "seating");
+  assert.equal(
+    receptionToolSection("/weddings/wedding-a/receptions/groom/seating", "wedding-a"),
+    "seating",
+  );
+  assert.equal(
+    receptionToolHref("wedding-a", "seating", "bride", "list"),
+    "/weddings/wedding-a/receptions/bride/seating?view=list",
+  );
+  assert.equal(
+    receptionToolHref("wedding-a", "seating", undefined, "floor"),
+    "/weddings/wedding-a/seating?view=floor",
+  );
+  assert.equal(
+    receptionToolHref("wedding-a", "seating", "bride", "overview"),
+    "/weddings/wedding-a/receptions/bride/seating",
+  );
+  assert.equal(
+    receptionToolHref("wedding-a", "check-in", "bride", "overview"),
+    "/weddings/wedding-a/receptions/bride/check-in?view=overview",
   );
 
   assert.deepEqual(seatingKey("wedding-a", "groom"), ["planning-seating", "wedding-a", "groom"]);

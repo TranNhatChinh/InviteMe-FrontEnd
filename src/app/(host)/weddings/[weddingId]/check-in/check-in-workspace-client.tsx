@@ -1,9 +1,13 @@
 "use client";
+
+import Link from "next/link";
+import { receptionToolHref } from "@/features/weddings";
+import { Button } from "@/shared/ui/button";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
 import { SharedGuestQuota } from "@/features/plans";
 
-import { useState } from "react";
+import { canLeaveReception } from "@/shared/lib/reception-switch";
 import { useLocale } from "@/i18n/language-context";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -50,9 +54,11 @@ function CheckInDeskWorkspace({
 export function CheckInWorkspaceClient({
   weddingId,
   initialView,
+  showHeader = true,
 }: {
   weddingId: string;
   initialView: CheckInView;
+  showHeader?: boolean;
 }) {
   const { t } = useTranslation("guests");
   const router = useRouter();
@@ -62,21 +68,21 @@ export function CheckInWorkspaceClient({
   const canManageCheckIn = can("CHECKIN_MANAGE");
   const canUseDesk = canManageCheckIn || can("WALK_IN_MANAGE");
   const canViewOverview = canManageCheckIn || can("RSVP_VIEW");
-  const [activeView, setActiveView] = useState<CheckInView>(initialView);
-
   if (!canUseDesk && !canViewOverview) return <CheckInPermissionFallback />;
 
-  const currentView: CheckInView = canUseDesk ? activeView : canViewOverview ? "overview" : "desk";
+  const currentView: CheckInView = canViewOverview && (!canUseDesk || initialView === "overview")
+    ? "overview"
+    : "desk";
 
   function selectView(view: CheckInView) {
-    setActiveView(view);
+    if (currentView === view || !canLeaveReception(t("receptionTools.discardChanges"))) return;
     const path = `${invitationWorkspaceBase(weddingId, scope)}/check-in`;
     router.replace(view === "overview" ? `${path}?view=overview` : path, { scroll: false });
   }
 
   return (
     <div className="space-y-5">
-      {scope && (
+      {scope && showHeader && (
         <section
           className="rounded-xl border bg-card p-4"
           aria-label={t("reception.currentReception")}
@@ -101,6 +107,20 @@ export function CheckInWorkspaceClient({
         </section>
       )}
       <SharedGuestQuota weddingId={weddingId} />
+      {scope && can("SEATING_VIEW") && (
+        <div className="flex justify-end">
+          <Button asChild variant="outline" size="sm">
+            <Link
+              href={receptionToolHref(weddingId, "seating", scope.receptionId)}
+              onClick={(event) => {
+                if (!canLeaveReception(t("receptionTools.discardChanges"))) event.preventDefault();
+              }}
+            >
+              {t("receptionTools.sections.seating.open")}
+            </Link>
+          </Button>
+        </div>
+      )}
       {canUseDesk && canViewOverview && (
         <div
           role="tablist"
@@ -134,7 +154,11 @@ export function CheckInWorkspaceClient({
       <div role="tabpanel">
         {currentView === "overview" && canViewOverview ? (
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">
-            <CheckInOverview weddingId={weddingId} receptionId={scope?.receptionId} />
+            <CheckInOverview
+              weddingId={weddingId}
+              receptionId={scope?.receptionId}
+              showHeader={showHeader}
+            />
           </PlanEntitlementGate>
         ) : canUseDesk ? (
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">

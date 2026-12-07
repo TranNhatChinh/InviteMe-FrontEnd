@@ -1,18 +1,15 @@
-import { PermissionGuard } from "@/shared/components/permission-guard";
-import { RsvpPermissionFallback, RsvpReminderCenter } from "@/features/rsvp";
+import { ReceptionToolDetail } from "@/app/_components/reception-tool-workspace";
+import { RsvpReminderCenter } from "@/features/rsvp";
 
 export default async function Page({
   params,
 }: {
   params: Promise<{ weddingId: string; receptionId: string }>;
 }) {
-  const { weddingId } = await params;
+  const { weddingId, receptionId } = await params;
   return (
-    <PermissionGuard
-      permission="RSVP_VIEW"
-      fallback={<RsvpPermissionFallback section="reminders" />}
-    >
-      <RsvpReminderCenter weddingId={weddingId} />
-    </PermissionGuard>
+    <ReceptionToolDetail weddingId={weddingId} receptionId={receptionId} tool="rsvp/reminders">
+      <RsvpReminderCenter key={receptionId} weddingId={weddingId} showHeader={false} />
+    </ReceptionToolDetail>
   );
 }

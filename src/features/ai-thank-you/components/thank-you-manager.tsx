@@ -141,8 +141,10 @@ function findPossibleDuplicateGroups(guests: ThankYouRecipient[]) {
     const root = find(guest.id);
     groups.set(root, [...(groups.get(root) ?? []), guest]);
   }
-  return [...groups.values()].filter((group) =>
-    group.length > 1 && new Set(group.map((guest) => guest.thankYouIdentityId || guest.id)).size > 1,
+  return [...groups.values()].filter(
+    (group) =>
+      group.length > 1 &&
+      new Set(group.map((guest) => guest.thankYouIdentityId || guest.partyId || guest.id)).size > 1,
   );
 }
 
@@ -188,7 +190,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     () => {
       const groups = new Map<string, ThankYouRecipient[]>();
       for (const guest of guests.data ?? []) {
-        const key = guest.thankYouIdentityId || guest.id;
+        const key = guest.thankYouIdentityId || guest.partyId || guest.id;
         groups.set(key, [...(groups.get(key) ?? []), guest]);
       }
       return [...groups.values()].map((group) => {
@@ -349,7 +351,10 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
       setUncertainSend(null);
       setBatchId(result.id);
       setVisibleJobs(50);
-      await client.invalidateQueries({ queryKey: ["thank-you-guests", weddingId] });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["thank-you-guests", weddingId] }),
+        client.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
+      ]);
     },
     onError: (reason) => {
       if (!(reason instanceof ApiError) || reason.code === "network" || reason.status >= 500)

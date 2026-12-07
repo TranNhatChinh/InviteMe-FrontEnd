@@ -30,8 +30,8 @@ import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import { ArrowLeft, PanelLeft, Pencil, Plus, UsersRound, X } from "lucide-react";
 import { BrandLogo } from "@/shared/components/brand-logo";
-// eslint-disable-next-line architecture/boundaries -- The seating header identifies its current reception using the public Wedding API.
-import { listReceptions } from "@/features/weddings";
+import { useReceptionScope } from "@/shared/layout/reception-scope-context";
+import { canLeaveReception } from "@/shared/lib/reception-switch";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
 // eslint-disable-next-line architecture/boundaries -- Seating publication follows the shared Wedding plan entitlement.
@@ -223,28 +223,46 @@ function recipient(g: PlanningGuest) {
   return `${g.honorific ? `${g.honorific.toLocaleLowerCase("vi")} ` : ""}${g.recipientName}`;
 }
 
+const compactSeatingMedia = "(width < 768px)";
+function subscribeToCompactSeating(listener: () => void) {
+  const query = window.matchMedia(compactSeatingMedia);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
 export function PlanningSeating({
   weddingId,
   receptionId,
   headerAction,
+  initialView,
 }: {
   weddingId: string;
   receptionId?: string;
   headerAction?: ReactNode;
+  initialView?: "floor" | "list";
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [view, setView] = useState<"floor" | "list">("floor");
+  const [preferredView, setPreferredView] = useState(initialView);
+  const compact = useSyncExternalStore(
+    subscribeToCompactSeating,
+    () => window.matchMedia(compactSeatingMedia).matches,
+    () => false,
+  );
+  const view = preferredView ?? (compact ? "list" : "floor");
+
+  function selectView(mode: "floor" | "list") {
+    setPreferredView(mode);
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", mode);
+    window.history.replaceState(null, "", url);
+  }
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [objects, setObjects] = useState<SeatingCanvasObject[] | null>(null);
   const canvasDraft = useRef<CanvasLayout | undefined>(undefined);
   const { t } = useTranslation("guestPlanning");
+  const { t: tGuests } = useTranslation("guests", { keyPrefix: "receptionTools" });
   const { api, realtime } = useRuntime();
-  const receptions = useQuery({
-    queryKey: ["receptions", weddingId],
-    queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
-    enabled: Boolean(receptionId),
-  });
-  const receptionType = receptions.data?.find((row) => row.id === receptionId)?.type;
+  const receptionType = useReceptionScope()?.type;
   const { can, scope, isWeddingWide } = usePermission();
   const editable = can("SEATING_EDIT") && can("SEATING_VIEW");
   const canPublishSeating = isWeddingWide("SEATING_EDIT");
@@ -702,9 +720,12 @@ export function PlanningSeating({
   if (planQuery.isPending) return <p role="status">{t("seating.loadingPlan")}</p>;
   if (planQuery.isError || !plan)
     return (
-      <div role="alert">
-        {t("seating.loadFailed")}{" "}
-        <Button onClick={() => void planQuery.refetch()}>{t("retry")}</Button>
+      <div className="space-y-4">
+        <div role="alert">
+          {t("seating.loadFailed")}{" "}
+          <Button onClick={() => void planQuery.refetch()}>{t("retry")}</Button>
+        </div>
+        {headerAction && <div className="flex flex-wrap items-center gap-2">{headerAction}</div>}
       </div>
     );
   const guests = new Map(plan.guests.map((g) => [g.id, g]));
@@ -876,7 +897,7 @@ export function PlanningSeating({
         <section
           data-seating-studio
           data-reception-dirty={Boolean(generationDraft || hasUnsavedCanvasOptions)}
-          data-reception-saving={saving || publishing}
+          data-reception-saving={saving || publishing || dragIds.length > 0}
           className="fixed inset-0 z-30 flex h-dvh flex-col overflow-auto bg-background lg:overflow-hidden [&>*]:shrink-0"
         >
           <header className="relative isolate flex min-h-20 flex-wrap items-center gap-x-5 gap-y-3 overflow-hidden border-b border-primary/15 bg-gradient-to-r from-card via-background to-primary/5 px-4 py-3 sm:px-7">
@@ -884,7 +905,6 @@ export function PlanningSeating({
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-72 bg-[url('/images/hero/botanical-flower.webp')] bg-contain bg-right bg-no-repeat opacity-20"
             />
-            {headerAction}
             <BrandLogo
               size="sm"
               className="hidden border-r border-primary/15 pr-5 sm:inline-flex"
@@ -896,19 +916,13 @@ export function PlanningSeating({
                     ? `/weddings/${weddingId}/receptions/${receptionId}`
                     : `/weddings/${weddingId}/overview`
                 }
-                aria-label={t("studio.exit")}
-                title={t("studio.exit")}
+                aria-label={receptionId ? tGuests("backToReception") : t("studio.exit")}
                 onClick={(event) => {
-                  if (
-                    saving ||
-                    (document.querySelector('[data-reception-dirty="true"]') &&
-                      !window.confirm(t("studio.exitDraft")))
-                  )
-                    event.preventDefault();
+                  if (!canLeaveReception(tGuests("discardChanges"))) event.preventDefault();
                 }}
               >
                 <ArrowLeft aria-hidden="true" className="size-4" />
-                {t("seating.back")}
+                {receptionId ? tGuests("backToReception") : t("seating.back")}
               </Link>
             </Button>
             <div className="min-w-0 border-l border-primary/15 pl-5">
@@ -922,13 +936,35 @@ export function PlanningSeating({
                 </span>
               )}
             </div>
+            {headerAction && (
+              <fieldset
+                disabled={saving || publishing || dragIds.length > 0}
+                className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto"
+              >
+                {headerAction}
+              </fieldset>
+            )}
           </header>
           <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm">
-            <span>
-              {publication.data?.published
-                ? t("seating.visibleToGuests")
-                : t("seating.notPublished")}
-            </span>
+            {publication.isPending ? (
+              <span role="status">{tGuests("seatingPublicationLoading")}</span>
+            ) : publication.isError ? (
+              <>
+                <span role="status">{tGuests("seatingPublicationError")}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void publication.refetch()}
+                >
+                  {tGuests("retry")}
+                </Button>
+              </>
+            ) : (
+              <span>
+                {t(publication.data.published ? "seating.visibleToGuests" : "seating.notPublished")}
+              </span>
+            )}
             {editable && canPublishSeating && publication.data && (
               <Button
                 size="sm"
@@ -1221,7 +1257,7 @@ export function PlanningSeating({
                         type="button"
                         aria-pressed={view === mode}
                         disabled={saving || dragIds.length > 0}
-                        onClick={() => setView(mode)}
+                        onClick={() => selectView(mode)}
                         className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors disabled:opacity-50 ${view === mode ? "bg-white text-stone-950 shadow-sm" : "text-stone-500 hover:text-stone-900"}`}
                       >
                         {t(mode === "floor" ? "studio.floorPlan" : "studio.listView")}

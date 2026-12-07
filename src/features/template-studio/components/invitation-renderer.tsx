@@ -24,12 +24,14 @@ export function InvitationRenderer({
   recipientLabel,
   token,
   music,
+  brandingBadge = false,
 }: {
   document: z.infer<typeof studioDocumentSchema>;
   content: string;
   recipientLabel?: string | null;
   token: string;
   music?: InvitationMusic | null;
+  brandingBadge?: boolean;
 }) {
   const { t } = useTranslation("public");
   const [opened, setOpened] = useState(false);
@@ -103,6 +105,11 @@ export function InvitationRenderer({
             )}
           </WordingPreviewContext>
         </InvitationGuestContext>
+      )}
+      {brandingBadge && (document.kind === "IMPORTED" || !showingCover) && (
+        <footer className="py-3 text-center text-xs text-muted-foreground">
+          {t("invitationBranding")}
+        </footer>
       )}
     </div>
   );

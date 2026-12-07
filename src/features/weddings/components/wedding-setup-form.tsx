@@ -67,6 +67,7 @@ function errorMessage(error: unknown, t: (key: string) => string) {
   if (error.status === 413 || error.backendCode === "WEDDING_COVER_TOO_LARGE")
     return t("errors.coverTooLarge");
   if (error.backendCode === "WEDDING_COVER_UNSUPPORTED") return t("errors.coverUnsupported");
+  if (error.backendCode === "PLAN_LIMIT_REACHED") return t("errors.coverQuotaReached");
   if (error.backendCode === "WEDDING_SLUG_ALREADY_EXISTS") return t("errors.slugTaken");
   if (error.backendCode === "WEDDING_CONCURRENCY_CONFLICT") return t("errors.conflict");
   if (error.backendCode === "WEDDING_ACCESS_DENIED" || error.status === 403)
@@ -201,6 +202,7 @@ export function WeddingSetupForm({
       const result = await uploadWeddingCover(api, target.id, file, target.version);
       const latest = { ...target, coverImageUrl: result.coverImageUrl, version: result.version };
       cache.setQueryData(weddingKeys.detail(target.id), latest);
+      void cache.invalidateQueries({ queryKey: ["wedding-plan", target.id] });
       if (!isEdit) setCreated(latest);
       return latest;
     } catch (error) {
@@ -220,6 +222,7 @@ export function WeddingSetupForm({
     try {
       const result = await deleteWeddingCover(api, setup.data.id, setup.data.version);
       cache.setQueryData(weddingKeys.detail(setup.data.id), { ...setup.data, ...result });
+      void cache.invalidateQueries({ queryKey: ["wedding-plan", setup.data.id] });
     } catch (error) {
       handleError(error);
       throw new Error(errorMessage(error, t));

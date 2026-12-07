@@ -29,6 +29,7 @@ import {
   importReasonLabels,
   importRowStatus,
   importDuplicateContext,
+  type ImportMemberAllocation,
   importSummary,
   importRowChip,
   importReviewTotals,
@@ -380,7 +381,10 @@ export function PlanningImportReview({
   preview: PlanningImportPreview | null;
   actions: ImportActions;
   updates: Record<number, PlanningImportDecision>;
-  onUpdate: (decision: PlanningImportDecision) => Promise<string[]>;
+  onUpdate: (
+    decision: PlanningImportDecision,
+    memberAllocation?: ImportMemberAllocation,
+  ) => Promise<string[]>;
   onUpdateBatch?: (decisions: PlanningImportDecision[]) => Promise<string[]>;
   excluded: ReadonlySet<number>;
   serverErrors: Record<number, string[]>;
@@ -418,11 +422,14 @@ export function PlanningImportReview({
     null,
   );
   const [resolvingDecision, setResolvingDecision] = useState(false);
-  async function resolveDecision(decision: PlanningImportDecision) {
+  async function resolveDecision(
+    decision: PlanningImportDecision,
+    memberAllocation?: ImportMemberAllocation,
+  ) {
     setResolvingDecision(true);
     setAllocationError(null);
     try {
-      const errors = await onUpdate(decision);
+      const errors = await onUpdate(decision, memberAllocation);
       if (errors.length) setAllocationError({ row: decision.rowNumber, message: errors.join(" ") });
       else setResolving((line) => (line === decision.rowNumber ? null : line));
     } catch (error) {
@@ -731,14 +738,17 @@ export function PlanningImportReview({
           const check = previewMap.get(row.line);
           const status = states.get(row.line) ?? "PENDING";
           if (!check) continue;
-          const ctx = importDuplicateContext(check, row);
+          const targetIds = (rowAllocations[row.line] ?? []).map((a) => a.receptionId);
+          const ctx = importDuplicateContext(check, row, targetIds);
           const singleCandidate = ctx.candidates.length === 1 ? ctx.candidates[0]?.match : undefined;
           const isConfident =
             check.status === "NEED_DECISION" &&
             !check.reasons.includes("CONFLICTING_IMPORT_CONTACTS") &&
             Boolean(singleCandidate?.guestId) &&
+            !ctx.ambiguous &&
             (check.reasons.includes("EXACT_DUPLICATE_IN_WEDDING") ||
-              check.reasons.includes("SAME_NAME_AND_CONTACT_CHANGED"));
+              check.reasons.includes("SAME_NAME_AND_CONTACT_CHANGED") ||
+              (ctx.isCrossReceptionInvite && ctx.contactConflict));
 
           if (isConfident && singleCandidate?.guestId) {
             confidentRows.push({
@@ -939,7 +949,8 @@ export function PlanningImportReview({
           const checked = checks.get(row.line);
           const skipped = status === "SKIPPED";
           const duplicate = checked?.status === "NEED_DECISION";
-          const context = checked ? importDuplicateContext(checked, row) : null;
+          const targetIds = (rowAllocations[row.line] ?? []).map((a) => a.receptionId);
+          const context = checked ? importDuplicateContext(checked, row, targetIds) : null;
 
           const errors = [
             ...row.errors,
@@ -1342,7 +1353,8 @@ export function PlanningImportReview({
                           onClick={() => setResolving(resolving === row.line ? null : row.line)}
                           className="h-8 rounded-lg px-3 text-xs font-medium focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
                         >
-                          Xử lý trùng<span className="sr-only"> dòng {row.line}</span>
+                          {context?.isCrossReceptionInvite ? "Mời thêm tiệc này" : "Xử lý trùng"}
+                          <span className="sr-only"> dòng {row.line}</span>
                         </Button>
                       ) : (
                         <Button
@@ -1534,19 +1546,23 @@ export function PlanningImportReview({
                         selectedFields,
                         updateValues,
                         memberUpdates,
+                        memberAllocation,
                       ) =>
-                        void resolveDecision({
-                          rowNumber: row.line,
-                          action: "ALLOCATE_EXISTING",
-                          targetGuestId: targetId,
-                          addMissingMembers,
-                          addMissingMemberRowNumbers,
-                          includeExistingMemberIds,
-                          selectedFields,
-                          updateValues,
-                          memberUpdates,
-                          targetMemberId,
-                        })
+                        void resolveDecision(
+                          {
+                            rowNumber: row.line,
+                            action: "ALLOCATE_EXISTING",
+                            targetGuestId: targetId,
+                            addMissingMembers,
+                            addMissingMemberRowNumbers,
+                            includeExistingMemberIds,
+                            selectedFields,
+                            updateValues,
+                            memberUpdates,
+                            targetMemberId,
+                          },
+                          memberAllocation,
+                        )
                       }
                       onCreate={() =>
                         void resolveDecision({

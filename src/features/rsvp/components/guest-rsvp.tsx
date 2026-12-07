@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -16,7 +15,6 @@ import { RsvpForm } from "./guest-rsvp-form";
 export function GuestRsvp({ token, embedded = false }: { token: string; embedded?: boolean }) {
   const { t } = useTranslation("guests");
   const { api } = useRuntime();
-  const [refreshCount, setRefreshCount] = useState(0);
 
   const hubQuery = useQuery({
     queryKey: ["guest-rsvp-hub", token],
@@ -80,9 +78,6 @@ export function GuestRsvp({ token, embedded = false }: { token: string; embedded
     );
   }
 
-  const versionKey =
-    hub?.receptions.map((r) => r.rsvp.version).join(",") ?? String(fallbackRsvp?.version ?? 0);
-
   return (
     <main
       className={
@@ -117,7 +112,7 @@ export function GuestRsvp({ token, embedded = false }: { token: string; embedded
         </header>
 
         <RsvpForm
-          key={`${token}-${refreshCount}-${versionKey}`}
+          key={token}
           token={token}
           hub={hub}
           fallbackRsvp={fallbackRsvp}
@@ -126,7 +121,6 @@ export function GuestRsvp({ token, embedded = false }: { token: string; embedded
             if (fallbackEnabled) {
               void singleQuery.refetch();
             }
-            setRefreshCount((c) => c + 1);
           }}
         />
       </div>
