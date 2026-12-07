@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -16,6 +16,7 @@ import { EmptyState } from "@/shared/feedback/empty-state";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { LoadingState } from "@/shared/feedback/loading-state";
 import type { Reception } from "@/shared/api/receptions";
+import { canLeaveReception } from "@/shared/lib/reception-switch";
 import { Button } from "@/shared/ui/button";
 import {
   getRsvpDashboard,
@@ -198,6 +199,7 @@ export function RsvpReceptionDetail({
   receptionId: string;
 }) {
   const { t } = useTranslation("guests", { keyPrefix: "hostRsvp.workspace" });
+  const { t: tTools } = useTranslation("guests", { keyPrefix: "receptionTools" });
   const { t: tCohost } = useTranslation("cohost");
   const router = useRouter();
   const { can, isWeddingWide } = usePermission();
@@ -206,6 +208,9 @@ export function RsvpReceptionDetail({
   const canOpenQueue = isWeddingWide("RSVP_VIEW");
   const base = receptionPath(weddingId, receptionId);
   const requestsHref = `${base}/waitlist`;
+  function guardLink(event: MouseEvent) {
+    if (!canLeaveReception(tTools("discardChanges"))) event.preventDefault();
+  }
   const navigation = (
     <nav
       aria-label={t("navigation")}
@@ -224,9 +229,11 @@ export function RsvpReceptionDetail({
               className="min-h-10 w-full rounded-lg border bg-background px-3 sm:w-auto"
               value={current?.id ?? ""}
               onChange={(event) => {
-                if (receptions.options.some((row) => row.id === event.target.value)) {
-                  router.push(responsePath(weddingId, event.target.value));
-                }
+                const nextId = event.target.value;
+                if (nextId === receptionId || !receptions.options.some((row) => row.id === nextId))
+                  return;
+                if (!canLeaveReception(tTools("discardChanges"))) return;
+                router.push(responsePath(weddingId, nextId));
               }}
             >
               {!current && (
@@ -256,16 +263,22 @@ export function RsvpReceptionDetail({
       <div className="flex flex-wrap items-center gap-2">
         {(receptions.options.length > 1 || !can("RSVP_VIEW")) && (
           <Button asChild size="sm" variant="outline">
-            <Link href={overviewPath(weddingId)}>{t("overview")}</Link>
+            <Link href={overviewPath(weddingId)} onClick={guardLink}>
+              {t("overview")}
+            </Link>
           </Button>
         )}
         {canOpenQueue && (
           <>
             <Button asChild size="sm" variant="outline">
-              <Link href={`${base}/rsvp/reminders`}>{t("reminders")}</Link>
+              <Link href={`${base}/rsvp/reminders`} onClick={guardLink}>
+                {t("reminders")}
+              </Link>
             </Button>
             <Button asChild size="sm" variant="outline">
-              <Link href={requestsHref}>{t("requests")}</Link>
+              <Link href={requestsHref} onClick={guardLink}>
+                {t("requests")}
+              </Link>
             </Button>
           </>
         )}

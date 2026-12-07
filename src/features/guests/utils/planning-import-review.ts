@@ -32,17 +32,25 @@ export function importDuplicateContext(
       Boolean(match.guestId) &&
       !!existingReceptions?.length &&
       targetReceptionIds.some((id) => !existingReceptions.some((r) => r.receptionId === id));
+    const isUnallocatedInTarget =
+      Boolean(match.guestId) &&
+      existingReceptions != null &&
+      existingReceptions.length === 0 &&
+      targetReceptionIds.length > 0;
     const source = match.guestId
       ? `${match.recipientName} trong hệ thống`
       : `dòng ${match.sourceRowNumber}: ${match.recipientName} trong file Excel`;
     return {
       match,
       isInAnotherReception,
+      isUnallocatedInTarget,
       message: isInAnotherReception
         ? `${match.recipientName} đã có ở tiệc khác. Chọn Cùng nhóm nếu đây là cùng khách và muốn mời thêm tiệc.`
-        : contacts.length
-          ? `${contacts.join(" và ")} trùng với ${source}.`
-          : `Cùng tên với ${source}; cần xác minh có phải cùng khách.`,
+        : isUnallocatedInTarget
+          ? `${match.recipientName} đã có trong hệ thống nhưng chưa được mời tiệc này. Chọn Cùng nhóm nếu đây là cùng khách và muốn mời vào tiệc.`
+          : contacts.length
+            ? `${contacts.join(" và ")} trùng với ${source}.`
+            : `Cùng tên với ${source}; cần xác minh có phải cùng khách.`,
     };
   });
   const database = check.matches.filter((match) => match.guestId);
@@ -50,7 +58,9 @@ export function importDuplicateContext(
   const target =
     !ambiguous && database.length === 1 && database[0]?.guest ? database[0] : undefined;
   const isCrossReceptionInvite =
-    !ambiguous && candidates.length === 1 && !!candidates[0]?.isInAnotherReception;
+    !ambiguous &&
+    candidates.length === 1 &&
+    Boolean(candidates[0]?.isInAnotherReception || candidates[0]?.isUnallocatedInTarget);
   return {
     candidates,
     ambiguous,
@@ -62,13 +72,15 @@ export function importDuplicateContext(
     ),
     label: ambiguous
       ? "Cần xác minh"
-      : isCrossReceptionInvite
-        ? "Đã có ở tiệc khác"
-        : database.length
-          ? "Trùng khách đã có"
-          : check.matches.length
-            ? "Trùng trong Excel"
-            : "Cần xác minh",
+      : candidates[0]?.isUnallocatedInTarget && isCrossReceptionInvite
+        ? "Chưa mời tiệc này"
+        : isCrossReceptionInvite
+          ? "Đã có ở tiệc khác"
+          : database.length
+            ? "Trùng khách đã có"
+            : check.matches.length
+              ? "Trùng trong Excel"
+              : "Cần xác minh",
   };
 }
 export type ImportRowStatus =

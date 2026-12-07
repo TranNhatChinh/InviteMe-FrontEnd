@@ -44,6 +44,7 @@ import {
 type RsvpHubReception = z.infer<typeof rsvpHubReceptionSchema>;
 import {
   buildInitialWizardState,
+  hasReceptionRsvpChanged,
   newIdentityId,
   matchingMemberIndexes,
   normalizedMemberName,
@@ -129,17 +130,39 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     ? `${hub.honorific ? `${hub.honorific} ` : ""}${hub.recipientName}`.trim()
     : (fallbackRsvp?.recipientName ?? "");
 
-  const allResponded =
-    receptions.length > 0 &&
-    receptions.every((r) => Boolean(r.rsvp.rsvpId || r.rsvp.pendingRequest));
-
   const persistedIdentityIds = useRef(new Set<string>());
   const savedResponses = useRef(new Map<string, Rsvp>());
+  const [savedByInvitation, setSavedByInvitation] = useState<Record<string, Rsvp>>({});
+  const [createdCompanions, setCreatedCompanions] = useState<RsvpHub["knownCompanions"]>([]);
+
+  const effectiveReceptions: RsvpHubReception[] = receptions.map((rec) => {
+    const saved = savedByInvitation[rec.receptionInvitationId];
+    if (!saved) return rec;
+    const isNewer =
+      saved.version > rec.rsvp.version ||
+      (saved.version === rec.rsvp.version &&
+        ((saved.pendingRequest?.id ?? null) !== (rec.rsvp.pendingRequest?.id ?? null) ||
+          (saved.rsvpId ?? null) !== (rec.rsvp.rsvpId ?? null) ||
+          (saved.responseReceivedAt ?? "") >= (rec.rsvp.responseReceivedAt ?? "")));
+    return isNewer ? { ...rec, rsvp: saved } : rec;
+  });
+
+  const allResponded =
+    effectiveReceptions.length > 0 &&
+    effectiveReceptions.every((r) => Boolean(r.rsvp.rsvpId || r.rsvp.pendingRequest));
+
+  const effectiveKnownCompanions = [
+    ...(hub?.knownCompanions ?? []),
+    ...createdCompanions.filter(
+      (created) => !(hub?.knownCompanions ?? []).some((known) => known.guestId === created.guestId),
+    ),
+  ];
+
   const initial = buildInitialWizardState(
-    receptions,
+    effectiveReceptions,
     hub?.leaderFullName ?? hub?.recipientName ?? fallbackRsvp?.recipientName ?? "",
     hub?.leaderGuestId ?? null,
-    hub?.knownCompanions ?? [],
+    effectiveKnownCompanions,
   );
 
   const [editing, setEditing] = useState(!allResponded);
@@ -235,11 +258,34 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     setSaving(true);
     let submittingReception: string | null = null;
     try {
-      const responding = receptions.filter(
+      const editable = effectiveReceptions.filter(
         (rec) => rec.rsvp.phase !== "NOT_OPEN" && rec.rsvp.phase !== "CLOSED",
       );
-      if (!responding.length) {
+      if (!editable.length) {
         setError("Chưa có tiệc mở nhận phản hồi hoặc các tiệc đã kết thúc.");
+        return;
+      }
+      const hasOpenReception = editable.some((rec) => rec.rsvp.phase === "OPEN");
+      const responding = editable.filter(
+        (rec) =>
+          rec.rsvp.phase === "OPEN" ||
+          hasReceptionRsvpChanged(
+            rec.receptionInvitationId,
+            initial.members,
+            initial.decisions[rec.receptionInvitationId],
+            members,
+            decisions[rec.receptionInvitationId],
+            initial.note,
+            note,
+            initial.dietary,
+            dietary,
+            !hasOpenReception,
+          ),
+      );
+      if (!responding.length) {
+        setNotice("Phản hồi hiện tại được giữ nguyên.");
+        setEditing(false);
+        setStep(1);
         return;
       }
       if (responding.some((rec) => decisions[rec.receptionInvitationId]?.includes("PENDING"))) {
@@ -248,11 +294,11 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
       }
       let hasOverLimit = false;
       const knownIds = new Set(
-        receptions.flatMap((r) =>
+        effectiveReceptions.flatMap((r) =>
           r.rsvp.participants.flatMap((p) => (p.guestId ? [p.guestId] : [])),
         ),
       );
-      for (const person of hub?.knownCompanions ?? []) knownIds.add(person.guestId);
+      for (const person of effectiveKnownCompanions) knownIds.add(person.guestId);
       if (hub?.leaderGuestId) knownIds.add(hub.leaderGuestId);
       for (const id of persistedIdentityIds.current) knownIds.add(id);
       const identityIds = new Map<string, string>();
@@ -273,6 +319,18 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         identityIds.set(person.requestId, person.id);
         identityIds.set(person.id, person.id);
         persistedIdentityIds.current.add(person.id);
+      }
+      if (createdMembers.length) {
+        setCreatedCompanions((prev) => [
+          ...prev,
+          ...createdMembers
+            .filter((person) => !prev.some((existing) => existing.guestId === person.id))
+            .map((person) => ({
+              guestId: person.id,
+              fullName: person.fullName,
+              sourceReceptionType: "",
+            })),
+        ]);
       }
       for (const member of members)
         if (member.guestId && knownIds.has(member.guestId))
@@ -326,6 +384,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
             : await createMyHubRsvp(api, token, rec.receptionInvitationId, input);
 
         savedResponses.current.set(rec.receptionInvitationId, result.rsvp);
+        setSavedByInvitation((prev) => ({ ...prev, [rec.receptionInvitationId]: result.rsvp }));
         const received = result.rsvp.response?.attendees ?? [];
         let responseIndex = 0;
         const updatedMembers = workingMembers.map((member, idx) => {
@@ -420,7 +479,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
           </div>
 
           <div className="space-y-3">
-            {receptions.map((rec) => {
+            {effectiveReceptions.map((rec) => {
               const meta = formatReceptionMeta(rec);
               const badgeColor =
                 rec.rsvp.status === "ATTENDING"
@@ -728,7 +787,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
 
               {/* Per-reception cards */}
               <div className="space-y-4">
-                {receptions.map((rec) => {
+                {effectiveReceptions.map((rec) => {
                   const recDecisions = decisions[rec.receptionInvitationId] ?? [];
                   const selectedIndexes = receptionMemberIndexes(members, recDecisions);
                   const availableIndexes = receptionMemberIndexes(

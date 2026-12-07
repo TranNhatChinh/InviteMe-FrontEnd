@@ -249,6 +249,7 @@
   "importedDuplicateWarning": "{{count}} rows may have duplicate names or phone numbers; they were kept as separate guests.",
   "errors": {
     "contactInUse": "This phone number or email is already in use. Check the guest list and add an invitation for the existing party if it’s the same guest.",
+    "contactInUseScoped": "This phone number or email is already in the selected reception list or belongs to another party outside your scope. Check the list or ask the wedding owner for help.",
     "receptionClosed": "This reception has ended. You can no longer add guests to it.",
     "groupRequired": "Select a guest group within your assigned scope.",
     "createForbidden": "You don't have permission to create guests in this wedding.",

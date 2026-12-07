@@ -3,6 +3,7 @@ import test from "node:test";
 import type { RsvpHub } from "../src/features/rsvp/api/rsvp.api";
 import {
   buildInitialWizardState,
+  hasReceptionRsvpChanged,
   matchingMemberIndexes,
   normalizedMemberName,
   receptionMemberIndexes,
@@ -182,4 +183,76 @@ test("duplicate names suggest existing people without merging distinct identitie
   assert.deepEqual(matchingMemberIndexes([saved, draft], 0), []);
   assert.equal(normalizedMemberName("  Nguyễn   An "), "nguyễn an");
   assert.notEqual(normalizedMemberName("Nhi"), normalizedMemberName("Nhí"));
+});
+
+test("locked or expired receptions stay untouched when the guest only edits an open reception", () => {
+  const lockedBride = reception("bride", [["b1", "an", "An", "PRIMARY"]]);
+  lockedBride.rsvp.response = {
+    expectedVersion: 1,
+    decision: "ATTENDING",
+    attendees: [{ participantId: "b1", guestId: "an", fullName: "An", decision: "ATTENDING" }],
+  };
+  const openGroom = reception("groom", [["g1", "an", "An", "PRIMARY"]]);
+  const initial = buildInitialWizardState([lockedBride, openGroom], "An", "an");
+
+  const nextMembers: WizardMember[] = [
+    ...initial.members,
+    {
+      guestId: "draft-lan",
+      fullName: "Lan",
+      isPrimary: false,
+      isPersisted: false,
+      participantIdByGuest: {},
+    },
+  ];
+  const nextDecisions = {
+    bride: [...initial.decisions.bride!, "NOT_REGISTERED" as const],
+    groom: ["ATTENDING" as const, "ATTENDING" as const],
+  };
+
+  assert.equal(
+    hasReceptionRsvpChanged(
+      "bride",
+      initial.members,
+      initial.decisions.bride,
+      nextMembers,
+      nextDecisions.bride,
+      initial.note,
+      "Đi ô tô",
+      initial.dietary,
+      "",
+      false,
+    ),
+    false,
+  );
+  assert.equal(
+    hasReceptionRsvpChanged(
+      "bride",
+      initial.members,
+      initial.decisions.bride,
+      nextMembers,
+      ["DECLINED", "NOT_REGISTERED"],
+      initial.note,
+      "",
+      initial.dietary,
+      "",
+      false,
+    ),
+    true,
+  );
+  assert.equal(
+    hasReceptionRsvpChanged(
+      "bride",
+      initial.members,
+      initial.decisions.bride,
+      initial.members,
+      initial.decisions.bride,
+      "",
+      "Ăn chay",
+      "",
+      "",
+      true,
+    ),
+    true,
+  );
 });

@@ -353,6 +353,21 @@ test("an existing party is marked as cross-reception only when the target lacks 
   };
   assert.equal(importDuplicateContext(check, item!, ["bride"]).label, "Đã có ở tiệc khác");
   assert.equal(importDuplicateContext(check, item!, ["groom"]).label, "Trùng khách đã có");
+  const unallocatedCheck: PlanningImportPreview["rows"][number] = {
+    ...check,
+    matches: [
+      {
+        ...check.matches[0]!,
+        guest: {
+          ...check.matches[0]!.guest!,
+          existingReceptions: [],
+        },
+      },
+    ],
+  };
+  const unallocatedCtx = importDuplicateContext(unallocatedCheck, item!, ["bride"]);
+  assert.equal(unallocatedCtx.isCrossReceptionInvite, true);
+  assert.equal(unallocatedCtx.label, "Chưa mời tiệc này");
   assert.equal(
     importDuplicateContext({ ...check, matchCount: 2 }, item!, ["bride"]).isCrossReceptionInvite,
     false,

@@ -226,7 +226,7 @@ export function PlanningDashboard({
       }
       if (error instanceof ApiError && error.status === 422) {
         if (error.backendCode === "GUEST_CONTACT_IN_USE") {
-          setNotice(t("errors.contactInUse"));
+          setNotice(t(canEditParty ? "errors.contactInUse" : "errors.contactInUseScoped"));
           return;
         }
         if (error.backendCode === "RECEPTION_CLOSED") {
