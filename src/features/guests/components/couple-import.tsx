@@ -54,28 +54,54 @@ const rowMessageKeys: Record<string, string> = {
 const importGuide = [
   [
     "Họ và tên",
-    "Mỗi dòng là một người. Điền cùng Mã nhóm nếu họ nhận chung một lời mời.",
+    "Bắt buộc cho mọi dòng. Mỗi dòng là một người; điền cùng Mã nhóm nếu họ nhận chung một lời mời.",
     "Nguyễn Văn An",
   ],
-  ["Danh xưng", "Không bắt buộc, tối đa 50 ký tự.", "Bác, Cô, Anh, Chị"],
+  [
+    "Danh xưng",
+    "Chỉ áp dụng cho người đại diện / khách riêng lẻ (tối đa 50 ký tự). Thành viên đi cùng bỏ trống.",
+    "Bác, Cô, Anh, Chị",
+  ],
   [
     "Số suất mời",
-    "Nhập từ 1 đến 10 ở dòng người đại diện. Nếu trống, dùng mặc định của tiệc và đủ suất cho người đã chọn.",
+    "Chỉ áp dụng cho người đại diện / khách riêng lẻ (từ 1 đến 10). Thành viên đi cùng bỏ trống; nếu nhập sẽ bị bỏ qua.",
     "Gia đình 4 người nhập 4",
   ],
-  ["Phía khách mời", "Nhà gái, Nhà trai hoặc Chung. Để trống là Chưa xác định.", "Nhà gái"],
+  [
+    "Phía khách mời",
+    "Chỉ áp dụng cho người đại diện / khách riêng lẻ: Nhà gái, Nhà trai hoặc Chung. Thành viên đi cùng bỏ trống.",
+    "Nhà gái",
+  ],
   [
     "Nhóm khách",
-    "Gia đình, VIP (Khách quan trọng), Họ hàng, Bạn bè, Đồng nghiệp, Đối tác, Hàng xóm hoặc Khác. Để trống dùng Khác.",
+    "Chỉ áp dụng cho người đại diện / khách riêng lẻ: Gia đình, VIP, Họ hàng, Bạn bè, Đồng nghiệp, Đối tác, Hàng xóm hoặc Khác.",
     "Họ hàng",
   ],
   [
     "SĐT",
-    "Không bắt buộc. Có 7–15 chữ số; nên để ô dạng văn bản để giữ số 0 đầu.",
+    "Không bắt buộc (áp dụng cho cả người đại diện và thành viên đi cùng). Có 7–15 chữ số; nên để ô dạng văn bản để giữ số 0 đầu.",
     "0912 345 678 hoặc +84912345678",
   ],
-  ["Email", "Không bắt buộc; nếu có phải đúng định dạng, tối đa 254 ký tự.", "an@example.com"],
-  ["Ghi chú", "Không bắt buộc, tối đa 2.000 ký tự.", "Gia đình có trẻ nhỏ"],
+  [
+    "Email",
+    "Không bắt buộc (áp dụng cho cả người đại diện và thành viên đi cùng); đúng định dạng, tối đa 254 ký tự.",
+    "an@example.com",
+  ],
+  [
+    "Ghi chú",
+    "Chỉ áp dụng cho người đại diện / khách riêng lẻ (tối đa 2.000 ký tự). Thành viên đi cùng bỏ trống.",
+    "Gia đình có trẻ nhỏ",
+  ],
+  [
+    "Mã nhóm",
+    "Để trống nếu là khách riêng lẻ. Điền cùng số nguyên dương (1, 2...) để gom thành một nhóm; nhóm chỉ có 1 người mặc định là người đại diện.",
+    "1",
+  ],
+  [
+    "Người đại diện",
+    "Nhóm nhiều người: điền \"Có\" ở 1 người đại diện, để trống ở thành viên đi cùng (chỉ dùng Họ và tên, SĐT, Email, Mã nhóm).",
+    "Có (hoặc để trống)",
+  ],
 ];
 
 export function CoupleImport({
@@ -371,6 +397,10 @@ export function CoupleImport({
   }
   async function choose(file?: File) {
     if (!file) return;
+    if (needsReception) {
+      setError("Vui lòng chọn tiệc mời khách trước khi import.");
+      return;
+    }
     setFailedCheck(null);
     setExcluded(new Set());
     setChecked(null);
@@ -812,7 +842,13 @@ export function CoupleImport({
         <h1 className="font-serif text-3xl sm:text-4xl">Nhập khách mời</h1>
       </header>
       {receptions.length > 0 && (
-        <section className="space-y-3 rounded-2xl border bg-card p-5 sm:p-6">
+        <section
+          className={`space-y-3 rounded-2xl border p-5 sm:p-6 ${
+            needsReception && error
+              ? "border-red-300 bg-red-50/40"
+              : "bg-card"
+          }`}
+        >
           <div>
             <h2 className="text-base font-semibold text-foreground">Chọn tiệc mời khách</h2>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -843,7 +879,10 @@ export function CoupleImport({
                     className="sr-only"
                     disabled={busy}
                     checked={checked}
-                    onChange={() => setDefaultReceptionIds([rec.id])}
+                    onChange={() => {
+                      setDefaultReceptionIds([rec.id]);
+                      setError("");
+                    }}
                   />
                   <CalendarHeart
                     className={`size-4 shrink-0 ${checked ? "text-primary" : "text-muted-foreground"}`}
@@ -923,7 +962,13 @@ export function CoupleImport({
             variant="outline"
             className="mx-auto"
             disabled={busy}
-            onClick={() => input.current?.click()}
+            onClick={() => {
+              if (needsReception) {
+                setError("Vui lòng chọn tiệc mời khách trước khi import.");
+                return;
+              }
+              input.current?.click();
+            }}
           >
             {busy ? t("readingFile") : t("chooseFile")}
           </Button>

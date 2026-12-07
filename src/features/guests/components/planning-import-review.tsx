@@ -431,7 +431,7 @@ export function PlanningImportReview({
           decision.action === "ALLOCATE_EXISTING" &&
           receptions.length > 0 &&
           (rowAllocations[decision.rowNumber] ?? []).length === 0
-            ? "Hãy chọn ít nhất 1 tiệc ở mục 'Mời dự' (bấm Đổi tiệc) trước khi dùng lại nhóm đã có."
+            ? "Chưa có tiệc nào được chọn cho lần nhập này. Hãy quay lại bước chọn tiệc trước khi tiếp tục."
             : error instanceof Error
               ? error.message
               : "Không thể kiểm tra lựa chọn của nhóm.",
@@ -1148,16 +1148,6 @@ export function PlanningImportReview({
                               ) : (
                                 <span className="text-stone-400">Chưa mời tiệc nào</span>
                               )}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEditingReceptionsForRow(isEditingRecs ? null : row.line)
-                                }
-                                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-[#a62b4c] hover:bg-rose-50 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
-                              >
-                                <Pencil className="size-3" />
-                                {isEditingRecs ? "Đóng" : "Đổi tiệc"}
-                              </button>
                             </div>
 
                             {isEditingRecs && (
@@ -1523,8 +1513,12 @@ export function PlanningImportReview({
                       currentDecision={updates[row.line]}
                       onUpdate={() => setUpdating(row)}
                       receptions={receptions}
-                      allocations={rowAllocations[row.line] ?? []}
-                      hasReceptions={!receptions.length || (rowAllocations[row.line] ?? []).length > 0}
+                      allocations={rowAllocs}
+                      onChangeRowAllocation={onChangeRowAllocation}
+                      onChangeMembers={onChangeMembers}
+                      onEdit={onEdit}
+                      onEditGroup={onEditGroup}
+                      hasReceptions={!receptions.length || rowAllocs.length > 0}
                       allocationError={
                         allocationError?.row === row.line ? allocationError.message : undefined
                       }
@@ -1534,6 +1528,10 @@ export function PlanningImportReview({
                         addMissingMembers,
                         targetMemberId,
                         addMissingMemberRowNumbers,
+                        includeExistingMemberIds,
+                        selectedFields,
+                        updateValues,
+                        memberUpdates,
                       ) =>
                         void resolveDecision({
                           rowNumber: row.line,
@@ -1541,6 +1539,10 @@ export function PlanningImportReview({
                           targetGuestId: targetId,
                           addMissingMembers,
                           addMissingMemberRowNumbers,
+                          includeExistingMemberIds,
+                          selectedFields,
+                          updateValues,
+                          memberUpdates,
                           targetMemberId,
                         })
                       }

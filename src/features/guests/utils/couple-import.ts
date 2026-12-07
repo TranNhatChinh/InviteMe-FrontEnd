@@ -222,22 +222,41 @@ function parseCoupleRecords(records: { line: number; cells: string[] }[]): Coupl
   );
 }
 
+const companionIgnoredFields: readonly [number, string][] = [
+  [1, "Danh xưng"],
+  [2, "Số suất mời"],
+  [3, "Phía khách mời"],
+  [4, "Nhóm khách"],
+  [6, "Ghi chú"],
+];
+
 export function groupImportRow(
   line: number,
   groupCode: number | undefined,
   people: ImportPerson[],
   sourceErrors: string[] = [],
 ): CoupleRow {
-  const leaders = people.filter((person) => person.representative);
-  const representative = leaders[0] ?? people[0];
+  const normalizedPeople =
+    groupCode !== undefined && people.length === 1 && !people[0]?.representative
+      ? [{ ...people[0]!, representative: true }]
+      : people;
+  const leaders = normalizedPeople.filter((person) => person.representative);
+  const representative = leaders[0] ?? normalizedPeople[0];
   if (!representative) throw new Error("Nhóm chưa có khách.");
   const [row] = validateCoupleRows([{ line, values: representative.values }]);
   if (!row) throw new Error("Nhóm chưa có khách.");
   const errors = [...row.errors, ...sourceErrors];
   const warnings = [...row.warnings];
-  if (groupCode !== undefined && leaders.length !== 1)
-    errors.push("Chọn đúng một người đại diện cho nhóm.");
-  for (const member of people.filter((person) => person !== representative)) {
+  if (groupCode !== undefined && normalizedPeople.length > 1) {
+    if (leaders.length === 0) {
+      errors.push("Chọn đúng một người đại diện cho nhóm.");
+    } else if (leaders.length > 1) {
+      errors.push(
+        `Có nhiều người được đánh dấu đại diện (${leaders.map((l) => `dòng ${l.line}`).join(", ")}). Chỉ giữ một người đại diện và để trống ở các thành viên còn lại.`,
+      );
+    }
+  }
+  for (const member of normalizedPeople.filter((person) => person !== representative)) {
     const [checked] = validateCoupleRows([
       {
         line: member.line,
@@ -254,15 +273,21 @@ export function groupImportRow(
       },
     ]);
     errors.push(...(checked?.errors.map((error) => `Dòng ${member.line}: ${error}`) ?? []));
-    if ([1, 2, 3, 4, 6].some((index) => member.values[index]))
-      warnings.push(`Dòng ${member.line}: dùng thông tin nhóm và số suất ở dòng người đại diện.`);
+    const ignored = companionIgnoredFields
+      .filter(([index]) => Boolean(member.values[index]?.trim()))
+      .map(([, label]) => label);
+    if (ignored.length > 0) {
+      warnings.push(
+        `Dòng ${member.line}: bỏ qua ${ignored.join(", ")} (chỉ áp dụng cho người đại diện).`,
+      );
+    }
   }
   return {
     ...row,
     errors,
     warnings,
     groupCode,
-    people: groupCode !== undefined ? people : undefined,
+    people: groupCode !== undefined ? normalizedPeople : undefined,
     sourceErrors,
     sourcePerson: groupCode === undefined ? representative : undefined,
   };

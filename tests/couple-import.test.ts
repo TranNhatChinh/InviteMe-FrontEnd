@@ -159,3 +159,56 @@ test("a non-catalog group remains invalid instead of silently becoming OTHER", (
   assert.ok(row?.warnings.length);
   assert.ok(row?.errors.length);
 });
+
+test("companion rows warn once per member when leader-only columns are filled without blocking import", () => {
+  const [singleWithCode, grouped] = parseCoupleCsv(
+    coupleCsv([
+      guestImportHeaders,
+      ["Hùng", "Anh", 1, "Nhà trai", "Bạn bè", "0900111222", "hung@example.com", "Ghi chú riêng", 1, ""],
+      ["An", "Bác", 4, "Nhà trai", "Họ hàng", "0900000001", "an@example.com", "Bàn đầu", 2, "Có"],
+      ["Nhi", "Chị", 2, "Nhà gái", "Bạn bè", "0900000002", "nhi@example.com", "Ăn chay", 2, ""],
+      ["Linh", "", "", "", "", "0900000003", "", "", 2, ""],
+    ]),
+  );
+
+  // Single person with a group code defaults to Leader and keeps all 10 columns without warning.
+  assert.deepEqual(singleWithCode?.errors, []);
+  assert.equal(singleWithCode?.people?.[0]?.representative, true);
+  assert.equal(
+    singleWithCode?.warnings.some((w) => w.includes("bỏ qua")),
+    false,
+  );
+
+  // Multi-person group: Companion (line 4) gets one grouped warning naming all 5 ignored columns;
+  // Party info comes solely from Leader An (expected=4, side=Nhà trai, group=Họ hàng, note=Bàn đầu).
+  assert.deepEqual(grouped?.errors, []);
+  assert.equal(grouped?.expected, 4);
+  assert.equal(grouped?.values[1], "Bác");
+  assert.equal(grouped?.values[3], "Nhà trai");
+  assert.equal(grouped?.values[4], "Họ hàng");
+  assert.equal(grouped?.values[6], "Bàn đầu");
+  const companionWarnings = grouped?.warnings.filter((w) => w.startsWith("Dòng 4:")) ?? [];
+  assert.equal(companionWarnings.length, 1);
+  assert.match(
+    companionWarnings[0] ?? "",
+    /Danh xưng, Số suất mời, Phía khách mời, Nhóm khách, Ghi chú/,
+  );
+  assert.equal(
+    grouped?.warnings.some((w) => w.startsWith("Dòng 5:")),
+    false,
+  );
+});
+
+test("multi-person group requires exactly one representative when missing or duplicated", () => {
+  const [missingLeader, duplicateLeader] = parseCoupleCsv(
+    coupleCsv([
+      guestImportHeaders,
+      ["An", "", 2, "Nhà trai", "", "", "", "", 1, ""],
+      ["Nhi", "", "", "", "", "", "", "", 1, ""],
+      ["Bình", "", 2, "Nhà gái", "", "", "", "", 2, "Có"],
+      ["Mai", "", "", "", "", "", "", "", 2, "Có"],
+    ]),
+  );
+  assert.match(missingLeader?.errors.join(" ") ?? "", /đại diện/i);
+  assert.match(duplicateLeader?.errors.join(" ") ?? "", /nhiều người.*đại diện.*dòng 4.*dòng 5/i);
+});

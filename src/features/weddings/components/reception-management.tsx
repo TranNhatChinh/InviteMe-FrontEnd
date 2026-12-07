@@ -338,15 +338,17 @@ function ReceptionForm({
       const date = (name: string) => (text(name) ? localDateTimeToIso(text(name), timezone) : null);
       const startsAt = date("startsAt"),
         endsAt = row?.endsAt ?? null,
-        rsvpDeadline =
-          text("rsvpDeadline") === isoToLocalDateTime(row?.rsvpDeadline ?? null, timezone) &&
-          row?.usesWeddingRsvpDeadline
-            ? null
-            : date("rsvpDeadline");
+        rsvpDeadline = date("rsvpDeadline");
       if (endsAt && (!startsAt || endsAt <= startsAt))
         throw new Error("Giờ kết thúc phải sau giờ bắt đầu.");
       if (rsvpDeadline && startsAt && rsvpDeadline > startsAt)
         throw new Error("Hạn RSVP phải trước hoặc bằng giờ bắt đầu tiệc.");
+      const rawMaxCapacity = text("maxCapacity");
+      if (!rawMaxCapacity)
+        throw new Error("Vui lòng nhập sức chứa cho tiệc.");
+      const maxCapacity = Number(rawMaxCapacity);
+      if (!Number.isInteger(maxCapacity) || maxCapacity < 1 || maxCapacity > 2147483647)
+        throw new Error("Sức chứa phải là số nguyên dương từ 1 trở lên.");
       save.mutate({
         expectedVersion: row?.version ?? 1,
         startsAt,
@@ -355,7 +357,7 @@ function ReceptionForm({
         timezone,
         venueName: text("venueName") || null,
         venueAddress: text("venueAddress") || null,
-        maxCapacity: text("maxCapacity") ? Number(text("maxCapacity")) : null,
+        maxCapacity,
         defaultPartySlots: Number(text("defaultPartySlots") || 1),
         allowExtraSlotRequests: data.get("allowExtraSlotRequests") === "on",
       });
@@ -403,11 +405,7 @@ function ReceptionForm({
           defaultValue={isoToLocalDateTime(row?.startsAt ?? null, timezone)}
         />
         <DateTimePicker
-          label={
-            row?.usesWeddingRsvpDeadline
-              ? "Hạn xác nhận tham dự (đang dùng hạn chung)"
-              : "Hạn xác nhận tham dự"
-          }
+          label="Hạn xác nhận tham dự"
           name="rsvpDeadline"
           timezone={timezone}
           onValueChange={() => setDirty(true)}
@@ -428,17 +426,21 @@ function ReceptionForm({
           </span>
         </label>
         <label className="space-y-2 text-sm">
-          Sức chứa
+          <span>
+            Sức chứa <span className="text-destructive">*</span>
+          </span>
           <Input
             name="maxCapacity"
             type="number"
             min={1}
             max={2147483647}
             step={1}
+            required
+            placeholder="Ví dụ: 100"
             defaultValue={row?.maxCapacity ?? ""}
           />
           <span className="block text-xs text-muted-foreground">
-            Số người tối đa của tiệc, khác với giới hạn khách của gói dịch vụ.
+            Bắt buộc nhập số người tối đa của tiệc, khác với giới hạn khách của gói dịch vụ.
           </span>
         </label>
         <label className="space-y-2 text-sm">

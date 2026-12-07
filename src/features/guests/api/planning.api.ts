@@ -121,6 +121,18 @@ const updateGuestSnapshot = z.object({
       }),
     )
     .nullish(),
+  memberDetails: z
+    .array(
+      z.object({
+        id: z.string(),
+        fullName: z.string(),
+        isLeader: z.boolean(),
+        invitedReceptionIds: z.array(z.string()),
+        phone: z.string().nullable().optional(),
+        email: z.string().nullable().optional(),
+      }),
+    )
+    .nullish(),
 });
 export const importPreviewSchema = z.object({
   updates: z
@@ -183,6 +195,14 @@ export type PlanningImportDecision = {
   allowSharedContact?: boolean;
   addMissingMembers?: boolean;
   addMissingMemberRowNumbers?: number[];
+  includeExistingMemberIds?: string[];
+  memberUpdates?: {
+    guestId: string;
+    selectedFields: string[];
+    fullName?: string | null;
+    phone?: string | null;
+    email?: string | null;
+  }[];
   updateValues?: ReturnType<typeof importBody>["rows"][number];
 };
 export type PlanningImportReceptionAllocation = {

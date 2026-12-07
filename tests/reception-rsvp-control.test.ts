@@ -91,8 +91,9 @@ test("an already opened reception has editable lock controls and displays the in
   );
   assert.match(html, /Mở nhận phản hồi/);
   assert.match(html, /Khóa — chỉ nhận yêu cầu chờ duyệt/);
-  assert.match(html, /Dùng hạn chung của đám cưới/);
-  assert.match(html, /15\/6\/27/);
+  assert.match(html, /Hạn xác nhận tham dự/);
+  assert.match(html, /2027-06-15T23:59/);
+  assert.doesNotMatch(html, /Dùng hạn chung của đám cưới|Hạn riêng cho tiệc này/);
   assert.doesNotMatch(html, /\sdisabled(?:=""|(?=>|\s))|mm\/dd\/yyyy/);
   assert.doesNotMatch(html, /Hẹn thời điểm/);
 });
