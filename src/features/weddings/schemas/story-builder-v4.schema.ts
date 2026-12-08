@@ -224,7 +224,7 @@ const sharedContentSchema = z.object({
     selectedAccounts: z.array(z.object({ role: z.enum(["groom", "bride"]), accountId: z.string().uuid() }).strict()).max(2)
       .refine(items => new Set(items.map(item => item.role)).size === items.length && new Set(items.map(item => item.accountId)).size === items.length, "Mỗi vai trò và tài khoản chỉ được chọn một lần.").optional(),
     // Returned only by the public projection; never sent when saving a draft.
-    publicAccounts: z.array(z.object({ role: z.enum(["groom", "bride"]), displayLabel: z.string().max(100), bankBin: z.string().max(20), bankName: z.string().max(100), accountName: z.string().max(100), accountNumber: z.string().max(100), label: z.string().max(100).nullable().optional() }).strict()).max(2).optional(),
+    publicAccounts: z.array(z.object({ role: z.enum(["groom", "bride"]), displayLabel: z.string().max(100), bankBin: z.string().max(20), bankName: z.string().max(100), accountName: z.string().max(100), accountNumber: z.string().max(100), label: z.string().max(100).nullable().optional(), reconciliationEnabled: z.boolean().optional() }).strict()).max(2).optional(),
     accountsManaged: z.boolean().optional(),
   }).strict().optional(),
   heroImageUrl: imageUrlSchema.optional(), heroSlides: z.array(imageItemSchema).max(3).optional(), countdownTitle: z.string().max(150).optional(),

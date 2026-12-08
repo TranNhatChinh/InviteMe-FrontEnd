@@ -36,6 +36,23 @@ test("V4 template initialization uses Wedding Setup and migrates only available 
   assert.equal(document.content.events?.[0]?.venueName, "Nhà hàng Hoa");
 });
 
+test("published V4 gift accounts accept reconciliation capability alongside older accounts", () => {
+  const document = createStoryBuilderV4Document(template, setup, {});
+  document.content.gift = {
+    enabled: true,
+    accountsManaged: true,
+    publicAccounts: [
+      { role: "groom", displayLabel: "Chú rể", bankBin: "970422", bankName: "MBBank",
+        accountName: "GROOM", accountNumber: "0000000001", reconciliationEnabled: true },
+      { role: "bride", displayLabel: "Cô dâu", bankBin: "970422", bankName: "MBBank",
+        accountName: "BRIDE", accountNumber: "0000000002" },
+    ],
+  };
+  const parsed = storyBuilderV4DocumentSchema.parse(document);
+  assert.deepEqual(parsed.content.gift?.publicAccounts?.map((account) => account.reconciliationEnabled),
+    [true, undefined]);
+});
+
 test("changing a V4 template preserves pages and compatible content while retaining unmatched sections hidden", () => {
   const current = createStoryBuilderV4Document(template, setup, { content: { groom: { displayName: "Minh" } } });
   const home = current.pages[0]!;

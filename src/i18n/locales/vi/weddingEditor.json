@@ -742,6 +742,8 @@
       "showMoreAnytime": "Khách có thể mở xem thêm bất cứ lúc nào.",
       "showWeddingGift": "Hiển thị thông tin mừng cưới",
       "giftOffHint": "Bạn vẫn có thể cấu hình tài khoản khi section đang tắt. Khách chỉ nhìn thấy sau khi bật công tắc phía trên.",
+      "giftReconciliationLinked": "Đã kết nối SePay. QR đối soát ghi tên người gửi và xác nhận khi giao dịch khớp.",
+      "giftReconciliationManual": "QR chuyển khoản thường. Chủ tiệc kiểm tra giao dịch trong ứng dụng ngân hàng.",
       "recipientAccounts": "Tài khoản nhận quà",
       "chooseOneAccountEach": "Chọn tối đa một tài khoản cho mỗi người. Thông tin được lấy trực tiếp từ phần Quà mừng.",
       "loadingAccounts": "Đang tải tài khoản quà mừng…",
