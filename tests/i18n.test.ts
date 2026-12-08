@@ -70,3 +70,33 @@ test("seating preview translates interface labels while preserving guest-provide
   assert.equal(formatGuestSide("BRIDE", translate), "Bride's side");
   assert.equal(seatingStrategyLabel("affinity", translate), "Keep familiar groups together");
 });
+
+test("audit dictionaries define both English and Vietnamese labels for newly added actions", () => {
+  const required = [
+    "WEDDING_COVER_IMAGE_UPDATED",
+    "WEDDING_COVER_IMAGE_REMOVED",
+    "RECEPTION_CREATED",
+    "RECEPTION_UPDATED",
+    "RSVP_WINDOW_UPDATED",
+    "RECEPTION_DELETION_REQUESTED",
+    "RECEPTION_PURGED",
+    "RECEPTION_PROVIDER_RECONCILED",
+    "PARTY_UPDATED",
+    "PARTY_MEMBER_CREATED",
+    "PARTY_MEMBER_ARCHIVED",
+    "GUEST_RECEPTIONS_UPDATED",
+    "SLOT_REGISTRATION_UPDATED",
+    "INVITATION_PUBLISHED",
+    "RSVP_POLICY_CHANGED",
+    "RSVP_EXTRA_PLACES_ALLOCATED",
+    "SEAT_NEEDS_ATTENTION",
+    "STORY_WISH_DELETED",
+    "STORY_WISH_COMMENT_DELETED",
+    "THANK_YOU_RECIPIENT_PROFILES_LINKED",
+    "AI_THANK_YOU_RUN",
+  ] as const;
+  for (const key of required) {
+    assert.ok(resources.en.audit.actions[key]?.trim(), `Missing EN audit label for ${key}`);
+    assert.ok(resources.vi.audit.actions[key]?.trim(), `Missing VI audit label for ${key}`);
+  }
+});

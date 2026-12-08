@@ -5,6 +5,7 @@ import {
   getRsvpReminderSummary,
   listRsvpReminders,
   previewRsvpReminders,
+  retryRsvpReminder,
   saveRsvpReminderSettings,
   sendRsvpReminders,
 } from "../src/features/rsvp/api/rsvp-reminders.api";
@@ -63,4 +64,13 @@ test("filters reminder history with status, kind, and pagination", async () => {
     requests[0]?.path,
     "/weddings/wedding-1/rsvps/reminders?status=FAILED&kind=MANUAL&page=2&pageSize=25",
   );
+});
+
+test("retries a failed RSVP reminder via the wedding-scoped endpoint", async () => {
+  const { api, requests } = fakeApi();
+
+  await retryRsvpReminder(api, "wedding/1", "rem/1");
+
+  assert.equal(requests[0]?.path, "/weddings/wedding%2F1/rsvps/reminders/rem%2F1/retry");
+  assert.equal(requests[0]?.options.method, "POST");
 });
