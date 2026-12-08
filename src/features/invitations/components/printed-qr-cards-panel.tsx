@@ -327,7 +327,7 @@ export function PrintedQrCardsPanel({
   const selectedReceptionId = selectedReception?.id ?? "";
 
   const receptionDesignQuery = useQuery({
-    queryKey: ["printed-card-reception-design", weddingId, selectedReceptionId],
+    queryKey: ["printed-card-reception-design", weddingId, selectedReceptionId, isPublished],
     queryFn: ({ signal }) => {
       if (!checkReceptionDesign) {
         return Promise.resolve<ReceptionDesignCheckResult>({

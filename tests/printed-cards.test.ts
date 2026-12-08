@@ -978,6 +978,141 @@ test("resolveEffectiveReceptionPublished and reception-scoped PrintedQrCardsPane
   }
 });
 
+test("PrintedQrCardsPanel with checkReceptionDesign refetches reception publication when inline wedding isPublished flips false to true", async () => {
+  const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
+  const groomId = "c0861487-8158-443b-b6e8-9f70a7809952";
+  const runtime = createRuntime();
+
+  try {
+    runtime.queryClient.setQueryData(receptionKeys.list(weddingId), [
+      receptionSchema.parse({
+        id: groomId,
+        weddingId,
+        type: "GROOM",
+        status: "ACTIVE",
+        startsAt: "2026-12-20T11:00:00Z",
+        endsAt: null,
+        timezone: "Asia/Ho_Chi_Minh",
+        venueName: "White Palace",
+        venueAddress: "194 Hoàng Văn Thụ",
+        rsvpDeadline: null,
+        maxCapacity: null,
+        version: 1,
+      }),
+    ]);
+    runtime.queryClient.setQueryData(
+      ["printed-card-targets", weddingId, groomId],
+      [
+        {
+          partyId: "party-1",
+          receptionId: groomId,
+          receptionInvitationId: "inv-1",
+          recipientName: "Nguyễn Văn An",
+          honorific: "Bác",
+          group: "FAMILY",
+          phone: "0901234567",
+          email: null,
+          expectedPeople: 2,
+          invitationSent: false,
+          handDelivered: false,
+          handDeliveredAt: null,
+        },
+      ],
+    );
+
+    let serverWeddingPublished = false;
+    const checkCalls: string[] = [];
+    const checkReceptionDesign = async (receptionId: string) => {
+      checkCalls.push(receptionId);
+      return {
+        status: "DRAFT" as const,
+        hasCustomDraft: false,
+        effectivePublished: serverWeddingPublished,
+      };
+    };
+
+    const renderUnscopedPanel = (isPublished: boolean) =>
+      renderToStaticMarkup(
+        createElement(
+          I18nextProvider,
+          { i18n: createI18nInstance("vi") },
+          createElement(
+            RuntimeContext.Provider,
+            { value: runtime },
+            createElement(
+              QueryClientProvider,
+              { client: runtime.queryClient },
+              createElement(
+                WeddingAccessContext.Provider,
+                {
+                  value: {
+                    weddingId,
+                    isOwner: true,
+                    permissions: ["INVITATION_SEND", "GUEST_VIEW", "GUEST_EDIT"],
+                  },
+                },
+                createElement(
+                  WorkspaceContextProvider,
+                  null,
+                  createElement(PrintedQrCardsPanel, {
+                    weddingId,
+                    isPublished,
+                    checkReceptionDesign,
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+    const settlePendingReceptionDesignQueries = async () => {
+      const queries = runtime.queryClient
+        .getQueryCache()
+        .findAll({ queryKey: ["printed-card-reception-design", weddingId] });
+      for (const query of queries) {
+        if (query.state.status === "pending" || query.isStale()) {
+          await query.fetch();
+        }
+      }
+    };
+
+    // 1. Initial render while wedding-level design is unpublished (isPublished=false)
+    renderUnscopedPanel(false);
+    await settlePendingReceptionDesignQueries();
+    assert.deepEqual(checkCalls, [groomId]);
+
+    const unpublishedHtml = renderUnscopedPanel(false);
+    assert.match(unpublishedHtml, /Vui lòng xuất bản thiết kế thiệp mời/);
+
+    // 2. Owner publishes wedding-level design inline -> isPublished flips to true
+    serverWeddingPublished = true;
+    const transitionalHtml = renderUnscopedPanel(true);
+    // While the fresh reception design query is pending, stale unpublished notice must not stick
+    assert.doesNotMatch(transitionalHtml, /Vui lòng xuất bản thiết kế thiệp mời/);
+
+    await settlePendingReceptionDesignQueries();
+    assert.deepEqual(checkCalls, [groomId, groomId]);
+
+    const publishedHtml = renderUnscopedPanel(true);
+    assert.match(publishedHtml, /Bác Nguyễn Văn An/);
+    assert.doesNotMatch(publishedHtml, /Vui lòng xuất bản thiết kế thiệp mời/);
+
+    // 3. Prefix invalidation ["printed-card-reception-design", weddingId] continues to match 4-part key
+    const activeQuery = runtime.queryClient
+      .getQueryCache()
+      .find({ queryKey: ["printed-card-reception-design", weddingId, groomId, true] });
+    assert.ok(activeQuery);
+    assert.equal(activeQuery.isStale(), false);
+    await runtime.queryClient.invalidateQueries({
+      queryKey: ["printed-card-reception-design", weddingId],
+    });
+    assert.equal(activeQuery.isStale(), true);
+  } finally {
+    runtime.queryClient.clear();
+  }
+});
+
 test("friendlyPrintedCardError maps TOO_MANY_PRINT_CARDS and other backend problem codes", () => {
   const viI18n = createI18nInstance("vi");
   const enI18n = createI18nInstance("en");
