@@ -6,6 +6,7 @@ import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { useRuntime } from "@/core/config/runtime";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
+import { Modal } from "@/shared/ui/modal";
 import { Info, Search, X } from "lucide-react";
 // eslint-disable-next-line architecture/boundaries -- The guest dashboard uses the shared plan quota query.
 import { useWeddingPlan } from "@/features/plans";
@@ -22,11 +23,11 @@ import {
   getParty,
   type WeddingGuestRow,
   getPlanningCapacity,
+  getManualGuestCapacity,
   getPlanningGuest,
   listPlanningGroups,
   updatePlanningGuest,
   sideLabels,
-  type PlanningGuestCreate,
   type PlanningGuestUpdate,
   type PlanningImportCommit,
 } from "../api/planning.api";
@@ -38,7 +39,8 @@ import { receptionLabels } from "@/shared/api/receptions";
 import { useWorkspaceContext } from "@/shared/layout/workspace-context";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { Copy, ExternalLink, Pencil } from "lucide-react";
-import { PlanningGuestCreateForm } from "./planning-guest-create-form";
+import { PlanningGuestCreateForm, type ManualGuestDraft } from "./planning-guest-create-form";
+import manualGuestStyle from "./planning-guest-drawer.module.css";
 import { GuestDetailDrawer } from "./guest-detail-drawer";
 import { listReceptions, receptionKeys } from "@/shared/api/receptions";
 import { useTranslation } from "react-i18next";
@@ -70,7 +72,6 @@ export function PlanningDashboard({
   const { wedding } = useWorkspaceContext();
   const receptionScope = useReceptionScope();
   const receptionId = receptionScope?.receptionId;
-  const [createReceptionId, setCreateReceptionId] = useState("");
   const { access, can, isOwner, isWeddingWide } = usePermission();
   const canEditParty =
     !receptionId &&
@@ -80,6 +81,7 @@ export function PlanningDashboard({
   const cache = useQueryClient();
   const [importing, setImporting] = useState(false);
   const [creatingGuest, setCreatingGuest] = useState(false);
+  const [createError, setCreateError] = useState("");
   const [archivedOnly, setArchivedOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -183,26 +185,19 @@ export function PlanningDashboard({
     enabled: can("GUEST_EDIT"),
   });
   const selectedCreateReception =
-    activeReceptions.find((r) => r.id === (createReceptionId || receptionFilter)) ??
+    activeReceptions.find((r) => r.id === receptionFilter) ??
     (activeReceptions.length === 1 ? activeReceptions[0] : undefined);
-  const capacity = useQuery({
-    queryKey: ["guest-planning", weddingId, "capacity", selectedCreateReception?.id],
-    queryFn: ({ signal }) =>
-      getPlanningCapacity(api, weddingId, signal, selectedCreateReception?.id),
-    enabled: can("GUEST_EDIT") && creatingGuest && Boolean(selectedCreateReception),
+  const manualCapacity = useQuery({
+    queryKey: ["guest-planning", weddingId, "manual-capacity", receptionId],
+    queryFn: ({ signal }) => getManualGuestCapacity(api, weddingId, signal, receptionId),
+    enabled: can("GUEST_EDIT") && creatingGuest,
+    staleTime: 0,
   });
   const createGuest = useMutation({
-    mutationFn: ({
-      input,
-      key,
-      receptionId,
-    }: {
-      input: PlanningGuestCreate;
-      key: string;
-      receptionId: string;
-    }) => createPlanningGuest(api, weddingId, input, key, receptionId),
+    mutationFn: ({ profile, key, receptionId, invitations }: ManualGuestDraft & { key: string }) =>
+      createPlanningGuest(api, weddingId, profile, key, receptionId, invitations),
     onSuccess: async (guest, variables) => {
-      setManagingReceptionId(variables.receptionId);
+      setManagingReceptionId(guest.receptionId ?? variables.receptionId);
       createAttempt.current = null;
       setCreatingGuest(false);
       if (guest.partyId)
@@ -218,23 +213,55 @@ export function PlanningDashboard({
         cache.invalidateQueries({ queryKey: ["guest-planning-groups", weddingId] }),
       ]);
     },
-    onError: (error) => {
-      const quota = sharedGuestQuotaError(error, language);
-      if (quota) {
-        setNotice(quota);
+    onError: (error, variables) => {
+      if (
+        error instanceof ApiError &&
+        (error.backendCode === "RECEPTION_CAPACITY_EXCEEDED" ||
+          error.backendCode === "PLAN_LIMIT_REACHED")
+      ) {
+        const usage = error.entitlement;
+        const target = usage?.receptionId ?? variables.receptionId;
+        const reception = activeReceptions.find((item) => item.id === target);
+        const reason =
+          error.backendCode === "PLAN_LIMIT_REACHED"
+            ? "quota gói dùng chung"
+            : usage?.feature === "weddingCapacity"
+              ? "sức chứa toàn đám cưới"
+              : reception
+                ? `sức chứa riêng của tiệc ${receptionLabels[reception.type]}`
+                : "sức chứa riêng của tiệc";
+        const details =
+          usage?.limit != null
+            ? ` Hiện còn ${Math.max(0, usage.limit - usage.used)} suất, bản nháp cần ${usage.requested} suất.`
+            : "";
+        setCreateError(`Không thể lưu vì vượt ${reason}.${details}`);
+        void manualCapacity.refetch();
         return;
       }
       if (error instanceof ApiError && error.status === 422) {
         if (error.backendCode === "GUEST_CONTACT_IN_USE") {
-          setNotice(t(canEditParty ? "errors.contactInUse" : "errors.contactInUseScoped"));
+          setCreateError(t(canEditParty ? "errors.contactInUse" : "errors.contactInUseScoped"));
           return;
         }
         if (error.backendCode === "RECEPTION_CLOSED") {
-          setNotice(t("errors.receptionClosed"));
+          setCreateError(t("errors.receptionClosed"));
+          void receptionsQuery.refetch();
+          void manualCapacity.refetch();
+          return;
+        }
+        if (error.backendCode === "PARTY_MEMBER_LIMIT_REACHED") {
+          setCreateError("Một nhóm khách tối đa 50 thành viên.");
           return;
         }
       }
-      setNotice(
+      if (
+        error instanceof ApiError &&
+        (error.status === 404 || error.backendCode === "RECEPTION_DELETING")
+      ) {
+        void receptionsQuery.refetch();
+        void manualCapacity.refetch();
+      }
+      setCreateError(
         error instanceof ApiError &&
           error.status === 400 &&
           Object.keys(error.fieldErrors).some((field) => field.toLowerCase() === "groupid")
@@ -370,16 +397,18 @@ export function PlanningDashboard({
       await cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
     },
   });
-  function saveManualGuest(input: PlanningGuestCreate) {
-    const receptionId = selectedCreateReception?.id;
-    if (!receptionId) {
-      setNotice("Hãy tạo tiệc trước khi cấp suất cho nhóm.");
-      return;
-    }
-    const serialized = JSON.stringify({ input, receptionId });
+  function saveManualGuest(draft: ManualGuestDraft) {
+    setCreateError("");
+    const serialized = JSON.stringify(draft);
     if (createAttempt.current?.serialized !== serialized)
       createAttempt.current = { serialized, key: crypto.randomUUID() };
-    createGuest.mutate({ input, key: createAttempt.current.key, receptionId });
+    createGuest.mutate({ ...draft, key: createAttempt.current.key });
+  }
+
+  function closeCreateGuest() {
+    if (createGuest.isPending) return;
+    setCreatingGuest(false);
+    createAttempt.current = null;
   }
   async function save(body: PlanningImportCommit) {
     const serialized = JSON.stringify(body);
@@ -432,10 +461,11 @@ export function PlanningDashboard({
               onClick={() => {
                 createAttempt.current = null;
                 setNotice("");
-                setCreatingGuest((value) => !value);
+                setCreateError("");
+                setCreatingGuest(true);
               }}
             >
-              {creatingGuest ? t("closeForm") : t("addGuest")}
+              {t("addGuest")}
             </Button>
             {canEditParty && (
               <Button
@@ -457,48 +487,51 @@ export function PlanningDashboard({
         </p>
       )}
       {creatingGuest && can("GUEST_EDIT") && (
-        <div className="space-y-3">
+        <Modal
+          open
+          onClose={closeCreateGuest}
+          title={t("addGuest")}
+          eyebrow={t("title")}
+          size="side"
+          className={manualGuestStyle.drawer}
+        >
           {groups.isPending ? (
             <p role="status">{t("loadingGroups")}</p>
           ) : groups.isError ? (
             <p role="alert">{t("groupLoadFailed")}</p>
           ) : !groups.data?.isWeddingWide && groups.data?.items.length === 0 ? (
             <p role="alert">{t("noAssignedGroups")}</p>
+          ) : !receptionsQuery.data && receptionsQuery.isPending ? (
+            <p role="status">Đang tải danh sách tiệc…</p>
+          ) : !receptionsQuery.data ? (
+            <div className="space-y-2">
+              <p role="alert">Chưa tải được danh sách tiệc.</p>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void receptionsQuery.refetch()}
+              >
+                Thử lại
+              </Button>
+            </div>
           ) : (
-            <>
-              <label className="grid max-w-md gap-2 text-sm">
-                Tiệc cấp suất ban đầu
-                <select
-                  className="rounded-xl border bg-card p-3"
-                  disabled={createGuest.isPending || Boolean(receptionId)}
-                  value={selectedCreateReception?.id ?? ""}
-                  onChange={(e) => setCreateReceptionId(e.target.value)}
-                >
-                  <option value="" disabled>
-                    Chọn tiệc
-                  </option>
-                  {activeReceptions.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {receptionLabels[r.type]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <PlanningGuestCreateForm
-                defaultExpectedPeople={selectedCreateReception?.defaultPartySlots ?? 1}
-                groups={groups.data.items}
-                isWeddingWide={groups.data.isWeddingWide}
-                busy={createGuest.isPending || capacity.isPending || capacity.isError}
-                capacityRemaining={capacity.data?.remaining}
-                onCancel={() => {
-                  setCreatingGuest(false);
-                  createAttempt.current = null;
-                }}
-                onSave={saveManualGuest}
-              />
-            </>
+            <PlanningGuestCreateForm
+              groups={groups.data.items}
+              isWeddingWide={groups.data.isWeddingWide}
+              busy={createGuest.isPending}
+              capacity={manualCapacity.data}
+              capacityError={manualCapacity.isError}
+              retryCapacity={() => void manualCapacity.refetch()}
+              saveError={createError}
+              receptions={activeReceptions}
+              defaultReceptionId={selectedCreateReception?.id}
+              fixedReceptionId={receptionId}
+              allowMultiple={canEditParty}
+              onCancel={closeCreateGuest}
+              onSave={saveManualGuest}
+            />
           )}
-        </div>
+        </Modal>
       )}
       {!archivedOnly && activeReceptions.length > 0 && (
         <ReceptionRsvpControl

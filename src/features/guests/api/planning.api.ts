@@ -2,6 +2,10 @@ import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
 import type { CoupleRow } from "../utils/couple-import";
 import { groupKind, groupLabels } from "@/shared/lib/planning-groups";
+import {
+  PARTY_RECEPTION_PLACES_LIMIT,
+  PARTY_RECEPTION_PLACES_MESSAGE,
+} from "../utils/party-limits";
 export { groupLabels };
 
 const group = groupKind.transform((id) => ({ id, name: groupLabels[id] }));
@@ -269,7 +273,7 @@ export function createPlanningGuestCreateSchema(messages: PlanningGuestValidatio
       .number()
       .int()
       .min(1, messages.expectedPeopleMin)
-      .max(10, messages.expectedPeopleMax),
+      .max(PARTY_RECEPTION_PLACES_LIMIT, messages.expectedPeopleMax),
     side: z.enum(["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"]),
     groupId: z
       .string()
@@ -292,7 +296,7 @@ const defaultGuestValidationMessages: PlanningGuestValidationMessages = {
   emailInvalid: "Email không hợp lệ.",
   versionInvalid: "Phiên bản thông tin không hợp lệ.",
   expectedPeopleMin: "Cần có ít nhất một chỗ mời.",
-  expectedPeopleMax: "Số chỗ mời không được vượt quá 10.",
+  expectedPeopleMax: PARTY_RECEPTION_PLACES_MESSAGE,
 };
 
 export const planningGuestUpdateSchema = createPlanningGuestUpdateSchema(
@@ -406,6 +410,30 @@ export function getPlanningCapacity(
   });
 }
 
+const manualGuestCapacitySchema = z.object({
+  weddingRemaining: z.number().int().nullable(),
+  planRemaining: z.number().int().nullable(),
+  receptionRemaining: z.record(z.string(), z.number().int().nullable()),
+});
+
+export type ManualGuestCapacity = z.infer<typeof manualGuestCapacitySchema>;
+export type ManualGuestInvitations = {
+  companions: string[];
+  receptions: { receptionId: string; companionIndexes: number[]; unnamedPlaces: number }[];
+};
+
+export function getManualGuestCapacity(
+  api: ApiClient,
+  id: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(`${path(id, receptionId)}/manual-capacity`, {
+    signal,
+    schema: manualGuestCapacitySchema,
+  });
+}
+
 export function listPlanningGuests(
   api: ApiClient,
   id: string,
@@ -472,6 +500,7 @@ export function createPlanningGuest(
   input: PlanningGuestCreate,
   key: string,
   receptionId?: string,
+  invitations?: ManualGuestInvitations,
 ) {
   return api.request(
     receptionId
@@ -479,9 +508,11 @@ export function createPlanningGuest(
       : `${path(id)}/guests`,
     {
       method: "POST",
-      body: (({ groupId, ...rest }) => ({ ...rest, group: groupId ?? "OTHER" }))(
-        planningGuestCreateSchema.parse(input),
-      ),
+      body: (({ groupId, ...rest }) => ({
+        ...rest,
+        group: groupId ?? "OTHER",
+        ...(invitations ? { invitations } : {}),
+      }))(planningGuestCreateSchema.parse(input)),
       headers: { "Idempotency-Key": key },
       schema: planningGuestSchema,
     },
@@ -542,6 +573,7 @@ export const weddingGuestReceptionStatusSchema = z.object({
     .default("NOT_OPEN"),
   rsvpDeadline: z.string().nullable().optional(),
   unnamedSlots: z.number().default(0),
+  unregisteredSlots: z.number().int().nonnegative().default(0),
   unnamedConfirmed: z.number().default(0),
   version: z.number().default(0),
   lockedSeparately: z.boolean().default(false),

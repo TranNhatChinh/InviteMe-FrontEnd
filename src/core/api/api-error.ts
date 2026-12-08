@@ -27,6 +27,7 @@ export type ApiEntitlement = {
   limit: number | null;
   used: number;
   requested: number;
+  receptionId?: string;
 };
 
 export class ApiError extends Error {
@@ -137,6 +138,9 @@ export function normalizeHttpError(status: number, body: unknown): ApiError {
       limit: body.limit,
       used: body.used,
       requested: body.requested,
+      ...("receptionId" in body && typeof body.receptionId === "string"
+        ? { receptionId: body.receptionId }
+        : {}),
     };
   }
   let capacity: ApiError["capacity"];

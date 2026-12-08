@@ -1,5 +1,5 @@
 "use client";
-import { groupLabels } from "@/shared/lib/planning-groups";
+import { SeatingInsights } from "./seating-insights";
 
 import {
   useEffect,
@@ -468,29 +468,6 @@ export function PlanningSeating({
       setTableSlot(slot);
     }
   }
-  const draftTableGroups = new Map<string, Map<keyof typeof groupLabels, number>>();
-  const draftTableSides = new Map<string, Set<PlanningGuest["side"]>>();
-  if (generationDraft) {
-    const groupsByGuest = new Map(
-      generationDraft.plan.guests.map((guest) => [
-        guest.id,
-        { group: guest.group?.id, side: guest.side },
-      ]),
-    );
-    const groupsByPlace = new Map(
-      generationDraft.plan.places.map((place) => [place.id, groupsByGuest.get(place.guestId)]),
-    );
-    for (const seat of generationDraft.plan.assignments) {
-      const guest = groupsByPlace.get(seat.placeId);
-      const group = guest?.group ?? "OTHER";
-      const sides = draftTableSides.get(seat.tableId) ?? new Set<PlanningGuest["side"]>();
-      sides.add(guest?.side ?? "UNSPECIFIED");
-      draftTableSides.set(seat.tableId, sides);
-      const counts = draftTableGroups.get(seat.tableId) ?? new Map();
-      counts.set(group, (counts.get(group) ?? 0) + 1);
-      draftTableGroups.set(seat.tableId, counts);
-    }
-  }
   const groupNames = new Map(
     (plan?.guests ?? []).flatMap((guest) =>
       guest.group ? [[guest.group.id, guest.group.name] as const] : [],
@@ -736,8 +713,20 @@ export function PlanningSeating({
   const seatsNeedingAttention = plan.places.filter(
     (place) =>
       assignedPlaces.has(place.id) &&
-      ["DECLINED", "MAYBE", "WAITLISTED"].includes(place.person?.attendanceStatus ?? ""),
+      (place.isDeclined ||
+        ["DECLINED", "MAYBE", "WAITLISTED"].includes(place.person?.attendanceStatus ?? "")),
   );
+  function locateInsightTable(id: string) {
+    selectView("floor");
+    setTableId(id);
+    setPlaceId(null);
+    setSeat(null);
+    requestAnimationFrame(() =>
+      document
+        .getElementById("seating-table-" + id)
+        ?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }),
+    );
+  }
   const dragFeedback = seatingDropFeedback(plan, dragIds, dragTarget);
   const placeName = (id: string) => {
     const p = plan.places.find((x) => x.id === id),
@@ -936,6 +925,50 @@ export function PlanningSeating({
                 </span>
               )}
             </div>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {generationDraft && (
+                <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-medium">
+                  Bản nháp
+                </span>
+              )}
+              <SeatingInsights plan={plan} kind="attention" onLocate={locateInsightTable} />
+              {generationDraft && (
+                <>
+                  {planQuery.data?.version !== generationDraft.input.expectedVersion && (
+                    <p role="alert" className="text-sm text-destructive">
+                      {t("generation.stale")}
+                    </p>
+                  )}
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      disabled={saving}
+                      onClick={() => {
+                        setObjects(null);
+                        setGenerationDraft(null);
+                        setSelection([]);
+                        closeDetails();
+                        setTableSlot(null);
+                        setMessage("");
+                        setFailure(false);
+                        collaboration.cancel(false);
+                        abortDrag();
+                      }}
+                    >
+                      {t("generation.discardDraft")}
+                    </Button>
+                    <Button
+                      disabled={
+                        saving || planQuery.data?.version !== generationDraft.input.expectedVersion
+                      }
+                      onClick={() => void saveGenerationDraft()}
+                    >
+                      {saving ? t("generation.applying") : t("generation.saveDraft")}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
             {headerAction && (
               <fieldset
                 disabled={saving || publishing || dragIds.length > 0}
@@ -1023,14 +1056,6 @@ export function PlanningSeating({
               </span>
             )}
           </div>
-          {seatsNeedingAttention.length > 0 && (
-            <p
-              role="status"
-              className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-            >
-              {t("seating.attention", { count: seatsNeedingAttention.length })}
-            </p>
-          )}
           {status !== "connected" && (
             <p role="status" className="text-sm text-amber-800">
               {t("seating.reconnecting")}
@@ -1061,82 +1086,6 @@ export function PlanningSeating({
             >
               {activeMessage}
             </p>
-          )}
-          {generationDraft && (
-            <div
-              role="status"
-              className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950"
-            >
-              <div>
-                <p className="font-semibold">{t("generation.draftTitle")}</p>
-                <p className="text-sm">{t("generation.draftDescription")}</p>
-                <p className="mt-2 text-sm font-medium">{t("generation.positionPriority")}</p>
-                <p className="text-sm">
-                  {plan.positionPriority?.map((group) => groupLabels[group]).join(" → ")}
-                </p>
-                <details className="mt-2 text-sm">
-                  <summary className="cursor-pointer">{t("generation.tableBreakdown")}</summary>
-                  <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto">
-                    {plan.tables.map((table) => {
-                      const groups = [...(draftTableGroups.get(table.id) ?? [])];
-                      const sides = [...(draftTableSides.get(table.id) ?? [])];
-                      const seats = groups.reduce((total, [, count]) => total + count, 0);
-                      return (
-                        <li key={table.id}>
-                          <strong>{table.name}</strong> · {seats}/{table.capacity}
-                          {sides.length > 0 && (
-                            <>
-                              {" "}
-                              · {sides.map((side) => t(`seating.queue.side.${side}`)).join(", ")}
-                            </>
-                          )}
-                          {groups.length > 1 && <> · {t("generation.mixedGroups")}</>}
-                          {groups.length > 0 && (
-                            <>
-                              {" "}
-                              ·{" "}
-                              {groups
-                                .map(([group, count]) => `${groupLabels[group]} (${count})`)
-                                .join(", ")}
-                            </>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </details>
-                {planQuery.data?.version !== generationDraft.input.expectedVersion && (
-                  <p className="text-sm text-red-800">{t("generation.stale")}</p>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  disabled={saving}
-                  onClick={() => {
-                    setObjects(null);
-                    setGenerationDraft(null);
-                    setSelection([]);
-                    closeDetails();
-                    setTableSlot(null);
-                    setMessage("");
-                    setFailure(false);
-                    collaboration.cancel(false);
-                    abortDrag();
-                  }}
-                >
-                  {t("generation.discardDraft")}
-                </Button>
-                <Button
-                  disabled={
-                    saving || planQuery.data?.version !== generationDraft.input.expectedVersion
-                  }
-                  onClick={() => void saveGenerationDraft()}
-                >
-                  {saving ? t("generation.applying") : t("generation.saveDraft")}
-                </Button>
-              </div>
-            </div>
           )}
           <div
             className={`flex min-h-[20rem] flex-1 flex-col overflow-hidden border-t bg-card lg:grid lg:min-h-0 ${sidebarOpen ? "lg:grid-cols-[350px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)]"}`}
@@ -1246,6 +1195,7 @@ export function PlanningSeating({
                   )}
                 </div>
                 <div className="flex flex-wrap gap-2">
+                  <SeatingInsights plan={plan} kind="tools" onLocate={locateInsightTable} />
                   <div
                     role="group"
                     aria-label={t("studio.viewMode")}
@@ -1304,6 +1254,8 @@ export function PlanningSeating({
                         onApply={applyArrangement}
                         saveError={failure ? message : undefined}
                         receptionId={receptionId}
+                        objects={roomObjects}
+                        getCanvasLayout={() => canvasDraft.current}
                       />
                     )}
                   {editable && tableSlot && (

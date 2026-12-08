@@ -32,6 +32,10 @@ import {
 } from "../utils/party-lifecycle";
 import { PartyMemberForm } from "./party-member-form";
 import { GuestRuleDialog, type GuestRuleNotice } from "./guest-rule-dialog";
+import {
+  PARTY_RECEPTION_PLACES_LIMIT,
+  PARTY_RECEPTION_PLACES_MESSAGE,
+} from "../utils/party-limits";
 function profileOf(row: WeddingGuestRow): Omit<PartyUpdate, "expectedVersion"> {
   return {
     recipientName: row.recipientName,
@@ -89,6 +93,10 @@ export function PartyManagementDrawer({
     JSON.stringify(profile) !== JSON.stringify(profileOf(base)) ||
     JSON.stringify(counts) !== JSON.stringify(countsOf(base));
   const info = guest.receptions.find((r) => r.receptionId === selectedReception);
+  const atMemberAllocationLimit =
+    info !== undefined &&
+    info.expectedPeople >= PARTY_RECEPTION_PLACES_LIMIT &&
+    info.unregisteredSlots === 0;
   const rec = receptions.find((r) => r.id === selectedReception);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -141,6 +149,7 @@ export function PartyManagementDrawer({
       if (versionConflict) message = "Dữ liệu đã thay đổi. Hãy tải lại thông tin trước khi lưu.";
       if (code === "RECEPTION_CLOSED")
         message = "Tiệc đã kết thúc hoặc đang được xóa nên không thể đổi số suất.";
+      if (code === "PARTY_SIZE_LIMIT") message = PARTY_RECEPTION_PLACES_MESSAGE;
       setError(message);
       explain(
         versionConflict ? "Dữ liệu đã thay đổi" : "Không thể thực hiện thao tác",
@@ -204,8 +213,12 @@ export function PartyManagementDrawer({
   }
   function countChanged(id: string, next: number) {
     if (!editable()) return;
-    if (!Number.isInteger(next) || next < 0 || next > 500) return;
     const previous = base.receptions.find((r) => r.receptionId === id)?.expectedPeople ?? 0;
+    if (!Number.isInteger(next) || next < 0) return;
+    if (next > Math.max(PARTY_RECEPTION_PLACES_LIMIT, previous)) {
+      setError(PARTY_RECEPTION_PLACES_MESSAGE);
+      return;
+    }
     const current = guest.receptions.find((r) => r.receptionId === id);
     const reason = allocationEditReason(current?.phase ?? "NOT_INVITED", previous, next);
     if (reason) {
@@ -213,6 +226,7 @@ export function PartyManagementDrawer({
       return;
     }
     setCounts((prev) => ({ ...prev, [id]: next }));
+    setError("");
   }
   const fieldClass = "w-full rounded-xl border bg-background px-3 py-2 text-sm";
   return (
@@ -485,6 +499,9 @@ export function PartyManagementDrawer({
             {receptions.map((reception) => {
               const current = guest.receptions.find((r) => r.receptionId === reception.id);
               const value = counts[reception.id] ?? 0;
+              const stored =
+                base.receptions.find((r) => r.receptionId === reception.id)?.expectedPeople ?? 0;
+              const max = Math.max(PARTY_RECEPTION_PLACES_LIMIT, stored);
               return (
                 <div
                   key={reception.id}
@@ -497,6 +514,11 @@ export function PartyManagementDrawer({
                     >
                       {phaseLabels[current?.phase ?? "NOT_INVITED"]}
                     </p>
+                    {stored > PARTY_RECEPTION_PLACES_LIMIT && (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Suất đã cấp vượt trần mới. Có thể giảm số suất.
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-1">
                     <Button
@@ -510,7 +532,7 @@ export function PartyManagementDrawer({
                     <input
                       type="number"
                       min={0}
-                      max={500}
+                      max={max}
                       aria-label={`Số suất ${receptionLabels[reception.type]}`}
                       value={value}
                       readOnly={!canEdit || busy}
@@ -519,7 +541,7 @@ export function PartyManagementDrawer({
                     />
                     <Button
                       variant="ghost"
-                      disabled={busy || !canEdit}
+                      disabled={busy || !canEdit || value >= max}
                       aria-label={`Tăng suất ${receptionLabels[reception.type]}`}
                       onClick={() =>
                         countChanged(
@@ -539,6 +561,7 @@ export function PartyManagementDrawer({
               đại diện nếu tham dự. Chỉ thu hồi suất chưa đăng ký sử dụng, chưa xếp bàn và chưa
               check-in.
             </p>
+            <p className="text-xs text-muted-foreground">{PARTY_RECEPTION_PLACES_MESSAGE}</p>
             <Button
               hidden={!canEdit}
               disabled={busy}
@@ -636,6 +659,11 @@ export function PartyManagementDrawer({
                 </Button>
               </details>
             )}
+            {atMemberAllocationLimit && (
+              <p className="text-xs text-muted-foreground">
+                {PARTY_RECEPTION_PLACES_MESSAGE} Hãy bỏ chọn một người để dùng lại suất hiện có.
+              </p>
+            )}
             {guest.members.map((member) => (
               <div
                 key={member.key}
@@ -683,7 +711,15 @@ export function PartyManagementDrawer({
                   }}
                 >
                   {Object.entries(attendanceLabels).map(([id, label]) => (
-                    <option key={id} value={id}>
+                    <option
+                      key={id}
+                      value={id}
+                      disabled={
+                        id !== "NOT_SELECTED" &&
+                        atMemberAllocationLimit &&
+                        !member.statusByReception[selectedReception]
+                      }
+                    >
                       {label}
                     </option>
                   ))}

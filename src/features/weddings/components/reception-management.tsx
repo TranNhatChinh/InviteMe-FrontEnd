@@ -10,11 +10,9 @@ import {
   Pencil,
   Plus,
   Info,
-  HeartHandshake,
-  Flower2,
-  Wine,
   ArrowLeft,
 } from "lucide-react";
+import { ReceptionIllustration } from "@/shared/components/reception-illustration";
 import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control";
 import { ReceptionDeletionPanel } from "./reception-deletion-panel";
 import { useEffect, useState, type FormEvent } from "react";
@@ -124,17 +122,13 @@ export function ReceptionManagement({
           <div className="grid gap-4 sm:grid-cols-3">
             {receptionTypes.map((type) => {
               const reception = list.data.find((item) => item.type === type);
-              const Icon = type === "GROOM" ? HeartHandshake : type === "BRIDE" ? Flower2 : Wine;
               return (
                 <div
                   key={type}
                   className="flex flex-col items-center rounded-3xl border border-primary/15 bg-card/80 px-6 py-8 text-center shadow-sm"
                 >
-                  <div
-                    aria-hidden="true"
-                    className="mb-5 grid h-36 w-44 place-items-center rounded-t-full bg-gradient-to-br from-primary/10 via-amber-50 to-primary/5"
-                  >
-                    <Icon className="size-20 text-primary/65" strokeWidth={0.8} />
+                  <div className="mb-5">
+                    <ReceptionIllustration type={type} />
                   </div>
                   <h2 className="font-display text-3xl font-semibold">{receptionLabels[type]}</h2>
                   <span

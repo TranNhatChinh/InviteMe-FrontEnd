@@ -766,12 +766,17 @@
     "deleteDescription": "Bàn sẽ bị xóa khỏi sơ đồ. Khách đang ngồi tại bàn sẽ trở về danh sách chờ xếp."
   },
   "arrangement": {
-    "title": "Gợi ý sắp xếp",
-    "policy": "Xếp khách chưa có chỗ vào bàn hiện có, giữ nguyên ghế đã xếp và giữ người cùng lời mời ngồi chung khi đủ chỗ.",
+    "title": "Gợi ý xếp bàn",
+    "policy": "Giữ nguyên ghế còn hiệu lực, đề xuất giải phóng ghế của khách đã từ chối và xếp khách vào các bàn hiện có.",
     "loading": "Đang tính phương án…",
     "stale": "Dữ liệu đã thay đổi. Tính lại gợi ý trước khi áp dụng.",
     "failed": "Không thể tính phương án. Hãy thử lại.",
-    "summary": "Xếp thêm {{added}} suất · giữ nguyên {{preserved}} suất · còn {{remaining}} suất chưa xếp",
+    "summary": "Giữ nguyên {{preserved}} suất · giải phóng {{released}} ghế · xếp mới {{added}} suất · còn {{remaining}} suất chưa xếp",
+    "changedSeats": "Ghế có thay đổi",
+    "seatChangeLabel": "{{table}} · Ghế {{seat}}",
+    "releaseGuest": "Giải phóng · {{name}}",
+    "assignGuest": "Xếp mới · {{name}}",
+    "unnamed": "Suất chưa có tên",
     "notSaved": "Đây là bản xem trước, chưa thay đổi sơ đồ.",
     "unassigned": "Lời mời chưa xếp được",
     "noChanges": "Chưa xếp thêm được suất nào. Kiểm tra vị trí bàn hoặc thêm bàn đủ chỗ.",
@@ -786,8 +791,8 @@
     },
     "issues": {
       "PARTY_ALREADY_SPLIT": "Lời mời đã được tách qua nhiều bàn; giữ nguyên phần đã xếp, cần xử lý thủ công.",
-      "NO_TABLE_FITS": "Chưa có bàn đã đặt vị trí nào đủ chỗ cho cả lời mời. Kiểm tra vị trí hoặc thêm bàn."
+      "NO_TABLE_FITS": "Chưa có bàn phù hợp còn đủ chỗ cho cả lời mời."
     },
-    "allSeated": "Tất cả suất khách đã có chỗ. Không cần áp dụng thêm."
+    "allSeated": "Sơ đồ bàn đã được cập nhật đầy đủ. Không có thay đổi cần thực hiện."
   }
 }

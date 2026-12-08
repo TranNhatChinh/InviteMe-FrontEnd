@@ -80,6 +80,8 @@ export const seatingPlanSchema = z.object({
       id: z.string(),
       guestId: z.string(),
       position: z.number(),
+      isDeclined: z.boolean().optional(),
+      isCheckedIn: z.boolean().optional(),
       person: z
         .object({
           id: z.string(),
@@ -130,9 +132,13 @@ export type SeatingChange =
   | { action: "MOVE_PLACES"; placeIds: string[]; tableId: string | null; seatNumber?: number };
 
 export const seatingKey = (id: string, receptionId?: string) =>
-  receptionId ? (["planning-seating", id, receptionId] as const) : (["planning-seating", id] as const);
+  receptionId
+    ? (["planning-seating", id, receptionId] as const)
+    : (["planning-seating", id] as const);
 export const seatingPublicationKey = (id: string, receptionId?: string) =>
-  receptionId ? (["seating-publication", id, receptionId] as const) : (["seating-publication", id] as const);
+  receptionId
+    ? (["seating-publication", id, receptionId] as const)
+    : (["seating-publication", id] as const);
 export const seatingPublicationSchema = z.object({
   published: z.boolean(),
   publishedAt: z.string().nullable(),
@@ -142,14 +148,18 @@ const path = (id: string, receptionId?: string) =>
   receptionId
     ? `/weddings/${encodeURIComponent(id)}/receptions/${encodeURIComponent(receptionId)}/guest-planning/seating-plan`
     : `/weddings/${encodeURIComponent(id)}/guest-planning/seating-plan`;
-const publicationPath = (id: string, receptionId?: string) => `${path(id, receptionId)}/publication`;
+const publicationPath = (id: string, receptionId?: string) =>
+  `${path(id, receptionId)}/publication`;
 export function getSeatingPublication(
   api: ApiClient,
   id: string,
   signal?: AbortSignal,
   receptionId?: string,
 ) {
-  return api.request(publicationPath(id, receptionId), { signal, schema: seatingPublicationSchema });
+  return api.request(publicationPath(id, receptionId), {
+    signal,
+    schema: seatingPublicationSchema,
+  });
 }
 export function setSeatingPublication(
   api: ApiClient,
@@ -284,6 +294,7 @@ export const seatingArrangementSchema = z.object({
   sourceFingerprint: z.string(),
   algorithmVersion: z.string(),
   assignments: seatingPlanSchema.shape.assignments,
+  releasedAssignments: seatingPlanSchema.shape.assignments.default([]),
   newlyAssignedCount: z.number().int(),
   preservedCount: z.number().int(),
   unassigned: z.array(
