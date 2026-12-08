@@ -419,7 +419,6 @@
     "noReceptionsTitle": "Chưa có buổi tiệc đang hoạt động",
     "noReceptionsDescription": "Hãy tạo buổi tiệc trong phần Cài đặt đám cưới trước khi xuất phiếu thiệp kèm QR.",
     "receptionSelectorLabel": "Chọn buổi tiệc",
-    "currentReceptionLabel": "Buổi tiệc áp dụng",
     "receptionTypes": {
       "GROOM": "Tiệc nhà trai",
       "BRIDE": "Tiệc nhà gái",
@@ -427,6 +426,7 @@
       "UNCLASSIFIED": "Tiệc cưới"
     },
     "missingScheduleNotice": "Buổi tiệc này chưa cập nhật đầy đủ thời gian hoặc địa điểm. Phiếu xuất ra sẽ hiển thị dòng thông báo tạm cho đến khi bạn bổ sung.",
+    "openReceptionSettings": "Mở cài đặt buổi tiệc",
     "unpublishedNotice": "Vui lòng xuất bản thiết kế thiệp mời ở khung phía trên trước khi tải phiếu thiệp kèm QR, để khách quét mã QR mở được trang thiệp chính thức.",
     "previewEyebrow": "Xem trước bố cục phiếu in (1200 × 840 px)",
     "previewSampleHint": "Đang hiển thị mẫu minh họa · Chọn khách bên dưới để xem tên trên phiếu",

@@ -419,7 +419,6 @@
     "noReceptionsTitle": "No active receptions yet",
     "noReceptionsDescription": "Create an active reception in Wedding Setup before exporting printed QR cards.",
     "receptionSelectorLabel": "Select reception",
-    "currentReceptionLabel": "Active reception",
     "receptionTypes": {
       "GROOM": "Groom's reception",
       "BRIDE": "Bride's reception",
@@ -427,6 +426,7 @@
       "UNCLASSIFIED": "Wedding reception"
     },
     "missingScheduleNotice": "This reception does not have its date/time or venue set yet. Exported cards will show a placeholder until you update the reception details.",
+    "openReceptionSettings": "Open reception settings",
     "unpublishedNotice": "Publish your invitation design above before exporting printed QR cards so scanned QR codes open the live invitation.",
     "previewEyebrow": "Printed card layout preview (1200 × 840 px)",
     "previewSampleHint": "Showing sample guest · Select a guest below to preview their card",

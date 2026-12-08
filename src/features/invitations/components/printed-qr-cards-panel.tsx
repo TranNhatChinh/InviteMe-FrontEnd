@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -72,12 +73,16 @@ type ReceptionSummary = {
 export type ReceptionDesignCheckResult = {
   status: "DRAFT" | "PUBLISHED";
   hasCustomDraft: boolean;
+  effectivePublished?: boolean;
 };
 
 export function resolveEffectiveReceptionPublished(
   receptionDesign: ReceptionDesignCheckResult | null | undefined,
   isWeddingPublished: boolean,
 ): boolean {
+  if (typeof receptionDesign?.effectivePublished === "boolean") {
+    return receptionDesign.effectivePublished;
+  }
   if (!receptionDesign) return isWeddingPublished;
   return (
     receptionDesign.status === "PUBLISHED" ||
@@ -433,15 +438,13 @@ export function PrintedQrCardsPanel({
   const previewModel = useMemo<PrintedCardDisplayModel | null>(() => {
     if (!selectedReception) return null;
     const weddingTitle = wedding?.id === weddingId ? wedding.name : "";
-    const normalizedType =
-      selectedReception.type === "UNCLASSIFIED" ? "JOINT" : selectedReception.type;
 
     return formatPrintedCardModel(
       {
         weddingId,
         weddingTitle,
         receptionId: selectedReception.id,
-        receptionType: normalizedType,
+        receptionType: selectedReception.type,
         startsAt: selectedReception.startsAt,
         endsAt: selectedReception.endsAt,
         timezone: selectedReception.timezone || "Asia/Ho_Chi_Minh",
@@ -593,9 +596,6 @@ export function PrintedQrCardsPanel({
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["invitation-design", weddingId] }),
           queryClient.invalidateQueries({
-            queryKey: ["invitation-design-wedding-root", weddingId],
-          }),
-          queryClient.invalidateQueries({
             queryKey: ["printed-card-reception-design", weddingId, selectedReception.id],
           }),
         ]);
@@ -722,7 +722,17 @@ export function PrintedQrCardsPanel({
               className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm text-amber-900"
             >
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
-              <p>{t("printedCards.missingScheduleNotice")}</p>
+              <div className="flex flex-1 flex-wrap items-center justify-between gap-2">
+                <p>{t("printedCards.missingScheduleNotice")}</p>
+                {selectedReceptionId && (
+                  <Link
+                    href={`/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(selectedReceptionId)}`}
+                    className="font-semibold text-amber-900 underline underline-offset-4 hover:text-amber-950"
+                  >
+                    {t("printedCards.openReceptionSettings")}
+                  </Link>
+                )}
+              </div>
             </div>
           )}
 

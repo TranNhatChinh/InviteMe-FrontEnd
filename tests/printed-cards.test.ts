@@ -288,6 +288,19 @@ test("formatPrintedCardModel formats complete Vietnamese and English models dete
   const jointEn = formatPrintedCardModel({ ...batch, receptionType: "JOINT" }, card, "en");
   assert.equal(jointVi.receptionLabel, "Tiệc chung");
   assert.equal(jointEn.receptionLabel, "Wedding reception");
+
+  const unclassifiedVi = formatPrintedCardModel(
+    { ...batch, receptionType: "UNCLASSIFIED" },
+    card,
+    "vi",
+  );
+  const unclassifiedEn = formatPrintedCardModel(
+    { ...batch, receptionType: "UNCLASSIFIED" },
+    card,
+    "en",
+  );
+  assert.equal(unclassifiedVi.receptionLabel, "Tiệc cưới");
+  assert.equal(unclassifiedEn.receptionLabel, "Wedding reception");
 });
 
 test("formatPrintedCardModel handles null honorific, null startsAt, null venue, and invalid timezone cleanly", () => {
@@ -582,6 +595,12 @@ test("exportPrintedInvitationCards and setInvitationHandDelivery enforce schemas
   assert.equal(batch.cards.length, 1);
   assert.equal(batch.cards[0]?.recipientName, "Nguyễn Văn An");
   assert.ok(printedInvitationCardBatchSchema.safeParse(batch).success);
+  assert.ok(
+    printedInvitationCardBatchSchema.safeParse({
+      ...batch,
+      receptionType: "UNCLASSIFIED",
+    }).success,
+  );
 
   const handResult = await setInvitationHandDelivery(api, "wedding/1", "rec/1", {
     guestIds: ["guest-1", "guest-2"],
@@ -795,6 +814,13 @@ test("PrintedQrCardsPanel renders multi-reception selector, card preview, unpubl
     assert.match(html, /Tiệc nhà trai/);
     assert.match(html, /Tiệc nhà gái/);
     assert.match(html, /chưa cập nhật đầy đủ thời gian hoặc địa điểm/);
+    assert.match(html, /Mở cài đặt buổi tiệc/);
+    assert.match(
+      html,
+      new RegExp(
+        `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(groomId)}`,
+      ),
+    );
     assert.match(html, /Vui lòng xuất bản thiết kế thiệp mời/);
     assert.match(html, /Bác Nguyễn Văn An/);
     assert.match(html, /Đã gửi online/);
@@ -806,6 +832,30 @@ test("PrintedQrCardsPanel renders multi-reception selector, card preview, unpubl
 });
 
 test("resolveEffectiveReceptionPublished and reception-scoped PrintedQrCardsPanel honor inherited wedding publication vs custom reception draft", () => {
+  // Explicit backend effectivePublished takes precedence without needing root wedding design access
+  assert.equal(
+    resolveEffectiveReceptionPublished(
+      { status: "DRAFT", hasCustomDraft: false, effectivePublished: true },
+      false,
+    ),
+    true,
+  );
+  assert.equal(
+    resolveEffectiveReceptionPublished(
+      { status: "DRAFT", hasCustomDraft: true, effectivePublished: false },
+      true,
+    ),
+    false,
+  );
+  assert.equal(
+    resolveEffectiveReceptionPublished(
+      { status: "PUBLISHED", hasCustomDraft: true, effectivePublished: false },
+      true,
+    ),
+    false,
+  );
+
+  // Fallback when effectivePublished is omitted
   assert.equal(
     resolveEffectiveReceptionPublished({ status: "DRAFT", hasCustomDraft: false }, true),
     true,

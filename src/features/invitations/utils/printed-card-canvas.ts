@@ -19,13 +19,13 @@ export type PrintedCardDisplayModel = {
   qrCaption: string;
 };
 
-const RECEPTION_TYPE_LABELS: Record<
-  PrintedInvitationCardBatch["receptionType"],
-  { vi: string; en: string }
-> = {
+export type PrintedCardReceptionType = PrintedInvitationCardBatch["receptionType"];
+
+export const RECEPTION_TYPE_LABELS: Record<PrintedCardReceptionType, { vi: string; en: string }> = {
   GROOM: { vi: "Tiệc nhà trai", en: "Groom's reception" },
   BRIDE: { vi: "Tiệc nhà gái", en: "Bride's reception" },
   JOINT: { vi: "Tiệc chung", en: "Wedding reception" },
+  UNCLASSIFIED: { vi: "Tiệc cưới", en: "Wedding reception" },
 };
 
 function formatReceptionStartTime(

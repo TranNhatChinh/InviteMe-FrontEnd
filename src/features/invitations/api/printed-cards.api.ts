@@ -52,7 +52,7 @@ export const printedInvitationCardBatchSchema = z.object({
   weddingId: z.string(),
   weddingTitle: z.string(),
   receptionId: z.string(),
-  receptionType: z.enum(["GROOM", "BRIDE", "JOINT"]),
+  receptionType: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED"]),
   startsAt: z.string().nullable(),
   endsAt: z.string().nullable(),
   timezone: z.string(),
