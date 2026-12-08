@@ -11,7 +11,6 @@ import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
 import { ApiError } from "@/core/api/api-error";
 import { BankHubLinkDialog } from "./bank-hub-link-dialog";
-import { GiftReviewPanel, WebsiteGiftLedgerDialog } from "./website-gift-ledger";
 import {
   addGiftAccount,
   confirmGift,
@@ -27,7 +26,6 @@ import {
   unlinkGiftBankHub,
   setGiftAccountDisplay,
   type GiftBankAccount,
-  type GiftLedger,
 } from "../api/gifts.api";
 import { useLocale } from "@/i18n/language-context";
 import { formatCurrency, formatDate, formatNumber } from "@/i18n/format";
@@ -74,8 +72,6 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
   const [sideFilter, setSideFilter] = useState<"ALL" | "GROOM" | "BRIDE">("ALL");
   const [pageNumber, setPageNumber] = useState(1);
   const [search, setSearch] = useState("");
-  const [websiteOnly, setWebsiteOnly] = useState(false);
-  const [websiteGift, setWebsiteGift] = useState<GiftLedger["items"][number] | null>(null);
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState(false);
 
@@ -167,17 +163,14 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
   const summary = useQuery({
     queryKey: ["gift-summary", weddingId],
     queryFn: ({ signal }) => getGiftSummary(api, weddingId, signal),
-    refetchInterval: activeTab === "transactions" ? 30_000 : false,
   });
   const overviewLedger = useQuery({
     queryKey: ["gift-ledger-overview", weddingId],
     queryFn: ({ signal }) => getGiftLedger(api, weddingId, 1, "", signal, 100),
   });
   const ledger = useQuery({
-    queryKey: ["gift-ledger", weddingId, pageNumber, search, websiteOnly],
-    queryFn: ({ signal }) =>
-      getGiftLedger(api, weddingId, pageNumber, search, signal, 25, websiteOnly),
-    refetchInterval: activeTab === "transactions" ? 30_000 : false,
+    queryKey: ["gift-ledger", weddingId, pageNumber, search],
+    queryFn: ({ signal }) => getGiftLedger(api, weddingId, pageNumber, search, signal, 25),
   });
 
   const refresh = async () => {
@@ -186,8 +179,6 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
       queryClient.invalidateQueries({ queryKey: ["gift-summary", weddingId] }),
       queryClient.invalidateQueries({ queryKey: ["gift-ledger-overview", weddingId] }),
       queryClient.invalidateQueries({ queryKey: ["gift-ledger", weddingId] }),
-      queryClient.invalidateQueries({ queryKey: ["gift-review", weddingId] }),
-      queryClient.invalidateQueries({ queryKey: ["gift-review-candidates", weddingId] }),
     ]);
   };
 
@@ -480,11 +471,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
         (id): id is string => !!id,
       ),
     );
-    return items.filter((gift) =>
-      gift.websiteRole
-        ? gift.websiteRole.toUpperCase() === sideFilter
-        : gift.accountId !== null && ids.has(gift.accountId),
-    );
+    return items.filter((gift) => gift.accountId !== null && ids.has(gift.accountId));
   }, [ledger.data?.items, roleAccounts, sideFilter]);
 
   function openUnlinkedModal(role: Role, existing?: GiftBankAccount) {
@@ -749,15 +736,6 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
             </div>
           </div>
 
-          {hasWeddingWideGiftView && (
-            <GiftReviewPanel
-              weddingId={weddingId}
-              count={data?.needsReview}
-              editable={editable}
-              refresh={refresh}
-            />
-          )}
-
           <div className="flex gap-5 border-b border-border text-sm font-medium">
             {(
               [
@@ -797,17 +775,6 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
               setPageNumber(1);
             }}
           />
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={websiteOnly}
-              onChange={(event) => {
-                setWebsiteOnly(event.target.checked);
-                setPageNumber(1);
-              }}
-            />
-            {t("website.onlyWebsite")}
-          </label>
           {ledger.isPending ? (
             <p role="status">{t("loadingLedger")}</p>
           ) : ledger.isError ? (
@@ -838,15 +805,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                   {filteredLedgerItems.map((gift) => (
                     <tr key={gift.id} className="border-t">
                       <td className="px-3 py-3">{gift.giverName}</td>
-                      <td className="px-3 py-3">
-                        {gift.websiteRole ? (
-                          <span>
-                            {t("website.source")} · {t(gift.websiteRole)}
-                          </span>
-                        ) : (
-                          gift.method
-                        )}
-                      </td>
+                      <td className="px-3 py-3">{gift.method}</td>
                       <td className="px-3 py-3">
                         {gift.status === "PAID"
                           ? t("paid")
@@ -854,9 +813,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                             ? t("transferClaimed")
                             : gift.status === "PENDING"
                               ? t("waitingTransfer")
-                              : gift.status === "EXPIRED" && gift.websiteRole
-                                ? t("website.expired")
-                                : gift.status}
+                              : gift.status}
                       </td>
                       <td className="px-3 py-3">
                         {formatCurrency(gift.amountReceived ?? gift.amountExpected ?? 0, language)}
@@ -872,35 +829,16 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                         })}
                       </td>
                       <td className="px-3 py-3">
-                        {editable &&
-                          gift.websiteRole &&
-                          ["PENDING", "EXPIRED", "PAID"].includes(gift.status) && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setWebsiteGift(gift)}
-                            >
-                              {t(
-                                gift.status === "PAID"
-                                  ? gift.guestId
-                                    ? "website.changeGuest"
-                                    : "website.linkGuest"
-                                  : "confirmReceived",
-                              )}
-                            </Button>
-                          )}
-                        {editable &&
-                          !gift.websiteRole &&
-                          ["PENDING", "CLAIMED"].includes(gift.status) && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={confirm.isPending}
-                              onClick={() => confirm.mutate(gift.id)}
-                            >
-                              {t("confirmReceived")}
-                            </Button>
-                          )}
+                        {editable && ["PENDING", "CLAIMED"].includes(gift.status) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={confirm.isPending}
+                            onClick={() => confirm.mutate(gift.id)}
+                          >
+                            {t("confirmReceived")}
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -944,15 +882,6 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
             </div>
           )}
         </section>
-      )}
-      {websiteGift && (
-        <WebsiteGiftLedgerDialog
-          key={websiteGift.id}
-          weddingId={weddingId}
-          gift={websiteGift}
-          refresh={refresh}
-          close={() => setWebsiteGift(null)}
-        />
       )}
 
       {/* TAB 3: TÀI KHOẢN NHẬN MỪNG */}

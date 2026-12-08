@@ -61,7 +61,7 @@ export function PublicWebsiteClient({
     );
 
   if (isStoryBuilderV4Document(site.data.document)) {
-    return <StoryBuilderV4Renderer document={site.data.document} slug={site.data.slug} pagePath={pagePath} liveWebsiteGifts />;
+    return <StoryBuilderV4Renderer document={site.data.document} slug={site.data.slug} pagePath={pagePath} />;
   }
   if (isStoryV3(site.data.document)) {
     return <StoryClassic document={fromStoryV3(site.data.document)} slug={site.data.slug} />;

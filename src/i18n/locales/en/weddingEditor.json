@@ -742,8 +742,6 @@
       "showMoreAnytime": "Guests can open more wishes at any time.",
       "showWeddingGift": "Show wedding gift details",
       "giftOffHint": "You can configure accounts while this section is off. Guests will see it after you turn it on above.",
-      "giftReconciliationLinked": "SePay linked. Tracked QR codes record the sender's name and confirm matching transfers.",
-      "giftReconciliationManual": "Standard transfer QR. The couple checks transfers in their banking app.",
       "recipientAccounts": "Gift recipient accounts",
       "chooseOneAccountEach": "Choose up to one account for each person. Details come directly from the Gifts section.",
       "loadingAccounts": "Loading gift accounts…",

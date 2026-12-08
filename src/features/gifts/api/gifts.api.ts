@@ -10,7 +10,6 @@ export const giftBankAccountSchema = z.object({
   label: z.string().nullable(),
   /** Linked through SePay Bank Hub: transfers into it are confirmed automatically. */
   bankHubLinked: z.boolean().optional().default(false),
-  websiteReconciliationEnabled: z.boolean().optional(),
   showInInvitation: z.boolean().optional().default(true),
 });
 export type GiftBankAccount = z.infer<typeof giftBankAccountSchema>;
@@ -98,7 +97,6 @@ export const giftLedgerSchema = z.object({
       message: z.string().nullable(),
       messagePublic: z.boolean(),
       accountId: z.string().nullable(),
-      websiteRole: z.enum(["bride", "groom"]).nullish(),
       createdAt: z.string(),
       claimedAt: z.string().nullable(),
       paidAt: z.string().nullable(),
@@ -175,143 +173,16 @@ export function getGiftLedger(
   search = "",
   signal?: AbortSignal,
   pageSize = 25,
-  websiteOnly = false,
 ) {
   return api.request(
-    `${host(weddingId)}?${new URLSearchParams({ page: String(page), pageSize: String(pageSize), search, ...(websiteOnly ? { websiteOnly: "true" } : {}) })}`,
+    `${host(weddingId)}?${new URLSearchParams({ page: String(page), pageSize: String(pageSize), search })}`,
     { signal, schema: giftLedgerSchema },
   );
 }
-export function confirmGift(api: ApiClient, weddingId: string, giftId: string, amount?: number) {
+export function confirmGift(api: ApiClient, weddingId: string, giftId: string) {
   return api.request(`${host(weddingId)}/${encodeURIComponent(giftId)}/confirm`, {
     method: "POST",
-    body: { amount },
-    schema: z.unknown(),
-  });
-}
-
-const websiteGiftStatus = z.enum(["PENDING", "PAID", "REVIEW", "EXPIRED", "CANCELLED"]);
-export const websiteGiftAmount = { min: 10_000, max: 100_000_000 };
-
-export function createWebsiteGift(
-  api: ApiClient,
-  slug: string,
-  key: string,
-  body: {
-    role: "bride" | "groom";
-    giverName: string;
-    amount: number;
-    bankBin: string;
-    accountNumber: string;
-  },
-) {
-  return api.request(`/public/weddings/${encodeURIComponent(slug)}/gifts`, {
-    method: "POST",
-    auth: "none",
-    headers: { "Idempotency-Key": key },
-    body,
-    schema: z.object({
-      id: z.string(),
-      status: websiteGiftStatus,
-      amount: z.number(),
-      qrImageUrl: z.string().nullable(),
-      transferContent: z.string(),
-      expiresAt: z.string(),
-    }),
-  });
-}
-
-export function getWebsiteGiftStatus(
-  api: ApiClient,
-  id: string,
-  key: string,
-  signal?: AbortSignal,
-) {
-  return api.request(`/public/website-gifts/${encodeURIComponent(id)}/status`, {
-    auth: "none",
-    cache: "no-store",
-    headers: { "X-Gift-Status-Key": key },
-    signal,
-    schema: z.object({ status: websiteGiftStatus }),
-  });
-}
-
-const giftTransaction = z.object({
-  id: z.string(),
-  status: z.string(),
-  amount: z.number(),
-  code: z.string().nullable(),
-  content: z.string(),
-  gateway: z.string(),
-  accountNumber: z.string(),
-  transactionAt: z.string(),
-  giftId: z.string().nullable(),
-  reviewReason: z.string().nullish(),
-  websiteGiverName: z.string().nullish(),
-  websiteAmountExpected: z.number().nullish(),
-});
-
-export function getGiftReview(api: ApiClient, weddingId: string, signal?: AbortSignal) {
-  return api.request(`${host(weddingId)}/transactions?status=NEEDS_REVIEW`, {
-    signal,
-    schema: z.array(giftTransaction),
-  });
-}
-
-export function assignGiftTransfer(
-  api: ApiClient,
-  weddingId: string,
-  transactionId: string,
-  body: { giftId?: string; giverName?: string },
-) {
-  return api.request(
-    `${host(weddingId)}/transactions/${encodeURIComponent(transactionId)}/assign`,
-    {
-      method: "POST",
-      body,
-      schema: z.unknown(),
-    },
-  );
-}
-
-export function dismissGiftTransfer(api: ApiClient, weddingId: string, transactionId: string) {
-  return api.request(
-    `${host(weddingId)}/transactions/${encodeURIComponent(transactionId)}/dismiss`,
-    {
-      method: "POST",
-      schema: z.unknown(),
-    },
-  );
-}
-
-export function searchWebsiteGiftGuests(
-  api: ApiClient,
-  weddingId: string,
-  search: string,
-  signal?: AbortSignal,
-) {
-  return api.request(`${host(weddingId)}/website-guests?${new URLSearchParams({ search })}`, {
-    signal,
-    schema: z.array(
-      z.object({
-        guestId: z.string(),
-        name: z.string(),
-        receptionType: z.string().nullable(),
-        phoneTail: z.string().nullish(),
-      }),
-    ),
-  });
-}
-
-export function linkWebsiteGiftGuest(
-  api: ApiClient,
-  weddingId: string,
-  giftId: string,
-  guestId: string,
-) {
-  return api.request(`${host(weddingId)}/${encodeURIComponent(giftId)}/website-guest`, {
-    method: "PUT",
-    body: { guestId },
+    body: {},
     schema: z.unknown(),
   });
 }

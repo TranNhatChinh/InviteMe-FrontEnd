@@ -2472,18 +2472,14 @@ function Inspector({ section, page, sectionName, onSection, onContent, onNested,
           {giftAccountsLoading ? <p className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">{t("builderV4.inspector.loadingAccounts")}</p> : giftAccountsError ? <div className="space-y-2 rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-xs"><p>{giftAccountsError}</p><Button type="button" size="sm" variant="outline" onClick={onReloadGiftAccounts}>{t("builderV4.inspector.retry")}</Button></div> : giftAccounts.length === 0 ? <div className="space-y-2 rounded-lg border border-dashed border-border p-3 text-xs"><p className="leading-5 text-muted-foreground">{t("builderV4.inspector.noGiftAccount")}</p><Button asChild type="button" size="sm" variant="outline"><Link href={`/weddings/${encodeURIComponent(weddingId)}/gifts`}>{t("builderV4.inspector.manageGiftAccounts")}</Link></Button></div> : <>
             {(["groom", "bride"] as const).map(role => {
               const selectedId = giftSelections.find(item => item.role === role)?.accountId ?? "";
-              const selectedAccount = giftAccounts.find(account => account.id === selectedId);
+              const selectedExists = !selectedId || giftAccounts.some(account => account.id === selectedId);
               const otherId = giftSelections.find(item => item.role !== role)?.accountId;
               const personLabel = t(`builderV4.inspector.${role}`);
               return <fieldset key={role} className="space-y-2 rounded-xl bg-muted/20 p-3">
                 <label className="grid gap-1.5 text-xs font-medium text-foreground">{t("builderV4.inspector.giftAccount", { person: personLabel })}
                   <select className={inputClass} value={selectedId} onChange={event => selectGiftAccount(role, event.target.value)}><option value="">{t("builderV4.inspector.chooseAccount")}</option>{giftAccounts.map(account => <option key={account.id} value={account.id} disabled={account.id === otherId}>{account.label ? `${account.label} · ` : ""}${account.bankName} · ${account.accountNumber}</option>)}</select>
                 </label>
-                {selectedId && !selectedAccount && <p className="text-xs text-amber-700">{t("builderV4.inspector.accountRemoved")}</p>}
-                {selectedAccount && <p className="text-xs text-muted-foreground">{t(
-                  selectedAccount.websiteReconciliationEnabled
-                    ? "builderV4.inspector.giftReconciliationLinked" : "builderV4.inspector.giftReconciliationManual",
-                )}</p>}
+                {selectedId && !selectedExists && <p className="text-xs text-amber-700">{t("builderV4.inspector.accountRemoved")}</p>}
                 <Field label={t("builderV4.fields.displayLabel")} value={gift?.[`${role}Label`] ?? ""} placeholder={role === "groom" ? t("builderV4.inspector.groomOrFamily") : t("builderV4.inspector.brideOrFamily")} error={errorAt(["content", "gift", `${role}Label`])} onChange={value => onGift({ [`${role}Label`]: value })} />
               </fieldset>;
             })}

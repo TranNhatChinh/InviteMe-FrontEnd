@@ -14,11 +14,11 @@ import { StoryRsvp } from "./story-rsvp";
 import { StoryWishes } from "./story-wishes";
 import { StoryGalleryLightbox } from "./story-gallery-lightbox";
 // eslint-disable-next-line architecture/boundaries -- The website renderer uses the shared public gift-account DTO shape.
-import { WebsiteGiftPayment, type GiftBankAccount } from "@/features/gifts";
+import type { GiftBankAccount } from "@/features/gifts";
 
 type InlineEdit = (sectionId: string, key: string, value: unknown) => void;
-type GiftAccountCard = Pick<GiftBankAccount, "bankName" | "accountNumber" | "accountName" | "label"> & { id?: string; bankBin?: string; role?: "groom" | "bride"; displayLabel?: string; reconciliationEnabled?: boolean };
-type Props = { document: StoryBuilderV4Document; slug?: string; weddingId?: string; pagePath?: string; showHidden?: boolean; editable?: boolean; showGuestExperiencePreview?: boolean; liveWebsiteGifts?: boolean; giftAccounts?: GiftBankAccount[]; selectedSectionId?: string; onInlineEdit?: InlineEdit; onSelectSection?: (sectionId: string) => void; onNavigatePage?: (pagePath: string) => void };
+type GiftAccountCard = Pick<GiftBankAccount, "bankName" | "accountNumber" | "accountName" | "label"> & { id?: string; bankBin?: string; role?: "groom" | "bride"; displayLabel?: string };
+type Props = { document: StoryBuilderV4Document; slug?: string; weddingId?: string; pagePath?: string; showHidden?: boolean; editable?: boolean; showGuestExperiencePreview?: boolean; giftAccounts?: GiftBankAccount[]; selectedSectionId?: string; onInlineEdit?: InlineEdit; onSelectSection?: (sectionId: string) => void; onNavigatePage?: (pagePath: string) => void };
 type Colors = { primary: string; background: string; accent: string; text: string };
 type GuestTool = "rsvp" | "calendar" | "gift" | "wishes" | "share";
 type GuestDecoration = "none" | "petals" | "sparkles" | "hearts" | "fireflies";
@@ -318,8 +318,8 @@ function InlineText({ value, editable, onSave, className, tag = "p", style, pres
   }, value);
 }
 
-function SectionView({ section, family, sectionIndex, slug, weddingId, ctaTarget, ctaLabel, showHidden, gift, giftAccounts, liveWebsiteGifts, editable, selected, onInlineEdit, onSelectSection }: {
-  section: StoryBuilderV4Section; family: string; sectionIndex: number; slug?: string; weddingId?: string; ctaTarget?: string; ctaLabel?: string; showHidden: boolean; gift?: StoryBuilderV4Document["content"]["gift"]; giftAccounts?: GiftBankAccount[]; liveWebsiteGifts: boolean;
+function SectionView({ section, family, sectionIndex, slug, weddingId, ctaTarget, ctaLabel, showHidden, gift, giftAccounts, editable, selected, onInlineEdit, onSelectSection }: {
+  section: StoryBuilderV4Section; family: string; sectionIndex: number; slug?: string; weddingId?: string; ctaTarget?: string; ctaLabel?: string; showHidden: boolean; gift?: StoryBuilderV4Document["content"]["gift"]; giftAccounts?: GiftBankAccount[];
   editable: boolean; selected: boolean; onInlineEdit?: InlineEdit; onSelectSection?: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation("public");
@@ -620,7 +620,7 @@ function SectionView({ section, family, sectionIndex, slug, weddingId, ctaTarget
         const account = giftAccounts?.find(item => item.id === accountId);
         const published = publishedAccounts.find(item => item.role === role);
         return account
-          ? { ...account, role, reconciliationEnabled: account.websiteReconciliationEnabled, displayLabel: text(giftData[`${role}Label`]) || account.label || (role === "bride" ? t("storyBuilder.bride") : t("storyBuilder.groom")) }
+          ? { ...account, role, displayLabel: text(giftData[`${role}Label`]) || account.label || (role === "bride" ? t("storyBuilder.bride") : t("storyBuilder.groom")) }
           : published
             ? { ...published, role, displayLabel: text(giftData[`${role}Label`]) || published.displayLabel }
             : { role, displayLabel: text(giftData[`${role}Label`]) || (role === "bride" ? t("storyBuilder.bride") : t("storyBuilder.groom")) } as GiftAccountCard;
@@ -649,33 +649,13 @@ function SectionView({ section, family, sectionIndex, slug, weddingId, ctaTarget
           <section role="dialog" aria-modal="true" aria-labelledby={`gift-qr-title-${section.id}`} className="relative max-h-[94dvh] w-full overflow-y-auto rounded-t-[1.7rem] border border-[var(--site-rule)] bg-[#fffaf2] px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-14 text-[#573b30] shadow-2xl sm:max-h-[90dvh] sm:max-w-md sm:rounded-[1.7rem] sm:p-4 sm:pt-14" onMouseDown={event => event.stopPropagation()}>
             <button type="button" aria-label={t("storyBuilder.closeQr")} className="absolute right-4 top-4 grid size-10 place-items-center rounded-full border border-[var(--site-rule)] bg-[var(--site-background)]/80 transition hover:bg-[var(--site-primary)]/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--site-accent)]" onClick={() => setActiveGiftRole(null)}><X className="size-4" /></button>
             <h3 id={`gift-qr-title-${section.id}`} className="sr-only">{t("storyBuilder.qrPaymentTitle", { role: activeGiftAccount.role === "bride" ? t("storyBuilder.bride") : t("storyBuilder.groom") })}</h3>
-            {activeGiftAccount.reconciliationEnabled && activeGiftAccount.role && activeGiftAccount.bankBin && activeGiftAccount.accountNumber ? (
-              <WebsiteGiftPayment
-                key={`${activeGiftAccount.role}:${activeGiftAccount.bankBin}:${activeGiftAccount.accountNumber}`}
-                slug={liveWebsiteGifts ? slug : undefined}
-                account={{
-                  id: activeGiftAccount.role,
-                  label: activeGiftAccount.displayLabel || t(`storyBuilder.${activeGiftAccount.role}`),
-                  bankBin: activeGiftAccount.bankBin,
-                  bankName: activeGiftAccount.bankName,
-                  accountName: activeGiftAccount.accountName,
-                  accountNumber: activeGiftAccount.accountNumber,
-                }}
-              />
-            ) : (
-              <>
-                <WeddingGiftCard initialAccountId={activeGiftRole ?? undefined}
-                  accounts={cards.filter(account => !account.reconciliationEnabled || account === activeGiftAccount).map(account => ({
-                    id: account.role ?? "groom",
-                    label: account.displayLabel || t(account.role === "bride" ? "storyBuilder.bride" : "storyBuilder.groom"),
-                    qrUrl: vietQrAccountImageUrl(account),
-                    bankName: account.bankName,
-                    accountName: account.accountName,
-                    accountNumber: account.accountNumber,
-                  }))} />
-                <p className="mt-3 text-center text-xs leading-5 text-[#795f51]">{t("storyBuilder.qrDisclaimer")}</p>
-              </>
-            )}
+            <WeddingGiftCard initialAccountId={activeGiftRole ?? undefined} accounts={cards.map((account, index) => ({
+              id: account.role ?? (index === 1 ? "bride" : "groom"),
+              label: account.displayLabel || t(account.role === "bride" ? "storyBuilder.bride" : "storyBuilder.groom"),
+              qrUrl: vietQrAccountImageUrl(account), bankName: account.bankName,
+              accountName: account.accountName, accountNumber: account.accountNumber,
+            }))} />
+            <p className="mt-3 text-center text-xs leading-5 text-[#795f51]">{t("storyBuilder.qrDisclaimer")}</p>
           </section>
         </div>, document.body)}
       </>;
@@ -696,7 +676,7 @@ function SectionView({ section, family, sectionIndex, slug, weddingId, ctaTarget
   </section>;
 }
 
-export function StoryBuilderV4Renderer({ document, slug, weddingId, pagePath, showHidden = false, editable = false, showGuestExperiencePreview = false, liveWebsiteGifts = false, giftAccounts, selectedSectionId, onInlineEdit, onSelectSection, onNavigatePage }: Props) {
+export function StoryBuilderV4Renderer({ document, slug, weddingId, pagePath, showHidden = false, editable = false, showGuestExperiencePreview = false, giftAccounts, selectedSectionId, onInlineEdit, onSelectSection, onNavigatePage }: Props) {
   const { t } = useTranslation("public");
   const motionRoot = useRef<HTMLDivElement>(null);
   const mobilePagesId = useId();
@@ -858,7 +838,7 @@ export function StoryBuilderV4Renderer({ document, slug, weddingId, pagePath, sh
       </div>}
     </nav>}
     <main className="relative z-[1]">
-      {page.sections.map((section, index) => <SectionView key={section.id} section={section} family={family} sectionIndex={index} slug={slug} weddingId={weddingId} ctaTarget={ctaTarget} ctaLabel={ctaLabel} showHidden={showHidden} gift={document.content.gift} giftAccounts={giftAccounts} liveWebsiteGifts={liveWebsiteGifts} editable={editable} selected={selectedSectionId === section.id} onInlineEdit={onInlineEdit} onSelectSection={onSelectSection} />)}
+      {page.sections.map((section, index) => <SectionView key={section.id} section={section} family={family} sectionIndex={index} slug={slug} weddingId={weddingId} ctaTarget={ctaTarget} ctaLabel={ctaLabel} showHidden={showHidden} gift={document.content.gift} giftAccounts={giftAccounts} editable={editable} selected={selectedSectionId === section.id} onInlineEdit={onInlineEdit} onSelectSection={onSelectSection} />)}
     </main>
     <footer className="relative z-[1] border-t border-[var(--site-rule)] px-5 py-8 text-center">
       {showLegacyFooterShare && <div className="mb-5 flex flex-col items-center gap-2">
