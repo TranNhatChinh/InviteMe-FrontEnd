@@ -136,6 +136,7 @@ export function WeddingSetupForm({
   const canEdit = !isEdit || can("WEDDING_EDIT");
   const setup = useWeddingSetup(weddingId ?? "", isEdit);
   const [serverError, setServerError] = useState("");
+  const serverAlert = useRef<HTMLDivElement>(null);
   const [conflict, setConflict] = useState(false);
   const [mutationBusy, setMutationBusy] = useState(false);
   const slugTouched = useRef(Boolean(weddingId));
@@ -152,6 +153,10 @@ export function WeddingSetupForm({
   const slugValue = useWatch({ control: form.control, name: "slug" });
   const watchedName = useWatch({ control: form.control, name: "name" });
   const hasUnsavedChanges = form.formState.isDirty || Boolean(pendingCover);
+
+  useEffect(() => {
+    if (serverError) serverAlert.current?.focus();
+  }, [serverError]);
 
   useEffect(() => {
     if (!hasUnsavedChanges) return;
@@ -372,12 +377,14 @@ export function WeddingSetupForm({
             <span className="mt-2 block">{t("receptionSetupHint")}</span>
           </p>
           {serverError && (
-            <p
+            <div
+              ref={serverAlert}
               role="alert"
+              tabIndex={-1}
               className="mt-5 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm leading-6 text-destructive"
             >
               {serverError}
-            </p>
+            </div>
           )}
           {conflict && (
             <Button type="button" variant="outline" onClick={() => void reloadCreatedWedding()}>
@@ -470,7 +477,9 @@ export function WeddingSetupForm({
       </header>
       {(serverError || conflict) && (
         <div
+          ref={serverAlert}
           role="alert"
+          tabIndex={-1}
           className="flex flex-col gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm leading-6 text-destructive sm:flex-row sm:items-center sm:justify-between sm:p-5"
         >
           <span>{serverError || t("errors.conflict")}</span>
@@ -614,17 +623,7 @@ export function WeddingSetupForm({
               </Button>
             )}
             {canEdit && (
-              <Button
-                type="submit"
-                className="min-h-11 rounded-xl px-6 shadow-sm"
-                disabled={
-                  busy ||
-                  (isEdit && !setup.data) ||
-                  Boolean(
-                    pendingCover && validateWeddingCover(pendingCover, weddingCoverMessages(t)),
-                  )
-                }
-              >
+              <Button type="submit" className="min-h-11 rounded-xl px-6 shadow-sm" disabled={busy}>
                 {uploadingCover
                   ? t("uploadingCover")
                   : busy

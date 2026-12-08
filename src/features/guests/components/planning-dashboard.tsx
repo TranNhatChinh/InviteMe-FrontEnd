@@ -1,13 +1,15 @@
 "use client";
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/core/api/api-error";
 import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { useRuntime } from "@/core/config/runtime";
+import { env } from "@/core/config/env";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
-import { Info, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 // eslint-disable-next-line architecture/boundaries -- The guest dashboard uses the shared plan quota query.
 import { useWeddingPlan } from "@/features/plans";
 import { PlanningImportTasks } from "./planning-import-tasks";
@@ -80,6 +82,7 @@ export function PlanningDashboard({
   const canEditReception = isWeddingWide("GUEST_EDIT");
   const cache = useQueryClient();
   const [importing, setImporting] = useState(false);
+  const [showReceptionRequired, setShowReceptionRequired] = useState(false);
   const [creatingGuest, setCreatingGuest] = useState(false);
   const [createError, setCreateError] = useState("");
   const [archivedOnly, setArchivedOnly] = useState(false);
@@ -146,18 +149,9 @@ export function PlanningDashboard({
       !needsArchiveReception &&
       !receptionsQuery.isPending,
   });
+  const weddingGuestsKey = ["guest-planning", weddingId, "wedding-guests"] as const;
   const weddingList = useQuery({
-    queryKey: [
-      "guest-planning",
-      "wedding-guests",
-      weddingId,
-      page,
-      search,
-      side,
-      groupId,
-      receptionFilter,
-      statusFilter,
-    ],
+    queryKey: [...weddingGuestsKey, page, search, side, groupId, receptionFilter, statusFilter],
     queryFn: ({ signal }) =>
       listWeddingGuests(api, weddingId, page, search, signal, {
         side,
@@ -165,7 +159,7 @@ export function PlanningDashboard({
         receptionId: receptionFilter || undefined,
         status: statusFilter || undefined,
       }),
-    enabled: can("GUEST_VIEW") && !importing && !archivedOnly,
+    enabled: can("GUEST_VIEW") && !archivedOnly,
   });
   const partyDetail = useQuery({
     queryKey: ["guest-planning-party", weddingId, managing?.id],
@@ -415,15 +409,23 @@ export function PlanningDashboard({
     if (attempt.current?.serialized !== serialized)
       attempt.current = { serialized, key: crypto.randomUUID() };
     const result = await importGuests(api, weddingId, body, attempt.current.key);
-    await cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
+    void cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
+    void cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
+    void cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] });
+    void cache.invalidateQueries({ queryKey: ["guest-import-tasks", weddingId] });
+    await cache.prefetchQuery({
+      queryKey: [...weddingGuestsKey, 1, "", "", "", "", ""],
+      queryFn: ({ signal }) => listWeddingGuests(api, weddingId, 1, "", signal),
+    });
     setNotice(
       `${t("imported", { guests: formatNumber(result.createdGuestCount, language), people: formatNumber(result.createdPlaceCount, language) })} · Cập nhật ${result.updatedGuestCount} khách · Không thay đổi ${result.noChangeCount} dòng · Bỏ qua ${result.skippedCount} dòng · ${result.tasks.length} việc cần xử lý.`,
     );
-    await cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
-    await cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] });
-    await cache.invalidateQueries({ queryKey: ["guest-import-tasks", weddingId] });
     setPage(1);
     setSearch("");
+    setSide("");
+    setGroupId("");
+    setReceptionFilter("");
+    setStatusFilter("");
     attempt.current = null;
     return result;
   }
@@ -471,6 +473,10 @@ export function PlanningDashboard({
               <Button
                 disabled={receptionsQuery.isPending || receptionsQuery.isError}
                 onClick={() => {
+                  if (env.multiReception && activeReceptions.length === 0) {
+                    setShowReceptionRequired(true);
+                    return;
+                  }
                   attempt.current = null;
                   setImporting(true);
                 }}
@@ -481,6 +487,30 @@ export function PlanningDashboard({
           </div>
         )}
       </div>
+      {showReceptionRequired && (
+        <Modal
+          open
+          size="small"
+          onClose={() => setShowReceptionRequired(false)}
+          title={t("importReceptionRequired.title")}
+          description={t(
+            isOwner ? "importReceptionRequired.owner" : "importReceptionRequired.coHost",
+          )}
+        >
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setShowReceptionRequired(false)}>
+              {t("cancel")}
+            </Button>
+            {isOwner && (
+              <Button asChild>
+                <Link href={`/weddings/${encodeURIComponent(weddingId)}/receptions`}>
+                  {t("importReceptionRequired.create")}
+                </Link>
+              </Button>
+            )}
+          </div>
+        </Modal>
+      )}
       {notice && !selected && (
         <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900">
           {notice}
@@ -575,61 +605,21 @@ export function PlanningDashboard({
             summary={weddingList.data.summary}
             receptionFilter={receptionFilter}
             statusFilter={statusFilter}
+            quotaUsed={
+              selectedReception
+                ? weddingList.data.summary.totalSlots
+                : (weddingPlan.data?.usage.guestPlaces ?? weddingList.data.summary.totalSlots)
+            }
+            quotaLimit={
+              selectedReception
+                ? selectedReception.maxCapacity
+                : (weddingPlan.data?.limits.guestPlaces ?? null)
+            }
             onToggleStatus={(nextStatus) => {
               setStatusFilter(nextStatus);
               setPage(1);
             }}
           />
-          {(() => {
-            const quotaUsed = selectedReception
-              ? weddingList.data.summary.totalSlots
-              : (weddingPlan.data?.usage.guestPlaces ?? weddingList.data.summary.totalSlots);
-            const quotaLimit = selectedReception
-              ? (selectedReception.maxCapacity ?? null)
-              : (weddingPlan.data?.limits.guestPlaces ?? null);
-            const quotaPct =
-              quotaLimit && quotaLimit > 0
-                ? Math.min(100, Math.round((quotaUsed / quotaLimit) * 100))
-                : 0;
-            const quotaTooltip = selectedReception
-              ? "Số suất đã cấp trong tiệc này so với giới hạn sức chứa được cài đặt cho tiệc."
-              : "Dùng chung cho tất cả các tiệc. Người phát sinh chỉ chiếm thêm suất sau khi được duyệt; dữ liệu xác nhận/check-in cũ cũng được tính để bảo toàn số suất.";
-            return (
-              <div
-                role="status"
-                aria-live="polite"
-                className="flex flex-wrap items-center gap-2.5 text-sm text-foreground"
-              >
-                <span>
-                  Suất mời:{" "}
-                  <strong className="font-semibold tabular-nums">
-                    {formatNumber(quotaUsed, language)} /{" "}
-                    {quotaLimit === null ? "Không giới hạn" : formatNumber(quotaLimit, language)}
-                  </strong>
-                </span>
-                <span
-                  title={quotaTooltip}
-                  aria-label={quotaTooltip}
-                  className="inline-flex cursor-help items-center text-muted-foreground hover:text-foreground"
-                >
-                  <Info className="size-4" />
-                </span>
-                {quotaLimit !== null && (
-                  <div
-                    className="h-2.5 w-36 overflow-hidden rounded-full bg-primary/15"
-                    aria-hidden="true"
-                  >
-                    <div
-                      className="h-full rounded-full bg-primary transition-all"
-                      style={{
-                        width: quotaUsed > 0 ? `${Math.max(4, quotaPct)}%` : "0%",
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })()}
         </>
       )}
       {managing && (

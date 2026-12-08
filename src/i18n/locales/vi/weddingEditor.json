@@ -138,6 +138,8 @@
     "keep": "Giữ ảnh",
     "confirmRemove": "Gỡ ảnh",
     "cancelReplace": "Hủy thay ảnh",
+    "clearSelection": "Bỏ ảnh đã chọn",
+    "selectedPreviewFailed": "Không mở được ảnh đã chọn. Hãy chọn ảnh khác hoặc bỏ ảnh này.",
     "previewAlt": "Xem trước ảnh bìa lễ cưới",
     "preview": "Xem trước ảnh bìa",
     "previewFailed": "Không tải được ảnh hiện tại. Bạn có thể chọn ảnh mới để thay thế."

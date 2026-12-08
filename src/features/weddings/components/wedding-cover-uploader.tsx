@@ -225,7 +225,7 @@ export function WeddingCoverUploader({
             confirmLabel={t("cover.confirmRemove")}
           />
         )}
-        {file && currentUrl && (
+        {file && (
           <Button
             type="button"
             variant="ghost"
@@ -234,9 +234,10 @@ export function WeddingCoverUploader({
             onClick={() => {
               selectFile(null);
               setError("");
+              setPreviewError(false);
             }}
           >
-            {t("cover.cancelReplace")}
+            {t(currentUrl ? "cover.cancelReplace" : "cover.clearSelection")}
           </Button>
         )}
       </div>
@@ -253,9 +254,9 @@ export function WeddingCoverUploader({
             {t("cover.preview")}
           </span>
         </div>
-      ) : currentUrl && previewError ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t("cover.previewFailed")}
+      ) : previewError && !error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t(file ? "cover.selectedPreviewFailed" : "cover.previewFailed")}
         </p>
       ) : null}
       {error && (

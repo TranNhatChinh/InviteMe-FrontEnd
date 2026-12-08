@@ -170,6 +170,18 @@
   "closeForm": "Close form",
   "addGuest": "Add guest",
   "import": "Import Excel / CSV",
+  "importReceptionRequired": {
+    "title": "A reception is required to import guests",
+    "owner": "Create at least one reception so you can assign guests to a reception during import.",
+    "coHost": "Ask the wedding owner to create a reception before you import the guest list.",
+    "create": "Go to reception setup"
+  },
+  "inviteQuota": {
+    "title": "Invited places",
+    "unlimited": "Unlimited",
+    "reception": "Allocated places against this reception’s capacity.",
+    "wedding": "Shared allowance for all receptions in this wedding."
+  },
   "loadingGroups": "Loading guest groups…",
   "groupLoadFailed": "Couldn't load guest groups in your assigned scope.",
   "noAssignedGroups": "No guest groups are assigned to you. Ask the couple to assign a group before creating a guest.",
@@ -245,7 +257,7 @@
   "archivedElsewhere": "This guest changed elsewhere. Load the latest version and try archiving again.",
   "restoredSuccessfully": "Guest restored. The old invitation link was revoked and a new one created. Reassign seating if needed.",
   "restoredElsewhere": "This guest changed elsewhere. The list has been refreshed; reopen the guest and try restoring again.",
-  "imported": "Imported {{guests}} recipients · {{people}} expected guests.",
+  "imported": "Imported {{guests}} guest groups · Allocated {{people}} invited places.",
   "importedDuplicateWarning": "{{count}} rows may have duplicate names or phone numbers; they were kept as separate guests.",
   "errors": {
     "contactInUse": "This phone number or email is already in use. Check the guest list and add an invitation for the existing party if it’s the same guest.",

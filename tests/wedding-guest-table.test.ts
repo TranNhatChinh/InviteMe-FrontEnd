@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { I18nextProvider } from "react-i18next";
+import { createI18nInstance } from "../src/i18n/client";
 import { WeddingGuestTable } from "../src/features/guests/components/wedding-guest-table";
 import { GuestSummaryCards } from "../src/features/guests/components/guest-summary-cards";
 import {
@@ -93,12 +95,18 @@ test("summary cards render slot stats, progress bar, distinct incomplete RSVP an
     uniqueAttendingGuests: 5,
   });
   const html = renderToStaticMarkup(
-    createElement(GuestSummaryCards, {
-      summary,
-      receptionFilter: "",
-      statusFilter: "ATTENDING",
-      onToggleStatus() {},
-    }),
+    createElement(
+      I18nextProvider,
+      { i18n: createI18nInstance("vi") },
+      createElement(GuestSummaryCards, {
+        summary,
+        receptionFilter: "",
+        statusFilter: "ATTENDING",
+        quotaUsed: 17,
+        quotaLimit: 20,
+        onToggleStatus() {},
+      }),
+    ),
   );
   assert.match(html, /6 nhóm khách · 12 khách có tên · 16 suất đã cấp/);
   assert.match(html, /7 lượt sẽ đi \(5 cá nhân duy nhất\)/);
@@ -109,4 +117,7 @@ test("summary cards render slot stats, progress bar, distinct incomplete RSVP an
   assert.match(html, /1 người/);
   assert.match(html, /2 người/);
   assert.match(html, /aria-pressed="true"/);
+  assert.match(html, /Suất mời/);
+  assert.match(html, /17 \/ 20/);
+  assert.match(html, /width:85%/);
 });

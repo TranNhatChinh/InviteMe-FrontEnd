@@ -138,6 +138,8 @@
     "keep": "Keep image",
     "confirmRemove": "Remove image",
     "cancelReplace": "Cancel replacement",
+    "clearSelection": "Clear selected image",
+    "selectedPreviewFailed": "Couldn't open the selected image. Choose another image or clear this one.",
     "previewAlt": "Wedding cover image preview",
     "preview": "Cover image preview",
     "previewFailed": "Couldn't load the current image. You can choose a new one to replace it."

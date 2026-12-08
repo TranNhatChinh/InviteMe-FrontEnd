@@ -155,6 +155,18 @@
   "closeForm": "Đóng form",
   "addGuest": "Thêm khách",
   "import": "Nhập Excel / CSV",
+  "importReceptionRequired": {
+    "title": "Cần có tiệc cưới để nhập khách",
+    "owner": "Hãy tạo ít nhất một tiệc cưới để có thể chọn tiệc cho khách trong danh sách nhập.",
+    "coHost": "Hãy nhờ chủ đám cưới tạo ít nhất một tiệc trước khi nhập danh sách khách.",
+    "create": "Đến trang tạo tiệc"
+  },
+  "inviteQuota": {
+    "title": "Suất mời",
+    "unlimited": "Không giới hạn",
+    "reception": "Số suất đã cấp so với sức chứa của tiệc.",
+    "wedding": "Hạn mức dùng chung cho tất cả các tiệc trong đám cưới."
+  },
   "importPage": {
     "errors": {
       "missingSample": "Chưa tải được dữ liệu mẫu. Hãy thử lại.",
@@ -417,7 +429,7 @@
   "archivedElsewhere": "Khách vừa được cập nhật ở nơi khác. Hãy tải phiên bản mới nhất rồi thử lưu trữ lại.",
   "restoredSuccessfully": "Đã khôi phục khách. Link thiệp cũ đã bị thu hồi; link mới đã được tạo. Hãy xếp lại chỗ ngồi nếu cần.",
   "restoredElsewhere": "Khách đã thay đổi ở nơi khác. Danh sách đã được tải lại; hãy mở lại khách rồi thử khôi phục.",
-  "imported": "Đã nhập {{guests}} đầu mối · {{people}} người dự kiến.",
+  "imported": "Đã nhập {{guests}} nhóm khách · Đã cấp {{people}} suất mời.",
   "importedDuplicateWarning": "Có {{count}} dòng có thể trùng tên/SĐT; vẫn giữ riêng.",
   "errors": {
     "contactInUse": "Số điện thoại hoặc email đã được dùng. Hãy kiểm tra danh sách khách và cấp thêm suất cho nhóm hiện có nếu đúng là cùng khách.",

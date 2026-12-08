@@ -398,7 +398,7 @@ export function InvitationMessaging({
       void queryClient.invalidateQueries({ queryKey: batchQueryKey(weddingId, batch.id) });
       void queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
       void queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
-      void queryClient.invalidateQueries({ queryKey: ["guest-planning", "wedding-guests", weddingId] });
+      void queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId, "wedding-guests"] });
     },
     onError: async (error) => {
       if (!(error instanceof ApiError) || error.code === "network") {
