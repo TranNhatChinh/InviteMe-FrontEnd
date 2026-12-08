@@ -1,4 +1,4 @@
-import { ReceptionManagement } from "@/features/weddings";
+import { ReceptionManagementView } from "@/app/_components/reception-management-view";
 
 export default async function Page({
   params,
@@ -7,7 +7,7 @@ export default async function Page({
 }) {
   const { weddingId, receptionId } = await params;
   return (
-    <ReceptionManagement
+    <ReceptionManagementView
       key={`${weddingId}:${receptionId}`}
       weddingId={weddingId}
       receptionId={receptionId}

@@ -7,6 +7,12 @@ export const RSVP_NOTE_MAX = 500;
 export const RSVP_DIETARY_NOTE_MAX = 200;
 
 const decisionSchema = z.enum(["ATTENDING", "MAYBE", "DECLINED"]);
+const attendeeSchema = z.object({
+  participantId: z.string().uuid().nullable(),
+  fullName: z.string().trim().max(150).nullable(),
+  decision: decisionSchema,
+  guestId: z.string().uuid().nullable().optional(),
+});
 const placeStatusSchema = z.enum(["PENDING", "USED", "UNUSED"]);
 const requestStatusSchema = z.enum(["PENDING", "APPROVED", "REJECTED", "SUPERSEDED"]);
 
@@ -19,18 +25,7 @@ const submitRsvpSchema = z.object({
   note: z.string().max(RSVP_NOTE_MAX).nullable().optional(),
   dietaryNote: z.string().max(RSVP_DIETARY_NOTE_MAX).nullable().optional(),
   source: z.string().nullable().optional(),
-  attendees: z
-    .array(
-      z.object({
-        participantId: z.string().uuid().nullable(),
-        fullName: z.string().trim().max(150).nullable(),
-        decision: decisionSchema,
-        guestId: z.string().uuid().nullable().optional(),
-      }),
-    )
-    .max(RSVP_MAX_PARTY_SIZE)
-    .nullable()
-    .optional(),
+  attendees: z.array(attendeeSchema).max(RSVP_MAX_PARTY_SIZE).nullable().optional(),
   people: z
     .array(
       z.object({
@@ -53,6 +48,7 @@ export const rsvpRequestSchema = z.object({
   reason: z.enum(["DEADLINE_PASSED", "LOCKED", "EXTRA_PEOPLE"]),
   status: requestStatusSchema,
   change: submitRsvpSchema,
+  extraAttendees: z.array(attendeeSchema).nullable().optional(),
   requestedAt: z.string(),
   resolvedAt: z.string().nullable(),
 });

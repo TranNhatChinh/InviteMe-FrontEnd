@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
+import { ApiError } from "@/core/api/api-error";
 
 export function PartyMemberForm({
   onAdd,
@@ -25,7 +26,11 @@ export function PartyMemberForm({
       setName("");
       request.current = null;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Chưa thêm được thành viên. Thử lại.");
+      if (cause instanceof ApiError && cause.backendCode === "PARTY_MEMBER_LIMIT_REACHED") {
+        setError("Một nhóm khách tối đa 50 thành viên.");
+      } else {
+        setError(cause instanceof Error ? cause.message : "Chưa thêm được thành viên. Thử lại.");
+      }
     } finally {
       setSaving(false);
     }

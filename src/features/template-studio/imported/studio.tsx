@@ -494,7 +494,7 @@ export function ImportedStudio({
                               <button
                                 className={iconButton}
                                 aria-label={t("remove", { number: index + 1 })}
-                                disabled={busy || pages.length === 1}
+                                disabled={busy}
                                 onClick={() =>
                                   setPages(pages.filter((item) => item.id !== page.id))
                                 }

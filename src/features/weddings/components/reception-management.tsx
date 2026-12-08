@@ -24,6 +24,7 @@ import { env } from "@/core/config/env";
 import { ApiError } from "@/core/api/api-error";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
+import { Modal } from "@/shared/ui/modal";
 import { Input } from "@/shared/ui/input";
 import { DateTimePicker } from "@/shared/ui/date-time-picker";
 import { ErrorState } from "@/shared/feedback/error-state";
@@ -45,9 +46,11 @@ import { CoHostReceptionList, CoHostReceptionWorkspace } from "./co-host-workspa
 export function ReceptionManagement({
   weddingId,
   receptionId,
+  plan,
 }: {
   weddingId: string;
   receptionId?: string;
+  plan?: ReceptionCapacityPlan;
 }) {
   const { api } = useRuntime();
   const { access, isOwner } = usePermission();
@@ -79,7 +82,8 @@ export function ReceptionManagement({
     );
   const row = detail.data?.id === receptionId ? detail.data : undefined;
   if (access?.receptionIds) {
-    if (row) return <CoHostReceptionWorkspace weddingId={weddingId} reception={row} access={access} />;
+    if (row)
+      return <CoHostReceptionWorkspace weddingId={weddingId} reception={row} access={access} />;
     return <CoHostReceptionList weddingId={weddingId} receptions={list.data} />;
   }
   return (
@@ -100,6 +104,7 @@ export function ReceptionManagement({
           key={creatingType}
           weddingId={weddingId}
           creatingType={creatingType}
+          plan={plan}
           editable
           onDone={() => setCreatingType(null)}
         />
@@ -185,6 +190,7 @@ export function ReceptionManagement({
               key={`${weddingId}:${row.id}:${row.version}`}
               row={row}
               weddingId={weddingId}
+              plan={plan}
               editable={isOwner}
               onDone={() => setEditing(false)}
             />
@@ -256,23 +262,28 @@ export function ReceptionManagement({
   );
 }
 
+type ReceptionCapacityPlan = { planName: string; limits: { guestPlaces: number | null } };
+
 function ReceptionForm({
   row,
   weddingId,
   creatingType,
   editable,
+  plan,
   onDone,
 }: {
   row?: Reception;
   weddingId: string;
   creatingType?: (typeof receptionTypes)[number];
   editable: boolean;
+  plan?: ReceptionCapacityPlan;
   onDone: () => void;
 }) {
   const { api } = useRuntime();
   const client = useQueryClient();
   const [dirty, setDirty] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [limitMessage, setLimitMessage] = useState<string | null>(null);
   const timezone = row?.timezone ?? "Asia/Ho_Chi_Minh";
   const save = useMutation({
     mutationFn: async (input: ReceptionInformation) => {
@@ -327,6 +338,15 @@ function ReceptionForm({
       void client.invalidateQueries({ queryKey: ["host-rsvp", weddingId] });
       onDone();
     },
+    onError: (error) => {
+      const quota = guestPlacesLimit(error);
+      if (quota) {
+        const { limit, requested } = quota;
+        setLimitMessage(
+          `Gói hiện tại cho phép tối đa ${limit} suất. Hãy nâng cấp gói để đặt sức chứa ${requested} người.`,
+        );
+      }
+    },
   });
   useEffect(() => {
     if (!dirty) return;
@@ -349,11 +369,16 @@ function ReceptionForm({
       if (rsvpDeadline && startsAt && rsvpDeadline > startsAt)
         throw new Error("Hạn RSVP phải trước hoặc bằng giờ bắt đầu tiệc.");
       const rawMaxCapacity = text("maxCapacity");
-      if (!rawMaxCapacity)
-        throw new Error("Vui lòng nhập sức chứa cho tiệc.");
+      if (!rawMaxCapacity) throw new Error("Vui lòng nhập sức chứa cho tiệc.");
       const maxCapacity = Number(rawMaxCapacity);
       if (!Number.isInteger(maxCapacity) || maxCapacity < 1 || maxCapacity > 2147483647)
         throw new Error("Sức chứa phải là số nguyên dương từ 1 trở lên.");
+      if (plan?.limits.guestPlaces != null && maxCapacity > plan.limits.guestPlaces) {
+        setLimitMessage(
+          `Gói ${plan.planName} cho phép tối đa ${plan.limits.guestPlaces} suất. Hãy nâng cấp gói để đặt sức chứa ${maxCapacity} người.`,
+        );
+        return;
+      }
       save.mutate({
         expectedVersion: row?.version ?? 1,
         startsAt,
@@ -482,7 +507,7 @@ function ReceptionForm({
           {formError}
         </p>
       )}
-      {save.isError && (
+      {save.isError && !guestPlacesLimit(save.error) && (
         <ReceptionError
           error={save.error}
           weddingId={weddingId}
@@ -500,11 +525,38 @@ function ReceptionForm({
           {save.isPending ? "Đang lưu…" : creatingType ? "Lưu tiệc" : "Lưu thông tin"}
         </Button>
       )}
+      <Modal
+        open={limitMessage !== null}
+        onClose={() => setLimitMessage(null)}
+        title="Sức chứa vượt giới hạn gói"
+        size="small"
+      >
+        <p className="text-sm">{limitMessage}</p>
+        <Button asChild className="mt-4">
+          <Link href={`/weddings/${weddingId}/plan`}>Xem gói nâng cấp</Link>
+        </Button>
+      </Modal>
     </form>
   );
 }
 
-function ReceptionError({ error, weddingId, retry }: { error: unknown; weddingId: string; retry?: () => void }) {
+function guestPlacesLimit(error: unknown) {
+  return error instanceof ApiError &&
+    error.backendCode === "PLAN_LIMIT_REACHED" &&
+    error.entitlement?.feature === "guestPlaces"
+    ? error.entitlement
+    : undefined;
+}
+
+function ReceptionError({
+  error,
+  weddingId,
+  retry,
+}: {
+  error: unknown;
+  weddingId: string;
+  retry?: () => void;
+}) {
   if (
     error instanceof ApiError &&
     error.backendCode === "PLAN_LIMIT_REACHED" &&

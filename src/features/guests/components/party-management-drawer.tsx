@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { X, LockKeyhole, UnlockKeyhole, Minus, Plus, Copy, RefreshCw } from "lucide-react";
 import { ApiError } from "@/core/api/api-error";
+import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { useRuntime } from "@/core/config/runtime";
 import { Button } from "@/shared/ui/button";
 import { trapDialogFocus } from "@/shared/lib/dialog-focus";
@@ -133,13 +134,16 @@ export function PartyManagementDrawer({
       onChanged(row);
       setSaved("Đã lưu thay đổi.");
     } catch (cause) {
-      const message =
-        cause instanceof Error ? cause.message : "Không thể lưu thay đổi. Vui lòng thử lại.";
+      const code = cause instanceof ApiError ? cause.backendCode : undefined;
+      const versionConflict =
+        cause instanceof ApiError && cause.status === 409 && code === "GUEST_VERSION_CONFLICT";
+      let message = sharedGuestQuotaError(cause) ?? "Không thể lưu thay đổi. Vui lòng thử lại.";
+      if (versionConflict) message = "Dữ liệu đã thay đổi. Hãy tải lại thông tin trước khi lưu.";
+      if (code === "RECEPTION_CLOSED")
+        message = "Tiệc đã kết thúc hoặc đang được xóa nên không thể đổi số suất.";
       setError(message);
       explain(
-        cause instanceof ApiError && cause.status === 409
-          ? "Dữ liệu đã thay đổi"
-          : "Không thể thực hiện thao tác",
+        versionConflict ? "Dữ liệu đã thay đổi" : "Không thể thực hiện thao tác",
         message +
           "\nNội dung đang nhập vẫn được giữ. Bạn có thể tải lại thông tin để kiểm tra trạng thái mới.",
       );

@@ -166,16 +166,8 @@ export function WeddingRealtime({ weddingId }: { weddingId: string }) {
       void realtime.activate(null);
     };
   }, [weddingId, realtime, queryClient, api, router, pathname]);
+  if (status !== "reconnecting" && status !== "disconnected") return null;
   return (
-    <StatusBadge
-      tone={status === "connected" ? "success" : "neutral"}
-      label={
-        status === "connected"
-          ? "Live updates connected"
-          : status === "disabled"
-            ? "Live updates unavailable"
-            : "Live updates reconnecting"
-      }
-    />
+    <StatusBadge tone="neutral" label="Đang kết nối lại. Thông tin có thể chưa được cập nhật." />
   );
 }

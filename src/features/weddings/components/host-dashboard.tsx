@@ -53,6 +53,7 @@ function getGreetingSnapshot() {
 const DASHBOARD_LIST_PARAMS = { page: 1, pageSize: 20 } as const;
 
 interface HostDashboardProps {
+  GuestCount: React.ComponentType<{ weddingId: string; count: number }>;
   user?: {
     id?: string;
     displayName?: string;
@@ -60,7 +61,7 @@ interface HostDashboardProps {
   } | null;
 }
 
-export function HostDashboard({ user }: HostDashboardProps) {
+export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
   const { t } = useTranslation("weddingEditor");
   const { language } = useLocale();
   const { data: weddingsData, isPending } = useWeddings(DASHBOARD_LIST_PARAMS);
@@ -253,7 +254,10 @@ export function HostDashboard({ user }: HostDashboardProps) {
                   {t("dashboard.confirmedGuests")}
                 </div>
                 <div className="mt-1 font-serif text-2xl font-bold text-foreground">
-                  {primaryWedding.participantCount} / {primaryWedding.maxCapacity || "∞"}
+                  <GuestCount
+                    weddingId={primaryWedding.id}
+                    count={primaryWedding.participantCount}
+                  />
                 </div>
               </div>
               <div>

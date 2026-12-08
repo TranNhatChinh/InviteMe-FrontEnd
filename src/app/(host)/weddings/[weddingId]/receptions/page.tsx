@@ -1,6 +1,6 @@
-import { ReceptionManagement } from "@/features/weddings";
+import { ReceptionManagementView } from "@/app/_components/reception-management-view";
 
 export default async function Page({ params }: { params: Promise<{ weddingId: string }> }) {
   const { weddingId } = await params;
-  return <ReceptionManagement weddingId={weddingId} />;
+  return <ReceptionManagementView weddingId={weddingId} />;
 }
