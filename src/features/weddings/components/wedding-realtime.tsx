@@ -40,6 +40,7 @@ export function WeddingRealtime({ weddingId }: { weddingId: string }) {
     const invalidateRsvp = (since: number | null = null) => {
       refresh(["host-rsvp", weddingId], since);
       invalidateGuests(since);
+      invalidateSeating(since);
       refresh(["check-in-summary", weddingId], since);
     };
     const invalidateSeating = (since: number | null = null) => {

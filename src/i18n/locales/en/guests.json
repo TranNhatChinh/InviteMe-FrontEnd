@@ -1,17 +1,22 @@
 {
   "demoRsvp": {
     "title": "Run RSVP demo",
-    "description": "Generate responses for all invitations: approximately 95% attending and 5% declining, with some companions and vegetarian notes. Gift records are simulated; no money is transferred.",
+    "description": "Generate responses for unanswered invitations (approximately 95% attending and 5% declined or maybe) while keeping existing real responses untouched. Gift records are simulated; no money is transferred.",
     "settings": "Demo and gift settings",
     "delay": "Processing interval per guest (seconds; 0 is fastest)",
-    "recordGifts": "Record a manual cash gift for every invitation, including declined invitations",
+    "recordGifts": "Record simulated cash gifts for ~60% of demo invitations",
     "start": "Run demo",
-    "rerun": "Rerun / resume demo",
+    "rerun": "Rerun / fill new guests",
     "running": "Demo running…",
+    "reset": "Reset demo data",
+    "resetting": "Resetting demo data…",
+    "resetDone": "Cleared demo data for this reception. Real guest data was preserved.",
     "background": "Runs on the server; you can leave this page and return to check progress.",
     "progress": "Processed {{processed}}/{{total}} invitations · {{failed}} errors",
     "duration": "Processing time: {{seconds}} seconds.",
-    "declined": "Target: {{count}} declined invitations.",
+    "declined": "Target: {{count}} declined, {{maybe}} maybe invitations.",
+    "skipped": "Preserved {{count}} invitations that already responded or are locked.",
+    "giftsRecorded": "Recorded {{succeeded}}/{{target}} simulated gift entries.",
     "loadError": "Unable to load demo progress. Check your connection and try again.",
     "retry": "Retry",
     "status": {
@@ -32,8 +37,8 @@
       "OTHER": "Other"
     },
     "errors": {
-      "guests": "Import guests successfully and ensure every guest has an invitation link first.",
-      "closed": "RSVP must be open, before the deadline, with allocated places and no pending requests.",
+      "guests": "Import guests successfully and ensure guests have invitation links first.",
+      "closed": "The reception RSVP window is not open yet, has expired, or is locked. Open RSVP for this reception first before running the demo.",
       "realResponse": "There are non-demo responses. Use a separate demo reception to protect real data.",
       "realGift": "There are non-demo gift records. Use a separate demo reception or disable gift recording.",
       "running": "Another demo is running for this wedding. Wait and check progress again.",

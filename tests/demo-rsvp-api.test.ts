@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { createApiClient } from "../src/core/api/api-client";
 import { ApiError } from "../src/core/api/api-error";
-import { getDemoRsvp, startDemoRsvp } from "../src/features/rsvp/api/demo-rsvp.api";
+import { getDemoRsvp, resetDemoRsvp, startDemoRsvp } from "../src/features/rsvp/api/demo-rsvp.api";
 import { Session } from "./helpers/api-session";
 
 const originalFetch = globalThis.fetch;
@@ -77,4 +77,44 @@ test("invalid amounts never send a request", async () => {
   assert.throws(() =>
     startDemoRsvp(api(), "wedding", "reception", { ...input, giftAmounts: { FAMILY: -1 } }),
   );
+});
+
+test("progress schema parses skipped invitations, maybe count, and gift statistics", async () => {
+  globalThis.fetch = async () =>
+    Response.json({
+      ...progress,
+      status: "COMPLETED",
+      total: 147,
+      processed: 147,
+      declinedTarget: 4,
+      maybeTarget: 3,
+      giftTarget: 88,
+      giftSucceeded: 88,
+      skipped: 3,
+    });
+  const result = await getDemoRsvp(api(), "wedding", "reception");
+  assert.equal(result.skipped, 3);
+  assert.equal(result.maybeTarget, 3);
+  assert.equal(result.giftTarget, 88);
+  assert.equal(result.giftSucceeded, 88);
+});
+
+test("resetting demo data sends an authenticated DELETE request for the selected reception", async () => {
+  globalThis.fetch = async (url, options) => {
+    assert.equal(
+      url,
+      "https://deployed-api.example.test/api/weddings/wedding%2Fone/receptions/reception%2Ftwo/demo-rsvp",
+    );
+    assert.equal(new Headers(options?.headers).get("Authorization"), "Bearer owner-token");
+    assert.equal(options?.method, "DELETE");
+    return Response.json({
+      ...progress,
+      status: "NOT_STARTED",
+      total: 0,
+      declinedTarget: 0,
+    });
+  };
+  const result = await resetDemoRsvp(api(), "wedding/one", "reception/two");
+  assert.equal(result.status, "NOT_STARTED");
+  assert.equal(result.total, 0);
 });
