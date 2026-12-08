@@ -1,0 +1,584 @@
+import assert from "node:assert/strict";
+import { afterEach, test } from "node:test";
+import { createApiClient } from "@/core/api/api-client";
+import {
+  exportPrintedCardsInputSchema,
+  exportPrintedInvitationCards,
+  invitationHandDeliveryResultSchema as reExportedResultSchema,
+  printedCardDeliveryFilters,
+  printedInvitationCardBatchSchema,
+  setInvitationHandDelivery as reExportedSetHandDelivery,
+} from "@/features/invitations/api/printed-cards.api";
+import {
+  formatPrintedCardModel,
+  renderPrintedCardPng,
+  type PrintedCardDisplayModel,
+} from "@/features/invitations/utils/printed-card-canvas";
+import {
+  buildFolderZip,
+  crc32,
+  formatCardFileName,
+  sanitizeArchiveSegment,
+} from "@/features/invitations/utils/printed-card-zip";
+import {
+  invitationHandDeliveryResultSchema,
+  setInvitationHandDelivery,
+  setInvitationHandDeliveryInputSchema,
+} from "@/shared/api/invitation-hand-delivery";
+import { Session } from "./helpers/api-session";
+
+const originalFetch = globalThis.fetch;
+const originalDocument = globalThis.document;
+const originalImage = globalThis.Image;
+const originalCreateObjectURL = URL.createObjectURL;
+const originalRevokeObjectURL = URL.revokeObjectURL;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+  if (originalDocument === undefined) {
+    Reflect.deleteProperty(globalThis, "document");
+  } else {
+    globalThis.document = originalDocument;
+  }
+  if (originalImage === undefined) {
+    Reflect.deleteProperty(globalThis, "Image");
+  } else {
+    globalThis.Image = originalImage;
+  }
+  URL.createObjectURL = originalCreateObjectURL;
+  URL.revokeObjectURL = originalRevokeObjectURL;
+});
+
+function createAuthenticatedClient() {
+  const session = new Session({
+    refreshEnabled: false,
+    refresh: async () => ({ accessToken: "unused", expiresIn: 3600 }),
+    onClear: () => undefined,
+  });
+  session.accept({ accessToken: "host-jwt-token", expiresIn: 3600 });
+  return createApiClient("https://api.example.test/api", session);
+}
+
+test("sanitizeArchiveSegment strips Vietnamese diacritics, unsafe path chars, and caps length at 80", () => {
+  assert.equal(sanitizeArchiveSegment("Bác Nguyễn Văn An"), "Bac-Nguyen-Van-An");
+  assert.equal(sanitizeArchiveSegment("Cô Đặng Thị Ánh Tuyết"), "Co-Dang-Thi-Anh-Tuyet");
+  assert.equal(sanitizeArchiveSegment("  ---..Đám cưới Minh & Đạt..---  "), "Dam-cuoi-Minh-&-Dat");
+  assert.equal(sanitizeArchiveSegment("../../etc/passwd"), "etc-passwd");
+  assert.equal(
+    sanitizeArchiveSegment('.. / .. \\ : * ? " < > | \u0000\u001f   ', "Khach-moi"),
+    "Khach-moi",
+  );
+  assert.equal(sanitizeArchiveSegment("   "), "Thiep-moi-QR");
+
+  const longInput = "Nguyễn Hoàng Minh Quân ".repeat(10);
+  const capped = sanitizeArchiveSegment(longInput);
+  assert.ok(capped.length <= 80);
+  assert.ok(!capped.startsWith("-") && !capped.endsWith("-"));
+  assert.ok(!capped.startsWith(".") && !capped.endsWith("."));
+});
+
+test("formatCardFileName creates collision-safe 1-based padded PNG names and blocks path traversal", () => {
+  assert.equal(formatCardFileName(0, 25, "Bác", "Nguyễn Văn An"), "001-Bac-Nguyen-Van-An.png");
+  assert.equal(formatCardFileName(1, 25, "Bác", "Nguyễn Văn An"), "002-Bac-Nguyen-Van-An.png");
+  assert.equal(formatCardFileName(2, 25, null, "Trần Thị Bình"), "003-Tran-Thi-Binh.png");
+  assert.equal(formatCardFileName(3, 25, "   ", "Đỗ Đức Đạt"), "004-Do-Duc-Dat.png");
+  assert.equal(formatCardFileName(9, 1200, undefined, "Lê Hoàng"), "0010-Le-Hoang.png");
+  assert.equal(formatCardFileName(0, 5, "../..", '  /\\:*?"<>|  '), "001-Khach-moi.png");
+});
+
+test("crc32 matches IEEE 802.3 standard check value 0xCBF43926 for '123456789'", () => {
+  const vector = new TextEncoder().encode("123456789");
+  assert.equal(crc32(vector), 0xcbf43926);
+  assert.equal(crc32(new Uint8Array(0)), 0x00000000);
+});
+
+function parseStoreZip(archive: Uint8Array) {
+  const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
+  const decoder = new TextDecoder("utf-8");
+
+  assert.ok(archive.byteLength >= 22, "ZIP must contain at least 22-byte EOCD record");
+  const eocdOffset = archive.byteLength - 22;
+  assert.equal(view.getUint32(eocdOffset, true), 0x06054b50);
+  assert.equal(view.getUint16(eocdOffset + 4, true), 0);
+  assert.equal(view.getUint16(eocdOffset + 6, true), 0);
+
+  const diskEntries = view.getUint16(eocdOffset + 8, true);
+  const totalEntries = view.getUint16(eocdOffset + 10, true);
+  const centralDirSize = view.getUint32(eocdOffset + 12, true);
+  const centralDirOffset = view.getUint32(eocdOffset + 16, true);
+  const commentLength = view.getUint16(eocdOffset + 20, true);
+
+  assert.equal(diskEntries, totalEntries);
+  assert.equal(commentLength, 0);
+  assert.equal(centralDirOffset + centralDirSize, eocdOffset);
+
+  const entries: Array<{
+    path: string;
+    crc: number;
+    dosTime: number;
+    dosDate: number;
+    flags: number;
+    method: number;
+    data: Uint8Array;
+  }> = [];
+
+  let cursor = centralDirOffset;
+  for (let i = 0; i < totalEntries; i++) {
+    assert.equal(view.getUint32(cursor, true), 0x02014b50);
+    const versionMadeBy = view.getUint16(cursor + 4, true);
+    const versionNeeded = view.getUint16(cursor + 6, true);
+    const flags = view.getUint16(cursor + 8, true);
+    const method = view.getUint16(cursor + 10, true);
+    const dosTime = view.getUint16(cursor + 12, true);
+    const dosDate = view.getUint16(cursor + 14, true);
+    const centralCrc = view.getUint32(cursor + 16, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
+    const uncompressedSize = view.getUint32(cursor + 24, true);
+    const nameLen = view.getUint16(cursor + 28, true);
+    const extraLen = view.getUint16(cursor + 30, true);
+    const commentLen = view.getUint16(cursor + 32, true);
+    const localOffset = view.getUint32(cursor + 42, true);
+
+    assert.equal(versionMadeBy, 20);
+    assert.equal(versionNeeded, 20);
+    assert.equal(flags, 0x0800);
+    assert.equal(method, 0);
+    assert.equal(compressedSize, uncompressedSize);
+
+    const centralPathBytes = archive.subarray(cursor + 46, cursor + 46 + nameLen);
+    const centralPath = decoder.decode(centralPathBytes);
+    cursor += 46 + nameLen + extraLen + commentLen;
+
+    assert.equal(view.getUint32(localOffset, true), 0x04034b50);
+    assert.equal(view.getUint16(localOffset + 4, true), 20);
+    assert.equal(view.getUint16(localOffset + 6, true), 0x0800);
+    assert.equal(view.getUint16(localOffset + 8, true), 0);
+    assert.equal(view.getUint16(localOffset + 10, true), dosTime);
+    assert.equal(view.getUint16(localOffset + 12, true), dosDate);
+    assert.equal(view.getUint32(localOffset + 14, true), centralCrc);
+    assert.equal(view.getUint32(localOffset + 18, true), compressedSize);
+    assert.equal(view.getUint32(localOffset + 22, true), uncompressedSize);
+    const localNameLen = view.getUint16(localOffset + 26, true);
+    const localExtraLen = view.getUint16(localOffset + 28, true);
+    assert.equal(localNameLen, nameLen);
+    assert.equal(localExtraLen, 0);
+
+    const localPath = decoder.decode(
+      archive.subarray(localOffset + 30, localOffset + 30 + localNameLen),
+    );
+    assert.equal(localPath, centralPath);
+
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    const data = archive.subarray(dataStart, dataStart + uncompressedSize);
+    assert.equal(crc32(data), centralCrc);
+
+    entries.push({
+      path: centralPath,
+      crc: centralCrc,
+      dosTime,
+      dosDate,
+      flags,
+      method,
+      data,
+    });
+  }
+
+  assert.equal(cursor, eocdOffset);
+  return entries;
+}
+
+test("buildFolderZip writes valid store-mode PKZIP headers, offsets, UTF-8 paths, and deduplicates names", () => {
+  const fixedDate = new Date(2026, 11, 8, 14, 30, 20);
+  const firstPayload = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x01, 0x02]);
+  const secondPayload = new TextEncoder().encode("second-card-bytes");
+  const utf8Payload = new TextEncoder().encode("utf8-named-card");
+
+  const zip = buildFolderZip(
+    "Thiệp mời Đám cưới / Tiệc nhà trai",
+    [
+      { name: "001-Bac-An.png", data: firstPayload },
+      { name: "001-Bac-An.png", data: secondPayload },
+      { name: "../nested\\003-Thiệp-Nguyễn.png", data: utf8Payload },
+    ],
+    fixedDate,
+  );
+
+  const entries = parseStoreZip(zip);
+  assert.equal(entries.length, 3);
+  assert.equal(entries[0]?.path, "Thiep-moi-Dam-cuoi-Tiec-nha-trai/001-Bac-An.png");
+  assert.equal(entries[1]?.path, "Thiep-moi-Dam-cuoi-Tiec-nha-trai/001-Bac-An-2.png");
+  assert.equal(entries[2]?.path, "Thiep-moi-Dam-cuoi-Tiec-nha-trai/nested-003-Thiệp-Nguyễn.png");
+
+  assert.deepEqual(entries[0]?.data, firstPayload);
+  assert.deepEqual(entries[1]?.data, secondPayload);
+  assert.deepEqual(entries[2]?.data, utf8Payload);
+
+  const expectedDosTime = ((14 & 0x1f) << 11) | ((30 & 0x3f) << 5) | 10;
+  const expectedDosDate = (((2026 - 1980) & 0x7f) << 9) | ((12 & 0x0f) << 5) | 8;
+  assert.equal(entries[0]?.dosTime, expectedDosTime);
+  assert.equal(entries[0]?.dosDate, expectedDosDate);
+
+  const emptyZip = buildFolderZip("   ", [], fixedDate);
+  assert.equal(emptyZip.byteLength, 22);
+  assert.equal(parseStoreZip(emptyZip).length, 0);
+});
+
+test("formatPrintedCardModel formats complete Vietnamese and English models deterministically without DOM", () => {
+  assert.equal(typeof globalThis.document, "undefined");
+
+  const batch = {
+    weddingId: "wedding-1",
+    weddingTitle: "Lễ Thành Hôn Minh & Lan",
+    receptionId: "reception-1",
+    receptionType: "GROOM" as const,
+    startsAt: "2026-12-20T11:00:00Z",
+    endsAt: "2026-12-20T14:00:00Z",
+    timezone: "Asia/Ho_Chi_Minh",
+    venueName: "Trung tâm Hội nghị White Palace",
+    venueAddress: "194 Hoàng Văn Thụ, Phú Nhuận, TP. Hồ Chí Minh",
+  };
+  const card = {
+    honorific: "Bác",
+    recipientName: "Nguyễn Văn An",
+    expectedPeople: 2,
+  };
+
+  const viModel = formatPrintedCardModel(batch, card, "vi");
+  assert.equal(viModel.weddingTitle, "Lễ Thành Hôn Minh & Lan");
+  assert.equal(viModel.receptionLabel, "Tiệc nhà trai");
+  assert.equal(viModel.invitationHeading, "TRÂN TRỌNG KÍNH MỜI");
+  assert.equal(viModel.guestDisplayName, "Bác Nguyễn Văn An");
+  assert.match(viModel.expectedPeopleLabel, /2/);
+  assert.match(viModel.timeLabel, /18:00/);
+  assert.match(viModel.timeLabel, /20/);
+  assert.match(viModel.timeLabel, /2026/);
+  assert.equal(viModel.venueNameLabel, "Trung tâm Hội nghị White Palace");
+  assert.equal(viModel.venueAddressLabel, "194 Hoàng Văn Thụ, Phú Nhuận, TP. Hồ Chí Minh");
+  assert.ok(viModel.qrCaption.length > 0);
+
+  const enBrideModel = formatPrintedCardModel(
+    { ...batch, receptionType: "BRIDE" },
+    { ...card, expectedPeople: 1 },
+    "en",
+  );
+  assert.equal(enBrideModel.receptionLabel, "Bride's reception");
+  assert.equal(enBrideModel.invitationHeading, "CORDIALLY INVITED");
+  assert.match(enBrideModel.expectedPeopleLabel, /1/);
+  assert.match(enBrideModel.timeLabel, /2026/);
+
+  const jointVi = formatPrintedCardModel({ ...batch, receptionType: "JOINT" }, card, "vi");
+  const jointEn = formatPrintedCardModel({ ...batch, receptionType: "JOINT" }, card, "en");
+  assert.equal(jointVi.receptionLabel, "Tiệc chung");
+  assert.equal(jointEn.receptionLabel, "Wedding reception");
+});
+
+test("formatPrintedCardModel handles null honorific, null startsAt, null venue, and invalid timezone cleanly", () => {
+  const minimalBatch = {
+    weddingId: "wedding-1",
+    weddingTitle: "Minh & Lan",
+    receptionId: "reception-1",
+    receptionType: "GROOM" as const,
+    startsAt: null,
+    endsAt: null,
+    timezone: "Invalid/Timezone_Name",
+    venueName: null,
+    venueAddress: null,
+  };
+
+  const viModel = formatPrintedCardModel(
+    minimalBatch,
+    { honorific: null, recipientName: "Nguyễn Văn An", expectedPeople: 2 },
+    "vi",
+  );
+  assert.equal(viModel.guestDisplayName, "Nguyễn Văn An");
+  assert.equal(viModel.timeLabel, "Thời gian sẽ thông báo sau");
+  assert.equal(viModel.venueNameLabel, "Địa điểm sẽ thông báo sau");
+  assert.equal(viModel.venueAddressLabel, "");
+
+  const enModel = formatPrintedCardModel(
+    { ...minimalBatch, venueName: "   ", venueAddress: "   " },
+    { honorific: "   ", recipientName: "   Alex Nguyen  ", expectedPeople: 3 },
+    "en",
+  );
+  assert.equal(enModel.guestDisplayName, "Alex Nguyen");
+  assert.equal(enModel.receptionLabel, "Groom's reception");
+  assert.equal(enModel.timeLabel, "Time to be announced");
+  assert.equal(enModel.venueNameLabel, "Venue to be announced");
+  assert.equal(enModel.venueAddressLabel, "");
+
+  const fallbackTzModel = formatPrintedCardModel(
+    { ...minimalBatch, startsAt: "2026-12-20T11:00:00Z" },
+    { honorific: null, recipientName: "Nguyễn Văn An", expectedPeople: 1 },
+    "vi",
+  );
+  assert.match(fallbackTzModel.timeLabel, /2026/);
+  assert.ok(!fallbackTzModel.timeLabel.includes("null"));
+  assert.ok(!fallbackTzModel.timeLabel.includes("undefined"));
+});
+
+test("renderPrintedCardPng paints 1200x840 card with sharp 300x300 QR and always revokes object URL", async () => {
+  const createdBlobs: Blob[] = [];
+  const revokedUrls: string[] = [];
+  const drawImageCalls: Array<{
+    width: number;
+    height: number;
+    smoothing: boolean;
+  }> = [];
+  let createdCanvasWidth = 0;
+  let createdCanvasHeight = 0;
+  let fontsAwaited = false;
+  let shouldFailImage = false;
+
+  URL.createObjectURL = (obj: Blob | MediaSource) => {
+    if (obj instanceof Blob) {
+      createdBlobs.push(obj);
+    }
+    return "blob:printed-qr-test";
+  };
+  URL.revokeObjectURL = (url: string) => {
+    revokedUrls.push(url);
+  };
+
+  class FakeImage {
+    onload: (() => void) | null = null;
+    onerror: ((err: unknown) => void) | null = null;
+    width = 0;
+    height = 0;
+    private currentSrc = "";
+
+    get src() {
+      return this.currentSrc;
+    }
+
+    set src(value: string) {
+      this.currentSrc = value;
+      queueMicrotask(() => {
+        if (shouldFailImage) {
+          this.onerror?.(new Error("SVG decode error"));
+        } else {
+          this.onload?.();
+        }
+      });
+    }
+  }
+
+  const fakeCtx = {
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+    font: "",
+    textAlign: "left",
+    textBaseline: "top",
+    imageSmoothingEnabled: true,
+    fillRect: () => undefined,
+    strokeRect: () => undefined,
+    beginPath: () => undefined,
+    moveTo: () => undefined,
+    lineTo: () => undefined,
+    arc: () => undefined,
+    roundRect: () => undefined,
+    closePath: () => undefined,
+    fill: () => undefined,
+    stroke: () => undefined,
+    save: () => undefined,
+    restore: () => undefined,
+    fillText: () => undefined,
+    measureText: (text: string) => ({ width: text.length * 10 }),
+    drawImage: (_img: unknown, _x: number, _y: number, width: number, height: number) => {
+      drawImageCalls.push({
+        width,
+        height,
+        smoothing: fakeCtx.imageSmoothingEnabled,
+      });
+    },
+  };
+
+  globalThis.Image = FakeImage as unknown as typeof Image;
+  globalThis.document = {
+    fonts: {
+      ready: Promise.resolve().then(() => {
+        fontsAwaited = true;
+      }),
+    },
+    createElement: (tag: string) => {
+      assert.equal(tag, "canvas");
+      const canvas = {
+        width: 0,
+        height: 0,
+        getContext: (kind: string) => {
+          assert.equal(kind, "2d");
+          createdCanvasWidth = canvas.width;
+          createdCanvasHeight = canvas.height;
+          return fakeCtx;
+        },
+        toBlob: (cb: (blob: Blob | null) => void, mimeType?: string) => {
+          assert.equal(mimeType, "image/png");
+          cb(new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }));
+        },
+      };
+      return canvas;
+    },
+  } as unknown as Document;
+
+  const sampleModel: PrintedCardDisplayModel = {
+    weddingTitle: "Lễ Thành Hôn Minh & Lan",
+    receptionLabel: "Tiệc nhà trai",
+    invitationHeading: "TRÂN TRỌNG KÍNH MỜI",
+    guestDisplayName: "Ông Bà Nguyễn Hoàng Minh Quân & Gia Đình Thân Thương",
+    expectedPeopleLabel: "Dành cho 2 khách",
+    timeLabel: "Chủ Nhật, 20/12/2026, 18:00",
+    venueNameLabel: "Trung tâm Hội nghị White Palace",
+    venueAddressLabel: "194 Hoàng Văn Thụ, Phường 9, Quận Phú Nhuận, Thành phố Hồ Chí Minh",
+    qrCaption: "Quét mã QR để xác nhận tham dự & check-in",
+  };
+
+  const pngBytes = await renderPrintedCardPng(
+    sampleModel,
+    '<svg xmlns="http://www.w3.org/2000/svg" width="300" viewBox="0 0 33 33"><rect width="33" height="33"/></svg>',
+  );
+
+  const svgText = await createdBlobs[0]?.text();
+  const rootSvgTag = svgText?.match(/<svg\b[^>]*>/i)?.[0] ?? "";
+  assert.equal((rootSvgTag.match(/\bwidth\s*=/gi) ?? []).length, 1);
+  assert.equal((rootSvgTag.match(/\bheight\s*=/gi) ?? []).length, 1);
+
+  assert.equal(fontsAwaited, true);
+  assert.equal(createdCanvasWidth, 1200);
+  assert.equal(createdCanvasHeight, 840);
+  assert.deepEqual(pngBytes, new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+  assert.equal(drawImageCalls.length, 1);
+  assert.deepEqual(drawImageCalls[0], { width: 300, height: 300, smoothing: false });
+  assert.deepEqual(revokedUrls, ["blob:printed-qr-test"]);
+
+  shouldFailImage = true;
+  await assert.rejects(() =>
+    renderPrintedCardPng(
+      sampleModel,
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33"></svg>',
+    ),
+  );
+  assert.deepEqual(revokedUrls, ["blob:printed-qr-test", "blob:printed-qr-test"]);
+});
+
+test("exportPrintedInvitationCards and setInvitationHandDelivery enforce schemas, auth, and URL encoding", async () => {
+  assert.deepEqual(printedCardDeliveryFilters, [
+    "ALL",
+    "NOT_DELIVERED",
+    "HAND_DELIVERED",
+    "NOT_SENT_ANY",
+  ]);
+  assert.equal(reExportedSetHandDelivery, setInvitationHandDelivery);
+  assert.equal(reExportedResultSchema, invitationHandDeliveryResultSchema);
+
+  assert.throws(() =>
+    setInvitationHandDeliveryInputSchema.parse({ guestIds: [], delivered: true }),
+  );
+  assert.throws(() =>
+    setInvitationHandDeliveryInputSchema.parse({ guestIds: [""], delivered: true }),
+  );
+  assert.throws(() =>
+    setInvitationHandDeliveryInputSchema.parse({
+      guestIds: Array.from({ length: 501 }, (_, i) => `g-${i}`),
+      delivered: true,
+    }),
+  );
+
+  assert.deepEqual(exportPrintedCardsInputSchema.parse({}), {});
+  assert.throws(() =>
+    exportPrintedCardsInputSchema.parse({
+      guestIds: Array.from({ length: 501 }, (_, i) => `g-${i}`),
+    }),
+  );
+  assert.throws(() =>
+    exportPrintedCardsInputSchema.parse({
+      deliveryFilter: "INVALID",
+    }),
+  );
+
+  const seenRequests: Array<{
+    url: string;
+    method: string | undefined;
+    auth: string | null;
+    body: unknown;
+  }> = [];
+
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    const rawBody = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    seenRequests.push({
+      url,
+      method: init?.method,
+      auth: headers.get("Authorization"),
+      body: rawBody,
+    });
+
+    if (url.endsWith("/invitations/print-cards")) {
+      return Response.json({
+        weddingId: "wedding/1",
+        weddingTitle: "Minh & Lan",
+        receptionId: "rec/1",
+        receptionType: "GROOM",
+        startsAt: "2026-12-20T11:00:00Z",
+        endsAt: null,
+        timezone: "Asia/Ho_Chi_Minh",
+        venueName: "White Palace",
+        venueAddress: "194 Hoàng Văn Thụ",
+        cards: [
+          {
+            guestId: "guest-1",
+            honorific: "Bác",
+            recipientName: "Nguyễn Văn An",
+            group: "FAMILY",
+            expectedPeople: 2,
+            onlineSent: false,
+            handDeliveredAt: null,
+            invitationUrl: "https://inviteme.vn/i/token-1",
+            qrSvg: "<svg></svg>",
+          },
+        ],
+      });
+    }
+
+    return Response.json({
+      updatedCount: 2,
+      delivered: true,
+      handDeliveredAt: "2026-12-08T12:00:00Z",
+    });
+  };
+
+  const api = createAuthenticatedClient();
+
+  const batch = await exportPrintedInvitationCards(api, "wedding/1", "rec/1", {
+    group: "FAMILY",
+    deliveryFilter: "NOT_DELIVERED",
+  });
+  assert.equal(batch.cards.length, 1);
+  assert.equal(batch.cards[0]?.recipientName, "Nguyễn Văn An");
+  assert.ok(printedInvitationCardBatchSchema.safeParse(batch).success);
+
+  const handResult = await setInvitationHandDelivery(api, "wedding/1", "rec/1", {
+    guestIds: ["guest-1", "guest-2"],
+    delivered: true,
+  });
+  assert.deepEqual(handResult, {
+    updatedCount: 2,
+    delivered: true,
+    handDeliveredAt: "2026-12-08T12:00:00Z",
+  });
+
+  assert.deepEqual(seenRequests, [
+    {
+      url: "https://api.example.test/api/weddings/wedding%2F1/receptions/rec%2F1/invitations/print-cards",
+      method: "POST",
+      auth: "Bearer host-jwt-token",
+      body: { group: "FAMILY", deliveryFilter: "NOT_DELIVERED" },
+    },
+    {
+      url: "https://api.example.test/api/weddings/wedding%2F1/receptions/rec%2F1/invitations/hand-delivery",
+      method: "PUT",
+      auth: "Bearer host-jwt-token",
+      body: { guestIds: ["guest-1", "guest-2"], delivered: true },
+    },
+  ]);
+});
