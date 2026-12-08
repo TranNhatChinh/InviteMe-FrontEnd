@@ -574,6 +574,7 @@ export const weddingGuestReceptionStatusSchema = z.object({
   rsvpDeadline: z.string().nullable().optional(),
   unnamedSlots: z.number().default(0),
   unregisteredSlots: z.number().int().nonnegative().default(0),
+  removableSlots: z.number().int().nonnegative().nullish(),
   unnamedConfirmed: z.number().default(0),
   version: z.number().default(0),
   lockedSeparately: z.boolean().default(false),
@@ -584,6 +585,16 @@ export const weddingGuestMemberSchema = z.object({
   fullName: z.string(),
   role: z.string(),
   statusByReception: z.record(z.string(), z.string()),
+  receptionLinks: z
+    .array(
+      z.object({
+        receptionId: z.string(),
+        tableName: z.string().nullable(),
+        seatNumber: z.number().nullable(),
+        checkedIn: z.boolean(),
+      }),
+    )
+    .nullish(),
 });
 export const weddingGuestRowSchema = z.object({
   id: z.string(),
@@ -679,12 +690,20 @@ export function toggleMemberReception(
   invited: boolean,
   attendanceStatus?: "ATTENDING" | "MAYBE" | "DECLINED" | "PENDING",
   expectedVersion?: number,
+  useAllocatedSlotsOnly?: boolean,
 ) {
   return api.request(
     `${path(id)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/member-reception`,
     {
       method: "PUT",
-      body: { memberKey, receptionId, invited, attendanceStatus, expectedVersion },
+      body: {
+        memberKey,
+        receptionId,
+        invited,
+        attendanceStatus,
+        expectedVersion,
+        useAllocatedSlotsOnly,
+      },
       schema: weddingGuestRowSchema,
     },
   );

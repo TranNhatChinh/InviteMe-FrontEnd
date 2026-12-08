@@ -1,22 +1,31 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/core/api/api-error";
+import { Button } from "@/shared/ui/button";
 
 export function PartyMemberForm({
   onAdd,
+  disabled = false,
+  onCancel,
 }: {
   onAdd: (fullName: string, requestId: string) => Promise<void>;
+  disabled?: boolean;
+  onCancel?: () => void;
 }) {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<{ name: string; id: string } | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    nameInput.current?.focus();
+  }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const fullName = name.trim();
-    if (!fullName || saving) return;
+    if (!fullName || saving || disabled) return;
     if (request.current?.name !== fullName)
       request.current = { name: fullName, id: crypto.randomUUID() };
     setSaving(true);
@@ -37,29 +46,33 @@ export function PartyMemberForm({
   }
 
   return (
-    <form onSubmit={submit} className="mb-3 space-y-2">
-      <div className="flex flex-wrap gap-2">
+    <form onSubmit={submit} className="space-y-3 rounded-xl border border-border bg-background p-4">
+      <label className="grid gap-2 text-sm font-medium">
+        Họ và tên thành viên mới
         <input
+          ref={nameInput}
           aria-label="Tên thành viên mới"
           value={name}
           onChange={(event) => setName(event.target.value)}
           maxLength={150}
-          disabled={saving}
-          placeholder="Thêm người đã biết tên vào nhóm"
-          className="min-w-48 flex-1 rounded-lg border border-stone-200 px-3 py-2 text-xs"
+          disabled={saving || disabled}
+          placeholder="Ví dụ: Nguyễn Minh An"
+          className="min-h-11 w-full rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-primary"
         />
-        <button
-          type="submit"
-          disabled={saving || !name.trim()}
-          className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-[#a62b4c] disabled:opacity-50"
-        >
-          {saving ? "Đang thêm…" : "Thêm thành viên"}
-        </button>
-      </div>
-      <p className="text-xs text-stone-500">
-        Thêm tên chưa cấp thêm suất. Chọn tiệc ở bảng bên dưới để dùng suất còn trống hoặc cấp thêm
-        suất.
+      </label>
+      <p className="text-sm text-muted-foreground">
+        Người mới được thêm vào danh sách nhóm. Bạn chọn tiệc và gán suất ở phần bên dưới.
       </p>
+      <div className="flex flex-wrap justify-end gap-2">
+        {onCancel && (
+          <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
+            Hủy
+          </Button>
+        )}
+        <Button type="submit" disabled={saving || disabled || !name.trim()}>
+          {saving ? "Đang thêm…" : "Thêm thành viên"}
+        </Button>
+      </div>
       {error && (
         <p role="alert" className="text-xs text-red-700">
           {error}
