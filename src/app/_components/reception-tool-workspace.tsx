@@ -14,11 +14,13 @@ import { useLocale } from "@/i18n/language-context";
 import type { Reception } from "@/shared/api/receptions";
 import { PageHeader } from "@/shared/components/page-header";
 import { usePermission } from "@/shared/components/permission-guard";
+import { ReceptionIllustration } from "@/shared/components/reception-illustration";
 import { EmptyState } from "@/shared/feedback/empty-state";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { LoadingState } from "@/shared/feedback/loading-state";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { canLeaveReception } from "@/shared/lib/reception-switch";
+import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { getReceptionGifts } from "@/features/gifts";
 import { getCheckInSummary, getSeatingPlan, getSeatingPublication } from "@/features/guests";
@@ -178,7 +180,13 @@ function ReceptionToolCard({
   const title = tCohost(`receptionTypes.${reception.type}`);
   const action = t(`sections.${toolKeys[tool]}.open`);
   return (
-    <article className="flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5">
+    <article
+      className={cn(
+        "flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5",
+        tool === "seating" && "max-w-sm flex-[1_1_18rem] rounded-3xl shadow-sm",
+      )}
+    >
+      {tool === "seating" && <ReceptionIllustration type={reception.type} />}
       <div>
         <h2 className="break-words font-display text-xl">{title}</h2>
         {reception.startsAt && (
@@ -300,7 +308,13 @@ export function ReceptionToolOverview({
     (permission) => can(permission) && (!policy.wideOnly || isWeddingWide(permission)),
   );
   const cards = (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <div
+      className={
+        tool === "seating"
+          ? "flex flex-wrap justify-center gap-5"
+          : "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+      }
+    >
       {receptions.options.map((reception) => (
         <ReceptionToolCard
           key={reception.id}
@@ -321,7 +335,7 @@ export function ReceptionToolOverview({
     </div>
   );
   return (
-    <section className="space-y-6">
+    <section className={cn("space-y-6", tool === "seating" && "mx-auto max-w-6xl")}>
       <PageHeader
         title={t(`sections.${toolLabel}.title`)}
         description={t(`sections.${toolLabel}.description`)}

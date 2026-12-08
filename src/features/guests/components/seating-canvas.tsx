@@ -46,6 +46,7 @@ export function SeatingCanvas({
   plan,
   editable,
   renderTable,
+  highlightedTableIds,
   objects = [],
   onRemoveObject,
   onPaletteDrop,
@@ -72,8 +73,10 @@ export function SeatingCanvas({
   onDeleteTable?: (table: SeatingTable) => void;
   onRemoveObject?: (id: string) => void;
   renderTable: (table: SeatingTable) => ReactNode;
+  highlightedTableIds?: ReadonlySet<string>;
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "studio" });
+  const dimUnchanged = Boolean(highlightedTableIds?.size);
   const viewport = useRef<HTMLDivElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const pointer = useRef<Point | null>(null);
@@ -584,7 +587,7 @@ export function SeatingCanvas({
                 onPointerCancel={finish}
                 onLostPointerCapture={finish}
                 onKeyDown={(event) => moveWithKey(event, "stage", stage)}
-                className={`absolute grid place-items-center text-sm font-semibold text-rose-900 ${frameClass("stage")}`}
+                className={`absolute grid place-items-center text-sm font-semibold text-rose-900 ${frameClass("stage")} ${dimUnchanged ? "opacity-45" : ""}`}
                 style={{
                   left: stage.x - left,
                   top: stage.y - upper,
@@ -623,7 +626,7 @@ export function SeatingCanvas({
                   onPointerCancel={finish}
                   onLostPointerCapture={finish}
                   onKeyDown={(event) => moveWithKey(event, id, point)}
-                  className={`absolute flex items-center justify-center gap-2 rounded-xl text-sm font-medium text-stone-800 ${illustration ? "" : "border border-stone-300 bg-stone-100"} ${kind === "aisle" ? "h-72 w-32" : kind === "stage" ? "" : "h-20 w-[190px]"} ${frameClass(id)}`}
+                  className={`absolute flex items-center justify-center gap-2 rounded-xl text-sm font-medium text-stone-800 ${illustration ? "" : "border border-stone-300 bg-stone-100"} ${kind === "aisle" ? "h-72 w-32" : kind === "stage" ? "" : "h-20 w-[190px]"} ${frameClass(id)} ${dimUnchanged ? "opacity-45" : ""}`}
                   style={{
                     left: point.x - left,
                     top: point.y - upper,
@@ -684,7 +687,7 @@ export function SeatingCanvas({
                 onPointerCancel={finish}
                 onLostPointerCapture={finish}
                 onKeyDown={(event) => moveWithKey(event, table.id, point)}
-                className={`absolute min-h-[234px] w-[234px] ${frameClass(table.id)}`}
+                className={`absolute min-h-[234px] w-[234px] ${frameClass(table.id)} ${dimUnchanged && !highlightedTableIds?.has(table.id) ? "opacity-50" : ""}`}
                 style={{ left: point.x - left, top: point.y - upper }}
               >
                 {renderTable(table)}
@@ -728,7 +731,9 @@ export function SeatingCanvas({
         </div>
       </div>
       {showHint && (
-        <div className="absolute bottom-3 left-3 flex max-w-[calc(100%-9.5rem)] flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-rose-200 bg-card px-3 py-2 text-xs shadow-sm">
+        <div
+          className={`absolute bottom-3 left-3 max-w-[calc(100%-9.5rem)] flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-rose-200 bg-card px-3 py-2 text-xs shadow-sm ${highlightedTableIds ? "hidden sm:flex" : "flex"}`}
+        >
           <Mouse aria-hidden="true" className="size-4 shrink-0 text-blue-600" />
           <span>{t("panHint")}</span>
           <span aria-hidden="true" className="text-muted-foreground">

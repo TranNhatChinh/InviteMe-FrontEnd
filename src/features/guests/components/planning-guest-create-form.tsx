@@ -1,32 +1,62 @@
 "use client";
 
-import { useMemo, useEffect } from "react";
+import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FormField } from "@/shared/forms/form-field";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { createPlanningGuestCreateSchema, type PlanningGuestCreate } from "../api/planning.api";
+import { CalendarDays, Check, ChevronRight, Plus, UserRound, UsersRound } from "lucide-react";
+import { receptionLabels, type Reception } from "@/shared/api/receptions";
+import {
+  createPlanningGuestCreateSchema,
+  type ManualGuestCapacity,
+  type ManualGuestInvitations,
+  type PlanningGuestCreate,
+} from "../api/planning.api";
+import { manualGuestAvailability } from "../utils/manual-guest-availability";
+
+export type ManualGuestDraft = {
+  profile: PlanningGuestCreate;
+  receptionId?: string;
+  invitations?: ManualGuestInvitations;
+};
+
+type ReceptionDraft = { companionIds: string[]; unnamedPlaces: number };
+const receptionOrder = { GROOM: 0, BRIDE: 1, JOINT: 2, UNCLASSIFIED: 3 };
 
 export function PlanningGuestCreateForm({
   groups,
   isWeddingWide,
   busy,
-  capacityRemaining,
-  defaultExpectedPeople = 1,
+  capacity,
+  capacityError,
+  retryCapacity,
+  saveError,
+  receptions,
+  defaultReceptionId,
+  fixedReceptionId,
+  allowMultiple,
   onCancel,
   onSave,
 }: {
   groups: { id: string; name: string }[];
   isWeddingWide: boolean;
   busy: boolean;
-  capacityRemaining?: number | null;
-  defaultExpectedPeople?: number;
+  capacity?: ManualGuestCapacity;
+  capacityError: boolean;
+  retryCapacity: () => void;
+  saveError: string;
+  receptions: Reception[];
+  defaultReceptionId?: string;
+  fixedReceptionId?: string;
+  allowMultiple: boolean;
   onCancel: () => void;
-  onSave: (input: PlanningGuestCreate) => void;
+  onSave: (input: ManualGuestDraft) => void;
 }) {
   const { t } = useTranslation("guests");
+  const honorificOptions = useId();
   const schema = useMemo(
     () =>
       createPlanningGuestCreateSchema({
@@ -48,7 +78,7 @@ export function PlanningGuestCreateForm({
     defaultValues: {
       recipientName: "",
       honorific: "",
-      expectedPeople: defaultExpectedPeople,
+      expectedPeople: 1,
       side: "UNSPECIFIED",
       groupId: !isWeddingWide && groups.length === 1 ? (groups[0]?.id ?? null) : null,
       phone: "",
@@ -57,20 +87,96 @@ export function PlanningGuestCreateForm({
     },
   });
 
-  useEffect(() => {
-    if (!form.getFieldState("expectedPeople").isDirty)
-      form.setValue("expectedPeople", defaultExpectedPeople);
-  }, [defaultExpectedPeople, form]);
-  const expectedPeople = useWatch({ control: form.control, name: "expectedPeople" });
-  const overCapacity = capacityRemaining != null && Number(expectedPeople) > capacityRemaining;
-  function submit(values: PlanningGuestCreate) {
-    if (capacityRemaining != null && values.expectedPeople > capacityRemaining) {
-      form.setError("expectedPeople", {
-        type: "manual",
-        message: `Tiệc chỉ còn ${Math.max(0, capacityRemaining)} suất. Giảm số người hoặc tăng sức chứa tiệc.`,
-      });
-      return;
+  const [companions, setCompanions] = useState<{ id: string; name: string }[]>([]);
+  const [allocations, setAllocations] = useState<Record<string, ReceptionDraft>>(() => {
+    const reception = receptions.find((item) => item.id === defaultReceptionId);
+    return reception && isOpen(reception)
+      ? {
+          [reception.id]: {
+            companionIds: [],
+            unnamedPlaces: (reception.defaultPartySlots ?? 1) - 1,
+          },
+        }
+      : {};
+  });
+  const recipientName = useWatch({ control: form.control, name: "recipientName" });
+  const namedCompanions = companions.filter((person) => person.name.trim());
+  const orderedReceptions = [...receptions].sort(
+    (a, b) => receptionOrder[a.type] - receptionOrder[b.type],
+  );
+  const places = Object.fromEntries(
+    Object.entries(allocations).map(([id, allocation]) => [
+      id,
+      1 +
+        allocation.unnamedPlaces +
+        namedCompanions.filter((person) => allocation.companionIds.includes(person.id)).length,
+    ]),
+  );
+  const availability = manualGuestAvailability(capacity, places);
+  const invalidReceptionIds = Object.keys(allocations).filter(
+    (id) => !receptions.some((reception) => reception.id === id && isOpen(reception)),
+  );
+  const hasReceptionCapacityError = Object.keys(allocations).some((id) => {
+    const { localAfter } = availability.forReception(id);
+    return (
+      capacity?.receptionRemaining[id] === undefined || (localAfter !== null && localAfter < 0)
+    );
+  });
+  const cannotSave =
+    busy ||
+    !capacity ||
+    capacityError ||
+    !availability.total ||
+    Boolean(availability.error) ||
+    hasReceptionCapacityError ||
+    invalidReceptionIds.length > 0;
+
+  function removeReception(id: string) {
+    setAllocations((current) =>
+      Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)),
+    );
+  }
+
+  function selectReception(reception: Reception, canAdd: number) {
+    if (allocations[reception.id]) {
+      removeReception(reception.id);
+    } else if (canAdd > 0) {
+      setAllocations((current) => ({
+        ...(allowMultiple ? current : {}),
+        [reception.id]: {
+          companionIds: [],
+          unnamedPlaces: Math.min(reception.defaultPartySlots ?? 1, canAdd) - 1,
+        },
+      }));
     }
+  }
+
+  function changeAllocation(id: string, change: Partial<ReceptionDraft>) {
+    setAllocations((current) => {
+      const existing = current[id];
+      return existing ? { ...current, [id]: { ...existing, ...change } } : current;
+    });
+  }
+
+  function resetAllocations() {
+    const reception = receptions.find((item) => item.id === defaultReceptionId);
+    const remaining = reception
+      ? manualGuestAvailability(capacity, {}).forReception(reception.id).canAdd
+      : 0;
+    setAllocations(
+      reception && isOpen(reception) && remaining > 0
+        ? {
+            [reception.id]: {
+              companionIds: [],
+              unnamedPlaces: Math.min(reception.defaultPartySlots ?? 1, remaining) - 1,
+            },
+          }
+        : {},
+    );
+  }
+
+  function submit(values: PlanningGuestCreate) {
+    if (cannotSave || companions.length !== namedCompanions.length) return;
     if (!isWeddingWide && !values.groupId) {
       form.setError("groupId", {
         type: "manual",
@@ -78,134 +184,480 @@ export function PlanningGuestCreateForm({
       });
       return;
     }
-    onSave({
+    const profile = {
       ...values,
       honorific: values.honorific?.trim() || null,
       groupId: values.groupId || null,
       phone: values.phone?.trim() || null,
       note: values.note?.trim() || null,
       email: values.email?.trim() || null,
+    };
+    const receptionId = Object.keys(allocations)[0];
+    const expectedPeople = receptionId ? places[receptionId] : undefined;
+    if (!receptionId || !expectedPeople) return;
+    if (!allowMultiple) {
+      onSave({ profile: { ...profile, expectedPeople }, receptionId });
+      return;
+    }
+    onSave({
+      profile,
+      invitations: {
+        companions: namedCompanions.map((person) => person.name.trim()),
+        receptions: Object.entries(allocations).map(([id, allocation]) => ({
+          receptionId: id,
+          unnamedPlaces: allocation.unnamedPlaces,
+          companionIndexes: namedCompanions.flatMap((person, index) =>
+            allocation.companionIds.includes(person.id) ? [index] : [],
+          ),
+        })),
+      },
     });
   }
 
   return (
     <form
-      className="space-y-4 rounded-xl border border-primary/20 bg-primary/5 p-4"
+      className="flex min-h-full flex-col"
       onSubmit={form.handleSubmit(submit)}
       aria-busy={busy}
-      noValidate
     >
-      <div>
-        <h2 className="text-lg font-semibold">{t("planning.createTitle")}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{t("planning.createDescription")}</p>
-      </div>
-      <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
-        <FormField control={form.control} name="recipientName" label={t("planning.recipientName")}>
-          {(field) => (
-            <Input {...field} value={String(field.value ?? "")} maxLength={150} required />
-          )}
-        </FormField>
-        <FormField control={form.control} name="honorific" label={t("planning.honorific")}>
-          {(field) => (
-            <Input
-              {...field}
-              value={String(field.value ?? "")}
-              maxLength={50}
-              placeholder={t("planning.honorificPlaceholder")}
-            />
-          )}
-        </FormField>
-        <FormField control={form.control} name="email" label={t("planning.email")}>
-          {(field) => (
-            <Input {...field} value={String(field.value ?? "")} type="email" maxLength={254} />
-          )}
-        </FormField>
-        <FormField control={form.control} name="phone" label={t("planning.phone")}>
-          {(field) => (
-            <Input {...field} value={String(field.value ?? "")} type="tel" maxLength={30} />
-          )}
-        </FormField>
-        <FormField
-          control={form.control}
-          name="expectedPeople"
-          label={t("planning.expectedPeople")}
-        >
-          {(field) => (
-            <Input
-              type="number"
-              min={1}
-              max={10}
-              step={1}
-              value={Number(field.value ?? 1)}
-              onChange={(event) => field.onChange(Number(event.currentTarget.value))}
-            />
-          )}
-        </FormField>
-        <FormField control={form.control} name="side" label={t("planning.side")}>
-          {(field) => (
-            <select
-              {...field}
-              value={String(field.value)}
-              className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
-            >
-              {(["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"] as const).map((value) => (
-                <option key={value} value={value}>
-                  {t(`planning.sideValues.${value}`)}
-                </option>
+      <section className="space-y-3 px-4 py-4 sm:px-[1.65rem]">
+        <h3 className="flex items-center gap-2 text-sm font-semibold">
+          <UserRound size={16} className="text-primary-hover" aria-hidden="true" /> Người đại diện
+        </h3>
+        <fieldset disabled={busy} className="grid grid-cols-2 gap-3">
+          <div className="col-span-2 grid grid-cols-[minmax(5.75rem,1fr)_minmax(0,3fr)] gap-3">
+            <FormField control={form.control} name="honorific" label={t("planning.honorific")}>
+              {(field) => (
+                <Input
+                  {...field}
+                  value={String(field.value ?? "")}
+                  maxLength={50}
+                  className="h-9 shadow-none"
+                  list={honorificOptions}
+                  placeholder="Chọn"
+                />
+              )}
+            </FormField>
+            <datalist id={honorificOptions}>
+              {["Anh", "Chị", "Cô", "Chú", "Bác"].map((title) => (
+                <option key={title} value={title} />
               ))}
-            </select>
-          )}
-        </FormField>
-        <FormField control={form.control} name="groupId" label={t("planning.group")}>
-          {(field) => (
-            <select
-              {...field}
-              value={String(field.value ?? "")}
-              onChange={(event) => field.onChange(event.currentTarget.value || null)}
-              required={!isWeddingWide}
-              className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
-            >
-              {isWeddingWide && <option value="">{t("planning.noGroup")}</option>}
-              {groups.map((group) => (
-                <option key={group.id} value={group.id}>
-                  {group.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </FormField>
-        <div className="sm:col-span-2">
-          <FormField control={form.control} name="note" label={t("planning.note")}>
+            </datalist>
+            <FormField control={form.control} name="recipientName" label="Họ và tên *">
+              {(field) => (
+                <Input
+                  {...field}
+                  value={String(field.value ?? "")}
+                  maxLength={150}
+                  required
+                  className="h-9 shadow-none"
+                  placeholder="Ví dụ Nguyễn Minh Anh"
+                />
+              )}
+            </FormField>
+          </div>
+          <FormField control={form.control} name="phone" label={t("planning.phone")}>
             {(field) => (
-              <textarea
+              <Input
                 {...field}
                 value={String(field.value ?? "")}
-                maxLength={2000}
-                rows={3}
-                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                type="tel"
+                maxLength={30}
+                className="h-9 shadow-none"
+                placeholder="09xx xxx xxx"
               />
             )}
           </FormField>
+          <FormField control={form.control} name="email" label={t("planning.email")}>
+            {(field) => (
+              <Input
+                {...field}
+                value={String(field.value ?? "")}
+                type="email"
+                maxLength={254}
+                className="h-9 shadow-none"
+                placeholder="ten@example.com"
+              />
+            )}
+          </FormField>
+          <FormField control={form.control} name="side" label={t("planning.side")}>
+            {(field) => (
+              <select
+                {...field}
+                value={String(field.value)}
+                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              >
+                {(["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"] as const).map((value) => (
+                  <option key={value} value={value}>
+                    {t(`planning.sideValues.${value}`)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </FormField>
+          <FormField control={form.control} name="groupId" label={t("planning.group")}>
+            {(field) => (
+              <select
+                {...field}
+                value={String(field.value ?? "")}
+                onChange={(event) => field.onChange(event.currentTarget.value || null)}
+                required={!isWeddingWide}
+                className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+              >
+                {isWeddingWide && <option value="">{t("planning.noGroup")}</option>}
+                {groups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </FormField>
+        </fieldset>
+      </section>
+      {allowMultiple && (
+        <fieldset disabled={busy} className="space-y-3 border-t px-4 py-4 sm:px-[1.65rem]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <UsersRound size={16} className="text-primary-hover" aria-hidden="true" /> Người đi
+              cùng
+            </h3>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 px-2.5 text-xs"
+              disabled={companions.length >= 49}
+              onClick={() =>
+                setCompanions((current) => [...current, { id: crypto.randomUUID(), name: "" }])
+              }
+            >
+              <Plus className="size-3.5" aria-hidden="true" /> Thêm thành viên
+            </Button>
+          </div>
+          {companions.map((person, index) => (
+            <div key={person.id} className="space-y-1">
+              <p className="text-xs font-medium">Họ và tên người đi cùng</p>
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label={`Họ và tên người đi cùng ${index + 1}`}
+                  placeholder="Họ và tên người đi cùng"
+                  className="h-9 shadow-none"
+                  value={person.name}
+                  maxLength={150}
+                  required
+                  onChange={(event) => {
+                    const name = event.target.value;
+                    setCompanions((current) =>
+                      current.map((entry) => (entry.id === person.id ? { ...entry, name } : entry)),
+                    );
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs"
+                  onClick={() => {
+                    setCompanions((current) => current.filter((entry) => entry.id !== person.id));
+                    setAllocations((current) =>
+                      Object.fromEntries(
+                        Object.entries(current).map(([id, entry]) => [
+                          id,
+                          {
+                            ...entry,
+                            companionIds: entry.companionIds.filter(
+                              (member) => member !== person.id,
+                            ),
+                          },
+                        ]),
+                      ),
+                    );
+                  }}
+                >
+                  Xóa
+                </Button>
+              </div>
+            </div>
+          ))}
+        </fieldset>
+      )}
+      <fieldset disabled={busy} className="space-y-2.5 border-t px-4 py-4 sm:px-[1.65rem]">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <CalendarDays size={16} className="text-primary-hover" aria-hidden="true" /> Tiệc mời
+          </h3>
+          <span className="text-xs text-muted-foreground">
+            Nhóm {namedCompanions.length + 1} người
+          </span>
         </div>
+        <p className="text-xs text-muted-foreground">
+          Chọn những người được mời tham dự từng tiệc.
+        </p>
+        {capacityError ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-sm text-destructive">
+              Chưa tải được hạn mức cấp suất.
+            </p>
+            <Button type="button" size="sm" variant="outline" onClick={retryCapacity}>
+              Thử lại
+            </Button>
+          </div>
+        ) : (
+          !capacity && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Đang tải hạn mức cấp suất…
+            </p>
+          )
+        )}
+        {capacity && (
+          <div aria-live="polite" className="space-y-1.5 rounded-lg bg-muted px-3 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs font-semibold">
+              <p>Hạn mức gói dùng chung</p>
+              <p className="tabular-nums">
+                {availability.planAfter === null
+                  ? "Không giới hạn"
+                  : `${Math.max(0, availability.planAfter)}/${Math.max(0, capacity.planRemaining ?? 0)} suất còn lại`}
+              </p>
+            </div>
+            {capacity.planRemaining !== null && (
+              <progress
+                aria-label="Quota dùng trong bản nháp"
+                max={Math.max(1, capacity.planRemaining)}
+                value={Math.min(availability.total, Math.max(1, capacity.planRemaining))}
+              />
+            )}
+            <p className="text-xs text-muted-foreground">
+              Đang cấp {availability.total} suất · Sức chứa đám cưới còn{" "}
+              {formatRemaining(availability.weddingAfter)}
+            </p>
+            {availability.error && <p className="text-xs text-destructive">{availability.error}</p>}
+          </div>
+        )}
+        {!receptions.length && (
+          <p className="text-sm text-muted-foreground">Hãy tạo tiệc trước khi cấp suất.</p>
+        )}
+        {orderedReceptions.map((reception) => {
+          const allocation = allocations[reception.id];
+          const { localAfter, canAdd, reason } = availability.forReception(reception.id);
+          const open = isOpen(reception);
+          const enabled = Boolean(capacity) && !capacityError && open;
+          const canSelect =
+            allowMultiple || allocation
+              ? canAdd
+              : manualGuestAvailability(capacity, {}).forReception(reception.id).canAdd;
+          const blockReason = enabled
+            ? reason
+            : capacity && !open
+              ? "Tiệc đã kết thúc hoặc không còn khả dụng."
+              : "";
+          return (
+            <section
+              key={reception.id}
+              className={`rounded-[0.625rem] border px-2.5 py-2.5 ${allocation ? "border-primary/65" : ""}`}
+            >
+              <label className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2">
+                <input
+                  type={allowMultiple ? "checkbox" : "radio"}
+                  name={allowMultiple ? undefined : "manual-reception"}
+                  className="mt-0.5"
+                  checked={Boolean(allocation)}
+                  disabled={
+                    (!allocation && (!enabled || canSelect === 0)) ||
+                    (Boolean(fixedReceptionId) && Boolean(allocation) && open)
+                  }
+                  onChange={() => selectReception(reception, canSelect)}
+                />
+                <span>
+                  <strong className="block text-[0.8125rem] font-semibold">
+                    {receptionLabels[reception.type]}
+                  </strong>
+                  {capacity && reception.id in capacity.receptionRemaining && (
+                    <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
+                      <span className="block">
+                        Sức chứa riêng còn {formatRemaining(localAfter)}
+                      </span>
+                      <span className={enabled && canAdd > 0 ? "block text-foreground" : "block"}>
+                        Có thể cấp thêm {enabled ? canAdd : 0} suất
+                      </span>
+                    </span>
+                  )}
+                  {capacity && blockReason && (
+                    <span className="mt-1 block text-xs text-muted-foreground">{blockReason}</span>
+                  )}
+                </span>
+                {allocation && (
+                  <strong className="pt-0.5 text-xs text-primary-hover tabular-nums">
+                    {places[reception.id]} suất
+                  </strong>
+                )}
+              </label>
+              {allocation &&
+                (!open || !(reception.id in (capacity?.receptionRemaining ?? {}))) &&
+                capacity && (
+                  <Button
+                    className="mt-2"
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => removeReception(reception.id)}
+                  >
+                    Bỏ tiệc
+                  </Button>
+                )}
+              {allocation && (
+                <div className="mt-2.5 space-y-1.5 border-t pt-2.5 text-[0.8125rem]">
+                  <label className="flex min-h-6 items-center gap-2">
+                    <input type="checkbox" checked disabled />{" "}
+                    {recipientName.trim() || "Người đại diện"}
+                    <span className="ml-auto text-xs text-muted-foreground">Đại diện</span>
+                  </label>
+                  {namedCompanions.map((person) => {
+                    const checked = allocation.companionIds.includes(person.id);
+                    return (
+                      <label key={person.id} className="flex min-h-6 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          className="accent-primary"
+                          checked={checked}
+                          disabled={!checked && (!enabled || canAdd === 0)}
+                          onChange={() =>
+                            changeAllocation(reception.id, {
+                              companionIds: checked
+                                ? allocation.companionIds.filter((id) => id !== person.id)
+                                : [...allocation.companionIds, person.id],
+                            })
+                          }
+                        />
+                        {person.name}
+                      </label>
+                    );
+                  })}
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
+                    <div className="text-xs">
+                      <p className="font-medium">Suất đi cùng chưa biết tên</p>
+                      <p className="text-muted-foreground">Khách bổ sung tên khi RSVP</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="size-6 rounded-full p-0"
+                        aria-label={`Bớt suất chưa có tên · ${receptionLabels[reception.type]}`}
+                        disabled={allocation.unnamedPlaces === 0}
+                        onClick={() =>
+                          changeAllocation(reception.id, {
+                            unnamedPlaces: allocation.unnamedPlaces - 1,
+                          })
+                        }
+                      >
+                        −
+                      </Button>
+                      <span className="min-w-2 text-center text-xs tabular-nums">
+                        {allocation.unnamedPlaces}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="size-6 rounded-full p-0"
+                        aria-label={`Thêm suất chưa có tên · ${receptionLabels[reception.type]}`}
+                        disabled={!enabled || canAdd === 0}
+                        onClick={() =>
+                          changeAllocation(reception.id, {
+                            unnamedPlaces: allocation.unnamedPlaces + 1,
+                          })
+                        }
+                      >
+                        +
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+          );
+        })}
+        {invalidReceptionIds
+          .filter((id) => !receptions.some((reception) => reception.id === id))
+          .map((id) => (
+            <div key={id} className="flex flex-wrap items-center gap-2 text-sm">
+              <p role="alert" className="text-destructive">
+                Một tiệc đã chọn không còn khả dụng.
+              </p>
+              <Button type="button" size="sm" variant="outline" onClick={() => removeReception(id)}>
+                Bỏ tiệc
+              </Button>
+            </div>
+          ))}
+        <div className="mt-2 flex items-center justify-between gap-3 border-t pt-2.5">
+          <strong className="text-sm text-primary-hover" aria-live="polite">
+            {availability.total} suất mời
+          </strong>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs"
+            onClick={resetAllocations}
+          >
+            Đặt lại
+          </Button>
+        </div>
+        <details className="group pt-0.5 text-xs text-muted-foreground">
+          <summary className="flex cursor-pointer list-none items-center gap-1 rounded focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <ChevronRight size={14} aria-hidden="true" className="group-open:rotate-90" /> Thêm ghi
+            chú
+          </summary>
+          <div className="mt-2">
+            <FormField control={form.control} name="note" label={t("planning.note")}>
+              {(field) => (
+                <textarea
+                  {...field}
+                  value={String(field.value ?? "")}
+                  maxLength={2000}
+                  rows={2}
+                  placeholder="Ví dụ cần chỗ ngồi gần lối đi"
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                />
+              )}
+            </FormField>
+          </div>
+        </details>
       </fieldset>
-      {form.formState.errors.root?.server && (
-        <p role="alert" className="text-sm text-destructive">
-          {form.formState.errors.root.server.message}
+      {saveError && (
+        <p role="alert" className="px-4 pb-3 text-sm text-destructive sm:px-[1.65rem]">
+          {saveError}
         </p>
       )}
-      {overCapacity && (
-        <p role="alert" className="text-sm text-red-700">
-          Vượt sức chứa tiệc. Hiện còn {Math.max(0, capacityRemaining ?? 0)} suất.
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || overCapacity}>
-          {busy ? t("planning.creating") : t("planning.create")}
-        </Button>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+      <div className="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center justify-end gap-2 border-t bg-card px-4 py-3 sm:px-[1.65rem]">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 text-xs"
+          onClick={onCancel}
+          disabled={busy}
+        >
           {t("planning.cancel")}
+        </Button>
+        <Button type="submit" size="sm" className="h-8 text-xs" disabled={cannotSave}>
+          <Check className="size-3.5" aria-hidden="true" />
+          {busy ? t("planning.creating") : "Lưu"}
         </Button>
       </div>
     </form>
+  );
+}
+
+function formatRemaining(remaining: number | null) {
+  return remaining === null ? "không giới hạn" : `${Math.max(0, remaining)} suất`;
+}
+
+function isOpen(reception: Reception) {
+  return (
+    reception.status === "ACTIVE" &&
+    (!reception.endsAt || Date.parse(reception.endsAt) > Date.now())
   );
 }
