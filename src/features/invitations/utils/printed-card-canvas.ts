@@ -294,6 +294,14 @@ export async function renderPrintedCardPng(
     throw new Error("renderPrintedCardPng requires a browser DOM environment.");
   }
 
+  if (typeof document.fonts?.load === "function") {
+    await Promise.allSettled([
+      document.fonts.load('700 42px "Noto Serif"', model.guestDisplayName),
+      document.fonts.load('600 26px "Noto Serif"', model.weddingTitle),
+      document.fonts.load('600 20px "Be Vietnam Pro"', model.timeLabel),
+      document.fonts.load('400 18px "Be Vietnam Pro"', model.venueAddressLabel),
+    ]);
+  }
   if (document.fonts?.ready) {
     await document.fonts.ready;
   }

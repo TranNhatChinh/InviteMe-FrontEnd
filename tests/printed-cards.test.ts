@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { I18nextProvider } from "react-i18next";
 import { createApiClient } from "@/core/api/api-client";
+import { createRuntime, RuntimeContext } from "@/core/config/runtime";
 import {
   exportPrintedCardsInputSchema,
   exportPrintedInvitationCards,
   invitationHandDeliveryResultSchema as reExportedResultSchema,
+  listReceptionInvitationTargets,
   printedCardDeliveryFilters,
   printedInvitationCardBatchSchema,
   setInvitationHandDelivery as reExportedSetHandDelivery,
 } from "@/features/invitations/api/printed-cards.api";
+import { PrintedQrCardsPanel } from "@/features/invitations";
 import {
   formatPrintedCardModel,
   renderPrintedCardPng,
@@ -20,11 +27,15 @@ import {
   formatCardFileName,
   sanitizeArchiveSegment,
 } from "@/features/invitations/utils/printed-card-zip";
+import { createI18nInstance } from "@/i18n/client";
 import {
   invitationHandDeliveryResultSchema,
   setInvitationHandDelivery,
   setInvitationHandDeliveryInputSchema,
 } from "@/shared/api/invitation-hand-delivery";
+import { receptionKeys, receptionSchema } from "@/shared/api/receptions";
+import { WeddingAccessContext } from "@/shared/components/permission-guard";
+import { WorkspaceContextProvider } from "@/shared/layout/workspace-context";
 import { Session } from "./helpers/api-session";
 
 const originalFetch = globalThis.fetch;
@@ -327,6 +338,7 @@ test("renderPrintedCardPng paints 1200x840 card with sharp 300x300 QR and always
   let createdCanvasWidth = 0;
   let createdCanvasHeight = 0;
   let fontsAwaited = false;
+  const loadedFontSpecs: Array<{ font: string; text?: string }> = [];
   let shouldFailImage = false;
 
   URL.createObjectURL = (obj: Blob | MediaSource) => {
@@ -396,6 +408,10 @@ test("renderPrintedCardPng paints 1200x840 card with sharp 300x300 QR and always
   globalThis.Image = FakeImage as unknown as typeof Image;
   globalThis.document = {
     fonts: {
+      load: (font: string, text?: string) => {
+        loadedFontSpecs.push({ font, text });
+        return Promise.resolve([]);
+      },
       ready: Promise.resolve().then(() => {
         fontsAwaited = true;
       }),
@@ -443,6 +459,9 @@ test("renderPrintedCardPng paints 1200x840 card with sharp 300x300 QR and always
   assert.equal((rootSvgTag.match(/\bheight\s*=/gi) ?? []).length, 1);
 
   assert.equal(fontsAwaited, true);
+  assert.equal(loadedFontSpecs.length, 4);
+  assert.equal(loadedFontSpecs[0]?.font, '700 42px "Noto Serif"');
+  assert.equal(loadedFontSpecs[0]?.text, sampleModel.guestDisplayName);
   assert.equal(createdCanvasWidth, 1200);
   assert.equal(createdCanvasHeight, 840);
   assert.deepEqual(pngBytes, new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
@@ -581,4 +600,200 @@ test("exportPrintedInvitationCards and setInvitationHandDelivery enforce schemas
       body: { guestIds: ["guest-1", "guest-2"], delivered: true },
     },
   ]);
+});
+
+test("listReceptionInvitationTargets paginates with pageSize=100 and extracts invited reception targets", async () => {
+  const requestedUrls: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    requestedUrls.push(url);
+    const parsed = new URL(url);
+    const page = Number(parsed.searchParams.get("page"));
+
+    if (page === 1) {
+      return Response.json({
+        items: [
+          {
+            id: "party-1",
+            recipientName: "Nguyễn Văn An",
+            honorific: "Bác",
+            group: "FAMILY",
+            phone: "0901112222",
+            email: "an@example.com",
+            receptions: [
+              {
+                receptionId: "rec-groom",
+                receptionInvitationId: "inv-groom-1",
+                expectedPeople: 2,
+                invitationSent: true,
+                handDelivered: false,
+                handDeliveredAt: null,
+              },
+            ],
+          },
+          {
+            id: "party-uninvited",
+            recipientName: "Khách Tiệc Khác",
+            honorific: null,
+            group: "FRIENDS",
+            phone: null,
+            receptions: [
+              {
+                receptionId: "rec-groom",
+                receptionInvitationId: null,
+                expectedPeople: 0,
+              },
+            ],
+          },
+        ],
+        page: 1,
+        pageSize: 100,
+        totalItems: 3,
+      });
+    }
+
+    return Response.json({
+      items: [
+        {
+          id: "party-2",
+          recipientName: "Trần Thị Bình",
+          honorific: "Cô",
+          group: "RELATIVES",
+          phone: null,
+          receptions: [
+            {
+              receptionId: "rec-groom",
+              receptionInvitationId: "inv-groom-2",
+              expectedPeople: 3,
+              invitationSent: false,
+              handDelivered: true,
+              handDeliveredAt: "2026-12-08T08:00:00Z",
+            },
+          ],
+        },
+      ],
+      page: 2,
+      pageSize: 100,
+      totalItems: 3,
+    });
+  };
+
+  const api = createAuthenticatedClient();
+  const targets = await listReceptionInvitationTargets(api, "wedding-1", "rec-groom");
+
+  assert.equal(requestedUrls.length, 2);
+  assert.match(requestedUrls[0] ?? "", /page=1&pageSize=100&receptionId=rec-groom/);
+  assert.match(requestedUrls[1] ?? "", /page=2&pageSize=100&receptionId=rec-groom/);
+  assert.equal(targets.length, 2);
+  assert.equal(targets[0]?.receptionInvitationId, "inv-groom-1");
+  assert.equal(targets[0]?.invitationSent, true);
+  assert.equal(targets[0]?.handDelivered, false);
+  assert.equal(targets[1]?.receptionInvitationId, "inv-groom-2");
+  assert.equal(targets[1]?.handDelivered, true);
+});
+
+test("PrintedQrCardsPanel renders multi-reception selector, card preview, unpublished gate, and guest badges", () => {
+  const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
+  const groomId = "c0861487-8158-443b-b6e8-9f70a7809952";
+  const brideId = "c0861487-8158-443b-b6e8-9f70a7809953";
+
+  const receptions = [
+    receptionSchema.parse({
+      id: groomId,
+      weddingId,
+      type: "GROOM",
+      status: "ACTIVE",
+      startsAt: null,
+      endsAt: null,
+      timezone: "Asia/Ho_Chi_Minh",
+      venueName: null,
+      venueAddress: null,
+      rsvpDeadline: null,
+      maxCapacity: null,
+      version: 1,
+    }),
+    receptionSchema.parse({
+      id: brideId,
+      weddingId,
+      type: "BRIDE",
+      status: "ACTIVE",
+      startsAt: "2026-12-20T11:00:00Z",
+      endsAt: null,
+      timezone: "Asia/Ho_Chi_Minh",
+      venueName: "White Palace",
+      venueAddress: "194 Hoàng Văn Thụ",
+      rsvpDeadline: null,
+      maxCapacity: null,
+      version: 1,
+    }),
+  ];
+
+  const runtime = createRuntime();
+  try {
+    runtime.queryClient.setQueryData(receptionKeys.list(weddingId), receptions);
+    runtime.queryClient.setQueryData(
+      ["printed-card-targets", weddingId, groomId],
+      [
+        {
+          partyId: "party-1",
+          receptionId: groomId,
+          receptionInvitationId: "inv-1",
+          recipientName: "Nguyễn Văn An",
+          honorific: "Bác",
+          group: "FAMILY",
+          phone: "0901234567",
+          email: null,
+          expectedPeople: 2,
+          invitationSent: true,
+          handDelivered: true,
+          handDeliveredAt: "2026-12-08T09:00:00Z",
+        },
+      ],
+    );
+
+    const html = renderToStaticMarkup(
+      createElement(
+        I18nextProvider,
+        { i18n: createI18nInstance("vi") },
+        createElement(
+          RuntimeContext.Provider,
+          { value: runtime },
+          createElement(
+            QueryClientProvider,
+            { client: runtime.queryClient },
+            createElement(
+              WeddingAccessContext.Provider,
+              {
+                value: {
+                  weddingId,
+                  isOwner: true,
+                  permissions: ["INVITATION_SEND", "GUEST_VIEW", "GUEST_EDIT"],
+                },
+              },
+              createElement(
+                WorkspaceContextProvider,
+                null,
+                createElement(PrintedQrCardsPanel, {
+                  weddingId,
+                  isPublished: false,
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    assert.match(html, /Xuất phiếu thiệp kèm QR &amp; quản lý trao thiệp tay/);
+    assert.match(html, /Tiệc nhà trai/);
+    assert.match(html, /Tiệc nhà gái/);
+    assert.match(html, /chưa cập nhật đầy đủ thời gian hoặc địa điểm/);
+    assert.match(html, /Vui lòng xuất bản thiết kế thiệp mời/);
+    assert.match(html, /Bác Nguyễn Văn An/);
+    assert.match(html, /Đã gửi online/);
+    assert.match(html, /Đã trao thiệp/);
+    assert.match(html, /Tải thư mục phiếu thiệp \(\.zip\)/);
+  } finally {
+    runtime.queryClient.clear();
+  }
 });

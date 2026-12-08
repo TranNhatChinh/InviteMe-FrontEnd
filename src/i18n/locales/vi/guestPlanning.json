@@ -806,5 +806,29 @@
       "NO_TABLE_FITS": "Chưa có bàn phù hợp còn đủ chỗ cho cả lời mời."
     },
     "allSeated": "Sơ đồ bàn đã được cập nhật đầy đủ. Không có thay đổi cần thực hiện."
+  },
+  "delivery": {
+    "filterLabel": "Hình thức trao thiệp",
+    "filterAll": "Tất cả hình thức mời",
+    "filterNone": "Chưa gửi thiệp",
+    "filterHand": "Đã trao thiệp giấy",
+    "filterOnline": "Đã gửi online",
+    "columnHeader": "Trạng thái trao thiệp",
+    "notInvited": "Chưa mời",
+    "notSentBadge": "Chưa gửi",
+    "sentOnlineBadge": "Đã gửi online",
+    "handDeliveredBadge": "Đã trao thiệp",
+    "markHandDelivered": "Đánh dấu đã trao",
+    "unmarkHandDelivered": "Bỏ đánh dấu",
+    "markedSuccess": "Đã đánh dấu đã trao thiệp giấy.",
+    "unmarkedSuccess": "Đã bỏ đánh dấu trao thiệp giấy.",
+    "updateFailed": "Không cập nhật được trạng thái trao thiệp. Vui lòng thử lại.",
+    "updateForbidden": "Bạn không có quyền cập nhật trạng thái trao thiệp cho nhóm khách này.",
+    "receptionShort": {
+      "GROOM": "Nhà trai",
+      "BRIDE": "Nhà gái",
+      "JOINT": "Tiệc chung",
+      "UNCLASSIFIED": "Tiệc cưới"
+    }
   }
 }

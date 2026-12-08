@@ -806,5 +806,29 @@
       "NO_TABLE_FITS": "No compatible table has enough room for the whole invitation."
     },
     "allSeated": "The seating plan is up to date. No changes are needed."
+  },
+  "delivery": {
+    "filterLabel": "Invitation delivery",
+    "filterAll": "All delivery states",
+    "filterNone": "Not sent yet",
+    "filterHand": "Hand-delivered",
+    "filterOnline": "Sent online",
+    "columnHeader": "Invitation delivery",
+    "notInvited": "Not invited",
+    "notSentBadge": "Not sent",
+    "sentOnlineBadge": "Sent online",
+    "handDeliveredBadge": "Hand-delivered",
+    "markHandDelivered": "Mark hand-delivered",
+    "unmarkHandDelivered": "Unmark",
+    "markedSuccess": "Marked invitation as hand-delivered.",
+    "unmarkedSuccess": "Cleared hand-delivered status.",
+    "updateFailed": "Couldn't update hand-delivery status. Please try again.",
+    "updateForbidden": "You don't have permission to update hand-delivery status for this guest group.",
+    "receptionShort": {
+      "GROOM": "Groom",
+      "BRIDE": "Bride",
+      "JOINT": "Joint",
+      "UNCLASSIFIED": "Reception"
+    }
   }
 }

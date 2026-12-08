@@ -1,10 +1,99 @@
 "use client";
-import { useState, Fragment } from "react";
+import { useContext, useState, Fragment } from "react";
 import { ChevronDown, ChevronRight, Copy, MoreHorizontal, User, Armchair } from "lucide-react";
+import { I18nContext, useTranslation } from "react-i18next";
+import { createI18nInstance } from "@/i18n/client";
 import type { Reception } from "@/shared/api/receptions";
 import { receptionLabels } from "@/shared/api/receptions";
 import { groupLabels, sideLabels, type WeddingGuestRow } from "../api/planning.api";
 import { attendanceLabels, phaseLabels, phaseTone } from "../utils/party-lifecycle";
+
+const fallbackGuestPlanningI18n = createI18nInstance("vi");
+
+export function GuestDeliveryCell({
+  party,
+  receptions,
+  t,
+  canToggleHandDelivery,
+  onToggleHandDelivery,
+  pendingHandDeliveryId = null,
+}: {
+  party: WeddingGuestRow;
+  receptions: Reception[];
+  t: (key: string) => string;
+  canToggleHandDelivery?: (group: WeddingGuestRow["group"], receptionId: string) => boolean;
+  onToggleHandDelivery?: (
+    receptionId: string,
+    receptionInvitationId: string,
+    delivered: boolean,
+  ) => void;
+  pendingHandDeliveryId?: string | null;
+}) {
+  const invitedDisplayedReceptions = receptions.flatMap((rec) => {
+    const info = party.receptions.find((r) => r.receptionId === rec.id);
+    return info?.receptionInvitationId
+      ? [{ rec, info, receptionInvitationId: info.receptionInvitationId }]
+      : [];
+  });
+  const showReceptionPrefix = receptions.length > 1;
+
+  if (invitedDisplayedReceptions.length === 0) {
+    return <p className="text-xs text-muted-foreground">{t("delivery.notInvited")}</p>;
+  }
+
+  return (
+    <div className="space-y-2">
+      {invitedDisplayedReceptions.map(({ rec, info, receptionInvitationId }) => {
+        const canToggle = Boolean(
+          onToggleHandDelivery && canToggleHandDelivery?.(party.group, rec.id),
+        );
+        const isPending = pendingHandDeliveryId === receptionInvitationId;
+        return (
+          <div key={rec.id} className="flex flex-wrap items-center gap-1.5 text-xs">
+            {showReceptionPrefix && (
+              <span className="font-medium text-muted-foreground">
+                {t(`delivery.receptionShort.${rec.type}`)}:
+              </span>
+            )}
+            {info.invitationSent && (
+              <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800">
+                {t("delivery.sentOnlineBadge")}
+              </span>
+            )}
+            {info.handDelivered && (
+              <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                {t("delivery.handDeliveredBadge")}
+              </span>
+            )}
+            {!info.invitationSent && !info.handDelivered && (
+              <span className="inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                {t("delivery.notSentBadge")}
+              </span>
+            )}
+            {canToggle && onToggleHandDelivery && (
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() =>
+                  onToggleHandDelivery(rec.id, receptionInvitationId, !info.handDelivered)
+                }
+                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium transition disabled:opacity-50 ${
+                  info.handDelivered
+                    ? "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                    : "border-emerald-300 bg-background text-emerald-800 hover:bg-emerald-50"
+                }`}
+              >
+                {info.handDelivered
+                  ? t("delivery.unmarkHandDelivered")
+                  : t("delivery.markHandDelivered")}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function WeddingGuestTable({
   items,
@@ -15,6 +104,9 @@ export function WeddingGuestTable({
   onReceptionSelect,
   search = "",
   statusFilter = "",
+  canToggleHandDelivery,
+  onToggleHandDelivery,
+  pendingHandDeliveryId = null,
 }: {
   items: WeddingGuestRow[];
   receptions: Reception[];
@@ -24,7 +116,18 @@ export function WeddingGuestTable({
   onReceptionSelect?: (id: string) => void;
   search?: string;
   statusFilter?: string;
+  canToggleHandDelivery?: (group: WeddingGuestRow["group"], receptionId: string) => boolean;
+  onToggleHandDelivery?: (
+    receptionId: string,
+    receptionInvitationId: string,
+    delivered: boolean,
+  ) => void;
+  pendingHandDeliveryId?: string | null;
 }) {
+  const i18nCtx = useContext(I18nContext);
+  const { t } = useTranslation("guestPlanning", {
+    i18n: i18nCtx?.i18n ?? fallbackGuestPlanningI18n,
+  });
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   return (
@@ -53,6 +156,7 @@ export function WeddingGuestTable({
                   </button>
                 </th>
               ))}
+              <th className="min-w-44 p-4">{t("delivery.columnHeader")}</th>
               <th className="w-20 p-4">
                 <span className="sr-only">Thao tác</span>
               </th>
@@ -71,6 +175,7 @@ export function WeddingGuestTable({
                   (!selectedReceptionId || r.receptionId === selectedReceptionId) &&
                   r.unnamedSlots > 0,
               );
+
               return (
                 <Fragment key={party.id}>
                   <tr className="border-t bg-muted/15 align-top">
@@ -147,6 +252,16 @@ export function WeddingGuestTable({
                         </td>
                       );
                     })}
+                    <td className="p-4">
+                      <GuestDeliveryCell
+                        party={party}
+                        receptions={receptions}
+                        t={t}
+                        canToggleHandDelivery={canToggleHandDelivery}
+                        onToggleHandDelivery={onToggleHandDelivery}
+                        pendingHandDeliveryId={pendingHandDeliveryId}
+                      />
+                    </td>
                     <td className="p-3">
                       <div className="flex gap-1">
                         <button
@@ -200,6 +315,7 @@ export function WeddingGuestTable({
                           );
                         })}
                         <td />
+                        <td />
                       </tr>
                     ))}
                   {open && hasUnnamedSlots && (
@@ -236,6 +352,7 @@ export function WeddingGuestTable({
                           </td>
                         );
                       })}
+                      <td />
                       <td />
                     </tr>
                   )}
