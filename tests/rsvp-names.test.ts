@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { guestRsvpInputSchema } from "../src/features/rsvp/api/rsvp.api";
 
+test("an empty attendee selection can be submitted without inventing a declined person", () => {
+  const input = guestRsvpInputSchema.parse({
+    expectedVersion: 1,
+    decision: "DECLINED",
+    attendees: [],
+  });
+  assert.deepEqual(input.attendees, []);
+  assert.equal(input.partySize, undefined);
+});
+
 test("RSVP preserves named attendee IDs and trims names", () => {
   const input = guestRsvpInputSchema.parse({
     expectedVersion: 1,
