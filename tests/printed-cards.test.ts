@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { I18nextProvider } from "react-i18next";
 import { createApiClient } from "@/core/api/api-client";
+import { ApiError } from "@/core/api/api-error";
 import { createRuntime, RuntimeContext } from "@/core/config/runtime";
 import {
   exportPrintedCardsInputSchema,
@@ -15,7 +16,12 @@ import {
   printedInvitationCardBatchSchema,
   setInvitationHandDelivery as reExportedSetHandDelivery,
 } from "@/features/invitations/api/printed-cards.api";
-import { PrintedQrCardsPanel } from "@/features/invitations";
+import {
+  friendlyPrintedCardError,
+  PrintedQrCardsPanel,
+  resolveAllowedPrintedCardGroups,
+  resolveEffectiveReceptionPublished,
+} from "@/features/invitations";
 import {
   formatPrintedCardModel,
   renderPrintedCardPng,
@@ -35,6 +41,7 @@ import {
 } from "@/shared/api/invitation-hand-delivery";
 import { receptionKeys, receptionSchema } from "@/shared/api/receptions";
 import { WeddingAccessContext } from "@/shared/components/permission-guard";
+import { ReceptionScopeContext } from "@/shared/layout/reception-scope-context";
 import { WorkspaceContextProvider } from "@/shared/layout/workspace-context";
 import { Session } from "./helpers/api-session";
 
@@ -796,4 +803,212 @@ test("PrintedQrCardsPanel renders multi-reception selector, card preview, unpubl
   } finally {
     runtime.queryClient.clear();
   }
+});
+
+test("resolveEffectiveReceptionPublished and reception-scoped PrintedQrCardsPanel honor inherited wedding publication vs custom reception draft", () => {
+  assert.equal(
+    resolveEffectiveReceptionPublished({ status: "DRAFT", hasCustomDraft: false }, true),
+    true,
+  );
+  assert.equal(
+    resolveEffectiveReceptionPublished({ status: "DRAFT", hasCustomDraft: true }, true),
+    false,
+  );
+  assert.equal(
+    resolveEffectiveReceptionPublished({ status: "PUBLISHED", hasCustomDraft: true }, false),
+    true,
+  );
+  assert.equal(
+    resolveEffectiveReceptionPublished({ status: "DRAFT", hasCustomDraft: false }, false),
+    false,
+  );
+
+  const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
+  const groomId = "c0861487-8158-443b-b6e8-9f70a7809952";
+  const runtime = createRuntime();
+
+  try {
+    runtime.queryClient.setQueryData(
+      ["printed-card-targets", weddingId, groomId],
+      [
+        {
+          partyId: "party-1",
+          receptionId: groomId,
+          receptionInvitationId: "inv-1",
+          recipientName: "Nguyễn Văn An",
+          honorific: "Bác",
+          group: "FAMILY",
+          phone: "0901234567",
+          email: null,
+          expectedPeople: 2,
+          invitationSent: false,
+          handDelivered: false,
+          handDeliveredAt: null,
+        },
+      ],
+    );
+
+    const renderScopedPanel = (props: { isPublished: boolean; isDesignLoading?: boolean }) =>
+      renderToStaticMarkup(
+        createElement(
+          I18nextProvider,
+          { i18n: createI18nInstance("vi") },
+          createElement(
+            RuntimeContext.Provider,
+            { value: runtime },
+            createElement(
+              QueryClientProvider,
+              { client: runtime.queryClient },
+              createElement(
+                WeddingAccessContext.Provider,
+                {
+                  value: {
+                    weddingId,
+                    isOwner: false,
+                    permissions: ["INVITATION_SEND", "GUEST_VIEW"],
+                  },
+                },
+                createElement(
+                  ReceptionScopeContext.Provider,
+                  {
+                    value: {
+                      weddingId,
+                      receptionId: groomId,
+                      type: "GROOM",
+                      startsAt: "2026-12-20T11:00:00Z",
+                      timezone: "Asia/Ho_Chi_Minh",
+                      venueName: "White Palace",
+                      venueAddress: "194 Hoàng Văn Thụ",
+                    },
+                  },
+                  createElement(
+                    WorkspaceContextProvider,
+                    null,
+                    createElement(PrintedQrCardsPanel, {
+                      weddingId,
+                      ...props,
+                    }),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+    // Reception-scoped co-host without explicit access.scopes + inherited published wedding design:
+    // guests remain visible and unpublished warning is NOT shown.
+    const inheritedPublishedHtml = renderScopedPanel({
+      isPublished: resolveEffectiveReceptionPublished(
+        { status: "DRAFT", hasCustomDraft: false },
+        true,
+      ),
+    });
+    assert.match(inheritedPublishedHtml, /Bác Nguyễn Văn An/);
+    assert.doesNotMatch(inheritedPublishedHtml, /Vui lòng xuất bản thiết kế thiệp mời/);
+
+    // Reception with custom unpublished draft blocks export and renders unpublished warning
+    // even when wedding-level design was published.
+    const customDraftHtml = renderScopedPanel({
+      isPublished: resolveEffectiveReceptionPublished(
+        { status: "DRAFT", hasCustomDraft: true },
+        true,
+      ),
+    });
+    assert.match(customDraftHtml, /Vui lòng xuất bản thiết kế thiệp mời/);
+
+    // While wedding-level fallback design query is pending, unpublished notice does not flash prematurely.
+    const loadingHtml = renderScopedPanel({
+      isPublished: false,
+      isDesignLoading: true,
+    });
+    assert.doesNotMatch(loadingHtml, /Vui lòng xuất bản thiết kế thiệp mời/);
+  } finally {
+    runtime.queryClient.clear();
+  }
+});
+
+test("friendlyPrintedCardError maps TOO_MANY_PRINT_CARDS and other backend problem codes", () => {
+  const viI18n = createI18nInstance("vi");
+  const enI18n = createI18nInstance("en");
+  const tVi = (key: string) => viI18n.t(key, { ns: "invitations" });
+  const tEn = (key: string) => enI18n.t(key, { ns: "invitations" });
+
+  const tooManyError = new ApiError(
+    422,
+    "business-rule",
+    "Cannot export more than 500 printed QR cards in a single batch.",
+    {},
+    "TOO_MANY_PRINT_CARDS",
+  );
+  assert.match(friendlyPrintedCardError(tooManyError, tVi), /500/);
+  assert.match(friendlyPrintedCardError(tooManyError, tEn), /500/);
+
+  const legacyLimitError = new ApiError(
+    422,
+    "business-rule",
+    "Limit exceeded",
+    {},
+    "PRINTED_CARD_LIMIT_EXCEEDED",
+  );
+  assert.equal(
+    friendlyPrintedCardError(tooManyError, tVi),
+    friendlyPrintedCardError(legacyLimitError, tVi),
+  );
+
+  const unpublishedError = new ApiError(
+    422,
+    "business-rule",
+    "Unpublished",
+    {},
+    "INVITATION_NOT_PUBLISHED",
+  );
+  assert.match(friendlyPrintedCardError(unpublishedError, tVi), /xuất bản/);
+});
+
+test("resolveAllowedPrintedCardGroups allows all groups when co-host access.scopes is undefined and intersects explicit scopes", () => {
+  assert.deepEqual(
+    resolveAllowedPrintedCardGroups({
+      weddingId: "w-1",
+      isOwner: false,
+      permissions: ["INVITATION_SEND", "GUEST_VIEW"],
+    }),
+    ["FAMILY", "VIP", "RELATIVES", "FRIENDS", "COLLEAGUES", "PARTNERS", "NEIGHBORS", "OTHER"],
+  );
+
+  assert.deepEqual(
+    resolveAllowedPrintedCardGroups({
+      weddingId: "w-1",
+      isOwner: false,
+      permissions: ["INVITATION_SEND"],
+    }),
+    [],
+  );
+
+  assert.deepEqual(
+    resolveAllowedPrintedCardGroups({
+      weddingId: "w-1",
+      isOwner: false,
+      permissions: ["INVITATION_SEND", "GUEST_VIEW"],
+      scopes: [
+        {
+          permission: "INVITATION_SEND",
+          weddingWide: false,
+          groups: [
+            { id: "FRIENDS", name: "Bạn bè" },
+            { id: "COLLEAGUES", name: "Đồng nghiệp" },
+          ],
+        },
+        {
+          permission: "GUEST_VIEW",
+          weddingWide: false,
+          groups: [
+            { id: "FAMILY", name: "Gia đình" },
+            { id: "FRIENDS", name: "Bạn bè" },
+          ],
+        },
+      ],
+    }),
+    ["FRIENDS"],
+  );
 });

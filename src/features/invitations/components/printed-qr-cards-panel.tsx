@@ -16,6 +16,7 @@ import {
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import { ApiError } from "@/core/api/api-error";
+import type { WeddingAccess } from "@/core/auth/auth.types";
 import { useRuntime } from "@/core/config/runtime";
 import { defaultLanguage, isLanguage, type Language } from "@/i18n/config";
 import { setInvitationHandDelivery } from "@/shared/api/invitation-hand-delivery";
@@ -73,6 +74,41 @@ export type ReceptionDesignCheckResult = {
   hasCustomDraft: boolean;
 };
 
+export function resolveEffectiveReceptionPublished(
+  receptionDesign: ReceptionDesignCheckResult | null | undefined,
+  isWeddingPublished: boolean,
+): boolean {
+  if (!receptionDesign) return isWeddingPublished;
+  return (
+    receptionDesign.status === "PUBLISHED" ||
+    (!receptionDesign.hasCustomDraft && isWeddingPublished)
+  );
+}
+
+export function resolveAllowedPrintedCardGroups(access: WeddingAccess | null): GuestGroupId[] {
+  if (!access) return [];
+  if (access.isOwner) return [...ORDERED_GROUP_IDS];
+
+  const hasSend = access.permissions.includes("INVITATION_SEND");
+  const hasView = access.permissions.includes("GUEST_VIEW");
+  if (!hasSend || !hasView) return [];
+
+  if (access.scopes === undefined) {
+    return [...ORDERED_GROUP_IDS];
+  }
+
+  const groupsFor = (permission: "INVITATION_SEND" | "GUEST_VIEW"): Set<string> => {
+    const match = access.scopes?.find((item) => item.permission === permission);
+    if (!match) return new Set<string>();
+    if (match.weddingWide) return new Set<string>(ORDERED_GROUP_IDS);
+    return new Set(match.groups.map((g) => g.id));
+  };
+
+  const sendGroups = groupsFor("INVITATION_SEND");
+  const viewGroups = groupsFor("GUEST_VIEW");
+  return ORDERED_GROUP_IDS.filter((id) => sendGroups.has(id) && viewGroups.has(id));
+}
+
 function formatScheduleSummary(
   startsAt: string | null,
   timezone: string,
@@ -104,13 +140,16 @@ function formatScheduleSummary(
   }
 }
 
-function friendlyPrintedCardError(error: unknown, t: (key: string) => string): string {
+export function friendlyPrintedCardError(error: unknown, t: (key: string) => string): string {
   if (!(error instanceof ApiError)) return t("printedCards.errors.generic");
   if (error.backendCode === "INVITATION_NOT_PUBLISHED")
     return t("printedCards.errors.notPublished");
   if (error.backendCode === "NO_PRINTED_CARD_RECIPIENTS")
     return t("printedCards.errors.noRecipients");
-  if (error.backendCode === "PRINTED_CARD_LIMIT_EXCEEDED")
+  if (
+    error.backendCode === "TOO_MANY_PRINT_CARDS" ||
+    error.backendCode === "PRINTED_CARD_LIMIT_EXCEEDED"
+  )
     return t("printedCards.errors.limitExceeded");
   if (error.backendCode === "GUEST_NOT_FOUND") return t("printedCards.errors.guestNotFound");
   if (error.status === 403 || error.backendCode === "WEDDING_ACCESS_DENIED")
@@ -205,7 +244,7 @@ export function PrintedQrCardsPanel({
   const queryClient = useQueryClient();
   const scope = useReceptionScope();
   const { wedding } = useWorkspaceContext();
-  const { access, can, isOwner, scope: getPermissionScope, isWeddingWide } = usePermission();
+  const { access, can, isOwner } = usePermission();
   const canViewGuests = can("GUEST_VIEW");
 
   const [manualReceptionId, setManualReceptionId] = useState("");
@@ -303,31 +342,16 @@ export function PrintedQrCardsPanel({
   const effectiveIsPublished = useMemo(() => {
     if (!checkReceptionDesign) return isPublished;
     if (receptionDesignQuery.data) {
-      return (
-        receptionDesignQuery.data.status === "PUBLISHED" ||
-        (!receptionDesignQuery.data.hasCustomDraft && isPublished)
-      );
+      return resolveEffectiveReceptionPublished(receptionDesignQuery.data, isPublished);
     }
     if (receptionDesignQuery.isError) return isPublished;
     return false;
   }, [checkReceptionDesign, isPublished, receptionDesignQuery.data, receptionDesignQuery.isError]);
 
-  const allowedGroups = useMemo<GuestGroupId[]>(() => {
-    if (isOwner) return [...ORDERED_GROUP_IDS];
-
-    const sendWide = isWeddingWide("INVITATION_SEND");
-    const viewWide = isWeddingWide("GUEST_VIEW");
-    if (sendWide && viewWide) return [...ORDERED_GROUP_IDS];
-
-    const sendGroups = sendWide
-      ? new Set<string>(ORDERED_GROUP_IDS)
-      : new Set((getPermissionScope("INVITATION_SEND")?.groups ?? []).map((g) => g.id));
-    const viewGroups = viewWide
-      ? new Set<string>(ORDERED_GROUP_IDS)
-      : new Set((getPermissionScope("GUEST_VIEW")?.groups ?? []).map((g) => g.id));
-
-    return ORDERED_GROUP_IDS.filter((id) => sendGroups.has(id) && viewGroups.has(id));
-  }, [getPermissionScope, isOwner, isWeddingWide]);
+  const allowedGroups = useMemo<GuestGroupId[]>(
+    () => resolveAllowedPrintedCardGroups(access),
+    [access],
+  );
 
   const allowedGroupSet = useMemo(() => new Set<GuestGroupId>(allowedGroups), [allowedGroups]);
 
@@ -568,6 +592,9 @@ export function PrintedQrCardsPanel({
       if (error instanceof ApiError && error.backendCode === "INVITATION_NOT_PUBLISHED") {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["invitation-design", weddingId] }),
+          queryClient.invalidateQueries({
+            queryKey: ["invitation-design-wedding-root", weddingId],
+          }),
           queryClient.invalidateQueries({
             queryKey: ["printed-card-reception-design", weddingId, selectedReception.id],
           }),

@@ -1,7 +1,10 @@
 export { InvitationMessaging } from "./components/invitation-messaging";
 export {
+  friendlyPrintedCardError,
   PrintedCardPreview,
   PrintedQrCardsPanel,
+  resolveAllowedPrintedCardGroups,
+  resolveEffectiveReceptionPublished,
   type ReceptionDesignCheckResult,
 } from "./components/printed-qr-cards-panel";
 export type {
