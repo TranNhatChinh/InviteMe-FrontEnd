@@ -1166,7 +1166,9 @@ export function PrintedQrCardsPanel({
           {!isCheckingPublication &&
             effectiveIsPublished &&
             previewBatchMeta &&
-            (publishedPreviewDocument || designPreviewQuery.isPending) && (
+            (publishedPreviewDocument ||
+              designPreviewQuery.isPending ||
+              designPreviewQuery.isError) && (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -1181,13 +1183,15 @@ export function PrintedQrCardsPanel({
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {previewCandidate
-                      ? t("printedCards.previewSelectedHint", {
-                          name: previewGuestDisplayName,
-                        })
-                      : t("printedCards.previewSampleHint")}
-                  </p>
+                  {!designPreviewQuery.isError && (
+                    <p className="text-xs text-muted-foreground">
+                      {previewCandidate
+                        ? t("printedCards.previewSelectedHint", {
+                            name: previewGuestDisplayName,
+                          })
+                        : t("printedCards.previewSampleHint")}
+                    </p>
+                  )}
                 </div>
                 {publishedPreviewDocument ? (
                   <DesignedPrintedCardPreview
@@ -1205,6 +1209,21 @@ export function PrintedQrCardsPanel({
                       loading: t("printedCards.previewLoading"),
                     }}
                   />
+                ) : designPreviewQuery.isError ? (
+                  <div
+                    role="alert"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+                  >
+                    <span>{friendlyPrintedCardError(designPreviewQuery.error, t)}</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void designPreviewQuery.refetch()}
+                    >
+                      {t("printedCards.retry")}
+                    </Button>
+                  </div>
                 ) : (
                   <PrintedCardPreviewGridSkeleton
                     firstLabel={t("printedCards.previewSide1")}

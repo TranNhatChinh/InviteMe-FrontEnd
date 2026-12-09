@@ -435,6 +435,7 @@
     "previewQrSide": "Personalized QR card",
     "previewSharedPagesBadge": "ZIP includes 1 shared set of {{count}} original pages",
     "previewLoading": "Rendering printed card preview…",
+    "retry": "Retry",
     "previewSampleHint": "Showing sample guest · Select a guest below to preview their card",
     "previewSelectedHint": "Previewing card details for {{name}}",
     "sampleHonorific": "Bác",

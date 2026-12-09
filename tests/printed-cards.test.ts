@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { afterEach, test } from "node:test";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -52,6 +53,7 @@ import { Session } from "./helpers/api-session";
 const originalFetch = globalThis.fetch;
 const originalDocument = globalThis.document;
 const originalWindow = globalThis.window;
+const originalSelf = Reflect.get(globalThis, "self");
 const originalImage = globalThis.Image;
 const originalHTMLElement = globalThis.HTMLElement;
 const originalHTMLInputElement = globalThis.HTMLInputElement;
@@ -73,6 +75,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
   restoreGlobalProperty("document", originalDocument);
   restoreGlobalProperty("window", originalWindow);
+  restoreGlobalProperty("self", originalSelf);
   restoreGlobalProperty("Image", originalImage);
   restoreGlobalProperty("HTMLElement", originalHTMLElement);
   restoreGlobalProperty("HTMLInputElement", originalHTMLInputElement);
@@ -1680,8 +1683,17 @@ class MiniDomNode {
   type = "";
   href = "";
   download = "";
+  open = false;
   width = 0;
   height = 0;
+
+  showModal(): void {
+    this.open = true;
+  }
+
+  close(): void {
+    this.open = false;
+  }
 
   get options(): MiniDomNode[] {
     return this.childNodes.filter((child) => child.tagName === "OPTION");
@@ -2019,6 +2031,7 @@ function installInteractivePrintedPanelDom() {
 
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   Reflect.set(globalThis, "window", globalThis);
+  Reflect.set(globalThis, "self", globalThis);
   Reflect.set(globalThis, "document", doc);
   Reflect.set(globalThis, "Image", FakeBrowserImage);
   Reflect.set(globalThis, "HTMLElement", MiniDomNode);
@@ -2037,6 +2050,15 @@ function installInteractivePrintedPanelDom() {
 
 async function flushReactWork(iterations = 4): Promise<void> {
   for (let i = 0; i < iterations; i++) {
+    await act(async () => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    });
+  }
+}
+
+async function waitForDom(check: () => boolean, maxIterations = 80): Promise<void> {
+  for (let i = 0; i < maxIterations; i++) {
+    if (check()) return;
     await act(async () => {
       await new Promise<void>((resolve) => setImmediate(resolve));
     });
@@ -2490,6 +2512,376 @@ test("clicking Export ZIP on a published 3-page IMPORTED design writes 3 shared 
       ],
     );
     assert.match(container.textContent, /Đã tải thư mục gồm 5 ảnh thiệp PNG cho 2 khách/);
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    runtime.queryClient.clear();
+    env.apiUrl = previousApiUrl;
+  }
+});
+
+test("PrintedQrCardsPanel renders non-blocking role=alert with Retry when design-preview fails and recovers 2-sided preview on Retry click", async () => {
+  const { doc } = installInteractivePrintedPanelDom();
+  const previousApiUrl = env.apiUrl;
+  env.apiUrl = "https://api.example.test/api";
+
+  const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
+  const groomId = "c0861487-8158-443b-b6e8-9f70a7809952";
+  const templateDoc = createSamplePublishedTemplateDocument();
+
+  let shouldFailPreview = true;
+  let designPreviewAttempts = 0;
+
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/invitations/print-cards/design-preview")) {
+      designPreviewAttempts += 1;
+      if (shouldFailPreview) {
+        return new Response(
+          JSON.stringify({
+            type: "https://inviteme.vn/problems/internal",
+            title: "Preview failed",
+            status: 500,
+          }),
+          {
+            status: 500,
+            headers: { "Content-Type": "application/problem+json" },
+          },
+        );
+      }
+      return Response.json({
+        weddingId,
+        receptionId: groomId,
+        published: true,
+        document: templateDoc,
+        wordingPresets: [],
+      });
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  };
+
+  const runtime = { ...createRuntime(), api: createAuthenticatedClient() };
+  runtime.queryClient.setDefaultOptions({
+    queries: {
+      retry: false,
+      staleTime: 30_000,
+    },
+  });
+
+  const container = doc.createElement("div");
+  doc.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+
+  try {
+    runtime.queryClient.setQueryData(receptionKeys.list(weddingId), [
+      receptionSchema.parse({
+        id: groomId,
+        weddingId,
+        type: "GROOM",
+        status: "ACTIVE",
+        startsAt: "2026-12-20T11:00:00Z",
+        endsAt: null,
+        timezone: "Asia/Ho_Chi_Minh",
+        venueName: "White Palace",
+        venueAddress: "194 Hoàng Văn Thụ",
+        rsvpDeadline: null,
+        maxCapacity: null,
+        version: 1,
+      }),
+    ]);
+    runtime.queryClient.setQueryData(
+      ["printed-card-targets", weddingId, groomId],
+      [
+        {
+          partyId: "party-1",
+          receptionId: groomId,
+          receptionInvitationId: "inv-1",
+          recipientName: "Nguyễn Văn An",
+          honorific: "Bác",
+          group: "FAMILY",
+          phone: "0901112222",
+          email: null,
+          expectedPeople: 2,
+          invitationSent: false,
+          handDelivered: false,
+          handDeliveredAt: null,
+        },
+      ],
+    );
+
+    await act(async () => {
+      root.render(
+        createElement(
+          I18nextProvider,
+          { i18n: createI18nInstance("vi") },
+          createElement(
+            RuntimeContext.Provider,
+            { value: runtime },
+            createElement(
+              QueryClientProvider,
+              { client: runtime.queryClient },
+              createElement(
+                WeddingAccessContext.Provider,
+                {
+                  value: {
+                    weddingId,
+                    isOwner: true,
+                    permissions: ["INVITATION_SEND", "GUEST_VIEW", "GUEST_EDIT"],
+                  },
+                },
+                createElement(
+                  WorkspaceContextProvider,
+                  null,
+                  createElement(PrintedQrCardsPanel, {
+                    weddingId,
+                    isPublished: true,
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+    await waitForDom(
+      () => container.findAll((node) => node.getAttribute("role") === "alert").length > 0,
+    );
+
+    assert.equal(designPreviewAttempts, 1);
+
+    // 1. Non-blocking role="alert" banner with Retry ("Thử lại") button is displayed
+    const alerts = container.findAll((node) => node.getAttribute("role") === "alert");
+    assert.equal(
+      alerts.length,
+      1,
+      "Expected non-blocking role=alert banner when preview query fails",
+    );
+    assert.match(alerts[0]?.textContent ?? "", /Không thể hoàn tất thao tác lúc này/);
+
+    const retryBtn = alerts[0]?.findAll(
+      (node) => node.tagName === "BUTTON" && node.textContent.includes("Thử lại"),
+    )[0];
+    assert.ok(retryBtn, "Expected Thử lại retry button inside preview error banner");
+
+    // 2. Guest table and Export ZIP controls below remain interactive while preview is errored
+    const checkboxes = container.findAll(
+      (node) => node.tagName === "INPUT" && node.type === "checkbox",
+    );
+    assert.equal(checkboxes.length, 2);
+    await act(async () => {
+      checkboxes[0]?.click();
+    });
+    assert.match(container.textContent, /Đã chọn 1 \/ 1 khách của buổi tiệc/);
+
+    // 3. Clicking Retry refetches design-preview and renders the 2-sided preview once healthy
+    shouldFailPreview = false;
+    await act(async () => {
+      retryBtn.click();
+    });
+    await waitForDom(() => container.findAll((node) => node.tagName === "IMG").length === 2);
+
+    assert.equal(designPreviewAttempts, 2);
+    assert.equal(container.findAll((node) => node.getAttribute("role") === "alert").length, 0);
+    assert.equal(container.findAll((node) => node.tagName === "IMG").length, 2);
+    assert.match(container.textContent, /Mặt 1 · Mặt trước thiệp/);
+    assert.match(container.textContent, /Mặt 2 · Thông tin tiệc & QR check-in/);
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    runtime.queryClient.clear();
+    env.apiUrl = previousApiUrl;
+  }
+});
+
+function loadSavedInvitationWithCssStub(): (props: {
+  weddingId: string;
+}) => ReturnType<typeof createElement> {
+  const req = createRequire(`${process.cwd()}/package.json`);
+  if (!req.extensions[".css"]) {
+    req.extensions[".css"] = (mod) => {
+      mod.exports = {};
+    };
+  }
+  const loaded = req("./src/features/template-studio/components/saved-invitation.tsx") as {
+    SavedInvitation: (props: { weddingId: string }) => ReturnType<typeof createElement>;
+  };
+  return loaded.SavedInvitation;
+}
+
+function createStrictStudioImportedDocument(pageCount: number) {
+  return {
+    schemaVersion: 1 as const,
+    kind: "IMPORTED" as const,
+    pages: Array.from({ length: pageCount }, (_, index) => ({
+      id: `page-${index + 1}`,
+      imageUrl: `/media/imported/republish-page-${index + 1}.png`,
+      width: 1200,
+      height: 1800,
+      order: index,
+    })),
+    widgets: [],
+    nodes: {
+      ROOT: {
+        type: { resolvedName: "StudioFrame" as const },
+        isCanvas: true,
+        props: {},
+        displayName: "Khung",
+        custom: {},
+        hidden: false,
+        nodes: [],
+        linkedNodes: {},
+      },
+    },
+  };
+}
+
+test("re-publishing an already-published invitation via SavedInvitation invalidates printed-card-design-preview and refreshes PrintedQrCardsPanel live preview", async () => {
+  const SavedInvitation = loadSavedInvitationWithCssStub();
+  const { doc } = installInteractivePrintedPanelDom();
+  const previousApiUrl = env.apiUrl;
+  env.apiUrl = "https://api.example.test/api";
+
+  const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
+  const groomId = "c0861487-8158-443b-b6e8-9f70a7809952";
+
+  let publishedPageCount = 2;
+  let designPreviewFetchCount = 0;
+  let publishPostCount = 0;
+
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+
+    if (url.endsWith(`/weddings/${weddingId}/invitation-design`) && method === "GET") {
+      return Response.json({
+        version: 3,
+        wordingVersion: 2,
+        status: "PUBLISHED",
+        hasUnpublishedChanges: true,
+        warnings: [],
+        document: createStrictStudioImportedDocument(3),
+      });
+    }
+
+    if (url.endsWith(`/weddings/${weddingId}/invitation-design/publish`) && method === "POST") {
+      publishPostCount += 1;
+      publishedPageCount = 3;
+      return Response.json({
+        version: 3,
+        wordingVersion: 2,
+        status: "PUBLISHED",
+        hasUnpublishedChanges: false,
+        warnings: [],
+        document: createStrictStudioImportedDocument(3),
+      });
+    }
+
+    if (url.endsWith("/invitations/print-cards/design-preview") && method === "GET") {
+      designPreviewFetchCount += 1;
+      return Response.json({
+        weddingId,
+        receptionId: groomId,
+        published: true,
+        document: createStrictStudioImportedDocument(publishedPageCount),
+        wordingPresets: [],
+      });
+    }
+
+    throw new Error(`Unexpected request: ${method} ${url}`);
+  };
+
+  const runtime = { ...createRuntime(), api: createAuthenticatedClient() };
+  const container = doc.createElement("div");
+  doc.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+
+  try {
+    runtime.queryClient.setQueryData(receptionKeys.list(weddingId), [
+      receptionSchema.parse({
+        id: groomId,
+        weddingId,
+        type: "GROOM",
+        status: "ACTIVE",
+        startsAt: "2026-12-20T11:00:00Z",
+        endsAt: null,
+        timezone: "Asia/Ho_Chi_Minh",
+        venueName: "White Palace",
+        venueAddress: "194 Hoàng Văn Thụ",
+        rsvpDeadline: null,
+        maxCapacity: null,
+        version: 1,
+      }),
+    ]);
+    runtime.queryClient.setQueryData(["printed-card-targets", weddingId, groomId], []);
+
+    await act(async () => {
+      root.render(
+        createElement(
+          I18nextProvider,
+          { i18n: createI18nInstance("vi") },
+          createElement(
+            RuntimeContext.Provider,
+            { value: runtime },
+            createElement(
+              QueryClientProvider,
+              { client: runtime.queryClient },
+              createElement(
+                WeddingAccessContext.Provider,
+                {
+                  value: {
+                    weddingId,
+                    isOwner: true,
+                    permissions: ["WEDDING_EDIT", "INVITATION_SEND", "GUEST_VIEW", "GUEST_EDIT"],
+                  },
+                },
+                createElement(
+                  WorkspaceContextProvider,
+                  null,
+                  createElement(
+                    "div",
+                    null,
+                    createElement(SavedInvitation, { weddingId }),
+                    createElement(PrintedQrCardsPanel, {
+                      weddingId,
+                      isPublished: true,
+                    }),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+    await waitForDom(() =>
+      container.textContent.includes("Thư mục ZIP kèm 1 bộ 2 trang thiệp gốc dùng chung"),
+    );
+
+    // Initially reflects the previously published 2-page snapshot despite draft having 3 pages
+    assert.equal(designPreviewFetchCount, 1);
+    assert.match(container.textContent, /Thư mục ZIP kèm 1 bộ 2 trang thiệp gốc dùng chung/);
+
+    const publishButton = container.findAll(
+      (node) => node.tagName === "BUTTON" && node.textContent.trim() === "Xuất bản thiệp",
+    )[0];
+    assert.ok(publishButton, "Expected Xuất bản thiệp button in SavedInvitation");
+
+    await act(async () => {
+      publishButton.click();
+    });
+    await waitForDom(() =>
+      container.textContent.includes("Thư mục ZIP kèm 1 bộ 3 trang thiệp gốc dùng chung"),
+    );
+
+    assert.equal(publishPostCount, 1);
+    assert.equal(
+      designPreviewFetchCount,
+      2,
+      "Re-publishing via SavedInvitation must invalidate and refetch printed-card-design-preview",
+    );
+    assert.match(container.textContent, /Thư mục ZIP kèm 1 bộ 3 trang thiệp gốc dùng chung/);
   } finally {
     await act(async () => {
       root.unmount();

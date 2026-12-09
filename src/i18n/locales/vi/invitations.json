@@ -435,6 +435,7 @@
     "previewQrSide": "Mặt QR cá nhân hóa",
     "previewSharedPagesBadge": "Thư mục ZIP kèm 1 bộ {{count}} trang thiệp gốc dùng chung",
     "previewLoading": "Đang dựng bản xem trước thiệp in…",
+    "retry": "Thử lại",
     "previewSampleHint": "Đang hiển thị mẫu minh họa · Chọn khách bên dưới để xem tên trên phiếu",
     "previewSelectedHint": "Đang xem trước theo thông tin của {{name}}",
     "sampleHonorific": "Bác",

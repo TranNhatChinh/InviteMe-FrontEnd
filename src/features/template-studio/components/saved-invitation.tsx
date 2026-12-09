@@ -47,6 +47,7 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
       );
       cache.setQueryData(["invitation-design", weddingId], result);
       void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
       setMessage(t("saved.publishSuccess"));
     } catch {
       setMessage(t("saved.publishFailed"));

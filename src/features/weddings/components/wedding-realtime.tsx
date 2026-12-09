@@ -51,6 +51,7 @@ export function WeddingRealtime({ weddingId }: { weddingId: string }) {
       refresh(["invitation-design", weddingId], since);
       refresh(["invitation-wording", weddingId], since);
       refresh(["printed-card-reception-design", weddingId], since);
+      refresh(["printed-card-design-preview", weddingId], since);
     };
     const invalidateGifts = (since: number | null = null) => {
       refresh(["gift-summary", weddingId], since);
