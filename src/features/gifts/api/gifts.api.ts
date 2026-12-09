@@ -225,6 +225,7 @@ export const receptionGiftSchema = z.object({
   status: z.string(),
   amountExpected: z.number().nullable(),
   amountReceived: z.number().nullable(),
+  message: z.string().nullable().optional(),
   createdAt: z.string(),
   paidAt: z.string().nullable(),
   itemName: z.string().nullable().optional(),

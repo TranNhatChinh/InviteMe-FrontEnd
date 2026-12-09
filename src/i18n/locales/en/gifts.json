@@ -1,4 +1,58 @@
 {
+  "demoGifts": {
+    "demoTag": "Demo data",
+    "title": "Run gift demo",
+    "description": "Generate simulated cash gifts for guests in this reception using configurable rates and group amounts while keeping real gifts untouched. No real money is transferred.",
+    "changeReception": "Change reception",
+    "receptionTypes": {
+      "GROOM": "Groom’s reception",
+      "BRIDE": "Bride’s reception",
+      "JOINT": "Joint reception",
+      "UNCLASSIFIED": "Wedding reception"
+    },
+    "settings": "Gift demo settings",
+    "delay": "Processing interval per guest (seconds; 0 is fastest)",
+    "giftRate": "Guests sending gifts (%)",
+    "groupAmountsTitle": "Gift amount by guest group (VND)",
+    "groups": {
+      "FAMILY": "Family",
+      "RELATIVES": "Relatives",
+      "FRIENDS": "Friends",
+      "COLLEAGUES": "Colleagues",
+      "PARTNERS": "Partners",
+      "NEIGHBORS": "Neighbors",
+      "VIP": "VIP",
+      "OTHER": "Other"
+    },
+    "start": "Run gift demo",
+    "rerun": "Rerun / fill new guests",
+    "running": "Gift demo running…",
+    "reset": "Reset demo data",
+    "resetting": "Resetting demo data…",
+    "resetDone": "Cleared demo gift data for this reception. Real gift records were preserved.",
+    "background": "Runs on the server; you can leave this page and return to check progress.",
+    "progress": "Processed {{processed}}/{{total}} invitations · {{failed}} errors",
+    "giftsRecorded": "Recorded {{succeeded}}/{{target}} simulated gift entries.",
+    "skipped": "Preserved {{count}} guests who already had real gift records.",
+    "duration": "Processing time: {{seconds}} seconds.",
+    "loadError": "Unable to load gift demo progress. Check your connection and try again.",
+    "retry": "Retry",
+    "status": {
+      "QUEUED": "Queued",
+      "RUNNING": "Processing",
+      "COMPLETED": "Completed",
+      "COMPLETED_WITH_ERRORS": "Finished with items to review",
+      "FAILED": "Not completed"
+    },
+    "errors": {
+      "guests": "Import guests into this reception before running the gift demo.",
+      "running": "Another gift demo is running for this reception. Wait and check progress again.",
+      "receptionInvalid": "The selected reception is no longer active. Reload and choose an active reception.",
+      "changed": "The guest list or reception state changed. Review it before continuing.",
+      "input": "Use an interval of 0–60 seconds, a gift rate of 10%–100%, and integer amounts of 10,000–100,000,000 VND.",
+      "generic": "The gift demo did not finish. Saved records are retained; check prerequisites and resume."
+    }
+  },
   "exportExcel": "Export Excel",
   "exporting": "Exporting…",
   "exportFailed": "Could not export the gift book. Check your plan or try again.",

@@ -92,6 +92,8 @@ test("audit dictionaries define both English and Vietnamese labels for newly add
     "RSVP_POLICY_CHANGED",
     "RSVP_EXTRA_PLACES_ALLOCATED",
     "DEMO_RSVP_RESET",
+    "DEMO_GIFTS_RESET",
+    "DEMO_CHECKIN_RESET",
     "SEAT_NEEDS_ATTENTION",
     "STORY_WISH_DELETED",
     "STORY_WISH_COMMENT_DELETED",

@@ -13,7 +13,12 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { getRsvpSettings, hostRsvpKeys } from "@/features/rsvp";
-import { CheckInOverview, CheckInPermissionFallback, SeatLookupCounter } from "@/features/guests";
+import {
+  CheckInOverview,
+  CheckInPermissionFallback,
+  DemoCheckInPanel,
+  SeatLookupCounter,
+} from "@/features/guests";
 import { PlanEntitlementGate } from "@/features/plans";
 import { usePermission } from "@/shared/components/permission-guard";
 import { useRuntime } from "@/core/config/runtime";
@@ -70,9 +75,8 @@ export function CheckInWorkspaceClient({
   const canViewOverview = canManageCheckIn || can("RSVP_VIEW");
   if (!canUseDesk && !canViewOverview) return <CheckInPermissionFallback />;
 
-  const currentView: CheckInView = canViewOverview && (!canUseDesk || initialView === "overview")
-    ? "overview"
-    : "desk";
+  const currentView: CheckInView =
+    canViewOverview && (!canUseDesk || initialView === "overview") ? "overview" : "desk";
 
   function selectView(view: CheckInView) {
     if (currentView === view || !canLeaveReception(t("receptionTools.discardChanges"))) return;
@@ -154,14 +158,20 @@ export function CheckInWorkspaceClient({
       <div role="tabpanel">
         {currentView === "overview" && canViewOverview ? (
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">
-            <CheckInOverview
-              weddingId={weddingId}
-              receptionId={scope?.receptionId}
-              showHeader={showHeader}
-            />
+            <div className="space-y-6">
+              <DemoCheckInPanel weddingId={weddingId} receptionId={scope?.receptionId} />
+              <CheckInOverview
+                weddingId={weddingId}
+                receptionId={scope?.receptionId}
+                showHeader={showHeader}
+              />
+            </div>
           </PlanEntitlementGate>
         ) : canUseDesk ? (
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">
+            <div className="mb-4 flex justify-end empty:hidden">
+              <DemoCheckInPanel weddingId={weddingId} receptionId={scope?.receptionId} compact />
+            </div>
             <CheckInDeskWorkspace
               key={(scope?.receptionId ?? weddingId) + canManageCheckIn}
               weddingId={weddingId}

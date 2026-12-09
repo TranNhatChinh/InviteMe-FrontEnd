@@ -1,4 +1,58 @@
 {
+  "demoGifts": {
+    "demoTag": "Dữ liệu demo",
+    "title": "Chạy demo tiền mừng",
+    "description": "Tự tạo tiền mừng mô phỏng cho khách mời của buổi tiệc theo tỷ lệ và định mức từng nhóm khách, đồng thời giữ nguyên các khoản mừng thật. Không chuyển tiền thật.",
+    "changeReception": "Đổi tiệc",
+    "receptionTypes": {
+      "GROOM": "Tiệc nhà trai",
+      "BRIDE": "Tiệc nhà gái",
+      "JOINT": "Tiệc chung",
+      "UNCLASSIFIED": "Tiệc cưới"
+    },
+    "settings": "Thiết lập demo tiền mừng",
+    "delay": "Nhịp xử lý mỗi khách (giây; 0 là nhanh nhất)",
+    "giftRate": "Tỷ lệ khách gửi tiền mừng (%)",
+    "groupAmountsTitle": "Mức tiền mừng theo nhóm khách (VNĐ)",
+    "groups": {
+      "FAMILY": "Gia đình",
+      "RELATIVES": "Họ hàng",
+      "FRIENDS": "Bạn bè",
+      "COLLEAGUES": "Đồng nghiệp",
+      "PARTNERS": "Đối tác",
+      "NEIGHBORS": "Hàng xóm",
+      "VIP": "Khách quan trọng",
+      "OTHER": "Khác"
+    },
+    "start": "Chạy demo tiền mừng",
+    "rerun": "Chạy lại / điền tiếp khách mới",
+    "running": "Đang chạy demo tiền mừng…",
+    "reset": "Xóa dữ liệu demo",
+    "resetting": "Đang xóa dữ liệu demo…",
+    "resetDone": "Đã xóa dữ liệu tiền mừng demo của buổi tiệc này. Các khoản mừng thật vẫn được giữ nguyên.",
+    "background": "Chạy trên hệ thống; bạn có thể rời trang rồi quay lại xem tiến độ.",
+    "progress": "Đã xử lý {{processed}}/{{total}} lời mời · {{failed}} lỗi",
+    "giftsRecorded": "Đã ghi nhận {{succeeded}}/{{target}} khoản tiền mừng mô phỏng.",
+    "skipped": "Đã giữ nguyên {{count}} khách đã có khoản mừng thật trước đó.",
+    "duration": "Thời gian xử lý: {{seconds}} giây.",
+    "loadError": "Chưa tải được tiến độ demo tiền mừng. Hãy kiểm tra kết nối và thử lại.",
+    "retry": "Thử lại",
+    "status": {
+      "QUEUED": "Đang chờ chạy",
+      "RUNNING": "Đang xử lý",
+      "COMPLETED": "Đã hoàn tất",
+      "COMPLETED_WITH_ERRORS": "Đã chạy xong, có mục cần kiểm tra",
+      "FAILED": "Chưa hoàn tất"
+    },
+    "errors": {
+      "guests": "Hãy thêm khách mời vào buổi tiệc này trước khi chạy demo tiền mừng.",
+      "running": "Buổi tiệc này đang có lượt demo tiền mừng khác chạy. Hãy đợi rồi xem lại tiến độ.",
+      "receptionInvalid": "Buổi tiệc được chọn không còn hoạt động. Hãy tải lại trang và chọn buổi tiệc hợp lệ.",
+      "changed": "Danh sách khách hoặc buổi tiệc đã thay đổi. Hãy kiểm tra lại trước khi tiếp tục.",
+      "input": "Nhập nhịp xử lý từ 0–60 giây, tỷ lệ mừng từ 10%–100% và số tiền nguyên từ 10.000–100.000.000 đồng.",
+      "generic": "Demo tiền mừng chưa hoàn tất. Phần đã lưu vẫn được giữ; hãy kiểm tra điều kiện và thử chạy tiếp."
+    }
+  },
   "exportExcel": "Xuất Excel",
   "exporting": "Đang xuất…",
   "exportFailed": "Không thể xuất sổ quà mừng. Vui lòng kiểm tra gói dịch vụ hoặc thử lại.",
