@@ -1,17 +1,22 @@
 {
   "demoRsvp": {
     "title": "Chạy demo RSVP",
-    "description": "Tự tạo phản hồi cho toàn bộ khách: khoảng 95% tham dự, 5% không tham dự; một số có người đi cùng và ghi chú ăn chay. Tiền mừng là dữ liệu mô phỏng, không chuyển tiền thật.",
+    "description": "Tự tạo phản hồi cho các khách chưa trả lời (khoảng 95% tham dự, 5% từ chối hoặc phân vân) và giữ nguyên những khách đã có phản hồi thật. Tiền mừng là dữ liệu mô phỏng, không chuyển tiền thật.",
     "settings": "Thiết lập demo và tiền mừng",
     "delay": "Nhịp xử lý mỗi khách (giây; 0 là nhanh nhất)",
-    "recordGifts": "Ghi tiền mừng thủ công cho mỗi lời mời, kể cả khách không đi",
+    "recordGifts": "Tự ghi tiền mừng mô phỏng cho khoảng 60% lời mời chạy demo",
     "start": "Chạy demo",
-    "rerun": "Chạy lại / tiếp tục demo",
+    "rerun": "Chạy lại / điền tiếp khách mới",
     "running": "Đang chạy demo…",
+    "reset": "Xóa dữ liệu demo",
+    "resetting": "Đang xóa dữ liệu demo…",
+    "resetDone": "Đã xóa dữ liệu demo của buổi tiệc này. Dữ liệu khách thật vẫn được giữ nguyên.",
     "background": "Chạy trên hệ thống; bạn có thể rời trang rồi quay lại xem tiến độ.",
     "progress": "Đã xử lý {{processed}}/{{total}} lời mời · {{failed}} lỗi",
     "duration": "Thời gian xử lý: {{seconds}} giây.",
-    "declined": "Dự kiến {{count}} lời mời xác nhận không tham dự.",
+    "declined": "Dự kiến {{count}} lời mời từ chối, {{maybe}} lời mời phân vân.",
+    "skipped": "Đã giữ nguyên {{count}} lời mời đã có phản hồi hoặc đang khóa.",
+    "giftsRecorded": "Đã ghi nhận {{succeeded}}/{{target}} khoản tiền mừng mô phỏng.",
     "loadError": "Chưa tải được tiến độ demo. Hãy kiểm tra kết nối và thử lại.",
     "retry": "Thử lại",
     "status": {
@@ -32,8 +37,8 @@
       "OTHER": "Khác"
     },
     "errors": {
-      "guests": "Hãy import khách thành công và bảo đảm mỗi khách có link thiệp trước khi chạy.",
-      "closed": "RSVP phải còn hạn, chưa khóa, có đủ suất mời và không có yêu cầu chờ duyệt.",
+      "guests": "Hãy import khách thành công và bảo đảm khách có link thiệp trước khi chạy.",
+      "closed": "Cổng RSVP của tiệc chưa được mở, đã hết hạn hoặc đang khóa. Hãy bấm Mở nhận phản hồi RSVP cho buổi tiệc trước khi chạy demo.",
       "realResponse": "Danh sách đã có phản hồi ngoài demo. Hãy dùng một tiệc demo riêng để tránh ảnh hưởng dữ liệu thật.",
       "realGift": "Danh sách đã có khoản mừng ngoài demo. Hãy dùng một tiệc demo riêng hoặc tắt ghi tiền mừng.",
       "running": "Tiệc này đang có lượt demo khác chạy. Hãy đợi rồi xem lại tiến độ.",

@@ -90,6 +90,7 @@
     "INVITATION_PUBLISHED": "Invitation design published",
     "RSVP_POLICY_CHANGED": "Reception RSVP settings updated",
     "RSVP_EXTRA_PLACES_ALLOCATED": "Additional guest spots added",
+    "DEMO_RSVP_RESET": "Demo RSVP data cleared",
     "SEAT_NEEDS_ATTENTION": "Seat assignment needs review",
     "STORY_WISH_DELETED": "Guest wish deleted",
     "STORY_WISH_COMMENT_DELETED": "Wish reply deleted",

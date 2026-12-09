@@ -14,6 +14,7 @@ import {
   demoRsvpInputSchema,
   demoRsvpKey,
   getDemoRsvp,
+  resetDemoRsvp,
   startDemoRsvp,
   type DemoRsvpInput,
 } from "../api/demo-rsvp.api";
@@ -70,21 +71,44 @@ function DemoRsvpControls({
   const cache = useQueryClient();
   const [input, setInput] = useState<DemoRsvpInput>(initial);
   const [open, setOpen] = useState(false);
+  const [resetNotice, setResetNotice] = useState(false);
   const queryKey = demoRsvpKey(weddingId, receptionId);
   const status = useQuery({
     queryKey,
     queryFn: ({ signal }) => getDemoRsvp(api, weddingId, receptionId, signal),
     retry: false,
     refetchInterval: (query) =>
-      ["QUEUED", "RUNNING"].includes(query.state.data?.status ?? "") ? 3000 : false,
+      ["QUEUED", "RUNNING"].includes(query.state.data?.status ?? "") ? 1000 : false,
   });
   const run = useMutation({
     mutationFn: () => startDemoRsvp(api, weddingId, receptionId, input),
+    onMutate: () => setResetNotice(false),
     onSuccess: (data) => {
       cache.setQueryData(queryKey, data);
-      if (compact) setOpen(false);
     },
     onError: () => {
+      void status.refetch();
+    },
+  });
+  const reset = useMutation({
+    mutationFn: () => resetDemoRsvp(api, weddingId, receptionId),
+    onSuccess: (next) => {
+      setResetNotice(true);
+      run.reset();
+      cache.setQueryData(queryKey, next);
+      void cache.invalidateQueries({ queryKey: hostRsvpKeys.all(weddingId) });
+      void cache.invalidateQueries({ queryKey: ["planning-seating", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["guests", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["gift-summary", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["gift-ledger-overview", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["gift-ledger", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["reception-gifts", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["gift-desk", weddingId, receptionId] });
+      void cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
+    },
+    onError: () => {
+      setResetNotice(false);
       void status.refetch();
     },
   });
@@ -95,8 +119,19 @@ function DemoRsvpControls({
   useEffect(() => {
     if (phase && phase !== "NOT_STARTED") {
       void cache.invalidateQueries({ queryKey: hostRsvpKeys.all(weddingId) });
+      void cache.invalidateQueries({ queryKey: ["planning-seating", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["guests", weddingId] });
+      if (["COMPLETED", "COMPLETED_WITH_ERRORS"].includes(phase)) {
+        void cache.invalidateQueries({ queryKey: ["gift-summary", weddingId] });
+        void cache.invalidateQueries({ queryKey: ["gift-ledger-overview", weddingId] });
+        void cache.invalidateQueries({ queryKey: ["gift-ledger", weddingId] });
+        void cache.invalidateQueries({ queryKey: ["reception-gifts", weddingId] });
+        void cache.invalidateQueries({ queryKey: ["gift-desk", weddingId, receptionId] });
+        void cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
+      }
     }
-  }, [cache, weddingId, processed, failed, phase]);
+  }, [cache, weddingId, receptionId, processed, failed, phase]);
 
   // Availability is decided by the deployed backend and the selected wedding, not by a local build flag.
   if (status.error instanceof ApiError && [403, 404].includes(status.error.status)) return null;
@@ -113,8 +148,14 @@ function DemoRsvpControls({
   }
   const busy = run.isPending || ["QUEUED", "RUNNING"].includes(data.status);
   const valid = demoRsvpInputSchema.safeParse(input).success;
-  const progress = data.total ? Math.round(((data.processed + data.failed) / data.total) * 100) : 0;
-  const errorCode = run.error instanceof ApiError ? run.error.backendCode : data.errorCode;
+  const progress = data.total
+    ? Math.round(((data.processed + data.failed) / data.total) * 100)
+    : data.status === "COMPLETED"
+      ? 100
+      : 0;
+  const mutationError = run.error ?? reset.error;
+  const errorCode = mutationError instanceof ApiError ? mutationError.backendCode : data.errorCode;
+  const hasError = run.isError || reset.isError || data.failed > 0 || data.status === "FAILED";
   const errors: Record<string, string> = {
     DEMO_GUESTS_INVALID: "guests",
     DEMO_RSVP_NOT_OPEN: "closed",
@@ -128,6 +169,7 @@ function DemoRsvpControls({
     DEMO_INPUT_INVALID: "input",
     IDEMPOTENCY_KEY_REUSED: "amountChanged",
     DEMO_RECEPTION_INVALID: "closed",
+    MULTI_RECEPTION_HUB_REQUIRED: "changed",
   };
   const panel = (
     <section aria-label={t("demoRsvp.title")} className="space-y-4 rounded-xl border bg-card p-5">
@@ -137,7 +179,7 @@ function DemoRsvpControls({
       </div>
       <details>
         <summary className="cursor-pointer text-sm font-medium">{t("demoRsvp.settings")}</summary>
-        <fieldset disabled={busy} className="mt-4 space-y-4">
+        <fieldset disabled={busy || reset.isPending} className="mt-4 space-y-4">
           <label className="block text-sm">
             {t("demoRsvp.delay")}
             <input
@@ -204,9 +246,27 @@ function DemoRsvpControls({
             value={progress}
             max={100}
           />
-          <p className="text-muted-foreground">
-            {t("demoRsvp.declined", { count: data.declinedTarget })}
-          </p>
+          {data.total > 0 && (
+            <p className="text-muted-foreground">
+              {t("demoRsvp.declined", {
+                count: data.declinedTarget,
+                maybe: data.maybeTarget ?? 0,
+              })}
+            </p>
+          )}
+          {(data.giftTarget ?? 0) > 0 && (
+            <p className="text-muted-foreground">
+              {t("demoRsvp.giftsRecorded", {
+                succeeded: data.giftSucceeded ?? 0,
+                target: data.giftTarget ?? 0,
+              })}
+            </p>
+          )}
+          {(data.skipped ?? 0) > 0 && (
+            <p className="text-muted-foreground">
+              {t("demoRsvp.skipped", { count: data.skipped })}
+            </p>
+          )}
           {data.elapsedMilliseconds != null && (
             <p>
               {t("demoRsvp.duration", { seconds: (data.elapsedMilliseconds / 1000).toFixed(1) })}
@@ -214,7 +274,12 @@ function DemoRsvpControls({
           )}
         </div>
       )}
-      {(run.isError || data.failed > 0 || data.status === "FAILED") && (
+      {resetNotice && data.status === "NOT_STARTED" && !hasError && (
+        <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
+          {t("demoRsvp.resetDone")}
+        </p>
+      )}
+      {hasError && (
         <p role="alert" className="text-sm text-destructive">
           {t(`demoRsvp.errors.${errorCode ? (errors[errorCode] ?? "generic") : "generic"}`)}
         </p>
@@ -225,12 +290,22 @@ function DemoRsvpControls({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <Button disabled={busy || !valid || status.isError} onClick={() => run.mutate()}>
+        <Button
+          disabled={busy || reset.isPending || !valid || status.isError}
+          onClick={() => run.mutate()}
+        >
           {busy
             ? t("demoRsvp.running")
             : data.status === "NOT_STARTED"
               ? t("demoRsvp.start")
               : t("demoRsvp.rerun")}
+        </Button>
+        <Button
+          variant="outline"
+          disabled={busy || reset.isPending || status.isError}
+          onClick={() => reset.mutate()}
+        >
+          {reset.isPending ? t("demoRsvp.resetting") : t("demoRsvp.reset")}
         </Button>
         <p className="text-sm text-muted-foreground">{t("demoRsvp.background")}</p>
       </div>
@@ -239,8 +314,17 @@ function DemoRsvpControls({
   if (!compact) return panel;
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-        {busy ? `${t("demoRsvp.running")} ${data.processed}/${data.total}` : t("demoRsvp.title")}
+      <Button
+        size="sm"
+        variant="outline"
+        className={hasError ? "border-destructive text-destructive" : undefined}
+        onClick={() => setOpen(true)}
+      >
+        {busy
+          ? `${t("demoRsvp.running")} ${data.processed}/${data.total}`
+          : hasError
+            ? `${t("demoRsvp.title")} (!)`
+            : t("demoRsvp.title")}
       </Button>
       <Modal open={open} onClose={() => setOpen(false)} title={t("demoRsvp.title")}>
         {panel}
