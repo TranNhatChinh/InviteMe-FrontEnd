@@ -81,6 +81,12 @@ export function formatCardPageFileName(
   return `${padded}-${slug}-${safeSuffix}.png`;
 }
 
+export const SHARED_FRONT_CARD_FILE_NAME = "00-mat-truoc-thiep.png";
+
+export function formatSharedFrontCardFileName(): string {
+  return SHARED_FRONT_CARD_FILE_NAME;
+}
+
 export function formatSharedArtworkFileName(pageNumber: number, totalPages: number): string {
   const digits = Math.max(2, String(Math.max(1, Math.trunc(totalPages))).length);
   const padded = String(Math.max(1, Math.trunc(pageNumber))).padStart(digits, "0");

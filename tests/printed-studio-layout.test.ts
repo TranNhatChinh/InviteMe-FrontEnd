@@ -11,11 +11,14 @@ import {
   DESIGNED_PRINTED_CARD_WIDTH,
   preloadPrintedCardImages,
   renderDesignedPrintedCardPages,
+  renderGuestPrintedBackCardPage,
   renderSharedImportedArtworkPages,
+  renderSharedPrintedFrontPages,
 } from "@/features/invitations/utils/printed-card-canvas";
 import {
   formatCardPageFileName,
   formatSharedArtworkFileName,
+  formatSharedFrontCardFileName,
 } from "@/features/invitations/utils/printed-card-zip";
 import {
   printedStudioDocumentSchema,
@@ -559,10 +562,24 @@ test("TEMPLATE edge cases: bound invitationWording deduplication, cover fallback
   const side1Texts = createdCanvases[0]?.filledTexts.join(" ") ?? "";
   assert.ok(side1Texts.includes("Minh Quân"), "COVER Side 1 must render couple names");
   assert.ok(
-    side1Texts.includes("Trân trọng kính mời bác Nguyễn Văn An"),
-    "COVER Side 1 must render personalized cover greeting",
+    side1Texts.includes("Trân trọng kính mời Quý khách"),
+    "Shared COVER Side 1 must render neutral greeting without embedding a single guest's name",
+  );
+  assert.ok(
+    !side1Texts.includes("Nguyễn Văn An"),
+    "Shared COVER Side 1 must never leak an individual guest name onto the shared front sheet",
   );
   assert.ok(!side1Texts.includes("Mở thiệp"), 'COVER Side 1 must omit "Mở thiệp" button');
+
+  const sharedCoverFrontPages = await renderSharedPrintedFrontPages({
+    plan: planWithBound,
+    language: "vi",
+    imageCache: coverCache,
+  });
+  assert.equal(sharedCoverFrontPages.length, 1);
+  assert.equal(sharedCoverFrontPages[0]?.fileName, "00-mat-truoc-thiep.png");
+  assert.equal(sharedCoverFrontPages[0]?.width, 1200);
+  assert.equal(sharedCoverFrontPages[0]?.height, 1800);
 
   const side2Wordings = (createdCanvases[1]?.filledTexts ?? []).filter((line) =>
     line.includes("UNIQUE_BOUND_WORDING_LINE"),
@@ -739,6 +756,42 @@ test("IMPORTED 1-page vs 3-page layout strips RSVP/GIFT widgets and deduplicates
   const cache1 = await preloadPrintedCardImages(collectPrintedLayoutImageUrls(plan1));
   const shared1 = await renderSharedImportedArtworkPages(plan1, cache1);
   assert.equal(shared1.length, 0);
+
+  const sharedFront1 = await renderSharedPrintedFrontPages({
+    plan: plan1,
+    language: "vi",
+    imageCache: cache1,
+  });
+  assert.equal(sharedFront1.length, 1);
+  assert.equal(sharedFront1[0]?.fileName, "00-mat-truoc-thiep.png");
+  assert.equal(sharedFront1[0]?.width, DESIGNED_PRINTED_CARD_WIDTH);
+  assert.equal(sharedFront1[0]?.height, DESIGNED_PRINTED_CARD_HEIGHT);
+
+  const guestBack1 = await renderGuestPrintedBackCardPage({
+    plan: plan1,
+    batch: {
+      weddingTitle: "Lễ Thành Hôn Minh & Lan",
+      receptionType: "GROOM",
+      startsAt: "2026-12-20T11:00:00Z",
+      timezone: "Asia/Ho_Chi_Minh",
+      venueName: "White Palace",
+      venueAddress: "194 Hoàng Văn Thụ",
+    },
+    card: {
+      honorific: "Bác",
+      recipientName: "Nguyễn Văn An",
+      expectedPeople: 2,
+      wordingContent: "Trân trọng kính mời bác Nguyễn Văn An đến chung vui cùng chúng cháu.",
+      recipientLabel: "bác Nguyễn Văn An",
+    },
+    qrSvg:
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33"><rect width="33" height="33"/></svg>',
+    language: "vi",
+    imageCache: cache1,
+  });
+  assert.equal(guestBack1.suffix, "mat-sau-qr");
+  assert.equal(guestBack1.width, 1200);
+  assert.equal(guestBack1.height, 1800);
 
   const guestPages1 = await renderDesignedPrintedCardPages({
     plan: plan1,
@@ -937,6 +990,11 @@ test("formatCardPageFileName, formatSharedArtworkFileName, and getPrintedInvitat
     formatCardPageFileName(0, 25, "Bác", "Nguyễn Văn An", "mat-qr"),
     "001-Bac-Nguyen-Van-An-mat-qr.png",
   );
+  assert.equal(
+    formatCardPageFileName(0, 25, "Bác", "Nguyễn Văn An", "mat-sau-qr"),
+    "001-Bac-Nguyen-Van-An-mat-sau-qr.png",
+  );
+  assert.equal(formatSharedFrontCardFileName(), "00-mat-truoc-thiep.png");
   assert.equal(formatSharedArtworkFileName(1, 3), "00-thiep-goc-trang-01.png");
   assert.equal(formatSharedArtworkFileName(12, 24), "00-thiep-goc-trang-12.png");
 

@@ -1,5 +1,5 @@
 import type { PrintedInvitationCard, PrintedInvitationCardBatch } from "../api/printed-cards.api";
-import { formatSharedArtworkFileName } from "./printed-card-zip";
+import { formatSharedArtworkFileName, formatSharedFrontCardFileName } from "./printed-card-zip";
 import type { PrintedStudioCover } from "./printed-studio-document";
 import {
   DEFAULT_COVER_DECORATION_URL,
@@ -1052,16 +1052,21 @@ function drawInvitationCoverSide1(
   ctx.stroke();
   cursorY += 44;
 
-  // Personalized Cover Greeting
+  // Generic / Shared Cover Greeting (never embeds an individual guest's name on the shared front cover)
+  const defaultRecipient = language === "en" ? "Dear Guest" : "Quý khách";
   const fallbackLabel =
     card.recipientLabel?.trim() ||
     (card.recipientName.trim()
       ? `${card.honorific?.trim() ? `${card.honorific.trim().toLowerCase()} ` : ""}${card.recipientName.trim()}`
-      : "Quý khách");
+      : defaultRecipient);
+  const defaultGreeting =
+    language === "en"
+      ? `Cordially inviting ${fallbackLabel}`
+      : `Trân trọng kính mời ${fallbackLabel}`;
   const greetingText =
     cover.greetingBinding === "invitationWording" && card.wordingContent?.trim()
       ? card.wordingContent.trim()
-      : cover.greeting?.trim() || `Trân trọng kính mời ${fallbackLabel}`;
+      : cover.greeting?.trim() || defaultGreeting;
 
   ctx.font = `400 38px ${GARAMOND_FONT}`;
   ctx.fillStyle = cardText;
@@ -1464,15 +1469,32 @@ function createCanvas2D(
   return { canvas, ctx };
 }
 
+export type RenderedSharedPrintedPage = {
+  fileName: string;
+  width: number;
+  height: number;
+  data: Uint8Array;
+};
+
+function createSharedFrontNeutralGuestMeta(language: "vi" | "en"): PrintedCardGuestMeta {
+  return {
+    honorific: null,
+    recipientName: "",
+    expectedPeople: 1,
+    wordingContent: "",
+    recipientLabel: language === "en" ? "Dear Guest" : "Quý khách",
+  };
+}
+
 export async function renderSharedImportedArtworkPages(
   plan: PlannedPrintedInvitation,
   imageCache: PrintedImageCache,
-): Promise<Array<{ fileName: string; data: Uint8Array }>> {
+): Promise<RenderedSharedPrintedPage[]> {
   if (plan.kind !== "IMPORTED" || !plan.sharedArtworkMode) {
     return [];
   }
 
-  const results: Array<{ fileName: string; data: Uint8Array }> = [];
+  const results: RenderedSharedPrintedPage[] = [];
   for (let idx = 0; idx < plan.pages.length; idx++) {
     const page = plan.pages[idx];
     if (!page) continue;
@@ -1495,6 +1517,8 @@ export async function renderSharedImportedArtworkPages(
     const data = await canvasToPngBytes(canvas);
     results.push({
       fileName: formatSharedArtworkFileName(idx + 1, plan.pages.length),
+      width,
+      height,
       data,
     });
   }
@@ -1502,66 +1526,18 @@ export async function renderSharedImportedArtworkPages(
   return results;
 }
 
-export async function renderDesignedPrintedCardPages(options: {
-  plan: PlannedPrintedInvitation;
-  batch: PrintedCardBatchMeta;
-  card: PrintedCardGuestMeta;
-  qrSvg: string;
-  language: "vi" | "en";
-  imageCache: PrintedImageCache;
-}): Promise<RenderedPrintedCardPage[]> {
-  const { plan, batch, card, qrSvg, language, imageCache } = options;
-  const guestSample = formatGuestDisplayName(card.honorific, card.recipientName, language);
-  await ensurePrintedFontsLoaded(guestSample);
-
+async function renderTemplateSharedSide1Bytes(
+  plan: PlannedTemplateInvitation,
+  language: "vi" | "en",
+  imageCache: PrintedImageCache,
+): Promise<Uint8Array> {
   const width = DESIGNED_PRINTED_CARD_WIDTH;
   const height = DESIGNED_PRINTED_CARD_HEIGHT;
-
-  if (plan.kind === "IMPORTED") {
-    if (plan.sharedArtworkMode) {
-      const { canvas, ctx } = createCanvas2D(width, height);
-      await drawImportedFormalQrBackCard(ctx, batch, card, qrSvg, language);
-      return [
-        {
-          suffix: "mat-qr",
-          label: language === "vi" ? "Mặt QR khách mời" : "Guest QR Card",
-          width,
-          height,
-          data: await canvasToPngBytes(canvas),
-        },
-      ];
-    }
-
-    const frontCanvas = createCanvas2D(width, height);
-    drawImportedFrontArtworkCard(frontCanvas.ctx, plan.pages[0]?.imageUrl, imageCache);
-    const frontData = await canvasToPngBytes(frontCanvas.canvas);
-
-    const backCanvas = createCanvas2D(width, height);
-    await drawImportedFormalQrBackCard(backCanvas.ctx, batch, card, qrSvg, language);
-    const backData = await canvasToPngBytes(backCanvas.canvas);
-
-    return [
-      {
-        suffix: "mat-1",
-        label: language === "vi" ? "Mặt 1" : "Front",
-        width,
-        height,
-        data: frontData,
-      },
-      {
-        suffix: "mat-2",
-        label: language === "vi" ? "Mặt 2" : "Back",
-        width,
-        height,
-        data: backData,
-      },
-    ];
-  }
-
-  // TEMPLATE Side 1 ("mat-1")
+  const neutralCard = createSharedFrontNeutralGuestMeta(language);
   const side1Canvas = createCanvas2D(width, height);
+
   if (plan.side1.mode === "COVER") {
-    drawInvitationCoverSide1(side1Canvas.ctx, plan.side1.cover, card, language, imageCache);
+    drawInvitationCoverSide1(side1Canvas.ctx, plan.side1.cover, neutralCard, language, imageCache);
   } else {
     drawTemplateBleedBackground(side1Canvas.ctx, plan, imageCache);
     drawBackdropItems(side1Canvas.ctx, plan.side1.backdrops, imageCache);
@@ -1586,7 +1562,7 @@ export async function renderDesignedPrintedCardPages(options: {
         side1Canvas.ctx,
         plan.side1.items,
         plan.side1.scale,
-        card,
+        neutralCard,
         language,
         imageCache,
       );
@@ -1596,15 +1572,90 @@ export async function renderDesignedPrintedCardPages(options: {
         side1Canvas.ctx,
         plan.side1.items,
         plan.side1.scale,
-        card,
+        neutralCard,
         language,
         imageCache,
       );
     }
   }
-  const side1Data = await canvasToPngBytes(side1Canvas.canvas);
 
-  // TEMPLATE Side 2 ("mat-2")
+  return canvasToPngBytes(side1Canvas.canvas);
+}
+
+export async function renderSharedPrintedFrontPages(options: {
+  plan: PlannedPrintedInvitation;
+  language?: "vi" | "en";
+  imageCache: PrintedImageCache;
+}): Promise<RenderedSharedPrintedPage[]> {
+  const { plan, language = "vi", imageCache } = options;
+  await ensurePrintedFontsLoaded(
+    language === "en" ? "Dear Guest" : "Trân trọng kính mời Quý khách",
+  );
+
+  if (plan.kind === "IMPORTED") {
+    if (plan.sharedArtworkMode) {
+      return renderSharedImportedArtworkPages(plan, imageCache);
+    }
+    const width = DESIGNED_PRINTED_CARD_WIDTH;
+    const height = DESIGNED_PRINTED_CARD_HEIGHT;
+    const frontCanvas = createCanvas2D(width, height);
+    drawImportedFrontArtworkCard(frontCanvas.ctx, plan.pages[0]?.imageUrl, imageCache);
+    return [
+      {
+        fileName: formatSharedFrontCardFileName(),
+        width,
+        height,
+        data: await canvasToPngBytes(frontCanvas.canvas),
+      },
+    ];
+  }
+
+  const width = DESIGNED_PRINTED_CARD_WIDTH;
+  const height = DESIGNED_PRINTED_CARD_HEIGHT;
+  const side1Data = await renderTemplateSharedSide1Bytes(plan, language, imageCache);
+  return [
+    {
+      fileName: formatSharedFrontCardFileName(),
+      width,
+      height,
+      data: side1Data,
+    },
+  ];
+}
+
+export async function renderGuestPrintedBackCardPage(options: {
+  plan: PlannedPrintedInvitation;
+  batch: PrintedCardBatchMeta;
+  card: PrintedCardGuestMeta;
+  qrSvg: string;
+  language: "vi" | "en";
+  imageCache: PrintedImageCache;
+}): Promise<RenderedPrintedCardPage> {
+  const { plan, batch, card, qrSvg, language, imageCache } = options;
+  const guestSample = formatGuestDisplayName(card.honorific, card.recipientName, language);
+  await ensurePrintedFontsLoaded(guestSample);
+
+  const width = DESIGNED_PRINTED_CARD_WIDTH;
+  const height = DESIGNED_PRINTED_CARD_HEIGHT;
+
+  if (plan.kind === "IMPORTED") {
+    const { canvas, ctx } = createCanvas2D(width, height);
+    await drawImportedFormalQrBackCard(ctx, batch, card, qrSvg, language);
+    return {
+      suffix: plan.sharedArtworkMode ? "mat-qr" : "mat-sau-qr",
+      label: plan.sharedArtworkMode
+        ? language === "vi"
+          ? "Mặt QR khách mời"
+          : "Guest QR Card"
+        : language === "vi"
+          ? "Mặt sau kèm QR"
+          : "Personalized Back & QR",
+      width,
+      height,
+      data: await canvasToPngBytes(canvas),
+    };
+  }
+
   const side2Canvas = createCanvas2D(width, height);
   drawTemplateBleedBackground(side2Canvas.ctx, plan, imageCache);
   drawBackdropItems(side2Canvas.ctx, plan.side2.backdrops, imageCache);
@@ -1626,20 +1677,82 @@ export async function renderDesignedPrintedCardPages(options: {
   );
   const side2Data = await canvasToPngBytes(side2Canvas.canvas);
 
+  return {
+    suffix: "mat-sau-qr",
+    label: language === "vi" ? "Mặt sau kèm QR" : "Personalized Back & QR",
+    width,
+    height,
+    data: side2Data,
+  };
+}
+
+export async function renderDesignedPrintedCardPages(options: {
+  plan: PlannedPrintedInvitation;
+  batch: PrintedCardBatchMeta;
+  card: PrintedCardGuestMeta;
+  qrSvg: string;
+  language: "vi" | "en";
+  imageCache: PrintedImageCache;
+}): Promise<RenderedPrintedCardPage[]> {
+  const { plan, batch, card, qrSvg, language, imageCache } = options;
+  const width = DESIGNED_PRINTED_CARD_WIDTH;
+  const height = DESIGNED_PRINTED_CARD_HEIGHT;
+
+  if (plan.kind === "IMPORTED") {
+    if (plan.sharedArtworkMode) {
+      const qrPage = await renderGuestPrintedBackCardPage({
+        plan,
+        batch,
+        card,
+        qrSvg,
+        language,
+        imageCache,
+      });
+      return [qrPage];
+    }
+
+    const [sharedFront, backPage] = await Promise.all([
+      renderSharedPrintedFrontPages({ plan, language, imageCache }),
+      renderGuestPrintedBackCardPage({ plan, batch, card, qrSvg, language, imageCache }),
+    ]);
+
+    return [
+      {
+        suffix: "mat-1",
+        label: language === "vi" ? "Mặt 1" : "Front",
+        width,
+        height,
+        data: sharedFront[0]?.data ?? new Uint8Array(0),
+      },
+      {
+        suffix: "mat-2",
+        label: language === "vi" ? "Mặt 2" : "Back",
+        width,
+        height,
+        data: backPage.data,
+      },
+    ];
+  }
+
+  const [sharedFront, side2Page] = await Promise.all([
+    renderSharedPrintedFrontPages({ plan, language, imageCache }),
+    renderGuestPrintedBackCardPage({ plan, batch, card, qrSvg, language, imageCache }),
+  ]);
+
   return [
     {
       suffix: "mat-1",
       label: language === "vi" ? "Mặt 1" : "Front",
       width,
       height,
-      data: side1Data,
+      data: sharedFront[0]?.data ?? new Uint8Array(0),
     },
     {
       suffix: "mat-2",
       label: language === "vi" ? "Mặt 2" : "Back",
       width,
       height,
-      data: side2Data,
+      data: side2Page.data,
     },
   ];
 }
