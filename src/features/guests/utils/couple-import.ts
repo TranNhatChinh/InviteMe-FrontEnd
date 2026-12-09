@@ -236,9 +236,10 @@ export function groupImportRow(
   people: ImportPerson[],
   sourceErrors: string[] = [],
 ): CoupleRow {
+  const firstPerson = people[0];
   const normalizedPeople =
-    groupCode !== undefined && people.length === 1 && !people[0]?.representative
-      ? [{ ...people[0]!, representative: true }]
+    groupCode !== undefined && people.length === 1 && firstPerson && !firstPerson.representative
+      ? [{ ...firstPerson, representative: true }]
       : people;
   const leaders = normalizedPeople.filter((person) => person.representative);
   const representative = leaders[0] ?? normalizedPeople[0];
@@ -344,11 +345,11 @@ export function validateCoupleRows(
     if ((values[6] ?? "") && /^[=+@-]/.test(values[6] ?? ""))
       errors.push("Ghi chú không được bắt đầu bằng =, +, @ hoặc -.");
     const expected = rawCount === "" ? 1 : /^\d+$/.test(rawCount) ? Number(rawCount) : null;
-    if (expected === null || !Number.isSafeInteger(expected) || expected < 1 || expected > 10)
+    if (expected === null || !Number.isSafeInteger(expected) || expected < 1 || expected > 12)
       errors.push(
         rawCount
-          ? `Số suất phải từ 1 đến 10 (đang là ${rawCount})`
-          : "Tổng người dự kiến phải là số nguyên từ 1 đến 10.",
+          ? `Số suất phải từ 1 đến 12 (đang là ${rawCount})`
+          : "Tổng người dự kiến phải là số nguyên từ 1 đến 12.",
       );
     const rawGroup = values[4] ?? "";
     const group = findGroup(rawGroup, defaultGroups);

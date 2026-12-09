@@ -59,4 +59,4 @@ export {
 } from "./api/website.api";
 export { getWeddings, getWeddingAccess } from "./api/wedding.api";
 
-export { listReceptions, receptionLabels } from "./api/reception.api";
+export { listReceptions, receptionLabels, type Reception } from "./api/reception.api";

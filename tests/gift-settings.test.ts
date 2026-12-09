@@ -111,3 +111,92 @@ test("admin templates may keep gift placeholders while Couple invitations still 
   assert.equal(giftConfigurationError(document, { template: true }), null);
   assert.ok(giftConfigurationError(document));
 });
+
+import { createElement, type ComponentType, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { I18nextProvider } from "react-i18next";
+import { createApiClient } from "../src/core/api/api-client";
+import { RuntimeContext, createRuntime } from "../src/core/config/runtime";
+import { createI18nInstance } from "../src/i18n/client";
+import { LanguageProvider } from "../src/i18n/language-context";
+import { WeddingAccessContext } from "../src/shared/components/permission-guard";
+import { WorkspaceContextProvider } from "../src/shared/layout/workspace-context";
+import { confirmGift } from "../src/features/gifts/api/gifts.api";
+import { GiftDesk } from "../src/features/gifts/components/gift-desk";
+import { Session } from "./helpers/api-session";
+
+test("confirmGift sends { amount } when counting a sealed envelope and {} when confirming an expected-amount transfer", async () => {
+  const bodies: unknown[] = [];
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (_input, init) => {
+    bodies.push(init?.body ? JSON.parse(String(init.body)) : null);
+    return Response.json({});
+  };
+  try {
+    const session = new Session({
+      refreshEnabled: false,
+      refresh: async () => ({ accessToken: "", expiresIn: 0 }),
+      onClear: () => {},
+    });
+    session.accept({ accessToken: "jwt-token", expiresIn: 3600 });
+    const api = createApiClient("https://api.example.test/api", session);
+    await confirmGift(api, "w-1", "g-expected");
+    await confirmGift(api, "w-1", "g-sealed", 1_000_000);
+    assert.deepEqual(bodies, [{}, { amount: 1_000_000 }]);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("legacy GiftDesk without receptionId exposes only CASH and ITEM and hides forbidden TRANSFER, amount, and itemValue inputs", () => {
+  const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
+  const runtime = createRuntime();
+  const i18n = createI18nInstance("vi");
+  try {
+    const html = renderToStaticMarkup(
+      createElement(
+        I18nextProvider,
+        { i18n },
+        createElement(
+          LanguageProvider as ComponentType<{
+            language: "vi" | "en";
+            setLanguage: (language: "vi" | "en") => void;
+            children?: ReactNode;
+          }>,
+          { language: "vi", setLanguage: () => {} },
+          createElement(
+            RuntimeContext.Provider,
+            { value: runtime },
+            createElement(
+              QueryClientProvider,
+              { client: runtime.queryClient },
+              createElement(
+                WeddingAccessContext.Provider,
+                {
+                  value: {
+                    weddingId,
+                    isOwner: true,
+                    permissions: ["GIFT_RECORD", "GIFT_VIEW", "GIFT_EDIT", "CHECKIN_MANAGE"],
+                  },
+                },
+                createElement(
+                  WorkspaceContextProvider,
+                  null,
+                  createElement(GiftDesk, { weddingId }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    assert.match(html, /Phong bì/);
+    assert.match(html, /Quà hiện vật/);
+    assert.doesNotMatch(html, /aria-label="Chuyển khoản"/);
+    assert.doesNotMatch(html, /Số tiền \(nếu khách cho biết\)/);
+    assert.doesNotMatch(html, /Giá trị ước tính/);
+  } finally {
+    runtime.queryClient.clear();
+  }
+});

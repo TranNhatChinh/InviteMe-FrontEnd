@@ -99,7 +99,11 @@ export function PlanningImportDuplicate({
   busy?: boolean;
 }) {
   const conflictingContacts = check.reasons.includes("CONFLICTING_IMPORT_CONTACTS");
-  const context = importDuplicateContext(check, row, allocations.map((a) => a.receptionId));
+  const context = importDuplicateContext(
+    check,
+    row,
+    allocations.map((a) => a.receptionId),
+  );
   const guest = context.target?.guest;
 
   const sameLeaderConflict = (() => {
@@ -127,14 +131,16 @@ export function PlanningImportDuplicate({
 
   const allocateCandidates =
     onAllocate && !conflictingContacts
-      ? context.candidates.filter(({ match }) => Boolean(match.guestId))
+      ? context.candidates.flatMap(({ match }) =>
+          match.guestId ? [{ match, targetId: match.guestId }] : [],
+        )
       : [];
 
   const options = [
-    ...allocateCandidates.map(({ match }) => ({
-      value: `allocate:${match.guestId}:${match.matchedMemberId ?? ""}`,
+    ...allocateCandidates.map(({ match, targetId }) => ({
+      value: `allocate:${targetId}:${match.matchedMemberId ?? ""}`,
       kind: "allocate" as const,
-      targetId: match.guestId!,
+      targetId,
       memberId: match.matchedMemberId ?? undefined,
       title: allocateCandidates.length > 1 ? `Cùng nhóm ${match.recipientName}` : "Cùng nhóm",
       disabled: false,
@@ -158,15 +164,15 @@ export function PlanningImportDuplicate({
     ? guest.memberDetails
     : guest
       ? [
-        {
-          id: guest.id ?? "leader",
-          fullName: guest.recipientName,
-          isLeader: true,
-          invitedReceptionIds: (guest.existingReceptions ?? []).map((r) => r.receptionId),
-          phone: guest.phone ?? null,
-          email: guest.email ?? null,
-        },
-      ]
+          {
+            id: guest.id ?? "leader",
+            fullName: guest.recipientName,
+            isLeader: true,
+            invitedReceptionIds: (guest.existingReceptions ?? []).map((r) => r.receptionId),
+            phone: guest.phone ?? null,
+            email: guest.email ?? null,
+          },
+        ]
       : [];
 
   const existingNameKeys = new Set(existingMemberDetails.map((m) => normalizeName(m.fullName)));
@@ -176,19 +182,17 @@ export function PlanningImportDuplicate({
 
   const incomingPeople = row.people?.length
     ? row.people.map((p) => ({
-      line: p.line,
-      payloadRow: payloadLine(p.line),
-      name: p.values[0]?.trim() || "—",
-      phone: p.values[5]?.trim() || "",
-      email: p.values[7]?.trim() || "",
-      isRepresentative: Boolean(p.representative),
-      isMatched: existingNameKeys.has(normalizeName(p.values[0] ?? "")),
-    }))
+        line: p.line,
+        payloadRow: payloadLine(p.line),
+        name: p.values[0]?.trim() || "—",
+        phone: p.values[5]?.trim() || "",
+        email: p.values[7]?.trim() || "",
+        isRepresentative: Boolean(p.representative),
+        isMatched: existingNameKeys.has(normalizeName(p.values[0] ?? "")),
+      }))
     : [];
 
-  const incomingByName = new Map(
-    incomingPeople.map((p) => [normalizeName(p.name), p]),
-  );
+  const incomingByName = new Map(incomingPeople.map((p) => [normalizeName(p.name), p]));
 
   const missingIncoming = incomingPeople.filter((p) => !p.isMatched && !p.isRepresentative);
 
@@ -203,7 +207,7 @@ export function PlanningImportDuplicate({
     }
     if (currentAction === "CREATE_SEPARATE" && !sameLeaderConflict) return "create";
     if (currentAction === "SKIP") return "skip";
-    return allocateCandidates.length === 1 ? options[0]?.value ?? null : null;
+    return allocateCandidates.length === 1 ? (options[0]?.value ?? null) : null;
   })();
 
   const initialSelectedNewLines = (() => {
@@ -220,7 +224,10 @@ export function PlanningImportDuplicate({
   })();
 
   const initialIncludeExistingIds = (() => {
-    if (currentAction === "ALLOCATE_EXISTING" && currentDecision?.includeExistingMemberIds?.length) {
+    if (
+      currentAction === "ALLOCATE_EXISTING" &&
+      currentDecision?.includeExistingMemberIds?.length
+    ) {
       return currentDecision.includeExistingMemberIds;
     }
     return existingMemberDetails
@@ -254,12 +261,10 @@ export function PlanningImportDuplicate({
   const [draftValues, setDraftValues] = useState<string[]>(() => [...row.values]);
   const [selectedNewLines, setSelectedNewLines] = useState<number[]>(initialSelectedNewLines);
   const [discardedNewLines, setDiscardedNewLines] = useState<number[]>([]);
-  const [selectedExistingIds, setSelectedExistingIds] = useState<string[]>(
-    initialIncludeExistingIds,
-  );
-  const [memberUpdates, setMemberUpdates] = useState<Record<string, MemberUpdateDraft>>(
-    initialMemberUpdates,
-  );
+  const [selectedExistingIds, setSelectedExistingIds] =
+    useState<string[]>(initialIncludeExistingIds);
+  const [memberUpdates, setMemberUpdates] =
+    useState<Record<string, MemberUpdateDraft>>(initialMemberUpdates);
 
   // Active sub-editors for Case 1 (new member) & Case 2 (matched existing member)
   const [editingNewLine, setEditingNewLine] = useState<number | null>(null);
@@ -312,18 +317,19 @@ export function PlanningImportDuplicate({
 
   const existingReceptions = guest?.existingReceptions ?? [];
   const selectedRecIds = new Set(allocations.map((a) => a.receptionId));
-  const unchangedExistingRecs = existingReceptions.filter((r) => !selectedRecIds.has(r.receptionId));
-
-  const activeNewMembers = missingIncoming.filter(
-    (m) => !discardedNewLines.includes(m.payloadRow),
+  const unchangedExistingRecs = existingReceptions.filter(
+    (r) => !selectedRecIds.has(r.receptionId),
   );
+
+  const activeNewMembers = missingIncoming.filter((m) => !discardedNewLines.includes(m.payloadRow));
   const allocatedNewMembers = activeNewMembers.filter((m) =>
     selectedNewLines.includes(m.payloadRow),
   );
   const totalMembersAfter = existingMemberDetails.length + activeNewMembers.length;
   const totalNamedSelected = selectedExistingIds.length + allocatedNewMembers.length;
   const targetSlots = targetAllocation?.expectedPeople ?? 0;
-  const newGroupAllocatedLines = targetAllocation?.memberRowNumbers ?? incomingPeople.map((p) => p.line);
+  const newGroupAllocatedLines =
+    targetAllocation?.memberRowNumbers ?? incomingPeople.map((p) => p.line);
   const newGroupNamedCount = incomingPeople.length ? newGroupAllocatedLines.length : 1;
   const overLimit =
     selectedOption?.kind === "create"
@@ -384,18 +390,18 @@ export function PlanningImportDuplicate({
     const updatedPeople = row.people.map((p) =>
       p.line === editingNewLine
         ? {
-          ...p,
-          values: [
-            checked.values[0] ?? "",
-            p.values[1] ?? "",
-            p.values[2] ?? "",
-            p.values[3] ?? "",
-            p.values[4] ?? "",
-            checked.values[5] ?? "",
-            p.values[6] ?? "",
-            checked.values[7] ?? "",
-          ],
-        }
+            ...p,
+            values: [
+              checked.values[0] ?? "",
+              p.values[1] ?? "",
+              p.values[2] ?? "",
+              p.values[3] ?? "",
+              p.values[4] ?? "",
+              checked.values[5] ?? "",
+              p.values[6] ?? "",
+              checked.values[7] ?? "",
+            ],
+          }
         : p,
     );
     setEditingNewLine(null);
@@ -480,7 +486,8 @@ export function PlanningImportDuplicate({
 
       {conflictingContacts && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 font-medium text-red-700">
-          SĐT và email khớp hai người khác nhau. Hãy chỉnh dữ liệu trong Preview hoặc bỏ qua dòng này.
+          SĐT và email khớp hai người khác nhau. Hãy chỉnh dữ liệu trong Preview hoặc bỏ qua dòng
+          này.
         </p>
       )}
 
@@ -494,9 +501,7 @@ export function PlanningImportDuplicate({
               {differingEditableFields.length > 0 && (
                 <button
                   type="button"
-                  onClick={() =>
-                    setSelectedFields(allExcelSelected ? [] : differingEditableFields)
-                  }
+                  onClick={() => setSelectedFields(allExcelSelected ? [] : differingEditableFields)}
                   className="text-xs font-semibold text-[#8f1d3d] hover:underline"
                 >
                   {allExcelSelected ? "Bỏ chọn thông tin Excel" : "Dùng thông tin Excel"}
@@ -519,7 +524,11 @@ export function PlanningImportDuplicate({
                         Excel <Pencil className="size-3 text-stone-600" aria-hidden="true" />
                       </span>
                     </th>
-                    <th scope="col" className="w-8 px-1 py-2 text-center" aria-label="Chọn cập nhật" />
+                    <th
+                      scope="col"
+                      className="w-8 px-1 py-2 text-center"
+                      aria-label="Chọn cập nhật"
+                    />
                     <th scope="col" className="px-2.5 py-2 font-semibold">
                       <span className="inline-flex items-center gap-1">
                         Sau khi nhập <Lock className="size-3 text-stone-600" aria-hidden="true" />
@@ -532,9 +541,7 @@ export function PlanningImportDuplicate({
                     const currentDisplay = updateValue(field, guest[field]);
                     const isChecked = selectedFields.includes(field);
                     const draftVal = draftValues[index] ?? "";
-                    const afterDisplay = isChecked
-                      ? updateValue(field, draftVal)
-                      : currentDisplay;
+                    const afterDisplay = isChecked ? updateValue(field, draftVal) : currentDisplay;
                     return (
                       <tr key={field}>
                         <th scope="row" className="px-2.5 py-1.5 font-medium text-stone-900">
@@ -678,7 +685,10 @@ export function PlanningImportDuplicate({
                       </th>
                     ))}
                     {targetAllocation && (
-                      <th scope="col" className="w-28 px-2 py-2 text-center font-semibold text-[#8f1d3d]">
+                      <th
+                        scope="col"
+                        className="w-28 px-2 py-2 text-center font-semibold text-[#8f1d3d]"
+                      >
                         {targetReceptionName}
                         <span className="block text-[10px] font-normal text-stone-600">
                           Đang nhập
@@ -694,7 +704,8 @@ export function PlanningImportDuplicate({
                     const matchedExcel = incomingByName.get(normalizeName(m.fullName));
                     const isComparing = comparingExistingId === m.id;
                     const mUpdate = memberUpdates[m.id];
-                    const hasPendingMemberEdit = (mUpdate?.selectedFields.length ?? 0) > 0;
+                    const pendingMemberFieldCount = mUpdate?.selectedFields.length ?? 0;
+                    const hasPendingMemberEdit = pendingMemberFieldCount > 0;
                     return (
                       <tr key={m.id}>
                         <td className="px-2.5 py-2">
@@ -705,13 +716,17 @@ export function PlanningImportDuplicate({
                               : matchedExcel
                                 ? "Đã đối chiếu với Excel"
                                 : "Không có trong Excel"}
-                            {hasPendingMemberEdit && ` · Cập nhật ${mUpdate!.selectedFields.length} trường`}
+                            {hasPendingMemberEdit &&
+                              ` · Cập nhật ${pendingMemberFieldCount} trường`}
                           </span>
                         </td>
                         {unchangedExistingRecs.map((rec) => (
                           <td key={rec.receptionId} className="w-28 px-2 py-2 text-center">
                             {m.invitedReceptionIds.includes(rec.receptionId) ? (
-                              <Check className="mx-auto size-4 text-emerald-700" aria-label="Đã mời" />
+                              <Check
+                                className="mx-auto size-4 text-emerald-700"
+                                aria-label="Đã mời"
+                              />
                             ) : (
                               <span className="text-stone-400">—</span>
                             )}
@@ -771,7 +786,12 @@ export function PlanningImportDuplicate({
                     return (
                       <tr key={m.line} className={cn(isDiscarded && "bg-stone-50/70 opacity-65")}>
                         <td className="px-2.5 py-2">
-                          <span className={cn("block font-medium text-stone-900", isDiscarded && "line-through")}>
+                          <span
+                            className={cn(
+                              "block font-medium text-stone-900",
+                              isDiscarded && "line-through",
+                            )}
+                          >
                             {m.name}
                           </span>
                           <span
@@ -784,7 +804,10 @@ export function PlanningImportDuplicate({
                           </span>
                         </td>
                         {unchangedExistingRecs.map((rec) => (
-                          <td key={rec.receptionId} className="w-28 px-2 py-2 text-center text-stone-400">
+                          <td
+                            key={rec.receptionId}
+                            className="w-28 px-2 py-2 text-center text-stone-400"
+                          >
                             —
                           </td>
                         ))}
@@ -876,7 +899,11 @@ export function PlanningImportDuplicate({
                       type="text"
                       value={newMemberDraft.fullName}
                       onChange={(e) =>
-                        setNewMemberDraft({ ...newMemberDraft, fullName: e.target.value, error: "" })
+                        setNewMemberDraft({
+                          ...newMemberDraft,
+                          fullName: e.target.value,
+                          error: "",
+                        })
                       }
                       className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
                     />
@@ -929,116 +956,122 @@ export function PlanningImportDuplicate({
             )}
 
             {/* Case 2 inline comparison: Matched existing member (Nhi) - flat layout */}
-            {comparingExistingId && (() => {
-              const targetMember = existingMemberDetails.find((m) => m.id === comparingExistingId);
-              const mDraft = memberUpdates[comparingExistingId];
-              if (!targetMember || !mDraft) return null;
-              const rowsCfg = [
-                ["fullName", "Họ tên", targetMember.fullName, mDraft.fullName] as const,
-                ["phone", "SĐT", targetMember.phone ?? "", mDraft.phone] as const,
-                ["email", "Email", targetMember.email ?? "", mDraft.email] as const,
-              ];
-              return (
-                <div className="space-y-2 border-t border-stone-200 pt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="font-semibold text-stone-900">
-                        Đối chiếu thông tin {targetMember.fullName}
-                      </p>
-                      <p className="text-[11px] text-stone-600">
-                        Thành viên đã tồn tại trong nhóm {guest.recipientName}
-                      </p>
+            {comparingExistingId &&
+              (() => {
+                const targetMember = existingMemberDetails.find(
+                  (m) => m.id === comparingExistingId,
+                );
+                const mDraft = memberUpdates[comparingExistingId];
+                if (!targetMember || !mDraft) return null;
+                const rowsCfg = [
+                  ["fullName", "Họ tên", targetMember.fullName, mDraft.fullName] as const,
+                  ["phone", "SĐT", targetMember.phone ?? "", mDraft.phone] as const,
+                  ["email", "Email", targetMember.email ?? "", mDraft.email] as const,
+                ];
+                return (
+                  <div className="space-y-2 border-t border-stone-200 pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-stone-900">
+                          Đối chiếu thông tin {targetMember.fullName}
+                        </p>
+                        <p className="text-[11px] text-stone-600">
+                          Thành viên đã tồn tại trong nhóm {guest.recipientName}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setComparingExistingId(null)}
+                        className="text-xs font-semibold text-stone-800 hover:underline"
+                      >
+                        Đóng
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setComparingExistingId(null)}
-                      className="text-xs font-semibold text-stone-800 hover:underline"
-                    >
-                      Đóng
-                    </button>
-                  </div>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-[#fdf4f6] text-stone-800">
-                        <tr>
-                          <th className="px-2.5 py-1.5 font-semibold">Thông tin</th>
-                          <th className="px-2.5 py-1.5 font-semibold">Hiện tại</th>
-                          <th className="px-2.5 py-1.5 font-semibold">Excel</th>
-                          <th className="w-8 px-1 py-1.5 text-center" aria-label="Chọn" />
-                          <th className="px-2.5 py-1.5 font-semibold">Sau khi nhập</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-stone-100 bg-white">
-                        {rowsCfg.map(([key, label, currentVal, draftVal]) => {
-                          const checked = mDraft.selectedFields.includes(key);
-                          return (
-                            <tr key={key}>
-                              <th className="px-2.5 py-1.5 font-medium text-stone-900">{label}</th>
-                              <td className="px-2.5 py-1.5 text-stone-600">
-                                {currentVal || "—"}
-                              </td>
-                              <td className="px-2.5 py-1.5">
-                                <input
-                                  type="text"
-                                  value={draftVal}
-                                  onChange={(e) =>
-                                    setMemberUpdates((prev) => ({
-                                      ...prev,
-                                      [targetMember.id]: {
-                                        ...mDraft,
-                                        [key]: e.target.value,
-                                      },
-                                    }))
-                                  }
-                                  className="w-full min-w-28 rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs text-stone-900"
-                                />
-                              </td>
-                              <td className="px-1 py-1.5 text-center">
-                                <button
-                                  type="button"
-                                  role="checkbox"
-                                  aria-checked={checked}
-                                  onClick={() =>
-                                    setMemberUpdates((prev) => ({
-                                      ...prev,
-                                      [targetMember.id]: {
-                                        ...mDraft,
-                                        selectedFields: checked
-                                          ? mDraft.selectedFields.filter((f) => f !== key)
-                                          : [...mDraft.selectedFields, key],
-                                      },
-                                    }))
-                                  }
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-[#fdf4f6] text-stone-800">
+                          <tr>
+                            <th className="px-2.5 py-1.5 font-semibold">Thông tin</th>
+                            <th className="px-2.5 py-1.5 font-semibold">Hiện tại</th>
+                            <th className="px-2.5 py-1.5 font-semibold">Excel</th>
+                            <th className="w-8 px-1 py-1.5 text-center" aria-label="Chọn" />
+                            <th className="px-2.5 py-1.5 font-semibold">Sau khi nhập</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-100 bg-white">
+                          {rowsCfg.map(([key, label, currentVal, draftVal]) => {
+                            const checked = mDraft.selectedFields.includes(key);
+                            return (
+                              <tr key={key}>
+                                <th className="px-2.5 py-1.5 font-medium text-stone-900">
+                                  {label}
+                                </th>
+                                <td className="px-2.5 py-1.5 text-stone-600">
+                                  {currentVal || "—"}
+                                </td>
+                                <td className="px-2.5 py-1.5">
+                                  <input
+                                    type="text"
+                                    value={draftVal}
+                                    onChange={(e) =>
+                                      setMemberUpdates((prev) => ({
+                                        ...prev,
+                                        [targetMember.id]: {
+                                          ...mDraft,
+                                          [key]: e.target.value,
+                                        },
+                                      }))
+                                    }
+                                    className="w-full min-w-28 rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs text-stone-900"
+                                  />
+                                </td>
+                                <td className="px-1 py-1.5 text-center">
+                                  <button
+                                    type="button"
+                                    role="checkbox"
+                                    aria-checked={checked}
+                                    onClick={() =>
+                                      setMemberUpdates((prev) => ({
+                                        ...prev,
+                                        [targetMember.id]: {
+                                          ...mDraft,
+                                          selectedFields: checked
+                                            ? mDraft.selectedFields.filter((f) => f !== key)
+                                            : [...mDraft.selectedFields, key],
+                                        },
+                                      }))
+                                    }
+                                    className={cn(
+                                      "inline-flex size-4 items-center justify-center rounded-full border transition-colors",
+                                      checked
+                                        ? "border-[#a62b4c] bg-[#a62b4c] text-white"
+                                        : "border-stone-400 bg-white hover:border-stone-700",
+                                    )}
+                                  >
+                                    {checked && <Check className="size-2.5 stroke-[3]" />}
+                                  </button>
+                                </td>
+                                <td
                                   className={cn(
-                                    "inline-flex size-4 items-center justify-center rounded-full border transition-colors",
-                                    checked
-                                      ? "border-[#a62b4c] bg-[#a62b4c] text-white"
-                                      : "border-stone-400 bg-white hover:border-stone-700",
+                                    "px-2.5 py-1.5",
+                                    checked ? "font-semibold text-emerald-800" : "text-stone-700",
                                   )}
                                 >
-                                  {checked && <Check className="size-2.5 stroke-[3]" />}
-                                </button>
-                              </td>
-                              <td
-                                className={cn(
-                                  "px-2.5 py-1.5",
-                                  checked ? "font-semibold text-emerald-800" : "text-stone-700",
-                                )}
-                              >
-                                {(checked ? draftVal : currentVal) || "—"}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                                  {(checked ? draftVal : currentVal) || "—"}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    <p className="text-[11px] text-amber-800">
+                      Thay đổi thông tin cá nhân sẽ áp dụng cho tất cả tiệc của{" "}
+                      {targetMember.fullName}.
+                    </p>
                   </div>
-                  <p className="text-[11px] text-amber-800">
-                    Thay đổi thông tin cá nhân sẽ áp dụng cho tất cả tiệc của {targetMember.fullName}.
-                  </p>
-                </div>
-              );
-            })()}
+                );
+              })()}
           </div>
 
           {/* 3. Số suất mời & Summary footer (only light bg on slot summary) */}
@@ -1103,7 +1136,9 @@ export function PlanningImportDuplicate({
                     <p className="text-[11px] text-stone-600">Có tên</p>
                   </div>
                   <div>
-                    <p className="text-base font-bold tabular-nums text-stone-900">{unnamedSlots}</p>
+                    <p className="text-base font-bold tabular-nums text-stone-900">
+                      {unnamedSlots}
+                    </p>
                     <p className="text-[11px] text-stone-600">Chưa có tên</p>
                   </div>
                 </div>
@@ -1122,7 +1157,8 @@ export function PlanningImportDuplicate({
                 <p role="alert" className="flex items-center gap-1.5 font-medium text-red-600">
                   <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    Vượt {totalNamedSelected - targetSlots} suất. Tăng số suất mời hoặc bỏ chọn thành viên.
+                    Vượt {totalNamedSelected - targetSlots} suất. Tăng số suất mời hoặc bỏ chọn
+                    thành viên.
                   </span>
                 </p>
               )}
@@ -1130,439 +1166,446 @@ export function PlanningImportDuplicate({
           )}
 
           {missingReceptionsForAllocate && (
-            <p
-              role="alert"
-              className="rounded-lg bg-amber-50 px-3 py-2 text-amber-950"
-            >
-              Chưa có tiệc nào được chọn cho dòng này. Hãy quay lại bước chọn tiệc trước khi tiếp tục.
+            <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-amber-950">
+              Chưa có tiệc nào được chọn cho dòng này. Hãy quay lại bước chọn tiệc trước khi tiếp
+              tục.
             </p>
           )}
         </div>
       )}
 
-      {selectedOption?.kind === "create" && (() => {
-        const newPartyMembersCount = incomingPeople.length || 1;
-        const newPartyNamedSlots = targetAllocation
-          ? Math.min(targetSlots, newGroupAllocatedLines.length)
-          : newPartyMembersCount;
-        const newPartyUnnamedSlots = Math.max(0, targetSlots - newPartyNamedSlots);
-        const allNewGroupSelected =
-          incomingPeople.length > 0 &&
-          incomingPeople.every((p) => newGroupAllocatedLines.includes(p.line));
-        const toggleAllNewGroup = () => {
-          if (!targetAllocation || !onChangeMembers) return;
-          onChangeMembers(
-            row.line,
-            targetAllocation.receptionId,
-            allNewGroupSelected ? [] : incomingPeople.map((p) => p.line),
-          );
-        };
-        const saveNewPartyInfo = () => {
-          const [checked] = validateCoupleRows([{ line: row.line, values: draftValues }]);
-          if (!checked || checked.errors.length > 0) {
-            setCreatePartyError(checked?.errors[0] ?? "Kiểm tra lại thông tin nhóm mới.");
-            return;
-          }
-          setCreatePartyError("");
-          setEditingNewParty(false);
-          onEdit?.(row.line, checked.values);
-          if (row.people && onEditGroup) {
-            onEditGroup(
+      {selectedOption?.kind === "create" &&
+        (() => {
+          const newPartyMembersCount = incomingPeople.length || 1;
+          const newPartyNamedSlots = targetAllocation
+            ? Math.min(targetSlots, newGroupAllocatedLines.length)
+            : newPartyMembersCount;
+          const newPartyUnnamedSlots = Math.max(0, targetSlots - newPartyNamedSlots);
+          const allNewGroupSelected =
+            incomingPeople.length > 0 &&
+            incomingPeople.every((p) => newGroupAllocatedLines.includes(p.line));
+          const toggleAllNewGroup = () => {
+            if (!targetAllocation || !onChangeMembers) return;
+            onChangeMembers(
               row.line,
-              row.people.map((p) =>
-                p.representative || p.line === row.line
-                  ? {
-                    ...p,
-                    values: [
-                      checked.values[0] ?? "",
-                      p.values[1] ?? "",
-                      p.values[2] ?? "",
-                      p.values[3] ?? "",
-                      p.values[4] ?? "",
-                      checked.values[5] ?? "",
-                      p.values[6] ?? "",
-                      checked.values[7] ?? "",
-                    ],
-                  }
-                  : p,
-              ),
+              targetAllocation.receptionId,
+              allNewGroupSelected ? [] : incomingPeople.map((p) => p.line),
             );
-          }
-        };
+          };
+          const saveNewPartyInfo = () => {
+            const [checked] = validateCoupleRows([{ line: row.line, values: draftValues }]);
+            if (!checked || checked.errors.length > 0) {
+              setCreatePartyError(checked?.errors[0] ?? "Kiểm tra lại thông tin nhóm mới.");
+              return;
+            }
+            setCreatePartyError("");
+            setEditingNewParty(false);
+            onEdit?.(row.line, checked.values);
+            if (row.people && onEditGroup) {
+              onEditGroup(
+                row.line,
+                row.people.map((p) =>
+                  p.representative || p.line === row.line
+                    ? {
+                        ...p,
+                        values: [
+                          checked.values[0] ?? "",
+                          p.values[1] ?? "",
+                          p.values[2] ?? "",
+                          p.values[3] ?? "",
+                          p.values[4] ?? "",
+                          checked.values[5] ?? "",
+                          p.values[6] ?? "",
+                          checked.values[7] ?? "",
+                        ],
+                      }
+                    : p,
+                ),
+              );
+            }
+          };
 
-        return (
-          <div className="space-y-3.5 text-xs">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h4 className="font-semibold text-stone-900">Tạo nhóm mới hoàn toàn độc lập</h4>
-                <p className="mt-0.5 text-stone-600">
-                  Giữ nguyên nhóm <strong>{guest?.recipientName || row.values[0]}</strong> đang có trong hệ thống.
-                </p>
-              </div>
-              {onEdit && (
-                <button
-                  type="button"
-                  onClick={() => setEditingNewParty((v) => !v)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#8f1d3d] hover:underline"
-                >
-                  <Pencil className="size-3" aria-hidden="true" />
-                  {editingNewParty ? "Đóng sửa nhóm" : `Sửa thông tin ${row.values[0] || "nhóm"}`}
-                </button>
-              )}
-            </div>
-
-            {editingNewParty && (
-              <div className="space-y-2.5 border-t border-stone-200 pt-3">
-                <p className="font-semibold text-stone-900">Thông tin nhóm mới</p>
-                <div className="grid gap-2.5 sm:grid-cols-3">
-                  {partyFields.map(([field, label, index]) => (
-                    <label key={field} className="space-y-1">
-                      <span className="block font-medium text-stone-800">{label}</span>
-                      {field === "group" ? (
-                        <select
-                          value={draftValues[index] ?? ""}
-                          onChange={(e) => {
-                            setCreatePartyError("");
-                            setDraftValues((prev) =>
-                              prev.map((v, i) => (i === index ? e.target.value : v)),
-                            );
-                          }}
-                          className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
-                        >
-                          {Object.values(groupLabels).map((gl) => (
-                            <option key={gl} value={gl}>
-                              {gl}
-                            </option>
-                          ))}
-                        </select>
-                      ) : field === "side" ? (
-                        <select
-                          value={draftValues[index] ?? ""}
-                          onChange={(e) => {
-                            setCreatePartyError("");
-                            setDraftValues((prev) =>
-                              prev.map((v, i) => (i === index ? e.target.value : v)),
-                            );
-                          }}
-                          className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
-                        >
-                          {Object.values(sideLabels).map((sl) => (
-                            <option key={sl} value={sl}>
-                              {sl}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input
-                          type="text"
-                          value={draftValues[index] ?? ""}
-                          onChange={(e) => {
-                            setCreatePartyError("");
-                            setDraftValues((prev) =>
-                              prev.map((v, i) => (i === index ? e.target.value : v)),
-                            );
-                          }}
-                          className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
-                        />
-                      )}
-                    </label>
-                  ))}
-                </div>
-                {createPartyError && (
-                  <p role="alert" className="text-xs font-medium text-red-600">
-                    {createPartyError}
+          return (
+            <div className="space-y-3.5 text-xs">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h4 className="font-semibold text-stone-900">Tạo nhóm mới hoàn toàn độc lập</h4>
+                  <p className="mt-0.5 text-stone-600">
+                    Giữ nguyên nhóm <strong>{guest?.recipientName || row.values[0]}</strong> đang có
+                    trong hệ thống.
                   </p>
-                )}
-                <div className="flex justify-end gap-2">
-                  <Button
+                </div>
+                {onEdit && (
+                  <button
                     type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      setDraftValues([...row.values]);
-                      setCreatePartyError("");
-                      setEditingNewParty(false);
-                    }}
+                    onClick={() => setEditingNewParty((v) => !v)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#8f1d3d] hover:underline"
                   >
-                    Hủy
-                  </Button>
-                  <Button type="button" size="sm" onClick={saveNewPartyInfo}>
-                    Lưu thông tin nhóm
-                  </Button>
-                </div>
+                    <Pencil className="size-3" aria-hidden="true" />
+                    {editingNewParty ? "Đóng sửa nhóm" : `Sửa thông tin ${row.values[0] || "nhóm"}`}
+                  </button>
+                )}
               </div>
-            )}
 
-            {incomingPeople.length > 0 && targetAllocation && (
-              <div className="space-y-2 border-t border-stone-200 pt-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-stone-900">
-                    Thành viên nhóm mới ({newPartyMembersCount} người)
-                  </span>
-                  {onChangeMembers && (
-                    <button
-                      type="button"
-                      onClick={toggleAllNewGroup}
-                      className="text-xs font-semibold text-[#8f1d3d] hover:underline"
-                    >
-                      {allNewGroupSelected ? "Bỏ chọn tất cả" : "Chọn tất cả"}
-                    </button>
+              {editingNewParty && (
+                <div className="space-y-2.5 border-t border-stone-200 pt-3">
+                  <p className="font-semibold text-stone-900">Thông tin nhóm mới</p>
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    {partyFields.map(([field, label, index]) => (
+                      <label key={field} className="space-y-1">
+                        <span className="block font-medium text-stone-800">{label}</span>
+                        {field === "group" ? (
+                          <select
+                            value={draftValues[index] ?? ""}
+                            onChange={(e) => {
+                              setCreatePartyError("");
+                              setDraftValues((prev) =>
+                                prev.map((v, i) => (i === index ? e.target.value : v)),
+                              );
+                            }}
+                            className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
+                          >
+                            {Object.values(groupLabels).map((gl) => (
+                              <option key={gl} value={gl}>
+                                {gl}
+                              </option>
+                            ))}
+                          </select>
+                        ) : field === "side" ? (
+                          <select
+                            value={draftValues[index] ?? ""}
+                            onChange={(e) => {
+                              setCreatePartyError("");
+                              setDraftValues((prev) =>
+                                prev.map((v, i) => (i === index ? e.target.value : v)),
+                              );
+                            }}
+                            className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
+                          >
+                            {Object.values(sideLabels).map((sl) => (
+                              <option key={sl} value={sl}>
+                                {sl}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            value={draftValues[index] ?? ""}
+                            onChange={(e) => {
+                              setCreatePartyError("");
+                              setDraftValues((prev) =>
+                                prev.map((v, i) => (i === index ? e.target.value : v)),
+                              );
+                            }}
+                            className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
+                          />
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                  {createPartyError && (
+                    <p role="alert" className="text-xs font-medium text-red-600">
+                      {createPartyError}
+                    </p>
                   )}
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setDraftValues([...row.values]);
+                        setCreatePartyError("");
+                        setEditingNewParty(false);
+                      }}
+                    >
+                      Hủy
+                    </Button>
+                    <Button type="button" size="sm" onClick={saveNewPartyInfo}>
+                      Lưu thông tin nhóm
+                    </Button>
+                  </div>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[#fdf4f6] text-stone-800">
-                      <tr>
-                        <th className="px-2.5 py-2 font-semibold">Thành viên</th>
-                        <th className="w-28 px-2 py-2 text-center font-semibold text-[#8f1d3d]">
-                          {targetReceptionName}
-                        </th>
-                        <th className="w-10 px-2 py-2" aria-label="Sửa" />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100 bg-white">
-                      {incomingPeople.map((p) => {
-                        const isChecked = newGroupAllocatedLines.includes(p.line);
-                        const isEditingThis = p.isRepresentative
-                          ? editingNewParty
-                          : editingNewLine === p.line;
-                        return (
-                          <tr key={p.line}>
-                            <td className="px-2.5 py-2">
-                              <span className="block font-medium text-stone-900">{p.name}</span>
-                              <span className="block text-[11px] text-stone-600">
-                                {p.isRepresentative ? "Người đại diện" : "Thành viên mới"}
-                                {p.phone ? ` · ${p.phone}` : ""}
-                              </span>
-                            </td>
-                            <td className="w-28 px-2 py-2 text-center">
-                              <button
-                                type="button"
-                                role="checkbox"
-                                aria-checked={isChecked}
-                                aria-label={`Chọn ${p.name} vào ${targetReceptionName}`}
-                                onClick={() =>
-                                  onChangeMembers?.(
-                                    row.line,
-                                    targetAllocation.receptionId,
-                                    isChecked
-                                      ? newGroupAllocatedLines.filter((l) => l !== p.line)
-                                      : [...newGroupAllocatedLines, p.line],
-                                  )
-                                }
-                                className={cn(
-                                  "mx-auto inline-flex size-5 items-center justify-center rounded-full border transition-colors",
-                                  isChecked
-                                    ? "border-[#a62b4c] bg-[#a62b4c] text-white"
-                                    : "border-stone-400 bg-white hover:border-stone-700",
-                                )}
-                              >
-                                {isChecked && <Check className="size-3 stroke-[3]" />}
-                              </button>
-                            </td>
-                            <td className="px-2 py-2 text-right">
-                              {((p.isRepresentative && onEdit) || (!p.isRepresentative && onEditGroup)) && (
+              )}
+
+              {incomingPeople.length > 0 && targetAllocation && (
+                <div className="space-y-2 border-t border-stone-200 pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-stone-900">
+                      Thành viên nhóm mới ({newPartyMembersCount} người)
+                    </span>
+                    {onChangeMembers && (
+                      <button
+                        type="button"
+                        onClick={toggleAllNewGroup}
+                        className="text-xs font-semibold text-[#8f1d3d] hover:underline"
+                      >
+                        {allNewGroupSelected ? "Bỏ chọn tất cả" : "Chọn tất cả"}
+                      </button>
+                    )}
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#fdf4f6] text-stone-800">
+                        <tr>
+                          <th className="px-2.5 py-2 font-semibold">Thành viên</th>
+                          <th className="w-28 px-2 py-2 text-center font-semibold text-[#8f1d3d]">
+                            {targetReceptionName}
+                          </th>
+                          <th className="w-10 px-2 py-2" aria-label="Sửa" />
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-stone-100 bg-white">
+                        {incomingPeople.map((p) => {
+                          const isChecked = newGroupAllocatedLines.includes(p.line);
+                          const isEditingThis = p.isRepresentative
+                            ? editingNewParty
+                            : editingNewLine === p.line;
+                          return (
+                            <tr key={p.line}>
+                              <td className="px-2.5 py-2">
+                                <span className="block font-medium text-stone-900">{p.name}</span>
+                                <span className="block text-[11px] text-stone-600">
+                                  {p.isRepresentative ? "Người đại diện" : "Thành viên mới"}
+                                  {p.phone ? ` · ${p.phone}` : ""}
+                                </span>
+                              </td>
+                              <td className="w-28 px-2 py-2 text-center">
                                 <button
                                   type="button"
-                                  aria-label={`Chỉnh sửa ${p.name}`}
-                                  onClick={() => {
-                                    if (p.isRepresentative) {
-                                      setEditingNewLine(null);
-                                      setEditingNewParty((v) => !v);
-                                    } else if (isEditingThis) {
-                                      setEditingNewLine(null);
-                                    } else {
-                                      setEditingNewParty(false);
-                                      openNewMemberEditor(p);
-                                    }
-                                  }}
+                                  role="checkbox"
+                                  aria-checked={isChecked}
+                                  aria-label={`Chọn ${p.name} vào ${targetReceptionName}`}
+                                  onClick={() =>
+                                    onChangeMembers?.(
+                                      row.line,
+                                      targetAllocation.receptionId,
+                                      isChecked
+                                        ? newGroupAllocatedLines.filter((l) => l !== p.line)
+                                        : [...newGroupAllocatedLines, p.line],
+                                    )
+                                  }
                                   className={cn(
-                                    "rounded-md p-1 text-stone-600 hover:bg-stone-100 hover:text-stone-900",
-                                    isEditingThis && "bg-rose-50 text-[#8f1d3d]",
+                                    "mx-auto inline-flex size-5 items-center justify-center rounded-full border transition-colors",
+                                    isChecked
+                                      ? "border-[#a62b4c] bg-[#a62b4c] text-white"
+                                      : "border-stone-400 bg-white hover:border-stone-700",
                                   )}
                                 >
-                                  <Pencil className="size-3.5" />
+                                  {isChecked && <Check className="size-3 stroke-[3]" />}
                                 </button>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                {editingNewLine !== null && newMemberDraft && (
-                  <div className="space-y-2.5 border-t border-stone-200 pt-3">
-                    <p className="font-semibold text-stone-900">Chỉnh sửa thành viên</p>
-                    <div className="grid gap-2.5 sm:grid-cols-3">
-                      <label className="space-y-1">
-                        <span className="block font-medium text-stone-800">Họ và tên *</span>
-                        <input
-                          type="text"
-                          value={newMemberDraft.fullName}
-                          onChange={(e) =>
-                            setNewMemberDraft({
-                              ...newMemberDraft,
-                              fullName: e.target.value,
-                              error: "",
-                            })
-                          }
-                          className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="block font-medium text-stone-800">Số điện thoại</span>
-                        <input
-                          type="text"
-                          value={newMemberDraft.phone}
-                          onChange={(e) =>
-                            setNewMemberDraft({
-                              ...newMemberDraft,
-                              phone: e.target.value,
-                              error: "",
-                            })
-                          }
-                          className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
-                        />
-                      </label>
-                      <label className="space-y-1">
-                        <span className="block font-medium text-stone-800">Email</span>
-                        <input
-                          type="email"
-                          value={newMemberDraft.email}
-                          onChange={(e) =>
-                            setNewMemberDraft({
-                              ...newMemberDraft,
-                              email: e.target.value,
-                              error: "",
-                            })
-                          }
-                          className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
-                        />
-                      </label>
-                    </div>
-                    {newMemberDraft.error && (
-                      <p role="alert" className="text-xs font-medium text-red-600">
-                        {newMemberDraft.error}
-                      </p>
-                    )}
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          setEditingNewLine(null);
-                          setNewMemberDraft(null);
-                        }}
-                      >
-                        Hủy
-                      </Button>
-                      <Button type="button" size="sm" onClick={saveNewMemberEditor}>
-                        Lưu & kiểm tra trùng
-                      </Button>
-                    </div>
+                              </td>
+                              <td className="px-2 py-2 text-right">
+                                {((p.isRepresentative && onEdit) ||
+                                  (!p.isRepresentative && onEditGroup)) && (
+                                  <button
+                                    type="button"
+                                    aria-label={`Chỉnh sửa ${p.name}`}
+                                    onClick={() => {
+                                      if (p.isRepresentative) {
+                                        setEditingNewLine(null);
+                                        setEditingNewParty((v) => !v);
+                                      } else if (isEditingThis) {
+                                        setEditingNewLine(null);
+                                      } else {
+                                        setEditingNewParty(false);
+                                        openNewMemberEditor(p);
+                                      }
+                                    }}
+                                    className={cn(
+                                      "rounded-md p-1 text-stone-600 hover:bg-stone-100 hover:text-stone-900",
+                                      isEditingThis && "bg-rose-50 text-[#8f1d3d]",
+                                    )}
+                                  >
+                                    <Pencil className="size-3.5" />
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
-                )}
-              </div>
-            )}
-
-            {targetAllocation && (
-              <div className="space-y-2.5 border-t border-stone-200 pt-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-stone-900">
-                    Số suất mời tại {targetReceptionName}
-                  </span>
-                  <div className="inline-flex items-center gap-2">
-                    <button
-                      type="button"
-                      aria-label="Giảm số suất mời"
-                      disabled={targetSlots <= 1 || !onChangeRowAllocation}
-                      onClick={() =>
-                        onChangeRowAllocation?.(
-                          row.line,
-                          targetAllocation.receptionId,
-                          Math.max(1, targetSlots - 1),
-                        )
-                      }
-                      className="flex size-6 items-center justify-center rounded-full border border-stone-300 text-stone-800 hover:bg-stone-100 disabled:opacity-40"
-                    >
-                      −
-                    </button>
-                    <strong className="w-5 text-center text-sm font-semibold tabular-nums text-stone-900">
-                      {targetSlots}
-                    </strong>
-                    <button
-                      type="button"
-                      aria-label="Tăng số suất mời"
-                      disabled={targetSlots >= 10 || !onChangeRowAllocation}
-                      onClick={() =>
-                        onChangeRowAllocation?.(
-                          row.line,
-                          targetAllocation.receptionId,
-                          Math.min(10, targetSlots + 1),
-                        )
-                      }
-                      className="flex size-6 items-center justify-center rounded-full border border-stone-300 text-stone-800 hover:bg-stone-100 disabled:opacity-40"
-                    >
-                      +
-                    </button>
-                  </div>
+                  {editingNewLine !== null && newMemberDraft && (
+                    <div className="space-y-2.5 border-t border-stone-200 pt-3">
+                      <p className="font-semibold text-stone-900">Chỉnh sửa thành viên</p>
+                      <div className="grid gap-2.5 sm:grid-cols-3">
+                        <label className="space-y-1">
+                          <span className="block font-medium text-stone-800">Họ và tên *</span>
+                          <input
+                            type="text"
+                            value={newMemberDraft.fullName}
+                            onChange={(e) =>
+                              setNewMemberDraft({
+                                ...newMemberDraft,
+                                fullName: e.target.value,
+                                error: "",
+                              })
+                            }
+                            className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="block font-medium text-stone-800">Số điện thoại</span>
+                          <input
+                            type="text"
+                            value={newMemberDraft.phone}
+                            onChange={(e) =>
+                              setNewMemberDraft({
+                                ...newMemberDraft,
+                                phone: e.target.value,
+                                error: "",
+                              })
+                            }
+                            className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="block font-medium text-stone-800">Email</span>
+                          <input
+                            type="email"
+                            value={newMemberDraft.email}
+                            onChange={(e) =>
+                              setNewMemberDraft({
+                                ...newMemberDraft,
+                                email: e.target.value,
+                                error: "",
+                              })
+                            }
+                            className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs text-stone-900"
+                          />
+                        </label>
+                      </div>
+                      {newMemberDraft.error && (
+                        <p role="alert" className="text-xs font-medium text-red-600">
+                          {newMemberDraft.error}
+                        </p>
+                      )}
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setEditingNewLine(null);
+                            setNewMemberDraft(null);
+                          }}
+                        >
+                          Hủy
+                        </Button>
+                        <Button type="button" size="sm" onClick={saveNewMemberEditor}>
+                          Lưu & kiểm tra trùng
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
+              )}
 
-                <div className="rounded-xl bg-[#fdf4f6] p-3 text-center">
-                  <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <p className="text-base font-bold tabular-nums text-stone-900">
-                        {targetSlots}
-                      </p>
-                      <p className="text-[11px] text-stone-600">Tổng suất</p>
-                    </div>
-                    <div>
-                      <p
-                        className={cn(
-                          "text-base font-bold tabular-nums",
-                          overLimit ? "text-red-600" : "text-stone-900",
-                        )}
-                      >
-                        {newGroupNamedCount}
-                      </p>
-                      <p className="text-[11px] text-stone-600">Có tên</p>
-                    </div>
-                    <div>
-                      <p className="text-base font-bold tabular-nums text-stone-900">
-                        {newPartyUnnamedSlots}
-                      </p>
-                      <p className="text-[11px] text-stone-600">Chưa có tên</p>
-                    </div>
-                  </div>
-                </div>
-
-                {overLimit && (
-                  <p role="alert" className="flex items-center gap-1.5 font-medium text-red-600">
-                    <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span>
-                      Vượt {newGroupNamedCount - targetSlots} suất. Tăng số suất mời hoặc bỏ chọn thành viên.
+              {targetAllocation && (
+                <div className="space-y-2.5 border-t border-stone-200 pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-stone-900">
+                      Số suất mời tại {targetReceptionName}
                     </span>
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        );
-      })()}
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="Giảm số suất mời"
+                        disabled={targetSlots <= 1 || !onChangeRowAllocation}
+                        onClick={() =>
+                          onChangeRowAllocation?.(
+                            row.line,
+                            targetAllocation.receptionId,
+                            Math.max(1, targetSlots - 1),
+                          )
+                        }
+                        className="flex size-6 items-center justify-center rounded-full border border-stone-300 text-stone-800 hover:bg-stone-100 disabled:opacity-40"
+                      >
+                        −
+                      </button>
+                      <strong className="w-5 text-center text-sm font-semibold tabular-nums text-stone-900">
+                        {targetSlots}
+                      </strong>
+                      <button
+                        type="button"
+                        aria-label="Tăng số suất mời"
+                        disabled={targetSlots >= 10 || !onChangeRowAllocation}
+                        onClick={() =>
+                          onChangeRowAllocation?.(
+                            row.line,
+                            targetAllocation.receptionId,
+                            Math.min(10, targetSlots + 1),
+                          )
+                        }
+                        className="flex size-6 items-center justify-center rounded-full border border-stone-300 text-stone-800 hover:bg-stone-100 disabled:opacity-40"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-[#fdf4f6] p-3 text-center">
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <p className="text-base font-bold tabular-nums text-stone-900">
+                          {targetSlots}
+                        </p>
+                        <p className="text-[11px] text-stone-600">Tổng suất</p>
+                      </div>
+                      <div>
+                        <p
+                          className={cn(
+                            "text-base font-bold tabular-nums",
+                            overLimit ? "text-red-600" : "text-stone-900",
+                          )}
+                        >
+                          {newGroupNamedCount}
+                        </p>
+                        <p className="text-[11px] text-stone-600">Có tên</p>
+                      </div>
+                      <div>
+                        <p className="text-base font-bold tabular-nums text-stone-900">
+                          {newPartyUnnamedSlots}
+                        </p>
+                        <p className="text-[11px] text-stone-600">Chưa có tên</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {overLimit && (
+                    <p role="alert" className="flex items-center gap-1.5 font-medium text-red-600">
+                      <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        Vượt {newGroupNamedCount - targetSlots} suất. Tăng số suất mời hoặc bỏ chọn
+                        thành viên.
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
       {selectedOption?.kind === "skip" && (
         <div className="border-t border-stone-200 pt-3 text-xs">
           <h4 className="font-semibold text-stone-900">Bỏ qua dòng này</h4>
           <p className="mt-1 text-stone-600">
-            Không tạo nhóm mới và không thêm lời mời vào {targetAllocation ? targetReceptionName : "tiệc đang chọn"}. Mọi dữ liệu hiện có trong hệ thống được giữ nguyên.
+            Không tạo nhóm mới và không thêm lời mời vào{" "}
+            {targetAllocation ? targetReceptionName : "tiệc đang chọn"}. Mọi dữ liệu hiện có trong
+            hệ thống được giữ nguyên.
           </p>
         </div>
       )}
 
       {allocationError && (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700">
+        <p
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700"
+        >
           {allocationError}
         </p>
       )}

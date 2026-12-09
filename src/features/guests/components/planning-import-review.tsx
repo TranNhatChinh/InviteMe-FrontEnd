@@ -9,7 +9,6 @@ import {
   ChevronRight,
   FileSpreadsheet,
   LoaderCircle,
-  Pencil,
   UserPlus,
 } from "lucide-react";
 import type {
@@ -724,181 +723,184 @@ export function PlanningImportReview({
         </Button>
       )}
 
-      {preview && (() => {
-        const previewMap = new Map(preview.rows.map((item) => [item.rowNumber, item]));
-        const confidentRows: Array<{
-          row: CoupleRow;
-          targetGuestId: string;
-          targetMemberId?: string;
-        }> = [];
-        const needsConfirmRows: CoupleRow[] = [];
-        const newPartyRows: CoupleRow[] = [];
+      {preview &&
+        (() => {
+          const previewMap = new Map(preview.rows.map((item) => [item.rowNumber, item]));
+          const confidentRows: Array<{
+            row: CoupleRow;
+            targetGuestId: string;
+            targetMemberId?: string;
+          }> = [];
+          const needsConfirmRows: CoupleRow[] = [];
+          const newPartyRows: CoupleRow[] = [];
 
-        for (const row of active) {
-          const check = previewMap.get(row.line);
-          const status = states.get(row.line) ?? "PENDING";
-          if (!check) continue;
-          const targetIds = (rowAllocations[row.line] ?? []).map((a) => a.receptionId);
-          const ctx = importDuplicateContext(check, row, targetIds);
-          const singleCandidate = ctx.candidates.length === 1 ? ctx.candidates[0]?.match : undefined;
-          const isConfident =
-            check.status === "NEED_DECISION" &&
-            !check.reasons.includes("CONFLICTING_IMPORT_CONTACTS") &&
-            Boolean(singleCandidate?.guestId) &&
-            !ctx.ambiguous &&
-            (check.reasons.includes("EXACT_DUPLICATE_IN_WEDDING") ||
-              check.reasons.includes("SAME_NAME_AND_CONTACT_CHANGED") ||
-              (ctx.isCrossReceptionInvite && ctx.contactConflict));
+          for (const row of active) {
+            const check = previewMap.get(row.line);
+            const status = states.get(row.line) ?? "PENDING";
+            if (!check) continue;
+            const targetIds = (rowAllocations[row.line] ?? []).map((a) => a.receptionId);
+            const ctx = importDuplicateContext(check, row, targetIds);
+            const singleCandidate =
+              ctx.candidates.length === 1 ? ctx.candidates[0]?.match : undefined;
+            const isConfident =
+              check.status === "NEED_DECISION" &&
+              !check.reasons.includes("CONFLICTING_IMPORT_CONTACTS") &&
+              Boolean(singleCandidate?.guestId) &&
+              !ctx.ambiguous &&
+              (check.reasons.includes("EXACT_DUPLICATE_IN_WEDDING") ||
+                check.reasons.includes("SAME_NAME_AND_CONTACT_CHANGED") ||
+                (ctx.isCrossReceptionInvite && ctx.contactConflict));
 
-          if (isConfident && singleCandidate?.guestId) {
-            confidentRows.push({
-              row,
-              targetGuestId: singleCandidate.guestId,
-              targetMemberId: singleCandidate.matchedMemberId ?? undefined,
-            });
-          } else if (status === "DECISION") {
-            needsConfirmRows.push(row);
-          } else if (check.status === "NEW" && (status === "VALID" || status === "WARNING")) {
-            newPartyRows.push(row);
-          }
-        }
-
-        if (!confidentRows.length && !needsConfirmRows.length && !newPartyRows.length) return null;
-
-        const pendingConfident = confidentRows.filter(
-          (item) => actions[item.row.line] !== "ALLOCATE_EXISTING",
-        );
-        const canBatchAllocate =
-          pendingConfident.length > 0 &&
-          (!receptions.length ||
-            pendingConfident.every((item) => (rowAllocations[item.row.line] ?? []).length > 0));
-
-        const formatNames = (items: CoupleRow[]) => {
-          const names = items.map((r) => r.values[0]?.trim() || `Dòng ${r.line}`);
-          if (names.length <= 3) return names.join(", ");
-          return `${names.slice(0, 3).join(", ")} và ${names.length - 3} nhóm khác`;
-        };
-
-        async function confirmAllConfident() {
-          if (!pendingConfident.length) return;
-          const decisions: PlanningImportDecision[] = pendingConfident.map((item) => ({
-            rowNumber: item.row.line,
-            action: "ALLOCATE_EXISTING",
-            targetGuestId: item.targetGuestId,
-            targetMemberId: item.targetMemberId,
-            addMissingMembers: false,
-          }));
-          setResolvingDecision(true);
-          setAllocationError(null);
-          try {
-            const errs = onUpdateBatch
-              ? await onUpdateBatch(decisions)
-              : (await Promise.all(decisions.map((d) => onUpdate(d)))).flat();
-            const firstPending = pendingConfident[0];
-            const firstErr = errs[0];
-            if (firstPending && firstErr) {
-              setAllocationError({
-                row: firstPending.row.line,
-                message: firstErr,
+            if (isConfident && singleCandidate?.guestId) {
+              confidentRows.push({
+                row,
+                targetGuestId: singleCandidate.guestId,
+                targetMemberId: singleCandidate.matchedMemberId ?? undefined,
               });
+            } else if (status === "DECISION") {
+              needsConfirmRows.push(row);
+            } else if (check.status === "NEW" && (status === "VALID" || status === "WARNING")) {
+              newPartyRows.push(row);
             }
-          } finally {
-            setResolvingDecision(false);
           }
-        }
 
-        return (
-          <section
-            aria-label="Kết quả kiểm tra danh sách"
-            className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)] sm:p-5"
-          >
-            <h2 className="text-sm font-semibold text-stone-900">Kết quả kiểm tra danh sách</h2>
-            <div className="space-y-2">
-              {confidentRows.length > 0 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3">
-                  <div className="flex items-start gap-2.5">
-                    <CheckCircle2
-                      className="mt-0.5 size-4 shrink-0 text-emerald-600"
-                      aria-hidden="true"
-                    />
-                    <div className="text-xs">
-                      <p className="font-semibold text-stone-900">
-                        {confidentRows.length} Thông tin khớp
-                      </p>
-                      <p className="mt-0.5 text-stone-600">
-                        {formatNames(confidentRows.map((x) => x.row))} —{" "}
-                        {pendingConfident.length === 0
-                          ? "Đã xác nhận sử dụng nhóm hiện có"
-                          : "Có thể sử dụng nhóm hiện có"}
-                      </p>
-                    </div>
-                  </div>
-                  {pendingConfident.length > 0 && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={!canBatchAllocate || resolvingDecision || checking || saving}
-                      onClick={() => void confirmAllConfident()}
-                    >
-                      {pendingConfident.length === 1
-                        ? "Xác nhận sử dụng nhóm hiện có"
-                        : `Xác nhận sử dụng cả ${pendingConfident.length} nhóm hiện có`}
-                    </Button>
-                  )}
-                </div>
-              )}
+          if (!confidentRows.length && !needsConfirmRows.length && !newPartyRows.length)
+            return null;
 
-              {needsConfirmRows.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setFilter("NEEDS_REVIEW")}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-left transition-colors hover:border-amber-300"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <AlertCircle
-                      className="mt-0.5 size-4 shrink-0 text-amber-600"
-                      aria-hidden="true"
-                    />
-                    <div className="text-xs">
-                      <p className="font-semibold text-stone-900">
-                        {needsConfirmRows.length} Cần xác nhận
-                      </p>
-                      <p className="mt-0.5 text-stone-600">
-                        {formatNames(needsConfirmRows)} — Chưa đủ thông tin xác định
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="size-4 shrink-0 text-stone-400" aria-hidden="true" />
-                </button>
-              )}
+          const pendingConfident = confidentRows.filter(
+            (item) => actions[item.row.line] !== "ALLOCATE_EXISTING",
+          );
+          const canBatchAllocate =
+            pendingConfident.length > 0 &&
+            (!receptions.length ||
+              pendingConfident.every((item) => (rowAllocations[item.row.line] ?? []).length > 0));
 
-              {newPartyRows.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setFilter("READY")}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-left transition-colors hover:border-stone-300"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <UserPlus
-                      className="mt-0.5 size-4 shrink-0 text-stone-600"
-                      aria-hidden="true"
-                    />
-                    <div className="text-xs">
-                      <p className="font-semibold text-stone-900">
-                        {newPartyRows.length} Nhóm mới
-                      </p>
-                      <p className="mt-0.5 text-stone-600">
-                        {formatNames(newPartyRows)} — Chưa phát hiện trùng
-                      </p>
+          const formatNames = (items: CoupleRow[]) => {
+            const names = items.map((r) => r.values[0]?.trim() || `Dòng ${r.line}`);
+            if (names.length <= 3) return names.join(", ");
+            return `${names.slice(0, 3).join(", ")} và ${names.length - 3} nhóm khác`;
+          };
+
+          async function confirmAllConfident() {
+            if (!pendingConfident.length) return;
+            const decisions: PlanningImportDecision[] = pendingConfident.map((item) => ({
+              rowNumber: item.row.line,
+              action: "ALLOCATE_EXISTING",
+              targetGuestId: item.targetGuestId,
+              targetMemberId: item.targetMemberId,
+              addMissingMembers: false,
+            }));
+            setResolvingDecision(true);
+            setAllocationError(null);
+            try {
+              const errs = onUpdateBatch
+                ? await onUpdateBatch(decisions)
+                : (await Promise.all(decisions.map((d) => onUpdate(d)))).flat();
+              const firstPending = pendingConfident[0];
+              const firstErr = errs[0];
+              if (firstPending && firstErr) {
+                setAllocationError({
+                  row: firstPending.row.line,
+                  message: firstErr,
+                });
+              }
+            } finally {
+              setResolvingDecision(false);
+            }
+          }
+
+          return (
+            <section
+              aria-label="Kết quả kiểm tra danh sách"
+              className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)] sm:p-5"
+            >
+              <h2 className="text-sm font-semibold text-stone-900">Kết quả kiểm tra danh sách</h2>
+              <div className="space-y-2">
+                {confidentRows.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3">
+                    <div className="flex items-start gap-2.5">
+                      <CheckCircle2
+                        className="mt-0.5 size-4 shrink-0 text-emerald-600"
+                        aria-hidden="true"
+                      />
+                      <div className="text-xs">
+                        <p className="font-semibold text-stone-900">
+                          {confidentRows.length} Thông tin khớp
+                        </p>
+                        <p className="mt-0.5 text-stone-600">
+                          {formatNames(confidentRows.map((x) => x.row))} —{" "}
+                          {pendingConfident.length === 0
+                            ? "Đã xác nhận sử dụng nhóm hiện có"
+                            : "Có thể sử dụng nhóm hiện có"}
+                        </p>
+                      </div>
                     </div>
+                    {pendingConfident.length > 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={!canBatchAllocate || resolvingDecision || checking || saving}
+                        onClick={() => void confirmAllConfident()}
+                      >
+                        {pendingConfident.length === 1
+                          ? "Xác nhận sử dụng nhóm hiện có"
+                          : `Xác nhận sử dụng cả ${pendingConfident.length} nhóm hiện có`}
+                      </Button>
+                    )}
                   </div>
-                  <ChevronRight className="size-4 shrink-0 text-stone-400" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          </section>
-        );
-      })()}
+                )}
+
+                {needsConfirmRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setFilter("NEEDS_REVIEW")}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-left transition-colors hover:border-amber-300"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <AlertCircle
+                        className="mt-0.5 size-4 shrink-0 text-amber-600"
+                        aria-hidden="true"
+                      />
+                      <div className="text-xs">
+                        <p className="font-semibold text-stone-900">
+                          {needsConfirmRows.length} Cần xác nhận
+                        </p>
+                        <p className="mt-0.5 text-stone-600">
+                          {formatNames(needsConfirmRows)} — Chưa đủ thông tin xác định
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="size-4 shrink-0 text-stone-400" aria-hidden="true" />
+                  </button>
+                )}
+
+                {newPartyRows.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setFilter("READY")}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3 text-left transition-colors hover:border-stone-300"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <UserPlus
+                        className="mt-0.5 size-4 shrink-0 text-stone-600"
+                        aria-hidden="true"
+                      />
+                      <div className="text-xs">
+                        <p className="font-semibold text-stone-900">
+                          {newPartyRows.length} Nhóm mới
+                        </p>
+                        <p className="mt-0.5 text-stone-600">
+                          {formatNames(newPartyRows)} — Chưa phát hiện trùng
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="size-4 shrink-0 text-stone-400" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </section>
+          );
+        })()}
 
       <div className="space-y-3">
         <h2 className="text-base font-semibold">Danh sách khách nhập</h2>
@@ -1225,12 +1227,12 @@ export function PlanningImportReview({
                                               <button
                                                 type="button"
                                                 aria-label={`Tăng số suất ${receptionLabels[reception.type]}`}
-                                                disabled={allocation.expectedPeople >= 10}
+                                                disabled={allocation.expectedPeople >= 12}
                                                 onClick={() =>
                                                   onChangeRowAllocation(
                                                     row.line,
                                                     allocation.receptionId,
-                                                    Math.min(10, allocation.expectedPeople + 1),
+                                                    Math.min(12, allocation.expectedPeople + 1),
                                                   )
                                                 }
                                                 className="flex size-6 items-center justify-center rounded-full border border-stone-300 text-stone-700 hover:bg-stone-50 disabled:opacity-40"
@@ -1289,7 +1291,9 @@ export function PlanningImportReview({
                                                         : "border-stone-300 bg-white",
                                                     )}
                                                   >
-                                                    {isChecked && <Check className="size-3 stroke-[3]" />}
+                                                    {isChecked && (
+                                                      <Check className="size-3 stroke-[3]" />
+                                                    )}
                                                   </span>
                                                 </label>
                                               );
@@ -1316,9 +1320,13 @@ export function PlanningImportReview({
                                             role="alert"
                                             className="flex items-center gap-1.5 text-xs font-medium text-red-600"
                                           >
-                                            <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+                                            <AlertCircle
+                                              className="size-3.5 shrink-0"
+                                              aria-hidden="true"
+                                            />
                                             <span>
-                                              Vượt {excess} suất. Tăng số suất mời hoặc bỏ chọn thành viên.
+                                              Vượt {excess} suất. Tăng số suất mời hoặc bỏ chọn
+                                              thành viên.
                                             </span>
                                           </p>
                                         )}

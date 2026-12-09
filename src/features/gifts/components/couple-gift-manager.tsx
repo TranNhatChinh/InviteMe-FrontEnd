@@ -76,6 +76,12 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [confirmingEnvelope, setConfirmingEnvelope] = useState<{
+    id: string;
+    giverName: string;
+  } | null>(null);
+  const [confirmAmountInput, setConfirmAmountInput] = useState("");
+  const [confirmAmountError, setConfirmAmountError] = useState("");
 
   async function handleExportExcel() {
     if (!canExport || exporting) return;
@@ -327,8 +333,14 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
   }, [syncMutate, linkedCountNow]);
 
   const confirm = useMutation({
-    mutationFn: (id: string) => confirmGift(api, weddingId, id),
-    onSuccess: refresh,
+    mutationFn: ({ id, amount }: { id: string; amount?: number }) =>
+      confirmGift(api, weddingId, id, amount),
+    onSuccess: async () => {
+      setConfirmingEnvelope(null);
+      setConfirmAmountInput("");
+      setConfirmAmountError("");
+      await refresh();
+    },
     onError: () => setError(t("confirmGiftFailed")),
   });
 
@@ -823,7 +835,16 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                               : gift.status}
                       </td>
                       <td className="px-3 py-3">
-                        {formatCurrency(gift.amountReceived ?? gift.amountExpected ?? 0, language)}
+                        {gift.method === "ITEM"
+                          ? gift.itemName
+                            ? `${gift.itemName}${gift.itemQuantity && gift.itemQuantity > 1 ? ` × ${gift.itemQuantity}` : ""}`
+                            : "—"
+                          : gift.amountReceived == null && gift.amountExpected == null
+                            ? t("desk.sealed")
+                            : formatCurrency(
+                                gift.amountReceived ?? gift.amountExpected ?? 0,
+                                language,
+                              )}
                         {gift.amountMismatch && (
                           <span className="ml-1 text-amber-700">{t("mismatch")}</span>
                         )}
@@ -845,7 +866,23 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                             size="sm"
                             variant="outline"
                             disabled={confirm.isPending}
-                            onClick={() => confirm.mutate(gift.id)}
+                            onClick={() => {
+                              setError("");
+                              if (
+                                gift.method !== "ITEM" &&
+                                gift.amountExpected == null &&
+                                gift.amountReceived == null
+                              ) {
+                                setConfirmingEnvelope({
+                                  id: gift.id,
+                                  giverName: gift.giverName,
+                                });
+                                setConfirmAmountInput("");
+                                setConfirmAmountError("");
+                                return;
+                              }
+                              confirm.mutate({ id: gift.id });
+                            }}
                           >
                             {t("confirmReceived")}
                           </Button>
@@ -1381,6 +1418,77 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
             </Button>
             <Button type="submit" size="sm" disabled={recordManual.isPending}>
               {recordManual.isPending ? "Đang lưu..." : "Ghi nhận"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={confirmingEnvelope !== null}
+        onClose={() => {
+          if (!confirm.isPending) {
+            setConfirmingEnvelope(null);
+            setConfirmAmountError("");
+          }
+        }}
+        title={t("confirmEnvelopeTitle")}
+      >
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!confirmingEnvelope) return;
+            const digits = confirmAmountInput.replace(/\D/g, "");
+            const parsed = digits ? Number(digits) : Number.NaN;
+            if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > 100_000_000) {
+              setConfirmAmountError(t("confirmEnvelopeAmountError"));
+              return;
+            }
+            setConfirmAmountError("");
+            confirm.mutate({ id: confirmingEnvelope.id, amount: parsed });
+          }}
+        >
+          <p className="text-sm text-muted-foreground">
+            {t("confirmEnvelopeDescription", { name: confirmingEnvelope?.giverName ?? "" })}
+          </p>
+
+          <label className="grid gap-1.5 text-sm">
+            <span className="font-medium">{t("confirmEnvelopeAmountLabel")}</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              className="rounded-md border bg-background px-3 py-2 text-sm"
+              placeholder={t("confirmEnvelopeAmountPlaceholder")}
+              value={confirmAmountInput}
+              onChange={(event) => {
+                setConfirmAmountInput(event.target.value);
+                if (confirmAmountError) setConfirmAmountError("");
+              }}
+              autoFocus
+            />
+          </label>
+
+          {confirmAmountError && (
+            <p role="alert" className="text-sm text-destructive">
+              {confirmAmountError}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={confirm.isPending}
+              onClick={() => {
+                setConfirmingEnvelope(null);
+                setConfirmAmountError("");
+              }}
+            >
+              {t("confirmEnvelopeCancel")}
+            </Button>
+            <Button type="submit" size="sm" disabled={confirm.isPending}>
+              {confirm.isPending ? t("saving") : t("confirmReceived")}
             </Button>
           </div>
         </form>

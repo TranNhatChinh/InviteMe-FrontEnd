@@ -11,7 +11,7 @@ import {
 } from "@/features/guests";
 import type { CoupleRow } from "@/features/guests";
 
-import type { Reception } from "@/features/weddings/api/reception.api";
+import type { Reception } from "@/shared/api/receptions";
 
 const mockReceptions: Reception[] = [
   {

@@ -100,6 +100,8 @@ export const giftLedgerSchema = z.object({
       createdAt: z.string(),
       claimedAt: z.string().nullable(),
       paidAt: z.string().nullable(),
+      itemName: z.string().nullish(),
+      itemQuantity: z.number().nullish(),
     }),
   ),
   page: z.number(),
@@ -179,10 +181,10 @@ export function getGiftLedger(
     { signal, schema: giftLedgerSchema },
   );
 }
-export function confirmGift(api: ApiClient, weddingId: string, giftId: string) {
+export function confirmGift(api: ApiClient, weddingId: string, giftId: string, amount?: number) {
   return api.request(`${host(weddingId)}/${encodeURIComponent(giftId)}/confirm`, {
     method: "POST",
-    body: {},
+    body: amount !== undefined ? { amount } : {},
     schema: z.unknown(),
   });
 }

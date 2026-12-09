@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -89,11 +89,17 @@ function niceError(error: unknown, t: (key: string) => string) {
     return t("alreadyQueued");
   if (error instanceof ApiError && error.backendCode === "THANK_YOU_DUPLICATE_RECIPIENT")
     return t("duplicateRecipient");
-  if (error instanceof ApiError && error.backendCode === "THANK_YOU_RECIPIENT_PROFILES_NOT_DUPLICATES")
+  if (
+    error instanceof ApiError &&
+    error.backendCode === "THANK_YOU_RECIPIENT_PROFILES_NOT_DUPLICATES"
+  )
     return t("duplicateLinkValidationFailed");
   if (error instanceof ApiError && error.backendCode === "WEDDING_RECEPTIONS_NOT_ENDED")
     return t("receptionsNotEnded");
-  if (error instanceof ApiError && error.backendCode === "WEDDING_RECEPTIONS_END_CONFIRMATION_REQUIRED")
+  if (
+    error instanceof ApiError &&
+    error.backendCode === "WEDDING_RECEPTIONS_END_CONFIRMATION_REQUIRED"
+  )
     return t("receptionsEndConfirmationRequired");
   if (error instanceof ApiError && error.backendCode?.startsWith("AI_"))
     return t("smsAiUnavailable");
@@ -101,8 +107,13 @@ function niceError(error: unknown, t: (key: string) => string) {
 }
 
 function normalizeDuplicateName(value: string) {
-  return value.replace(/[đĐ]/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase()
-    .replace(/[^a-z0-9]+/g, " ").trim();
+  return value
+    .replace(/[đĐ]/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 }
 
 function findPossibleDuplicateGroups(guests: ThankYouRecipient[]) {
@@ -156,7 +167,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const { isOwner } = usePermission();
   const plan = useWeddingPlan(weddingId);
   const client = useQueryClient();
-  const [selectedGuestIds, setSelectedGuestIds] = useState<string[]>([]);
+  const [rawSelectedGuestIds, setSelectedGuestIds] = useState<string[]>([]);
   const [confirmedReceptionsEnded, setConfirmedReceptionsEnded] = useState(false);
   const [includeGiftAmount, setIncludeGiftAmount] = useState(false);
   const [sendChannels, setSendChannels] = useState<string[]>(["EMAIL"]);
@@ -186,32 +197,37 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     queryFn: ({ signal }) => listAllThankYouGuests(api, weddingId, signal),
     staleTime: 60_000,
   });
-  const recipients = useMemo(
-    () => {
-      const groups = new Map<string, ThankYouRecipient[]>();
-      for (const guest of guests.data ?? []) {
-        const key = guest.thankYouIdentityId || guest.partyId || guest.id;
-        groups.set(key, [...(groups.get(key) ?? []), guest]);
-      }
-      return [...groups.values()].map((group) => {
-        const ordered = [...group].sort((a, b) =>
-          (Number(Boolean(b.email)) + Number(Boolean(b.phone))) -
+  const recipients = useMemo(() => {
+    const groups = new Map<string, ThankYouRecipient[]>();
+    for (const guest of guests.data ?? []) {
+      const key = guest.thankYouIdentityId || guest.partyId || guest.id;
+      groups.set(key, [...(groups.get(key) ?? []), guest]);
+    }
+    return [...groups.values()].flatMap((group) => {
+      const ordered = [...group].sort(
+        (a, b) =>
+          Number(Boolean(b.email)) +
+          Number(Boolean(b.phone)) -
           (Number(Boolean(a.email)) + Number(Boolean(a.phone))),
-        );
-        const primary = ordered[0]!;
-        return { ...primary, groupName: primary.group?.name, linkedProfileCount: group.length };
-      });
-    },
-    [guests.data],
-  );
+      );
+      const primary = ordered[0];
+      return primary
+        ? [{ ...primary, groupName: primary.group?.name, linkedProfileCount: group.length }]
+        : [];
+    });
+  }, [guests.data]);
   const possibleDuplicateGroups = useMemo(
     () => findPossibleDuplicateGroups(guests.data ?? []),
     [guests.data],
   );
-  useEffect(() => {
-    const blockedIds = new Set(recipients.filter((guest) => guest.thankYouSendStatus).map((guest) => guest.id));
-    if (blockedIds.size) setSelectedGuestIds((ids) => ids.filter((id) => !blockedIds.has(id)));
-  }, [recipients]);
+  const blockedRecipientIds = useMemo(
+    () => new Set(recipients.filter((guest) => guest.thankYouSendStatus).map((guest) => guest.id)),
+    [recipients],
+  );
+  const selectedGuestIds = useMemo(
+    () => rawSelectedGuestIds.filter((id) => !blockedRecipientIds.has(id)),
+    [blockedRecipientIds, rawSelectedGuestIds],
+  );
   const selected = useMemo(() => new Set(selectedGuestIds), [selectedGuestIds]);
   const selectedGuests = useMemo(
     () => recipients.filter((guest) => selected.has(guest.id)),
@@ -772,7 +788,8 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                             });
                           } else {
                             const guestName = effectivePreviewGuest
-                              ? recipientById.get(effectivePreviewGuest)?.recipientName ?? t("illustrativeGuest")
+                              ? (recipientById.get(effectivePreviewGuest)?.recipientName ??
+                                t("illustrativeGuest"))
                               : t("illustrativeGuest");
                             setPreviewContent({
                               templateId: activeTemplate.id,
@@ -800,7 +817,11 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                       >
                         {currentPreview.kind !== "saved" && (
                           <p className="mb-2 text-xs font-medium text-primary-hover">
-                            {t(currentPreview.kind === "draft" ? "draftPreview" : "illustrativePreview")}
+                            {t(
+                              currentPreview.kind === "draft"
+                                ? "draftPreview"
+                                : "illustrativePreview",
+                            )}
                           </p>
                         )}
                         {currentPreview.content}
@@ -1009,10 +1030,15 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                 </div>
                 {possibleDuplicateGroups.map((group) => (
                   <div
-                    key={group.map((guest) => guest.id).sort().join(":")}
+                    key={group
+                      .map((guest) => guest.id)
+                      .sort()
+                      .join(":")}
                     className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
                   >
-                    <span className="text-sm">{group.map((guest) => guest.recipientName).join(" · ")}</span>
+                    <span className="text-sm">
+                      {group.map((guest) => guest.recipientName).join(" · ")}
+                    </span>
                     <Button
                       type="button"
                       size="sm"
@@ -1020,7 +1046,11 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                       disabled={linkDuplicates.isPending || locked}
                       onClick={() => linkDuplicates.mutate(group.map((guest) => guest.id))}
                     >
-                      {linkDuplicates.isPending ? <LoaderCircle className="animate-spin" /> : <Users />}
+                      {linkDuplicates.isPending ? (
+                        <LoaderCircle className="animate-spin" />
+                      ) : (
+                        <Users />
+                      )}
                       {t("linkDuplicateProfiles")}
                     </Button>
                   </div>
@@ -1042,7 +1072,9 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
               }
               renderRecipientMeta={(guest) => (
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  <span>{[guest.groupName, guest.email || guest.phone].filter(Boolean).join(" · ")}</span>
+                  <span>
+                    {[guest.groupName, guest.email || guest.phone].filter(Boolean).join(" · ")}
+                  </span>
                   {(guest.linkedProfileCount ?? 1) > 1 && (
                     <span>{t("linkedProfileCount", { count: guest.linkedProfileCount })}</span>
                   )}

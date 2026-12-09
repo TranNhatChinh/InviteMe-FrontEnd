@@ -2,7 +2,7 @@
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { invitationStorageScope } from "@/shared/lib/invitation-scope";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Clock3, History, LoaderCircle, RefreshCw } from "lucide-react";
 import { ApiError } from "@/core/api/api-error";
@@ -200,8 +200,7 @@ export function InvitationMessaging({
   const [smsInstructions, setSmsInstructions] = useState("");
   const [conflictDraft, setConflictDraft] = useState<InvitationDraft | null>(null);
   const [saveMessage, setSaveMessage] = useState("");
-  const [previewGuestId, setPreviewGuestId] = useState("");
-  const previewAutoSelectedFor = useRef("");
+  const [selectedPreviewGuestId, setPreviewGuestId] = useState("");
   const [composeChannel, setComposeChannel] = useState<InvitationChannel>("EMAIL");
   const [recipientMode, setRecipientMode] = useState<"GUESTS" | "GROUP">("GUESTS");
   const [groupId, setGroupId] = useState("");
@@ -263,15 +262,18 @@ export function InvitationMessaging({
       })),
     [recipientsQuery.data],
   );
-  useEffect(() => {
-    if (!canViewGuests || !recipientsQuery.isSuccess || previewAutoSelectedFor.current === weddingId)
-      return;
-    previewAutoSelectedFor.current = weddingId;
-    const currentRecipientExists = allRecipients.some((recipient) => recipient.id === previewGuestId);
-    if (currentRecipientExists) return;
-    const sampleRecipient = allRecipients.find((recipient) => recipient.email?.trim()) ?? allRecipients[0];
-    setPreviewGuestId(sampleRecipient?.id ?? "");
-  }, [allRecipients, canViewGuests, previewGuestId, recipientsQuery.isSuccess, weddingId]);
+  const previewGuestId = useMemo(() => {
+    if (!canViewGuests || !recipientsQuery.isSuccess) return selectedPreviewGuestId;
+    if (
+      selectedPreviewGuestId &&
+      allRecipients.some((recipient) => recipient.id === selectedPreviewGuestId)
+    ) {
+      return selectedPreviewGuestId;
+    }
+    const sampleRecipient =
+      allRecipients.find((recipient) => recipient.email?.trim()) ?? allRecipients[0];
+    return sampleRecipient?.id ?? "";
+  }, [allRecipients, canViewGuests, recipientsQuery.isSuccess, selectedPreviewGuestId]);
   const smsPreflightQuery = useQuery({
     queryKey: [
       "invitation-messaging",
@@ -398,7 +400,9 @@ export function InvitationMessaging({
       void queryClient.invalidateQueries({ queryKey: batchQueryKey(weddingId, batch.id) });
       void queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
       void queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
-      void queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId, "wedding-guests"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["guest-planning", weddingId, "wedding-guests"],
+      });
     },
     onError: async (error) => {
       if (!(error instanceof ApiError) || error.code === "network") {

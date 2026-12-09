@@ -64,7 +64,7 @@ const importGuide = [
   ],
   [
     "Số suất mời",
-    "Chỉ áp dụng cho người đại diện / khách riêng lẻ (từ 1 đến 10). Thành viên đi cùng bỏ trống; nếu nhập sẽ bị bỏ qua.",
+    "Chỉ áp dụng cho người đại diện / khách riêng lẻ (từ 1 đến 12). Thành viên đi cùng bỏ trống; nếu nhập sẽ bị bỏ qua.",
     "Gia đình 4 người nhập 4",
   ],
   [
@@ -99,7 +99,7 @@ const importGuide = [
   ],
   [
     "Người đại diện",
-    "Nhóm nhiều người: điền \"Có\" ở 1 người đại diện, để trống ở thành viên đi cùng (chỉ dùng Họ và tên, SĐT, Email, Mã nhóm).",
+    'Nhóm nhiều người: điền "Có" ở 1 người đại diện, để trống ở thành viên đi cùng (chỉ dùng Họ và tên, SĐT, Email, Mã nhóm).',
     "Có (hoặc để trống)",
   ],
 ];
@@ -571,7 +571,7 @@ export function CoupleImport({
                     ?.memberRowNumbers ?? people?.map((person) => person.line);
                 filtered.push({
                   receptionId,
-                  expectedPeople: Math.min(10, expectedPeople),
+                  expectedPeople: Math.min(12, expectedPeople),
                   ...(members ? { memberRowNumbers: members } : {}),
                 });
               }
@@ -861,9 +861,7 @@ export function CoupleImport({
       {receptions.length > 0 && (
         <section
           className={`space-y-3 rounded-2xl border p-5 sm:p-6 ${
-            needsReception && error
-              ? "border-red-300 bg-red-50/40"
-              : "bg-card"
+            needsReception && error ? "border-red-300 bg-red-50/40" : "bg-card"
           }`}
         >
           <div>
