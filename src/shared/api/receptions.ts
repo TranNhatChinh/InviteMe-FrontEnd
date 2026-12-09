@@ -12,7 +12,7 @@ export const receptionSchema = z.object({
   id: z.uuid(),
   weddingId: z.uuid(),
   type: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED"]),
-  status: z.enum(["ACTIVE", "DELETING"]),
+  status: z.enum(["ACTIVE", "DELETING", "FINALIZED"]),
   startsAt: z.string().nullable(),
   endsAt: z.string().nullable(),
   timezone: z.string(),
@@ -28,6 +28,9 @@ export const receptionSchema = z.object({
   maxCapacity: z.number().int().positive().nullable(),
   defaultPartySlots: z.number().int().min(1).max(10).optional(),
   allowExtraSlotRequests: z.boolean().optional(),
+  finalizedAt: z.string().nullable().optional(),
+  finalizedBy: z.uuid().nullable().optional(),
+  finalizedByName: z.string().nullable().optional(),
   version: z.number().int().positive(),
 });
 export type Reception = z.infer<typeof receptionSchema>;
@@ -39,6 +42,10 @@ export const receptionKeys = {
   list: (weddingId: string) => ["receptions", weddingId] as const,
   detail: (weddingId: string, receptionId: string) =>
     ["receptions", weddingId, receptionId] as const,
+  finalizationPreview: (weddingId: string, receptionId: string) =>
+    ["receptions", weddingId, receptionId, "finalization-preview"] as const,
+  summary: (weddingId: string, receptionId: string) =>
+    ["receptions", weddingId, receptionId, "summary"] as const,
 };
 const base = (weddingId: string) => `/weddings/${encodeURIComponent(weddingId)}/receptions`;
 export function listReceptions(api: ApiClient, weddingId: string, signal?: AbortSignal) {
@@ -194,5 +201,174 @@ export function setReceptionRsvp(
     method: "PUT",
     body: input,
     schema: receptionSchema.refine((r) => r.id === receptionId && r.weddingId === weddingId),
+  });
+}
+
+export const finalizationPreviewSchema = z.object({
+  receptionId: z.uuid(),
+  type: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED"]),
+  version: z.number().int().positive(),
+  pendingRsvpChangeRequests: z.number().int().nonnegative(),
+  pendingRsvpExtraPlaces: z.number().int().nonnegative(),
+  pendingArrivalRecords: z.number().int().nonnegative(),
+  pendingArrivalPeople: z.number().int().nonnegative(),
+  pendingInvitationJobs: z.number().int().nonnegative(),
+});
+export type ReceptionFinalizationPreview = z.infer<typeof finalizationPreviewSchema>;
+
+export const postReceptionSummarySchema = z.object({
+  reception: z.object({
+    id: z.uuid(),
+    weddingId: z.uuid(),
+    type: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED"]),
+    status: z.enum(["ACTIVE", "DELETING", "FINALIZED"]),
+    startsAt: z.string().nullable(),
+    endsAt: z.string().nullable(),
+    timezone: z.string(),
+    venueName: z.string().nullable(),
+    venueAddress: z.string().nullable(),
+    finalizedAt: z.string().nullable(),
+    finalizedBy: z.uuid().nullable(),
+    finalizedByName: z.string().nullable(),
+    version: z.number().int().positive(),
+  }),
+  overview: z.object({
+    maxCapacity: z.number().int().nullable(),
+    invitedParties: z.number().int().nonnegative(),
+    invitedPlaces: z.number().int().nonnegative(),
+    namedInvitedPlaces: z.number().int().nonnegative(),
+    unnamedInvitedPlaces: z.number().int().nonnegative(),
+    rsvpConfirmedPlaces: z.number().int().nonnegative(),
+    checkedInTotal: z.number().int().nonnegative(),
+    exceptionAdmittedPeople: z.number().int().nonnegative(),
+    actualEnteredTotal: z.number().int().nonnegative(),
+    capacityUtilizationRate: z.number().nullable(),
+    varianceVsConfirmed: z.number().int(),
+    confirmedCheckInRate: z.number().nullable(),
+  }),
+  rsvpAnalysis: z.object({
+    attendingPlaces: z.number().int().nonnegative(),
+    maybePlaces: z.number().int().nonnegative(),
+    declinedPlaces: z.number().int().nonnegative(),
+    notRespondedPlaces: z.number().int().nonnegative(),
+    attendingParties: z.number().int().nonnegative(),
+    maybeParties: z.number().int().nonnegative(),
+    declinedParties: z.number().int().nonnegative(),
+    notRespondedParties: z.number().int().nonnegative(),
+    confirmedAndCheckedIn: z.number().int().nonnegative(),
+    confirmedWithoutCheckIn: z.number().int().nonnegative(),
+    confirmedCheckInRate: z.number().nullable(),
+    unplannedArrivalsFromMaybe: z.number().int().nonnegative(),
+    unplannedArrivalsFromNotResponded: z.number().int().nonnegative(),
+    unplannedArrivalsFromDeclined: z.number().int().nonnegative(),
+    onlineParties: z.number().int().nonnegative(),
+    onlinePlaces: z.number().int().nonnegative(),
+    manualParties: z.number().int().nonnegative(),
+    manualPlaces: z.number().int().nonnegative(),
+    notRespondedSourceParties: z.number().int().nonnegative(),
+    notRespondedSourcePlaces: z.number().int().nonnegative(),
+    pendingChangeRequests: z.number().int().nonnegative(),
+    pendingExtraPlaces: z.number().int().nonnegative(),
+  }),
+  checkInAndArrival: z.object({
+    officialCheckInsTotal: z.number().int().nonnegative(),
+    invitedPrimary: z.number().int().nonnegative(),
+    invitedCompanion: z.number().int().nonnegative(),
+    walkIn: z.number().int().nonnegative(),
+    counterVerified: z.number().int().nonnegative(),
+    unassignedSlotCheckIns: z.number().int().nonnegative(),
+    methodNormal: z.number().int().nonnegative(),
+    methodCounterVerified: z.number().int().nonnegative(),
+    convertedOfficialArrivalsExcluded: z.number().int().nonnegative(),
+    exceptionEntryRecords: z.number().int().nonnegative(),
+    exceptionEntryPeople: z.number().int().nonnegative(),
+    waitingRecords: z.number().int().nonnegative(),
+    waitingPeople: z.number().int().nonnegative(),
+    notAdmittedRecords: z.number().int().nonnegative(),
+    notAdmittedPeople: z.number().int().nonnegative(),
+  }),
+  seatingAndCapacity: z.object({
+    configuredTables: z.number().int().nonnegative(),
+    configuredSeats: z.number().int().nonnegative(),
+    allocatedSeats: z.number().int().nonnegative(),
+    unallocatedSeats: z.number().int().nonnegative(),
+    checkedInWithAssignedSeat: z.number().int().nonnegative(),
+    checkedInWithoutSeat: z.number().int().nonnegative(),
+    gapCapacityVsAllocated: z.number().int().nullable(),
+    gapAllocatedVsActualEntered: z.number().int(),
+    tables: z.array(
+      z.object({
+        tableId: z.uuid(),
+        name: z.string(),
+        side: z.string().nullable(),
+        group: z.string().nullable(),
+        capacity: z.number().int().nonnegative(),
+        allocated: z.number().int().nonnegative(),
+        checkedIn: z.number().int().nonnegative(),
+      }),
+    ),
+  }),
+  guestGroups: z.array(
+    z.object({
+      group: z.string(),
+      invitedPlaces: z.number().int().nonnegative(),
+      confirmedPlaces: z.number().int().nonnegative(),
+      maybePlaces: z.number().int().nonnegative(),
+      declinedPlaces: z.number().int().nonnegative(),
+      notRespondedPlaces: z.number().int().nonnegative(),
+      checkedInInvited: z.number().int().nonnegative(),
+      checkInRate: z.number().nullable(),
+      varianceVsConfirmed: z.number().int(),
+    }),
+  ),
+  giftSummary: z.object({
+    receptionTransactions: z.number().int().nonnegative(),
+    cashAndTransferCount: z.number().int().nonnegative(),
+    physicalItemCount: z.number().int().nonnegative(),
+    confirmedAmountVnd: z.number(),
+    pendingReconciliationCount: z.number().int().nonnegative(),
+    pendingAmountVnd: z.number(),
+    weddingLevelUnmatchedCount: z.number().int().nonnegative(),
+    weddingLevelUnmatchedAmountVnd: z.number(),
+  }),
+});
+export type PostReceptionSummary = z.infer<typeof postReceptionSummarySchema>;
+
+export function getFinalizationPreview(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  signal?: AbortSignal,
+) {
+  return api.request(`${base(weddingId)}/${encodeURIComponent(receptionId)}/finalization-preview`, {
+    signal,
+    schema: finalizationPreviewSchema.refine((r) => r.receptionId === receptionId),
+  });
+}
+
+export function finalizeReception(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  expectedVersion: number,
+) {
+  return api.request(`${base(weddingId)}/${encodeURIComponent(receptionId)}/finalize`, {
+    method: "POST",
+    body: { expectedVersion },
+    schema: receptionSchema.refine((r) => r.id === receptionId && r.weddingId === weddingId),
+  });
+}
+
+export function getPostReceptionSummary(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  signal?: AbortSignal,
+) {
+  return api.request(`${base(weddingId)}/${encodeURIComponent(receptionId)}/summary`, {
+    signal,
+    schema: postReceptionSummarySchema.refine(
+      (s) => s.reception.id === receptionId && s.reception.weddingId === weddingId,
+    ),
   });
 }

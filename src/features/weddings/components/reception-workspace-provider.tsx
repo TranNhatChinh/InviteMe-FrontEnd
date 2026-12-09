@@ -109,12 +109,33 @@ export function ReceptionWorkspaceProvider({
             pathname !== receptionPath(weddingId, receptionId) &&
             !isSeating &&
             !receptionToolSection(pathname, weddingId) &&
-            !pathname.endsWith("/invitations") && (
+            !pathname.endsWith("/invitations") &&
+            !pathname.endsWith("/summary") && (
               <p className="mb-3 inline-flex rounded-full bg-[#f9edf0] px-3 py-1.5 text-xs font-medium text-[#754953]">
                 {t("workspace.currentReception", {
                   reception: t(`receptionTypes.${reception.data.type}`),
                 })}
               </p>
+            )}
+          {reception.data?.status === "FINALIZED" &&
+            !isManagement &&
+            !pathname.endsWith("/summary") &&
+            !pathname.endsWith("/gifts") && (
+              <div
+                role="status"
+                className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-800"
+              >
+                <span>
+                  Tiệc {t(`receptionTypes.${reception.data.type}`)} đã kết thúc — dữ liệu vận hành
+                  đang ở chế độ chỉ xem.
+                </span>
+                <Link
+                  href={`/weddings/${weddingId}/receptions/${receptionId}/summary`}
+                  className="font-semibold text-primary hover:underline"
+                >
+                  Xem tổng kết tiệc
+                </Link>
+              </div>
             )}
           {children}
         </ReceptionScopeContext>
