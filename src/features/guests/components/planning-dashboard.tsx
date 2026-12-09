@@ -45,6 +45,7 @@ import { PlanningGuestCreateForm, type ManualGuestDraft } from "./planning-guest
 import manualGuestStyle from "./planning-guest-drawer.module.css";
 import { GuestDetailDrawer } from "./guest-detail-drawer";
 import { listReceptions, receptionKeys } from "@/shared/api/receptions";
+import { setInvitationHandDelivery } from "@/shared/api/invitation-hand-delivery";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/language-context";
@@ -93,6 +94,7 @@ export function PlanningDashboard({
   const [selectedReceptionFilter, setReceptionFilter] = useState(initialReceptionId ?? "");
   const receptionFilter = receptionId ?? selectedReceptionFilter;
   const [statusFilter, setStatusFilter] = useState("");
+  const [deliveryFilter, setDeliveryFilter] = useState("");
   const [managing, setManaging] = useState<WeddingGuestRow | null>(null);
   const [managingReceptionId, setManagingReceptionId] = useState<string | undefined>();
   const [selected, setSelected] = useState<string | null>(null);
@@ -151,13 +153,23 @@ export function PlanningDashboard({
   });
   const weddingGuestsKey = ["guest-planning", weddingId, "wedding-guests"] as const;
   const weddingList = useQuery({
-    queryKey: [...weddingGuestsKey, page, search, side, groupId, receptionFilter, statusFilter],
+    queryKey: [
+      ...weddingGuestsKey,
+      page,
+      search,
+      side,
+      groupId,
+      receptionFilter,
+      statusFilter,
+      deliveryFilter,
+    ],
     queryFn: ({ signal }) =>
       listWeddingGuests(api, weddingId, page, search, signal, {
         side,
         groupId,
         receptionId: receptionFilter || undefined,
         status: statusFilter || undefined,
+        delivery: deliveryFilter || undefined,
       }),
     enabled: can("GUEST_VIEW") && !archivedOnly,
   });
@@ -414,7 +426,7 @@ export function PlanningDashboard({
     void cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] });
     void cache.invalidateQueries({ queryKey: ["guest-import-tasks", weddingId] });
     await cache.prefetchQuery({
-      queryKey: [...weddingGuestsKey, 1, "", "", "", "", ""],
+      queryKey: [...weddingGuestsKey, 1, "", "", "", "", "", ""],
       queryFn: ({ signal }) => listWeddingGuests(api, weddingId, 1, "", signal),
     });
     setNotice(
@@ -426,8 +438,60 @@ export function PlanningDashboard({
     setGroupId("");
     setReceptionFilter("");
     setStatusFilter("");
+    setDeliveryFilter("");
     attempt.current = null;
     return result;
+  }
+  const toggleHandDelivery = useMutation({
+    mutationFn: ({
+      targetReceptionId,
+      receptionInvitationId,
+      delivered,
+    }: {
+      targetReceptionId: string;
+      receptionInvitationId: string;
+      delivered: boolean;
+    }) =>
+      setInvitationHandDelivery(api, weddingId, targetReceptionId, {
+        guestIds: [receptionInvitationId],
+        delivered,
+      }),
+    onSuccess: async (_result, variables) => {
+      setNotice(t(variables.delivered ? "delivery.markedSuccess" : "delivery.unmarkedSuccess"));
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["printed-card-targets", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] }),
+      ]);
+    },
+    onError: (error) => {
+      setNotice(
+        error instanceof ApiError && error.status === 403
+          ? t("delivery.updateForbidden")
+          : t("delivery.updateFailed"),
+      );
+    },
+  });
+  function canToggleHandDelivery(
+    guestGroup: WeddingGuestRow["group"],
+    targetReceptionId: string,
+  ): boolean {
+    if (isOwner) return true;
+    if (receptionId && receptionId !== targetReceptionId) return false;
+    if (access?.receptionIds != null && !access.receptionIds.includes(targetReceptionId))
+      return false;
+
+    const coversPermission = (permission: "GUEST_EDIT" | "INVITATION_SEND") => {
+      if (!can(permission)) return false;
+      if (isWeddingWide(permission)) return true;
+      if (access?.scopes === undefined) return true;
+      const match = access.scopes.find((item) => item.permission === permission);
+      return Boolean(
+        match && (match.weddingWide || match.groups.some((group) => group.id === guestGroup)),
+      );
+    };
+
+    return coversPermission("GUEST_EDIT") || coversPermission("INVITATION_SEND");
   }
   if (importing && canEditParty)
     return (
@@ -788,6 +852,20 @@ export function PlanningDashboard({
                     <option value="PENDING">Chờ phản hồi</option>
                     <option value="UNALLOCATED">Chưa mời tiệc nào</option>
                   </select>
+                  <select
+                    aria-label={t("delivery.filterLabel")}
+                    className="h-10 rounded-full border border-border bg-card px-3.5 text-sm text-foreground outline-none transition focus:border-primary/50"
+                    value={deliveryFilter}
+                    onChange={(event) => {
+                      setDeliveryFilter(event.target.value);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="">{t("delivery.filterAll")}</option>
+                    <option value="DELIVERY_NONE">{t("delivery.filterNone")}</option>
+                    <option value="DELIVERY_HAND">{t("delivery.filterHand")}</option>
+                    <option value="DELIVERY_ONLINE">{t("delivery.filterOnline")}</option>
+                  </select>
                 </div>
               )}
             </div>
@@ -809,22 +887,24 @@ export function PlanningDashboard({
                       {formatNumber(list.data.totalItems, language)} {t("archivedCount")}
                     </p>
                   )}
-              {!archivedOnly && Boolean(search || side || groupId || statusFilter) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch("");
-                    setSide("");
-                    setGroupId("");
-                    setStatusFilter("");
-                    setPage(1);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-3.5" />
-                  <span>Xóa bộ lọc</span>
-                </button>
-              )}
+              {!archivedOnly &&
+                Boolean(search || side || groupId || statusFilter || deliveryFilter) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearch("");
+                      setSide("");
+                      setGroupId("");
+                      setStatusFilter("");
+                      setDeliveryFilter("");
+                      setPage(1);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="size-3.5" />
+                    <span>Xóa bộ lọc</span>
+                  </button>
+                )}
             </div>
           </div>
           {groups.isError && (
@@ -869,6 +949,24 @@ export function PlanningDashboard({
                         setManaging(party);
                       }}
                       onCopyLink={(path) => void copyInvitation(path)}
+                      canToggleHandDelivery={canToggleHandDelivery}
+                      onToggleHandDelivery={(
+                        targetReceptionId,
+                        receptionInvitationId,
+                        delivered,
+                      ) => {
+                        setNotice("");
+                        toggleHandDelivery.mutate({
+                          targetReceptionId,
+                          receptionInvitationId,
+                          delivered,
+                        });
+                      }}
+                      pendingHandDeliveryId={
+                        toggleHandDelivery.isPending
+                          ? (toggleHandDelivery.variables?.receptionInvitationId ?? null)
+                          : null
+                      }
                     />
                   )}
                 </>

@@ -88,6 +88,8 @@
     "GUEST_RECEPTIONS_UPDATED": "Đã cập nhật tiệc được mời của khách",
     "SLOT_REGISTRATION_UPDATED": "Đã cập nhật thông tin người đi cùng",
     "INVITATION_PUBLISHED": "Đã xuất bản thiết kế thiệp mời",
+    "INVITATION_PRINT_CARDS_EXPORTED": "Đã xuất bộ phiếu thiệp mời kèm QR",
+    "INVITATION_HAND_DELIVERY_UPDATED": "Đã cập nhật trạng thái trao thiệp trực tiếp",
     "RSVP_POLICY_CHANGED": "Đã cập nhật cài đặt RSVP của tiệc",
     "RSVP_EXTRA_PLACES_ALLOCATED": "Đã bổ sung suất tham dự",
     "DEMO_RSVP_RESET": "Đã xóa dữ liệu demo RSVP",

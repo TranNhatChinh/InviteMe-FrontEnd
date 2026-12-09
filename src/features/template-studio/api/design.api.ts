@@ -74,6 +74,7 @@ export const invitationDesignSchema = z.object({
   hasUnpublishedChanges: z.boolean(),
   wordingVersion: z.number().int().nonnegative(),
   warnings: z.array(z.string()),
+  effectivePublished: z.boolean().optional(),
 });
 export function getInvitationDesign(api: ApiClient, id: string, signal?: AbortSignal) {
   return api

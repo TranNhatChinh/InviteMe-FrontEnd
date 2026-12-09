@@ -1,16 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement } from "react";
+import { createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nextProvider } from "react-i18next";
+import { createApiClient } from "../src/core/api/api-client";
 import { createI18nInstance } from "../src/i18n/client";
-import { WeddingGuestTable } from "../src/features/guests/components/wedding-guest-table";
+import {
+  GuestDeliveryCell,
+  WeddingGuestTable,
+} from "../src/features/guests/components/wedding-guest-table";
 import { GuestSummaryCards } from "../src/features/guests/components/guest-summary-cards";
 import {
+  listWeddingGuests,
   weddingGuestListSummarySchema,
   weddingGuestRowSchema,
 } from "../src/features/guests/api/planning.api";
 import { receptionSchema } from "../src/shared/api/receptions";
+import { Session } from "./helpers/api-session";
 
 test("guest matrix renders reception phase, unselected guests and one anonymous capacity row", () => {
   const recId = "c0861487-8158-443b-b6e8-9f70a7809951";
@@ -120,4 +126,293 @@ test("summary cards render slot stats, progress bar, distinct incomplete RSVP an
   assert.match(html, /Suất mời/);
   assert.match(html, /17 \/ 20/);
   assert.match(html, /width:85%/);
+});
+
+type ButtonElementProps = {
+  onClick?: () => void;
+  disabled?: boolean;
+  children?: ReactNode;
+};
+
+function collectButtons(node: ReactNode): Array<ButtonElementProps> {
+  if (!node || typeof node !== "object") return [];
+  if (Array.isArray(node)) return node.flatMap(collectButtons);
+  if (!isValidElement(node)) return [];
+  const props = node.props as { children?: ReactNode } & ButtonElementProps;
+  const nested = collectButtons(props.children);
+  if (node.type === "button") {
+    return [props, ...nested];
+  }
+  return nested;
+}
+
+test("guest matrix delivery column renders badges, multi-reception prefixes, column alignment, and inline toggle callbacks", () => {
+  const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
+  const groomId = "c0861487-8158-443b-b6e8-9f70a7809952";
+  const brideId = "c0861487-8158-443b-b6e8-9f70a7809953";
+
+  const groomReception = receptionSchema.parse({
+    id: groomId,
+    weddingId,
+    type: "GROOM",
+    status: "ACTIVE",
+    startsAt: null,
+    endsAt: null,
+    timezone: "Asia/Ho_Chi_Minh",
+    venueName: null,
+    venueAddress: null,
+    rsvpDeadline: null,
+    maxCapacity: null,
+    version: 1,
+    rsvpPhase: "OPEN",
+  });
+  const brideReception = receptionSchema.parse({
+    id: brideId,
+    weddingId,
+    type: "BRIDE",
+    status: "ACTIVE",
+    startsAt: null,
+    endsAt: null,
+    timezone: "Asia/Ho_Chi_Minh",
+    venueName: null,
+    venueAddress: null,
+    rsvpDeadline: null,
+    maxCapacity: null,
+    version: 1,
+    rsvpPhase: "OPEN",
+  });
+
+  const invitedParty = weddingGuestRowSchema.parse({
+    id: "party-invited",
+    version: 1,
+    recipientName: "Nguyễn Văn An",
+    honorific: "Bác",
+    side: "GROOM",
+    group: "FAMILY",
+    phone: "0901234567",
+    email: null,
+    note: null,
+    totalSlots: 4,
+    totalConfirmed: 2,
+    published: true,
+    receptions: [
+      {
+        receptionId: groomId,
+        receptionType: "GROOM",
+        receptionInvitationId: "inv-groom",
+        expectedPeople: 2,
+        rsvpStatus: null,
+        confirmedPartySize: 0,
+        maybePartySize: 0,
+        invitationPath: "/invite/token-1",
+        invitationSent: false,
+        handDelivered: false,
+        handDeliveredAt: null,
+        phase: "OPEN",
+        unnamedSlots: 1,
+      },
+      {
+        receptionId: brideId,
+        receptionType: "BRIDE",
+        receptionInvitationId: "inv-bride",
+        expectedPeople: 2,
+        rsvpStatus: "ATTENDING",
+        confirmedPartySize: 2,
+        maybePartySize: 0,
+        invitationPath: "/invite/token-2",
+        invitationSent: true,
+        handDelivered: true,
+        handDeliveredAt: "2026-12-08T10:00:00Z",
+        phase: "OPEN",
+        unnamedSlots: 0,
+      },
+    ],
+    members: [
+      {
+        key: "m-an",
+        fullName: "Nguyễn Văn An",
+        role: "PRIMARY",
+        statusByReception: { [groomId]: "PENDING", [brideId]: "ATTENDING" },
+      },
+    ],
+  });
+
+  const uninvitedParty = weddingGuestRowSchema.parse({
+    id: "party-uninvited",
+    version: 1,
+    recipientName: "Trần Thị Bình",
+    honorific: "Cô",
+    side: "BRIDE",
+    group: "FRIENDS",
+    phone: null,
+    email: null,
+    note: null,
+    totalSlots: 0,
+    totalConfirmed: 0,
+    published: false,
+    receptions: [],
+    members: [],
+  });
+
+  const viHtml = renderToStaticMarkup(
+    createElement(
+      I18nextProvider,
+      { i18n: createI18nInstance("vi") },
+      createElement(WeddingGuestTable, {
+        items: [invitedParty, uninvitedParty],
+        receptions: [groomReception, brideReception],
+        search: "Nguyễn",
+        onManage() {},
+        onCopyLink() {},
+        canToggleHandDelivery: (group, recId) => group === "FAMILY" && recId === groomId,
+        onToggleHandDelivery() {},
+      }),
+    ),
+  );
+
+  assert.match(viHtml, /Trạng thái trao thiệp/);
+  assert.match(viHtml, /Nhà trai:/);
+  assert.match(viHtml, /Nhà gái:/);
+  assert.match(viHtml, /Chưa gửi/);
+  assert.match(viHtml, /Đã gửi online/);
+  assert.match(viHtml, /Đã trao thiệp/);
+  assert.match(viHtml, /Đánh dấu đã trao/);
+  assert.doesNotMatch(viHtml, /Bỏ đánh dấu/);
+  assert.match(viHtml, /Chưa mời/);
+
+  // Verify exact column alignment across header, party rows, expanded member rows, and unnamed-slot rows
+  const headerCount = (viHtml.match(/<th\b/g) ?? []).length;
+  assert.equal(headerCount, 5);
+  const bodyRows = [...viHtml.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].slice(1);
+  assert.equal(bodyRows.length, 4);
+  for (const [, rowContent] of bodyRows) {
+    assert.equal((rowContent?.match(/<td\b/g) ?? []).length, headerCount);
+  }
+
+  // Single-reception view omits redundant reception prefix and supports English dictionary
+  const enSingleHtml = renderToStaticMarkup(
+    createElement(
+      I18nextProvider,
+      { i18n: createI18nInstance("en") },
+      createElement(WeddingGuestTable, {
+        items: [invitedParty],
+        receptions: [brideReception],
+        onManage() {},
+        onCopyLink() {},
+        canToggleHandDelivery: () => true,
+        onToggleHandDelivery() {},
+      }),
+    ),
+  );
+  assert.match(enSingleHtml, /Invitation delivery/);
+  assert.match(enSingleHtml, /Sent online/);
+  assert.match(enSingleHtml, /Hand-delivered/);
+  assert.match(enSingleHtml, /Unmark/);
+  assert.doesNotMatch(enSingleHtml, /Bride:/);
+
+  // Verify clicking inline delivery toggle invokes onToggleHandDelivery with exact reception, invitation ID, and flipped boolean
+  const toggleCalls: Array<{
+    receptionId: string;
+    receptionInvitationId: string;
+    delivered: boolean;
+  }> = [];
+  const viI18n = createI18nInstance("vi");
+  const cellElement = GuestDeliveryCell({
+    party: invitedParty,
+    receptions: [groomReception, brideReception],
+    t: (key) => viI18n.t(key, { ns: "guestPlanning" }),
+    canToggleHandDelivery: () => true,
+    pendingHandDeliveryId: "inv-bride",
+    onToggleHandDelivery: (receptionId, receptionInvitationId, delivered) => {
+      toggleCalls.push({ receptionId, receptionInvitationId, delivered });
+    },
+  });
+
+  const buttons = collectButtons(cellElement);
+  assert.equal(buttons.length, 2);
+  assert.equal(buttons[0]?.disabled, false);
+  assert.equal(buttons[1]?.disabled, true);
+  buttons[0]?.onClick?.();
+  buttons[1]?.onClick?.();
+
+  assert.deepEqual(toggleCalls, [
+    { receptionId: groomId, receptionInvitationId: "inv-groom", delivered: true },
+    { receptionId: brideId, receptionInvitationId: "inv-bride", delivered: false },
+  ]);
+});
+
+test("listWeddingGuests forwards delivery filter query parameter and parses handDelivered fields", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedUrl = "";
+  try {
+    globalThis.fetch = async (input) => {
+      capturedUrl = String(input);
+      return Response.json({
+        summary: {
+          namedGuests: 1,
+          totalGuests: 1,
+          totalInvitations: 1,
+          totalSlots: 2,
+          totalConfirmed: 0,
+          attendingCount: 0,
+          maybeCount: 0,
+          declinedCount: 0,
+          pendingCount: 1,
+        },
+        items: [
+          {
+            id: "party-1",
+            version: 1,
+            recipientName: "Nguyễn Văn An",
+            honorific: "Bác",
+            side: "GROOM",
+            group: "FAMILY",
+            phone: null,
+            email: null,
+            note: null,
+            totalSlots: 2,
+            totalConfirmed: 0,
+            receptions: [
+              {
+                receptionId: "rec-1",
+                receptionType: "GROOM",
+                receptionInvitationId: "inv-1",
+                expectedPeople: 2,
+                rsvpStatus: null,
+                confirmedPartySize: 0,
+                maybePartySize: 0,
+                invitationPath: null,
+                invitationSent: false,
+                handDelivered: true,
+                handDeliveredAt: "2026-12-08T15:30:00Z",
+                phase: "OPEN",
+              },
+            ],
+            members: [],
+          },
+        ],
+        page: 1,
+        pageSize: 20,
+        totalItems: 1,
+      });
+    };
+
+    const session = new Session({
+      refreshEnabled: false,
+      refresh: async () => ({ accessToken: "unused", expiresIn: 3600 }),
+      onClear: () => undefined,
+    });
+    session.accept({ accessToken: "host-jwt", expiresIn: 3600 });
+    const api = createApiClient("https://api.example.test/api", session);
+
+    const page = await listWeddingGuests(api, "wedding-1", 1, "", undefined, {
+      delivery: "DELIVERY_HAND",
+    });
+
+    assert.match(capturedUrl, /delivery=DELIVERY_HAND/);
+    assert.equal(page.items[0]?.receptions[0]?.handDelivered, true);
+    assert.equal(page.items[0]?.receptions[0]?.handDeliveredAt, "2026-12-08T15:30:00Z");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

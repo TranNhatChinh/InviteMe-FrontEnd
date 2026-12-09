@@ -578,6 +578,8 @@ export const weddingGuestReceptionStatusSchema = z.object({
   version: z.number().default(0),
   lockedSeparately: z.boolean().default(false),
   declinedPartySize: z.number().default(0),
+  handDelivered: z.boolean().optional().default(false),
+  handDeliveredAt: z.string().nullable().optional().default(null),
 });
 export const weddingGuestMemberSchema = z.object({
   key: z.string(),
@@ -635,7 +637,13 @@ export function listWeddingGuests(
   page: number,
   search: string,
   signal?: AbortSignal,
-  filters: { side?: string; groupId?: string; receptionId?: string; status?: string } = {},
+  filters: {
+    side?: string;
+    groupId?: string;
+    receptionId?: string;
+    status?: string;
+    delivery?: string;
+  } = {},
 ) {
   const params = new URLSearchParams({
     page: String(page),
@@ -646,6 +654,7 @@ export function listWeddingGuests(
   if (filters.groupId) params.set("group", filters.groupId);
   if (filters.receptionId) params.set("receptionId", filters.receptionId);
   if (filters.status) params.set("status", filters.status);
+  if (filters.delivery) params.set("delivery", filters.delivery);
   return api.request(`${path(id)}/wedding-guests?${params}`, {
     signal,
     schema: weddingGuestListPageSchema,

@@ -88,6 +88,8 @@
     "GUEST_RECEPTIONS_UPDATED": "Guest reception invitations updated",
     "SLOT_REGISTRATION_UPDATED": "Companion registration details updated",
     "INVITATION_PUBLISHED": "Invitation design published",
+    "INVITATION_PRINT_CARDS_EXPORTED": "Printed QR invitation cards exported",
+    "INVITATION_HAND_DELIVERY_UPDATED": "Hand-delivered invitation status updated",
     "RSVP_POLICY_CHANGED": "Reception RSVP settings updated",
     "RSVP_EXTRA_PLACES_ALLOCATED": "Additional guest spots added",
     "DEMO_RSVP_RESET": "Demo RSVP data cleared",
