@@ -40,13 +40,14 @@ import {
   DESIGNED_PRINTED_CARD_WIDTH,
   formatPrintedCardModel,
   preloadPrintedCardImages,
-  renderDesignedPrintedCardPages,
+  renderGuestPrintedBackCardPage,
   renderPrintedCardPng,
-  renderSharedImportedArtworkPages,
+  renderSharedPrintedFrontPages,
   type PrintedCardBatchMeta,
   type PrintedCardDisplayModel,
   type PrintedCardGuestMeta,
   type PrintedImageCache,
+  type RenderedSharedPrintedPage,
 } from "../utils/printed-card-canvas";
 import {
   buildFolderZip,
@@ -344,11 +345,20 @@ export function DesignedPrintedCardPreview({
     key: string;
     promise: Promise<PrintedImageCache>;
   } | null>(null);
+  const sharedFrontRef = useRef<{
+    plan: PlannedPrintedInvitation;
+    language: "vi" | "en";
+    promise: Promise<RenderedSharedPrintedPage | undefined>;
+  } | null>(null);
   const activeUrlsRef = useRef<string[]>([]);
   const [renderedFaces, setRenderedFaces] = useState<{
     plan: PlannedPrintedInvitation;
     side1Url: string;
+    side1Width: number;
+    side1Height: number;
     side2Url: string;
+    side2Width: number;
+    side2Height: number;
   } | null>(null);
 
   useEffect(() => {
@@ -379,42 +389,42 @@ export function DesignedPrintedCardPreview({
       const imageCache = await cacheEntry.promise;
       if (cancelled) return;
 
-      let firstBytes: Uint8Array | undefined;
-      let secondBytes: Uint8Array | undefined;
-
-      if (plan.kind === "IMPORTED" && plan.sharedArtworkMode) {
-        const [sharedPages, qrPages] = await Promise.all([
-          renderSharedImportedArtworkPages(previewImagePlan, imageCache),
-          renderDesignedPrintedCardPages({
-            plan,
-            batch: batchMeta,
-            card: cardMeta,
-            qrSvg: SAMPLE_PREVIEW_QR_SVG,
+      let sharedFrontEntry = sharedFrontRef.current;
+      if (
+        !sharedFrontEntry ||
+        sharedFrontEntry.plan !== previewImagePlan ||
+        sharedFrontEntry.language !== language
+      ) {
+        sharedFrontEntry = {
+          plan: previewImagePlan,
+          language,
+          promise: renderSharedPrintedFrontPages({
+            plan: previewImagePlan,
             language,
             imageCache,
-          }),
-        ]);
-        firstBytes = sharedPages[0]?.data;
-        secondBytes = qrPages[0]?.data;
-      } else {
-        const pages = await renderDesignedPrintedCardPages({
+          }).then((pages) => pages[0]),
+        };
+        sharedFrontRef.current = sharedFrontEntry;
+      }
+
+      const [firstPage, secondPage] = await Promise.all([
+        sharedFrontEntry.promise,
+        renderGuestPrintedBackCardPage({
           plan,
           batch: batchMeta,
           card: cardMeta,
           qrSvg: SAMPLE_PREVIEW_QR_SVG,
           language,
           imageCache,
-        });
-        firstBytes = pages[0]?.data;
-        secondBytes = pages[1]?.data;
-      }
+        }),
+      ]);
 
-      if (cancelled || !firstBytes || !secondBytes) {
+      if (cancelled || !firstPage) {
         return;
       }
 
-      const side1Url = pngBytesToObjectUrl(firstBytes);
-      const side2Url = pngBytesToObjectUrl(secondBytes);
+      const side1Url = pngBytesToObjectUrl(firstPage.data);
+      const side2Url = pngBytesToObjectUrl(secondPage.data);
 
       if (cancelled) {
         URL.revokeObjectURL(side1Url);
@@ -431,7 +441,11 @@ export function DesignedPrintedCardPreview({
       setRenderedFaces({
         plan,
         side1Url,
+        side1Width: firstPage.width,
+        side1Height: firstPage.height,
         side2Url,
+        side2Width: secondPage.width,
+        side2Height: secondPage.height,
       });
     }
 
@@ -461,8 +475,20 @@ export function DesignedPrintedCardPreview({
   }
 
   const slots = [
-    { key: "side-1", label: firstLabel, url: currentFaces.side1Url },
-    { key: "side-2", label: secondLabel, url: currentFaces.side2Url },
+    {
+      key: "side-1",
+      label: firstLabel,
+      url: currentFaces.side1Url,
+      width: currentFaces.side1Width,
+      height: currentFaces.side1Height,
+    },
+    {
+      key: "side-2",
+      label: secondLabel,
+      url: currentFaces.side2Url,
+      width: currentFaces.side2Width,
+      height: currentFaces.side2Height,
+    },
   ] as const;
 
   return (
@@ -472,7 +498,7 @@ export function DesignedPrintedCardPreview({
           <div className="flex items-center justify-between gap-2 px-0.5">
             <p className="text-xs font-semibold text-foreground">{slot.label}</p>
             <span className="text-[11px] text-muted-foreground">
-              {DESIGNED_PRINTED_CARD_WIDTH} × {DESIGNED_PRINTED_CARD_HEIGHT} px
+              {slot.width} × {slot.height} px
             </span>
           </div>
           <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border bg-muted/25 shadow-xs">
@@ -891,11 +917,13 @@ export function PrintedQrCardsPanel({
         });
         const imageCache = await preloadPrintedCardImages(collectPrintedLayoutImageUrls(plan));
 
-        if (plan.kind === "IMPORTED" && plan.sharedArtworkMode) {
-          const sharedPages = await renderSharedImportedArtworkPages(plan, imageCache);
-          for (const sharedPage of sharedPages) {
-            renderedFiles.push({ name: sharedPage.fileName, data: sharedPage.data });
-          }
+        const sharedFrontPages = await renderSharedPrintedFrontPages({
+          plan,
+          language,
+          imageCache,
+        });
+        for (const sharedPage of sharedFrontPages) {
+          renderedFiles.push({ name: sharedPage.fileName, data: sharedPage.data });
         }
 
         const activeWordingPresets = designPreviewQuery.data?.wordingPresets ?? [];
@@ -923,7 +951,7 @@ export function PrintedQrCardsPanel({
                   honorific: card.honorific,
                 });
 
-          const pages = await renderDesignedPrintedCardPages({
+          const backPage = await renderGuestPrintedBackCardPage({
             plan,
             batch,
             card: {
@@ -938,18 +966,16 @@ export function PrintedQrCardsPanel({
             imageCache,
           });
 
-          for (const page of pages) {
-            renderedFiles.push({
-              name: formatCardPageFileName(
-                i,
-                batch.cards.length,
-                card.honorific,
-                card.recipientName,
-                page.suffix,
-              ),
-              data: page.data,
-            });
-          }
+          renderedFiles.push({
+            name: formatCardPageFileName(
+              i,
+              batch.cards.length,
+              card.honorific,
+              card.recipientName,
+              backPage.suffix,
+            ),
+            data: backPage.data,
+          });
         }
       } else {
         for (let i = 0; i < batch.cards.length; i++) {
@@ -1175,13 +1201,17 @@ export function PrintedQrCardsPanel({
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                       {t("printedCards.previewEyebrow")}
                     </p>
-                    {isMultiPageImportedPreview && (
+                    {isMultiPageImportedPreview ? (
                       <span className="inline-flex items-center rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
                         {t("printedCards.previewSharedPagesBadge", {
                           count: sharedImportedPageCount,
                         })}
                       </span>
-                    )}
+                    ) : publishedPreviewDocument ? (
+                      <span className="inline-flex items-center rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                        {t("printedCards.previewSharedFrontBadge")}
+                      </span>
+                    ) : null}
                   </div>
                   {!designPreviewQuery.isError && (
                     <p className="text-xs text-muted-foreground">

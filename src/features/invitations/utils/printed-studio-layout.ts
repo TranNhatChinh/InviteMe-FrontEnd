@@ -1304,7 +1304,7 @@ export function planPrintedStudioLayout(
     }
   }
 
-  const hasBoundWordingInBody = [...side1Logical, ...side2Logical].some(
+  const hasBoundWordingInBody = side2Logical.some(
     (item) => item.kind === "StudioText" && item.textBinding === "invitationWording",
   );
 

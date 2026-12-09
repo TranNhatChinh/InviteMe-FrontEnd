@@ -1619,8 +1619,12 @@ test("PrintedQrCardsPanel renders 2-sided 1200x1800 preview when published, gate
     });
     const templateHtml = renderPanel(true);
     assert.match(templateHtml, /Xem trước thiệp in 2 mặt \(1200 × 1800 px\)/);
-    assert.match(templateHtml, /Mặt 1 · Mặt trước thiệp/);
-    assert.match(templateHtml, /Mặt 2 · Thông tin tiệc &amp; QR check-in/);
+    assert.match(templateHtml, /Mặt 1 · Mặt trước dùng chung/);
+    assert.match(templateHtml, /Mặt 2 · Mặt sau kèm QR cá nhân/);
+    assert.match(
+      templateHtml,
+      /Thư mục ZIP xuất 1 ảnh mặt trước dùng chung \+ mỗi khách 1 ảnh mặt sau kèm QR/,
+    );
     assert.match(templateHtml, /Đang dựng bản xem trước thiệp in…/);
     assert.match(templateHtml, /aspect-\[2\/3\]/);
     assert.doesNotMatch(templateHtml, /chưa cập nhật đầy đủ thời gian hoặc địa điểm/);
@@ -2065,7 +2069,7 @@ async function waitForDom(check: () => boolean, maxIterations = 80): Promise<voi
   }
 }
 
-test("clicking Export ZIP on a published TEMPLATE design preloads unique template images once and packs 4 2-sided PNG files for 2 guests", async () => {
+test("clicking Export ZIP on a published TEMPLATE design preloads unique template images once and writes 1 shared front card plus 1 back QR card per guest (3 PNG files total for 2 guests)", async () => {
   const { doc, preloadedExternalUrls, capturedZips, revokedUrls } =
     installInteractivePrintedPanelDom();
   const previousApiUrl = env.apiUrl;
@@ -2286,13 +2290,12 @@ test("clicking Export ZIP on a published TEMPLATE design preloads unique templat
     assert.deepEqual(
       entries.map((entry) => entry.path),
       [
-        "Thiep-moi-QR-Tiec-nha-trai/001-Bac-Nguyen-Van-An-mat-1.png",
-        "Thiep-moi-QR-Tiec-nha-trai/001-Bac-Nguyen-Van-An-mat-2.png",
-        "Thiep-moi-QR-Tiec-nha-trai/002-Co-Tran-Thi-Binh-mat-1.png",
-        "Thiep-moi-QR-Tiec-nha-trai/002-Co-Tran-Thi-Binh-mat-2.png",
+        "Thiep-moi-QR-Tiec-nha-trai/00-mat-truoc-thiep.png",
+        "Thiep-moi-QR-Tiec-nha-trai/001-Bac-Nguyen-Van-An-mat-sau-qr.png",
+        "Thiep-moi-QR-Tiec-nha-trai/002-Co-Tran-Thi-Binh-mat-sau-qr.png",
       ],
     );
-    assert.match(container.textContent, /Đã tải thư mục gồm 4 ảnh thiệp PNG cho 2 khách/);
+    assert.match(container.textContent, /Đã tải thư mục gồm 3 ảnh thiệp PNG cho 2 khách/);
 
     await act(async () => {
       root.unmount();
@@ -2684,8 +2687,8 @@ test("PrintedQrCardsPanel renders non-blocking role=alert with Retry when design
     assert.equal(designPreviewAttempts, 2);
     assert.equal(container.findAll((node) => node.getAttribute("role") === "alert").length, 0);
     assert.equal(container.findAll((node) => node.tagName === "IMG").length, 2);
-    assert.match(container.textContent, /Mặt 1 · Mặt trước thiệp/);
-    assert.match(container.textContent, /Mặt 2 · Thông tin tiệc & QR check-in/);
+    assert.match(container.textContent, /Mặt 1 · Mặt trước dùng chung/);
+    assert.match(container.textContent, /Mặt 2 · Mặt sau kèm QR cá nhân/);
   } finally {
     await act(async () => {
       root.unmount();
@@ -2882,6 +2885,212 @@ test("re-publishing an already-published invitation via SavedInvitation invalida
       "Re-publishing via SavedInvitation must invalidate and refetch printed-card-design-preview",
     );
     assert.match(container.textContent, /Thư mục ZIP kèm 1 bộ 3 trang thiệp gốc dùng chung/);
+  } finally {
+    await act(async () => {
+      root.unmount();
+    });
+    runtime.queryClient.clear();
+    env.apiUrl = previousApiUrl;
+  }
+});
+
+test("clicking Export ZIP on a published 1-page IMPORTED design writes 1 shared front artwork once plus 1 back QR card per guest (3 PNG files total for 2 guests)", async () => {
+  const { doc, preloadedExternalUrls, capturedZips } = installInteractivePrintedPanelDom();
+  const previousApiUrl = env.apiUrl;
+  env.apiUrl = "https://api.example.test/api";
+
+  const weddingId = "d1861487-8158-443b-b6e8-9f70a7809961";
+  const groomId = "d1861487-8158-443b-b6e8-9f70a7809962";
+  const importedOnePageDoc = createSampleImportedDocument(1);
+
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/invitations/print-cards/design-preview")) {
+      return Response.json({
+        weddingId,
+        receptionId: groomId,
+        published: true,
+        document: importedOnePageDoc,
+        wordingPresets: [],
+      });
+    }
+    if (url.endsWith("/invitations/print-cards")) {
+      return Response.json({
+        weddingId,
+        weddingTitle: "Lễ Thành Hôn Minh & Lan",
+        receptionId: groomId,
+        receptionType: "GROOM",
+        startsAt: "2026-12-20T11:00:00Z",
+        endsAt: null,
+        timezone: "Asia/Ho_Chi_Minh",
+        venueName: "White Palace",
+        venueAddress: "194 Hoàng Văn Thụ",
+        document: importedOnePageDoc,
+        cards: [
+          {
+            guestId: "inv-1",
+            honorific: "Bác",
+            recipientName: "Nguyễn Văn An",
+            group: "FAMILY",
+            expectedPeople: 2,
+            onlineSent: false,
+            handDeliveredAt: null,
+            invitationUrl: "https://inviteme.vn/i/t-1",
+            qrSvg:
+              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29"><rect width="29" height="29"/></svg>',
+            wordingContent: "Trân trọng kính mời bác Nguyễn Văn An.",
+            recipientLabel: "bác Nguyễn Văn An",
+          },
+          {
+            guestId: "inv-2",
+            honorific: "Cô",
+            recipientName: "Trần Thị Bình",
+            group: "RELATIVES",
+            expectedPeople: 3,
+            onlineSent: false,
+            handDeliveredAt: null,
+            invitationUrl: "https://inviteme.vn/i/t-2",
+            qrSvg:
+              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29"><rect width="29" height="29"/></svg>',
+            wordingContent: "Trân trọng kính mời cô Trần Thị Bình.",
+            recipientLabel: "cô Trần Thị Bình",
+          },
+        ],
+      });
+    }
+    throw new Error(`Unexpected fetch URL: ${url}`);
+  };
+
+  const runtime = { ...createRuntime(), api: createAuthenticatedClient() };
+  const container = doc.createElement("div");
+  doc.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+
+  try {
+    runtime.queryClient.setQueryData(receptionKeys.list(weddingId), [
+      receptionSchema.parse({
+        id: groomId,
+        weddingId,
+        type: "GROOM",
+        status: "ACTIVE",
+        startsAt: "2026-12-20T11:00:00Z",
+        endsAt: null,
+        timezone: "Asia/Ho_Chi_Minh",
+        venueName: "White Palace",
+        venueAddress: "194 Hoàng Văn Thụ",
+        rsvpDeadline: null,
+        maxCapacity: null,
+        version: 1,
+      }),
+    ]);
+    runtime.queryClient.setQueryData(
+      ["printed-card-targets", weddingId, groomId],
+      [
+        {
+          partyId: "party-1",
+          receptionId: groomId,
+          receptionInvitationId: "inv-1",
+          recipientName: "Nguyễn Văn An",
+          honorific: "Bác",
+          group: "FAMILY",
+          phone: "0901112222",
+          email: null,
+          expectedPeople: 2,
+          invitationSent: false,
+          handDelivered: false,
+          handDeliveredAt: null,
+        },
+        {
+          partyId: "party-2",
+          receptionId: groomId,
+          receptionInvitationId: "inv-2",
+          recipientName: "Trần Thị Bình",
+          honorific: "Cô",
+          group: "RELATIVES",
+          phone: "0903334444",
+          email: null,
+          expectedPeople: 3,
+          invitationSent: false,
+          handDelivered: false,
+          handDeliveredAt: null,
+        },
+      ],
+    );
+
+    await act(async () => {
+      root.render(
+        createElement(
+          I18nextProvider,
+          { i18n: createI18nInstance("vi") },
+          createElement(
+            RuntimeContext.Provider,
+            { value: runtime },
+            createElement(
+              QueryClientProvider,
+              { client: runtime.queryClient },
+              createElement(
+                WeddingAccessContext.Provider,
+                {
+                  value: {
+                    weddingId,
+                    isOwner: true,
+                    permissions: ["INVITATION_SEND", "GUEST_VIEW", "GUEST_EDIT"],
+                  },
+                },
+                createElement(
+                  WorkspaceContextProvider,
+                  null,
+                  createElement(PrintedQrCardsPanel, {
+                    weddingId,
+                    isPublished: true,
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+    await flushReactWork();
+
+    const checkboxes = container.findAll(
+      (node) => node.tagName === "INPUT" && node.type === "checkbox",
+    );
+    await act(async () => {
+      checkboxes[0]?.click();
+    });
+
+    preloadedExternalUrls.length = 0;
+
+    const exportBtn = container.findAll(
+      (node) =>
+        node.tagName === "BUTTON" && node.textContent.includes("Tải thư mục phiếu thiệp (.zip)"),
+    )[0];
+    assert.ok(exportBtn, "Expected Export ZIP button");
+
+    await act(async () => {
+      exportBtn.click();
+    });
+    await flushReactWork(10);
+
+    assert.equal(capturedZips.length, 1);
+    assert.deepEqual(preloadedExternalUrls, [
+      "https://api.example.test/media/imported/card-page-1.png",
+    ]);
+
+    const zipBytes = new Uint8Array(
+      await (capturedZips[0]?.blob.arrayBuffer() ?? new ArrayBuffer(0)),
+    );
+    const entries = parseStoreZip(zipBytes);
+    assert.deepEqual(
+      entries.map((entry) => entry.path),
+      [
+        "Thiep-moi-QR-Tiec-nha-trai/00-mat-truoc-thiep.png",
+        "Thiep-moi-QR-Tiec-nha-trai/001-Bac-Nguyen-Van-An-mat-sau-qr.png",
+        "Thiep-moi-QR-Tiec-nha-trai/002-Co-Tran-Thi-Binh-mat-sau-qr.png",
+      ],
+    );
+    assert.match(container.textContent, /Đã tải thư mục gồm 3 ảnh thiệp PNG cho 2 khách/);
   } finally {
     await act(async () => {
       root.unmount();
