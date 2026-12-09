@@ -1,5 +1,6 @@
 export { InvitationMessaging } from "./components/invitation-messaging";
 export {
+  DesignedPrintedCardPreview,
   friendlyPrintedCardError,
   PrintedCardPreview,
   PrintedQrCardsPanel,
