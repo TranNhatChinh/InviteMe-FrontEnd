@@ -143,7 +143,8 @@ test("createPlanOrder sends planCode and receives VietQR payment details", async
     bankName: "MBBank",
     accountNumber: "0987654321",
     accountName: "CONG TY INVITEME",
-    qrImageUrl: "https://img.vietqr.io/image/970422-0987654321-compact2.png?amount=699000&addInfo=IM99ABC",
+    qrImageUrl:
+      "https://img.vietqr.io/image/970422-0987654321-compact2.png?amount=699000&addInfo=IM99ABC",
     createdAt: new Date().toISOString(),
     expiresAt: new Date(Date.now() + 86400000).toISOString(),
     paidAt: null,

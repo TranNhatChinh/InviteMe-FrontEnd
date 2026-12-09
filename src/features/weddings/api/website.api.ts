@@ -6,7 +6,10 @@ import { resolveMediaUrl } from "@/core/config/media-url";
 import { studioDocumentSchema } from "@/features/template-studio/schemas/document";
 import { weddingStorySchema, isWeddingStoryDocument } from "../schemas/wedding-story.schema";
 import { storyDraftV3Schema, storySnapshotV3Schema } from "../schemas/story-v3.schema";
-import { storyBuilderV4DocumentSchema, storyTemplateSummarySchema } from "../schemas/story-builder-v4.schema";
+import {
+  storyBuilderV4DocumentSchema,
+  storyTemplateSummarySchema,
+} from "../schemas/story-builder-v4.schema";
 
 export const websiteTemplates = [
   { id: "story-red-velvet", name: "Đỏ nhung", color: "#7d1929", background: "#fff7f2" },
@@ -83,21 +86,45 @@ export const storyWishSchema = z.object({
   likedByMe: z.boolean().default(false),
 });
 export const storyWishCommentSchema = z.object({
-  id: z.string(), wishId: z.string(), name: z.string(), message: z.string(), createdAt: z.string(),
+  id: z.string(),
+  wishId: z.string(),
+  name: z.string(),
+  message: z.string(),
+  createdAt: z.string(),
 });
 export const storyWishCommentPageSchema = z.object({
-  items: z.array(storyWishCommentSchema), totalCount: z.number().int().nonnegative(), skip: z.number().int().nonnegative(), take: z.number().int().positive(), hasMore: z.boolean(),
+  items: z.array(storyWishCommentSchema),
+  totalCount: z.number().int().nonnegative(),
+  skip: z.number().int().nonnegative(),
+  take: z.number().int().positive(),
+  hasMore: z.boolean(),
 });
-export const storyWishLikeSchema = z.object({ wishId: z.string(), likeCount: z.number().int().nonnegative(), liked: z.boolean() });
+export const storyWishLikeSchema = z.object({
+  wishId: z.string(),
+  likeCount: z.number().int().nonnegative(),
+  liked: z.boolean(),
+});
 export type StoryWish = z.infer<typeof storyWishSchema>;
 export type StoryWishComment = z.infer<typeof storyWishCommentSchema>;
 export type StoryWishCommentPage = z.infer<typeof storyWishCommentPageSchema>;
-export const weddingEventSchema = z.object({
-  id: z.string(), title: z.string(), description: z.string().nullable().optional(), startsAt: z.string().nullable().optional(),
-  endsAt: z.string().nullable().optional(), timeZoneId: z.string(), venueName: z.string().nullable().optional(),
-  address: z.string().nullable().optional(), mapUrl: z.string().nullable().optional(), sortOrder: z.number().int(),
-  receptionType: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED", "MAIN"]).nullable().optional(),
-}).strict();
+export const weddingEventSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    description: z.string().nullable().optional(),
+    startsAt: z.string().nullable().optional(),
+    endsAt: z.string().nullable().optional(),
+    timeZoneId: z.string(),
+    venueName: z.string().nullable().optional(),
+    address: z.string().nullable().optional(),
+    mapUrl: z.string().nullable().optional(),
+    sortOrder: z.number().int(),
+    receptionType: z
+      .enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED", "MAIN"])
+      .nullable()
+      .optional(),
+  })
+  .strict();
 export type WeddingEvent = z.infer<typeof weddingEventSchema>;
 export type WeddingEventInput = Omit<WeddingEvent, "id" | "receptionType">;
 const weddingEventsPath = (id: string) => `/weddings/${encodeURIComponent(id)}/events`;
@@ -105,23 +132,43 @@ export const listWeddingEvents = (api: ApiClient, id: string) =>
   api.request(weddingEventsPath(id), { schema: z.array(weddingEventSchema) });
 export const createWeddingEvent = (api: ApiClient, id: string, input: WeddingEventInput) =>
   api.request(weddingEventsPath(id), { method: "POST", body: input, schema: weddingEventSchema });
-export const updateWeddingEvent = (api: ApiClient, id: string, eventId: string, input: WeddingEventInput) =>
-  api.request(`${weddingEventsPath(id)}/${encodeURIComponent(eventId)}`, { method: "PUT", body: input, schema: weddingEventSchema });
+export const updateWeddingEvent = (
+  api: ApiClient,
+  id: string,
+  eventId: string,
+  input: WeddingEventInput,
+) =>
+  api.request(`${weddingEventsPath(id)}/${encodeURIComponent(eventId)}`, {
+    method: "PUT",
+    body: input,
+    schema: weddingEventSchema,
+  });
 export const deleteWeddingEvent = (api: ApiClient, id: string, eventId: string) =>
-  api.request(`${weddingEventsPath(id)}/${encodeURIComponent(eventId)}`, { method: "DELETE", schema: z.undefined() });
+  api.request(`${weddingEventsPath(id)}/${encodeURIComponent(eventId)}`, {
+    method: "DELETE",
+    schema: z.undefined(),
+  });
 export { storyTemplateSummarySchema };
 export type PublicStoryTemplate = z.infer<typeof storyTemplateSummarySchema>;
 export const listStoryTemplates = (api: ApiClient) =>
   api.request("/story-templates", { schema: z.array(storyTemplateSummarySchema) });
 export const getStoryTemplate = (api: ApiClient, key: string) =>
-  api.request(`/story-templates/${encodeURIComponent(key)}`, { schema: storyTemplateSummarySchema });
+  api.request(`/story-templates/${encodeURIComponent(key)}`, {
+    schema: storyTemplateSummarySchema,
+  });
 export type Website = z.infer<typeof websiteSchema>;
-export const websiteVersionSchema = z.object({
-  id: z.string().uuid(), version: z.number().int().nonnegative(),
-  kind: z.enum(["BASELINE", "AUTO_SAVE", "PUBLISHED", "RESTORED"]), createdAt: z.string(),
-}).strict();
+export const websiteVersionSchema = z
+  .object({
+    id: z.string().uuid(),
+    version: z.number().int().nonnegative(),
+    kind: z.enum(["BASELINE", "AUTO_SAVE", "PUBLISHED", "RESTORED"]),
+    createdAt: z.string(),
+  })
+  .strict();
 export type WebsiteVersion = z.infer<typeof websiteVersionSchema>;
-export const websiteVersionDetailSchema = websiteVersionSchema.extend({ document: websiteDocumentSchema }).strict();
+export const websiteVersionDetailSchema = websiteVersionSchema
+  .extend({ document: websiteDocumentSchema })
+  .strict();
 export type WebsiteVersionDetail = z.infer<typeof websiteVersionDetailSchema>;
 
 export function isStudioDocument(doc: unknown): doc is StudioDocument {
@@ -173,10 +220,14 @@ export function mapStudioMedia(
 function mapV4Media<T>(value: T, mapper: (src: string) => string): T {
   if (Array.isArray(value)) return value.map((item) => mapV4Media(item, mapper)) as T;
   if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([key, nested]) => [
-      key,
-      typeof nested === "string" && /(?:imageurl|photourl)$/i.test(key) ? mapper(nested) : mapV4Media(nested, mapper),
-    ])) as T;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, nested]) => [
+        key,
+        typeof nested === "string" && /(?:imageurl|photourl)$/i.test(key)
+          ? mapper(nested)
+          : mapV4Media(nested, mapper),
+      ]),
+    ) as T;
   }
   return value;
 }
@@ -202,8 +253,11 @@ export const resolveWebsiteDocument = (document: StudioDocument) =>
   mapStudioMedia(document, (src) => resolveMediaUrl(toStoredSource(src)) ?? src);
 
 export const storedWebsiteDocument = (document: WebsiteDocument) =>
-  isStudioDocument(document) ? mapStudioMedia(document, toStoredSource) :
-    storyBuilderV4DocumentSchema.safeParse(document).success ? mapV4Media(document, toStoredSource) as WebsiteDocument : document;
+  isStudioDocument(document)
+    ? mapStudioMedia(document, toStoredSource)
+    : storyBuilderV4DocumentSchema.safeParse(document).success
+      ? (mapV4Media(document, toStoredSource) as WebsiteDocument)
+      : document;
 
 function resolveDocumentMedia(doc: WebsiteDocument | null): WebsiteDocument | null {
   if (!doc) return null;
@@ -223,13 +277,28 @@ export const listWebsiteVersions = (api: ApiClient, id: string) =>
   api.request(versionsPath(id), { schema: z.array(websiteVersionSchema) });
 
 export const getWebsiteVersion = (api: ApiClient, id: string, versionId: string) =>
-  api.request(`${versionsPath(id)}/${encodeURIComponent(versionId)}`, { schema: websiteVersionDetailSchema })
-    .then(version => ({ ...version, document: resolveDocumentMedia(version.document) ?? version.document }));
+  api
+    .request(`${versionsPath(id)}/${encodeURIComponent(versionId)}`, {
+      schema: websiteVersionDetailSchema,
+    })
+    .then((version) => ({
+      ...version,
+      document: resolveDocumentMedia(version.document) ?? version.document,
+    }));
 
-export const restoreWebsiteVersion = (api: ApiClient, id: string, versionId: string, expectedVersion: number) =>
-  api.request(`${versionsPath(id)}/${encodeURIComponent(versionId)}/restore`, {
-    method: "POST", body: { expectedVersion }, schema: websiteSchema,
-  }).then(result => ({ ...result, document: resolveDocumentMedia(result.document) }));
+export const restoreWebsiteVersion = (
+  api: ApiClient,
+  id: string,
+  versionId: string,
+  expectedVersion: number,
+) =>
+  api
+    .request(`${versionsPath(id)}/${encodeURIComponent(versionId)}/restore`, {
+      method: "POST",
+      body: { expectedVersion },
+      schema: websiteSchema,
+    })
+    .then((result) => ({ ...result, document: resolveDocumentMedia(result.document) }));
 
 export const getWebsite = (api: ApiClient, id: string, signal?: AbortSignal) =>
   api
@@ -301,39 +370,77 @@ export const sendStoryWish = (api: ApiClient, slug: string, name: string, messag
     schema: storyWishSchema,
   });
 
-export const listStoryWishComments = (api: ApiClient, slug: string, wishId: string, skip = 0, take = 20) =>
-  api.request(`/public/weddings/${encodeURIComponent(slug)}/wishes/${encodeURIComponent(wishId)}/comments?skip=${skip}&take=${take}`, {
-    auth: "none",
-    schema: storyWishCommentPageSchema,
-  });
+export const listStoryWishComments = (
+  api: ApiClient,
+  slug: string,
+  wishId: string,
+  skip = 0,
+  take = 20,
+) =>
+  api.request(
+    `/public/weddings/${encodeURIComponent(slug)}/wishes/${encodeURIComponent(wishId)}/comments?skip=${skip}&take=${take}`,
+    {
+      auth: "none",
+      schema: storyWishCommentPageSchema,
+    },
+  );
 
-export const sendStoryWishComment = (api: ApiClient, slug: string, wishId: string, name: string, message: string) =>
-  api.request(`/public/weddings/${encodeURIComponent(slug)}/wishes/${encodeURIComponent(wishId)}/comments`, {
-    auth: "none",
-    method: "POST",
-    body: { name, message },
-    schema: storyWishCommentSchema,
-  });
+export const sendStoryWishComment = (
+  api: ApiClient,
+  slug: string,
+  wishId: string,
+  name: string,
+  message: string,
+) =>
+  api.request(
+    `/public/weddings/${encodeURIComponent(slug)}/wishes/${encodeURIComponent(wishId)}/comments`,
+    {
+      auth: "none",
+      method: "POST",
+      body: { name, message },
+      schema: storyWishCommentSchema,
+    },
+  );
 
-export const deleteStoryWishComment = (api: ApiClient, weddingId: string, wishId: string, commentId: string) =>
-  api.request(`/weddings/${encodeURIComponent(weddingId)}/website/wishes/${encodeURIComponent(wishId)}/comments/${encodeURIComponent(commentId)}`, {
-    method: "DELETE",
-    schema: z.undefined(),
-  });
+export const deleteStoryWishComment = (
+  api: ApiClient,
+  weddingId: string,
+  wishId: string,
+  commentId: string,
+) =>
+  api.request(
+    `/weddings/${encodeURIComponent(weddingId)}/website/wishes/${encodeURIComponent(wishId)}/comments/${encodeURIComponent(commentId)}`,
+    {
+      method: "DELETE",
+      schema: z.undefined(),
+    },
+  );
 
 export const deleteStoryWish = (api: ApiClient, weddingId: string, wishId: string) =>
-  api.request(`/weddings/${encodeURIComponent(weddingId)}/website/wishes/${encodeURIComponent(wishId)}`, {
-    method: "DELETE",
-    schema: z.undefined(),
-  });
+  api.request(
+    `/weddings/${encodeURIComponent(weddingId)}/website/wishes/${encodeURIComponent(wishId)}`,
+    {
+      method: "DELETE",
+      schema: z.undefined(),
+    },
+  );
 
-export const setStoryWishLiked = (api: ApiClient, slug: string, wishId: string, visitorKey: string, liked: boolean) =>
-  api.request(`/public/weddings/${encodeURIComponent(slug)}/wishes/${encodeURIComponent(wishId)}/like`, {
-    auth: "none",
-    method: liked ? "PUT" : "DELETE",
-    headers: { "X-InviteMe-Visitor": visitorKey },
-    schema: storyWishLikeSchema,
-  });
+export const setStoryWishLiked = (
+  api: ApiClient,
+  slug: string,
+  wishId: string,
+  visitorKey: string,
+  liked: boolean,
+) =>
+  api.request(
+    `/public/weddings/${encodeURIComponent(slug)}/wishes/${encodeURIComponent(wishId)}/like`,
+    {
+      auth: "none",
+      method: liked ? "PUT" : "DELETE",
+      headers: { "X-InviteMe-Visitor": visitorKey },
+      schema: storyWishLikeSchema,
+    },
+  );
 
 export const listWeddingMedia = (api: ApiClient, id: string) =>
   api.request(`/weddings/${encodeURIComponent(id)}/media`, {

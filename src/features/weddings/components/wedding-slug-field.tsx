@@ -31,8 +31,11 @@ export function WeddingSlugField({
   const { api } = useRuntime();
   const { isOwner } = usePermission();
   const plan = useWeddingPlan(weddingId ?? "", Boolean(weddingId));
-  const slugGate = plan.data && !plan.isError ? planEntitlementState(plan.data, "customSlug") : null;
-  const customSlugBlocked = Boolean(weddingId && (plan.isPending || plan.isError || !plan.data || slugGate?.locked));
+  const slugGate =
+    plan.data && !plan.isError ? planEntitlementState(plan.data, "customSlug") : null;
+  const customSlugBlocked = Boolean(
+    weddingId && (plan.isPending || plan.isError || !plan.data || slugGate?.locked),
+  );
   const slugSchema = useMemo(
     () =>
       createWeddingSlugSchema({
@@ -136,7 +139,9 @@ export function WeddingSlugField({
                 })
           }
           variant="compact"
-          upgradeHref={isOwner ? `/weddings/${encodeURIComponent(weddingId ?? "")}/plan` : undefined}
+          upgradeHref={
+            isOwner ? `/weddings/${encodeURIComponent(weddingId ?? "")}/plan` : undefined
+          }
           upgradeLabel={isOwner ? tPlans("gate.viewPlans") : undefined}
         />
       )}

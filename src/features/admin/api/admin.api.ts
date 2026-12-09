@@ -6,57 +6,92 @@ const colors = z.object({
   accent: z.string(),
   text: z.string(),
 });
-const templateDefaultContentSchema = z.object({
-  title: z.string().max(150).optional(),
-  intro: z.string().max(1000).optional(),
-  eyebrow: z.string().max(120).optional(),
-  subtitle: z.string().max(500).optional(),
-  submitLabel: z.string().max(60).optional(),
-  ctaLabel: z.string().max(60).optional(),
-  overlayStrength: z.enum(["none", "soft", "strong"]).optional(),
-  showSeconds: z.boolean().optional(),
-  completedMessage: z.string().max(200).optional(),
-  defaultEventTarget: z.enum(["joint-first", "next-upcoming", "couple-chooses"]).optional(),
-  displayLimit: z.union([z.literal(0), z.literal(3), z.literal(6), z.literal(9), z.literal(12)]).optional(),
-  allowLikes: z.boolean().optional(),
-  allowComments: z.boolean().optional(),
-}).strict();
-const guestExperienceDefaultsSchema = z.object({
-  tools: z.array(z.enum(["rsvp", "calendar", "gift", "wishes", "share"]))
-    .max(4).refine(items => new Set(items).size === items.length).nullish(),
-  decoration: z.enum(["none", "petals", "sparkles", "hearts", "fireflies"]).nullish(),
-  intensity: z.enum(["light", "medium", "vivid"]).nullish(),
-}).strict();
-const templateSectionSchema = z.object({
-  type: z.string(),
-  variant: z.string(),
-  style: z.object({
-    // StorySectionStyle's backend fields are nullable. Treat null as "use the default"
-    // so existing database snapshots still load in the Admin editor.
-    background: z.enum(["default", "soft", "accent"]).nullish().transform((value) => value ?? undefined),
-    spacing: z.enum(["compact", "normal", "spacious"]).nullish().transform((value) => value ?? undefined),
-    animation: z.enum(["none", "fade", "rise", "stagger", "zoom"]).nullish().transform((value) => value ?? undefined),
-  }).strict().nullable().optional(),
-  defaultContent: templateDefaultContentSchema.nullable().optional(),
-}).strict().superRefine((section, context) => {
-  const defaults = section.defaultContent;
-  if (!defaults) return;
-  const allowed = section.type === "hero"
-    ? new Set(["title", "eyebrow", "subtitle", "ctaLabel", "overlayStrength"])
-    : section.type === "rsvp"
-      ? new Set(["title", "intro", "submitLabel"])
-      : section.type === "countdown"
-        ? new Set(["title", "intro", "showSeconds", "completedMessage", "defaultEventTarget"])
-        : section.type === "wishes"
-          ? new Set(["title", "intro", "displayLimit", "allowLikes", "allowComments"])
-          : new Set(["title", "intro"]);
-  for (const key of Object.keys(defaults)) {
-    if (!allowed.has(key)) context.addIssue({ code: "custom", path: ["defaultContent", key], message: `Default content field ${key} is not supported for ${section.type}.` });
-  }
-  if (defaults.intro && defaults.intro.length > (section.type === "couple" ? 1000 : 500)) {
-    context.addIssue({ code: "custom", path: ["defaultContent", "intro"], message: "Default introduction is too long for this section." });
-  }
-});
+const templateDefaultContentSchema = z
+  .object({
+    title: z.string().max(150).optional(),
+    intro: z.string().max(1000).optional(),
+    eyebrow: z.string().max(120).optional(),
+    subtitle: z.string().max(500).optional(),
+    submitLabel: z.string().max(60).optional(),
+    ctaLabel: z.string().max(60).optional(),
+    overlayStrength: z.enum(["none", "soft", "strong"]).optional(),
+    showSeconds: z.boolean().optional(),
+    completedMessage: z.string().max(200).optional(),
+    defaultEventTarget: z.enum(["joint-first", "next-upcoming", "couple-chooses"]).optional(),
+    displayLimit: z
+      .union([z.literal(0), z.literal(3), z.literal(6), z.literal(9), z.literal(12)])
+      .optional(),
+    allowLikes: z.boolean().optional(),
+    allowComments: z.boolean().optional(),
+  })
+  .strict();
+const guestExperienceDefaultsSchema = z
+  .object({
+    tools: z
+      .array(z.enum(["rsvp", "calendar", "gift", "wishes", "share"]))
+      .max(4)
+      .refine((items) => new Set(items).size === items.length)
+      .nullish(),
+    decoration: z.enum(["none", "petals", "sparkles", "hearts", "fireflies"]).nullish(),
+    intensity: z.enum(["light", "medium", "vivid"]).nullish(),
+  })
+  .strict();
+const templateSectionSchema = z
+  .object({
+    type: z.string(),
+    variant: z.string(),
+    style: z
+      .object({
+        // StorySectionStyle's backend fields are nullable. Treat null as "use the default"
+        // so existing database snapshots still load in the Admin editor.
+        background: z
+          .enum(["default", "soft", "accent"])
+          .nullish()
+          .transform((value) => value ?? undefined),
+        spacing: z
+          .enum(["compact", "normal", "spacious"])
+          .nullish()
+          .transform((value) => value ?? undefined),
+        animation: z
+          .enum(["none", "fade", "rise", "stagger", "zoom"])
+          .nullish()
+          .transform((value) => value ?? undefined),
+      })
+      .strict()
+      .nullable()
+      .optional(),
+    defaultContent: templateDefaultContentSchema.nullable().optional(),
+  })
+  .strict()
+  .superRefine((section, context) => {
+    const defaults = section.defaultContent;
+    if (!defaults) return;
+    const allowed =
+      section.type === "hero"
+        ? new Set(["title", "eyebrow", "subtitle", "ctaLabel", "overlayStrength"])
+        : section.type === "rsvp"
+          ? new Set(["title", "intro", "submitLabel"])
+          : section.type === "countdown"
+            ? new Set(["title", "intro", "showSeconds", "completedMessage", "defaultEventTarget"])
+            : section.type === "wishes"
+              ? new Set(["title", "intro", "displayLimit", "allowLikes", "allowComments"])
+              : new Set(["title", "intro"]);
+    for (const key of Object.keys(defaults)) {
+      if (!allowed.has(key))
+        context.addIssue({
+          code: "custom",
+          path: ["defaultContent", key],
+          message: `Default content field ${key} is not supported for ${section.type}.`,
+        });
+    }
+    if (defaults.intro && defaults.intro.length > (section.type === "couple" ? 1000 : 500)) {
+      context.addIssue({
+        code: "custom",
+        path: ["defaultContent", "intro"],
+        message: "Default introduction is too long for this section.",
+      });
+    }
+  });
 export const storyTemplateConfigSchema = z
   .object({
     key: z.string(),
@@ -126,10 +161,13 @@ export const storyTemplateAdminApi = {
       },
     ),
   delete: (api: ApiClient, id: string, expectedVersion: number) =>
-    api.request(`/admin/story-templates/${encodeURIComponent(id)}?expectedVersion=${expectedVersion}`, {
-      method: "DELETE",
-      schema: z.undefined(),
-    }),
+    api.request(
+      `/admin/story-templates/${encodeURIComponent(id)}?expectedVersion=${expectedVersion}`,
+      {
+        method: "DELETE",
+        schema: z.undefined(),
+      },
+    ),
 };
 
 export const storyTemplateMetaApi = {

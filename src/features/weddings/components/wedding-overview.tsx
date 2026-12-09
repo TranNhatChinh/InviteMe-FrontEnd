@@ -283,7 +283,10 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
               </div>
             </>
           ) : access.receptionIds ? (
-            <Link className="text-sm font-medium text-primary underline" href={"/weddings/" + encodeURIComponent(weddingId) + "/receptions"}>
+            <Link
+              className="text-sm font-medium text-primary underline"
+              href={"/weddings/" + encodeURIComponent(weddingId) + "/receptions"}
+            >
               {tCoHost("openAssignedReceptions")}
             </Link>
           ) : (

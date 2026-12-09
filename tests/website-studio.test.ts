@@ -258,5 +258,3 @@ test("getPublicWebsite accepts legacy published website without throwing", async
   assert.equal(isLegacyWebsiteDocument(response.document), true);
   assert.equal(isStudioDocument(response.document), false);
 });
-
-

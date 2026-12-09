@@ -135,10 +135,13 @@ export function getRsvpDashboard(
   signal?: AbortSignal,
   receptionId?: string,
 ) {
-  return api.request(`${rsvps(weddingId, receptionId)}/dashboard${params({ side, group: groupId })}`, {
-    signal,
-    schema: rsvpDashboardSchema,
-  });
+  return api.request(
+    `${rsvps(weddingId, receptionId)}/dashboard${params({ side, group: groupId })}`,
+    {
+      signal,
+      schema: rsvpDashboardSchema,
+    },
+  );
 }
 export function listRsvpGuests(
   api: ApiClient,

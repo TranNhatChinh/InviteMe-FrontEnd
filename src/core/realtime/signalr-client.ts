@@ -23,11 +23,17 @@ import {
 export type RealtimeStatus =
   "disabled" | "disconnected" | "connecting" | "connected" | "reconnecting";
 
-export const builderPresenceSchema = z.object({
-  sessionId: z.string().uuid(), displayName: z.string().max(40), pageId: z.string().nullable(),
-  sectionId: z.string().nullable(), fieldPath: z.string().nullable(),
-  status: z.enum(["viewing", "editing", "idle"]), updatedAt: z.string(),
-}).strict();
+export const builderPresenceSchema = z
+  .object({
+    sessionId: z.string().uuid(),
+    displayName: z.string().max(40),
+    pageId: z.string().nullable(),
+    sectionId: z.string().nullable(),
+    fieldPath: z.string().nullable(),
+    status: z.enum(["viewing", "editing", "idle"]),
+    updatedAt: z.string(),
+  })
+  .strict();
 export type BuilderPresence = z.infer<typeof builderPresenceSchema>;
 
 export class RealtimeClient {
@@ -219,14 +225,20 @@ export class RealtimeClient {
     });
     connection.on("builderPresenceSnapshot", (payload: unknown) => {
       const parsed = z.array(builderPresenceSchema).safeParse(payload);
-      if (isCurrent() && parsed.success) this.builderSnapshotListeners.forEach((listener) => listener(parsed.data));
+      if (isCurrent() && parsed.success)
+        this.builderSnapshotListeners.forEach((listener) => listener(parsed.data));
     });
     connection.on("builderPresenceChanged", (payload: unknown) => {
       const parsed = builderPresenceSchema.safeParse(payload);
-      if (isCurrent() && parsed.success) this.builderChangedListeners.forEach((listener) => listener(parsed.data));
+      if (isCurrent() && parsed.success)
+        this.builderChangedListeners.forEach((listener) => listener(parsed.data));
     });
     connection.on("builderPresenceLeft", (payload: unknown) => {
-      if (isCurrent() && typeof payload === "string" && z.string().uuid().safeParse(payload).success)
+      if (
+        isCurrent() &&
+        typeof payload === "string" &&
+        z.string().uuid().safeParse(payload).success
+      )
         this.builderLeftListeners.forEach((listener) => listener(payload));
     });
     for (const event of Object.values(REALTIME_EVENTS)) {
@@ -254,9 +266,14 @@ export class RealtimeClient {
       if (!isCurrent() || !parsed.success) return;
       const change = parsed.data;
       if (
-        ["PlanningSeatingChanged", "PlanningGuestsImported", "PlanningSeatingNeedsAttention"].includes(change.type) &&
+        [
+          "PlanningSeatingChanged",
+          "PlanningGuestsImported",
+          "PlanningSeatingNeedsAttention",
+        ].includes(change.type) &&
         change.entityId !== weddingId
-      ) return;
+      )
+        return;
       this.planningListeners.forEach((listener) => listener(change));
       if (
         [

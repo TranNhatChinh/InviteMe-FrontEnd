@@ -36,16 +36,16 @@ Keep copy in Vietnamese for the Vietnam-facing product. Use clear benefit statem
 
 Use one compact, readable header. On desktop, keep the brand on the left, section links in the middle, and account/actions on the right. On mobile, show the brand and a labeled menu button; the menu should reveal the same destinations and both account actions without crowding the hero.
 
-| Item | Destination | Purpose |
-| --- | --- | --- |
-| InviteMe logo | `/` | Return to the homepage |
-| Tính năng | `/#features` | Jump to the product capabilities |
-| Mẫu thiệp | `/#templates` | See invitation/site previews |
-| Cách hoạt động | `/#how-it-works` | Explain the setup flow |
-| Bảng giá | `/pricing` | View plans; keep this link only when pricing has real content |
-| Hỏi đáp | `/#faq` | Answer common setup/privacy/payment questions |
-| Đăng nhập | `/login` | Existing account access |
-| Tạo thiệp miễn phí | Real onboarding route | Primary conversion action after creation flow ships |
+| Item               | Destination           | Purpose                                                       |
+| ------------------ | --------------------- | ------------------------------------------------------------- |
+| InviteMe logo      | `/`                   | Return to the homepage                                        |
+| Tính năng          | `/#features`          | Jump to the product capabilities                              |
+| Mẫu thiệp          | `/#templates`         | See invitation/site previews                                  |
+| Cách hoạt động     | `/#how-it-works`      | Explain the setup flow                                        |
+| Bảng giá           | `/pricing`            | View plans; keep this link only when pricing has real content |
+| Hỏi đáp            | `/#faq`               | Answer common setup/privacy/payment questions                 |
+| Đăng nhập          | `/login`              | Existing account access                                       |
+| Tạo thiệp miễn phí | Real onboarding route | Primary conversion action after creation flow ships           |
 
 Use section anchors on `/` until dedicated routes exist; do not link `Mẫu thiệp`, `Bảng giá`, or other items to placeholder or nonexistent pages. During development, the primary CTA should reflect what works now, such as `Xem bản demo` when a demo exists or `Đăng nhập` to the available route. Do not promise “miễn phí” until the product's pricing and onboarding decision is confirmed.
 
@@ -53,21 +53,21 @@ Use section anchors on `/` until dedicated routes exist; do not link `Mẫu thi�
 
 The first screen should establish the product and show the experience. The rest of the page should move from benefits to proof, then answer objections and give the visitor a next step.
 
-| Order | Section | What it contains | Main interaction |
-| ---: | --- | --- | --- |
-| 1 | Header/navigation | Logo, Tính năng, Mẫu thiệp, Cách hoạt động, Bảng giá, Hỏi đáp, Đăng nhập, primary CTA | In-page anchors or real routes; mobile menu |
-| 2 | Hero | One short eyebrow, one specific H1, a two-line explanation, primary and secondary CTA, product preview | Start creating / view demo |
-| 3 | Trust/benefit strip | Three or four concise benefits such as “RSVP tập trung”, “Chia sẻ qua Zalo”, “Dễ xem trên điện thoại” | No CTA needed; use only benefits the shipped product supports |
-| 4 | Core features | Invitation/site builder, guest list and import, RSVP tracking, co-host planning | Jump to preview or relevant detail |
-| 5 | How it works | Choose a design → add wedding details and guests → share the link and track replies | Start creating |
-| 6 | Invitation/template gallery | Three to six real template previews with different visual directions; distinguish invitation from couple website if both exist | See all templates / open preview |
-| 7 | Product preview / workflow | Show an actual or clearly labeled prototype of the invitation on mobile and guest-management view on desktop | View interactive demo |
-| 8 | Vietnam-specific value | Vietnamese names/diacritics, nhà trai/nhà gái or customizable event labels, Zalo sharing, QR/link RSVP when implemented | See a Vietnam-relevant example |
-| 9 | Social proof | Verified customer quotes, real review counts, or partner marks with permission | Optional; omit the section until proof exists |
-| 10 | Pricing preview | Simple plan summary and what's included; do not hide critical limits | View pricing |
-| 11 | FAQ | Free/paid terms, how guests RSVP, privacy, editing after sending, importing guest lists, support | Expand/collapse answers |
-| 12 | Final CTA | Repeat the core promise and one primary action | Start creating / view demo |
-| 13 | Footer | Product links, pricing, help/contact, privacy, terms, copyright | Navigate to real pages |
+| Order | Section                     | What it contains                                                                                                               | Main interaction                                              |
+| ----: | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+|     1 | Header/navigation           | Logo, Tính năng, Mẫu thiệp, Cách hoạt động, Bảng giá, Hỏi đáp, Đăng nhập, primary CTA                                          | In-page anchors or real routes; mobile menu                   |
+|     2 | Hero                        | One short eyebrow, one specific H1, a two-line explanation, primary and secondary CTA, product preview                         | Start creating / view demo                                    |
+|     3 | Trust/benefit strip         | Three or four concise benefits such as “RSVP tập trung”, “Chia sẻ qua Zalo”, “Dễ xem trên điện thoại”                          | No CTA needed; use only benefits the shipped product supports |
+|     4 | Core features               | Invitation/site builder, guest list and import, RSVP tracking, co-host planning                                                | Jump to preview or relevant detail                            |
+|     5 | How it works                | Choose a design → add wedding details and guests → share the link and track replies                                            | Start creating                                                |
+|     6 | Invitation/template gallery | Three to six real template previews with different visual directions; distinguish invitation from couple website if both exist | See all templates / open preview                              |
+|     7 | Product preview / workflow  | Show an actual or clearly labeled prototype of the invitation on mobile and guest-management view on desktop                   | View interactive demo                                         |
+|     8 | Vietnam-specific value      | Vietnamese names/diacritics, nhà trai/nhà gái or customizable event labels, Zalo sharing, QR/link RSVP when implemented        | See a Vietnam-relevant example                                |
+|     9 | Social proof                | Verified customer quotes, real review counts, or partner marks with permission                                                 | Optional; omit the section until proof exists                 |
+|    10 | Pricing preview             | Simple plan summary and what's included; do not hide critical limits                                                           | View pricing                                                  |
+|    11 | FAQ                         | Free/paid terms, how guests RSVP, privacy, editing after sending, importing guest lists, support                               | Expand/collapse answers                                       |
+|    12 | Final CTA                   | Repeat the core promise and one primary action                                                                                 | Start creating / view demo                                    |
+|    13 | Footer                      | Product links, pricing, help/contact, privacy, terms, copyright                                                                | Navigate to real pages                                        |
 
 The page can launch with fewer sections. Prioritize header, hero, benefits, a product/template preview, FAQ, and footer; add social proof and pricing details only when the claims and policies are settled.
 
@@ -151,11 +151,9 @@ These are official marketing pages. Product claims above describe what those ven
 - Current visual tokens: `src/app/globals.css`
 - Scope and shipped/not-yet-implemented workflows: `README.md`
 
-
 ## Vòng đời lá độc lập
 
 Lớp lá mở đầu thuộc hero, không thuộc khung video: 10 mảnh watercolor mọc lần lượt từ gốc, sau đó trôi xuống, xoay và biến mất khi video co. Lớp quanh thiệp gồm 10 phần tử mới từ 5 asset riêng (xanh sage và cành vàng); chỉ mọc sau khi video co xong. Một timeline GSAP điều phối toàn bộ, chỉ tween transform/opacity. Mobile hiển thị bố cục cuối bằng poster. Desktop tự chạy tại URL thường theo quyết định mới của người dùng.
-
 
 ## Phân tích bản quay Joy và nhịp cập nhật
 
@@ -163,19 +161,17 @@ Lớp lá mở đầu thuộc hero, không thuộc khung video: 10 mảnh waterc
 
 Timeline ứng dụng tính từ lúc khởi tạo: video riêng 0–1.2s; liễu mọc 1.2–3.15s; giữ tới 3.5s; video co và liễu trôi xuống 3.5–5.35s, chỉ fade cuối pha; lá thiệp mọc 5.35–6.95s. Lớp mở đầu ở trước video, lớp thiệp nằm sau khung. Mốc Joy là ước lượng từ bản quay, không phải số liệu nội bộ.
 
-
 ### Điều chỉnh: mọc từng lá
+
 Thay ảnh nguyên cành bằng thân cành trống, 7 lá/hoa độc lập. Thân fade trước, lá scale nhẹ và fade lần lượt từ gốc ra ngọn; wrapper không scale. Lá quanh thiệp bắt đầu ở 4.35s, trong lúc video co 3.5–5.35s. Bản mới ưu tiên yêu cầu mọc từng lá và pha chồng lấn này thay cho lịch cũ.
 
-
 ### Gió và sự liên tục của cụm bên phải
-Cụm bên trái xoay và trôi ngang ra ngoài viewport, không rơi thẳng xuống. Ba cành bên phải giữ nguyên các phần tử thân/lá, chuyển vị trí và kích thước về ba vị trí quanh thiệp đồng thời với video. Các slot đích không hiện thêm bản sao. Lớp chuyển tiếp hạ xuống sau khung khi video co xong; các cành mới khác mọc bổ sung trong pha co.
 
+Cụm bên trái xoay và trôi ngang ra ngoài viewport, không rơi thẳng xuống. Ba cành bên phải giữ nguyên các phần tử thân/lá, chuyển vị trí và kích thước về ba vị trí quanh thiệp đồng thời với video. Các slot đích không hiện thêm bản sao. Lớp chuyển tiếp hạ xuống sau khung khi video co xong; các cành mới khác mọc bổ sung trong pha co.
 
 ## Bộ màu landing đã đồng bộ
 
 Dùng token trong globals.css thay cho các mã màu rải rác. Nền ivory `#f8f6f0`, mặt thiệp/card `#fffefa`, chữ charcoal `#302e2a`, CTA và tên cặp đôi forest `#365a4b`, nhấn sage `#526d59`, chữ phụ `#64655f`, nền icon sage nhạt `#e5ece3`, đường trang trí gold `#b49b70`. Navbar CTA và hero CTA dùng cùng màu forest ở cảnh cuối; cảnh video giữ chữ trắng và nút viền trắng để đọc rõ. Hoa lá và animation giữ nguyên.
-
 
 ## Palette gốc — ưu tiên thay cho palette xanh ở các mục trước
 

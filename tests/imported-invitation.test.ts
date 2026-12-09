@@ -48,15 +48,47 @@ test("legacy template documents remain valid and cannot accidentally contain imp
   assert.equal(studioDocumentSchema.safeParse(document).success, false);
 });
 
-const widget:ImportedWidget={id:"rsvp",pageId:"portrait",type:"RSVP",enabled:true,x:.25,y:.8,width:.5,height:.08,label:"RSVP",backgroundColor:"#cf7892",textColor:"#ffffff"};
-test("RSVP overlays round-trip independently of page order and image replacement",()=>{
-  const doc={...importedDocument(pages),widgets:[widget]};
-  const next={...doc,pages:orderPages([{...pages[1]!},{...pages[0]!,imageUrl:"/media/wedding/replaced.png"}])};
-  assert.deepEqual(studioDocumentSchema.parse(next).widgets,[widget]);
+const widget: ImportedWidget = {
+  id: "rsvp",
+  pageId: "portrait",
+  type: "RSVP",
+  enabled: true,
+  x: 0.25,
+  y: 0.8,
+  width: 0.5,
+  height: 0.08,
+  label: "RSVP",
+  backgroundColor: "#cf7892",
+  textColor: "#ffffff",
+};
+test("RSVP overlays round-trip independently of page order and image replacement", () => {
+  const doc = { ...importedDocument(pages), widgets: [widget] };
+  const next = {
+    ...doc,
+    pages: orderPages([
+      { ...pages[1]! },
+      { ...pages[0]!, imageUrl: "/media/wedding/replaced.png" },
+    ]),
+  };
+  assert.deepEqual(studioDocumentSchema.parse(next).widgets, [widget]);
 });
-test("overlays reject missing pages, duplicate identifiers and out-of-bounds rectangles",()=>{
-  for(const value of [{...widget,pageId:"missing"},{...widget,x:.9},{...widget,y:1},{...widget,width:0},{...widget,label:" "},{...widget,backgroundColor:"red"}]) {
-    assert.equal(studioDocumentSchema.safeParse({...importedDocument(pages),widgets:[value]}).success,false);
+test("overlays reject missing pages, duplicate identifiers and out-of-bounds rectangles", () => {
+  for (const value of [
+    { ...widget, pageId: "missing" },
+    { ...widget, x: 0.9 },
+    { ...widget, y: 1 },
+    { ...widget, width: 0 },
+    { ...widget, label: " " },
+    { ...widget, backgroundColor: "red" },
+  ]) {
+    assert.equal(
+      studioDocumentSchema.safeParse({ ...importedDocument(pages), widgets: [value] }).success,
+      false,
+    );
   }
-  assert.equal(studioDocumentSchema.safeParse({...importedDocument(pages),widgets:[widget,widget]}).success,false);
+  assert.equal(
+    studioDocumentSchema.safeParse({ ...importedDocument(pages), widgets: [widget, widget] })
+      .success,
+    false,
+  );
 });

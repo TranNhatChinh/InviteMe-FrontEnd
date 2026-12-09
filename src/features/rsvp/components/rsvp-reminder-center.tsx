@@ -295,7 +295,9 @@ export function RsvpReminderCenter({
       data-reception-saving={busy !== null}
       data-reception-dirty={selectedCount > 0}
     >
-      {showHeader && <PageHeader title={t("reminder.title")} description={t("reminder.description")} />}
+      {showHeader && (
+        <PageHeader title={t("reminder.title")} description={t("reminder.description")} />
+      )}
 
       {actionError && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">

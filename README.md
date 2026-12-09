@@ -30,11 +30,11 @@ The public pages can render without backend configuration. Missing API configura
 
 ## Environment
 
-| Variable                  | Purpose                                                                           |
-| ------------------------- | --------------------------------------------------------------------------------- |
+| Variable                  | Purpose                                                                                                     |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_API_URL`     | ASP.NET backend origin; local example `https://localhost:7043`. Existing values ending in `/api` also work. |
-| `NEXT_PUBLIC_SIGNALR_URL` | Full hub endpoint; local API example `https://localhost:7043/hubs/weddings`       |
-| `NEXT_PUBLIC_APP_URL`     | Frontend origin reserved for future absolute invitation links                     |
+| `NEXT_PUBLIC_SIGNALR_URL` | Full hub endpoint; local API example `https://localhost:7043/hubs/weddings`                                 |
+| `NEXT_PUBLIC_APP_URL`     | Frontend origin reserved for future absolute invitation links                                               |
 
 These are public values, never JWT signing keys, database credentials, provider keys, or secrets. `.env.local` is ignored. Use HTTPS in deployment.
 

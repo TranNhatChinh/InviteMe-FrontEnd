@@ -102,8 +102,12 @@ export function AcceptCoHostInvitation() {
     mutationFn: () => acceptCoHostInvitation(api, token),
     onSuccess: () => {
       if (preview.data) {
-        const destination = preview.data.grants.some((grant) => grant.receptionId) ? "/receptions" : "/overview";
-        setAcceptedWeddingHref("/weddings/" + encodeURIComponent(preview.data.weddingId) + destination);
+        const destination = preview.data.grants.some((grant) => grant.receptionId)
+          ? "/receptions"
+          : "/overview";
+        setAcceptedWeddingHref(
+          "/weddings/" + encodeURIComponent(preview.data.weddingId) + destination,
+        );
       }
       volatileToken = "";
       try {
@@ -128,9 +132,7 @@ export function AcceptCoHostInvitation() {
         </div>
         {acceptedWeddingHref && (
           <Button asChild>
-            <Link href={acceptedWeddingHref}>
-              {t("accept.openWedding")}
-            </Link>
+            <Link href={acceptedWeddingHref}>{t("accept.openWedding")}</Link>
           </Button>
         )}
         {!acceptedWeddingHref && (

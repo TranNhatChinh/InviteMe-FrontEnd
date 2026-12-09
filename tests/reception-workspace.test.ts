@@ -248,7 +248,14 @@ test("seating navigation, query keys, and API paths stay reception-scoped", asyn
   await getSeatingPlan(fakeApi, "wedding-a", undefined, "groom");
   await getSeatingPublication(fakeApi, "wedding-a", undefined, "groom");
   await setSeatingPublication(fakeApi, "wedding-a", true, "groom");
-  await changeSeatingPlan(fakeApi, "wedding-a", 1, { action: "DELETE_TABLE", tableId: "t1" }, undefined, "groom");
+  await changeSeatingPlan(
+    fakeApi,
+    "wedding-a",
+    1,
+    { action: "DELETE_TABLE", tableId: "t1" },
+    undefined,
+    "groom",
+  );
   await generateSeatingPreview(
     fakeApi,
     "wedding-a",

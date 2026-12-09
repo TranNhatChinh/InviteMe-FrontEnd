@@ -120,7 +120,12 @@ const COMPARISON_ROWS: {
   {
     category: "invitations",
     items: [
-      { name: "templates", free: "templatesStandard", basic: "templatesAllPremium", premium: "templatesAllPremium" },
+      {
+        name: "templates",
+        free: "templatesStandard",
+        basic: "templatesAllPremium",
+        premium: "templatesAllPremium",
+      },
       { name: "emailInvites", free: "email50", basic: "email600", premium: "email2000" },
       { name: "smsInvites", free: "none", basic: "sms100", premium: "sms500" },
       { name: "reminders", free: "none", basic: "reminders2", premium: "unlimited" },
@@ -170,11 +175,18 @@ export function PricingTable({
   const plans =
     plansQuery.data && plansQuery.data.length > 0
       ? plansQuery.data
-      : FALLBACK_PLANS.map((plan) => ({ ...plan, name: t(`pricing.fallbackName.${plan.code}`, { defaultValue: plan.name }) }));
+      : FALLBACK_PLANS.map((plan) => ({
+          ...plan,
+          name: t(`pricing.fallbackName.${plan.code}`, { defaultValue: plan.name }),
+        }));
 
   const renderCell = (value: ComparisonCell, checkClassName: string) =>
     typeof value === "boolean" ? (
-      value ? <Check className={`size-4 ${checkClassName} mx-auto`} /> : <Minus className="size-4 text-muted-foreground/40 mx-auto" />
+      value ? (
+        <Check className={`size-4 ${checkClassName} mx-auto`} />
+      ) : (
+        <Minus className="size-4 text-muted-foreground/40 mx-auto" />
+      )
     ) : (
       t(`pricing.comparison.values.${value}`, { defaultValue: value })
     );
@@ -193,12 +205,19 @@ export function PricingTable({
           gsap.fromTo(
             el.querySelectorAll(".pricing-card"),
             { opacity: 0, y: 32 },
-            { opacity: 1, y: 0, duration: 0.7, stagger: 0.15, ease: "power3.out", clearProps: "transform,translate,rotate,scale,opacity" }
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.7,
+              stagger: 0.15,
+              ease: "power3.out",
+              clearProps: "transform,translate,rotate,scale,opacity",
+            },
           );
           observer.disconnect();
         }
       },
-      { threshold: 0.1 }
+      { threshold: 0.1 },
     );
 
     observer.observe(el);
@@ -236,11 +255,18 @@ export function PricingTable({
       )}
 
       {/* Header */}
-      <div className={`${embedded ? "landing-heading" : "text-center"} max-w-3xl mx-auto mb-14 space-y-3`}>
-        <p className={`${embedded ? "landing-eyebrow" : "text-xs font-semibold uppercase tracking-[0.2em] text-primary"}`}>
+      <div
+        className={`${embedded ? "landing-heading" : "text-center"} max-w-3xl mx-auto mb-14 space-y-3`}
+      >
+        <p
+          className={`${embedded ? "landing-eyebrow" : "text-xs font-semibold uppercase tracking-[0.2em] text-primary"}`}
+        >
           {t("pricing.hero.eyebrow")}
         </p>
-        <h2 id="pricing-title" className="font-serif text-3xl sm:text-4xl md:text-5xl font-normal tracking-tight text-foreground">
+        <h2
+          id="pricing-title"
+          className="font-serif text-3xl sm:text-4xl md:text-5xl font-normal tracking-tight text-foreground"
+        >
           {t("pricing.hero.title")}
         </h2>
         <p className="text-muted-foreground text-sm sm:text-base leading-relaxed">
@@ -299,9 +325,13 @@ export function PricingTable({
                 </p>
                 <div className="mt-5 flex items-baseline gap-1">
                   <span className="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground font-serif">
-                    {plan.price === 0 ? t("pricing.card.freePrice") : formatCurrency(plan.price, "vi")}
+                    {plan.price === 0
+                      ? t("pricing.card.freePrice")
+                      : formatCurrency(plan.price, "vi")}
                   </span>
-                  <span className="text-xs text-muted-foreground font-normal">{t("pricing.card.perWedding")}</span>
+                  <span className="text-xs text-muted-foreground font-normal">
+                    {t("pricing.card.perWedding")}
+                  </span>
                 </div>
               </div>
 
@@ -310,19 +340,34 @@ export function PricingTable({
                 <li className="flex items-start gap-3 text-foreground font-medium">
                   <Check className="size-4 shrink-0 text-primary mt-0.5" />
                   <span>
-                    <Trans t={t} i18nKey="pricing.card.guestPlaces" values={{ value: plan.limits.guestPlaces ?? t("pricing.card.unlimited") }} components={{ strong: <strong /> }} />
+                    <Trans
+                      t={t}
+                      i18nKey="pricing.card.guestPlaces"
+                      values={{ value: plan.limits.guestPlaces ?? t("pricing.card.unlimited") }}
+                      components={{ strong: <strong /> }}
+                    />
                   </span>
                 </li>
                 <li className="flex items-start gap-3 text-foreground">
                   <Check className="size-4 shrink-0 text-primary mt-0.5" />
                   <span>
-                    <Trans t={t} i18nKey="pricing.card.mediaImages" values={{ value: plan.limits.mediaImages ?? t("pricing.card.unlimited") }} components={{ strong: <strong /> }} />
+                    <Trans
+                      t={t}
+                      i18nKey="pricing.card.mediaImages"
+                      values={{ value: plan.limits.mediaImages ?? t("pricing.card.unlimited") }}
+                      components={{ strong: <strong /> }}
+                    />
                   </span>
                 </li>
                 <li className="flex items-start gap-3 text-foreground">
                   <Check className="size-4 shrink-0 text-primary mt-0.5" />
                   <span>
-                    <Trans t={t} i18nKey="pricing.card.emailInvites" values={{ value: plan.limits.emailInvites ?? t("pricing.card.unlimited") }} components={{ strong: <strong /> }} />
+                    <Trans
+                      t={t}
+                      i18nKey="pricing.card.emailInvites"
+                      values={{ value: plan.limits.emailInvites ?? t("pricing.card.unlimited") }}
+                      components={{ strong: <strong /> }}
+                    />
                   </span>
                 </li>
 
@@ -330,7 +375,12 @@ export function PricingTable({
                   <li className="flex items-start gap-3 text-foreground">
                     <Check className="size-4 shrink-0 text-primary mt-0.5" />
                     <span>
-                      <Trans t={t} i18nKey="pricing.card.smsInvites" values={{ value: plan.limits.smsInvites }} components={{ strong: <strong /> }} />
+                      <Trans
+                        t={t}
+                        i18nKey="pricing.card.smsInvites"
+                        values={{ value: plan.limits.smsInvites }}
+                        components={{ strong: <strong /> }}
+                      />
                     </span>
                   </li>
                 ) : (
@@ -344,7 +394,12 @@ export function PricingTable({
                   <li className="flex items-start gap-3 text-foreground">
                     <Check className="size-4 shrink-0 text-primary mt-0.5" />
                     <span>
-                      <Trans t={t} i18nKey="pricing.card.coHosts" values={{ value: plan.limits.coHosts }} components={{ strong: <strong /> }} />
+                      <Trans
+                        t={t}
+                        i18nKey="pricing.card.coHosts"
+                        values={{ value: plan.limits.coHosts }}
+                        components={{ strong: <strong /> }}
+                      />
                     </span>
                   </li>
                 ) : (
@@ -366,7 +421,9 @@ export function PricingTable({
                   </span>
                 </li>
 
-                <li className={`flex items-start gap-3 ${plan.limits.checkin ? "text-foreground" : "text-muted-foreground/60 line-through"}`}>
+                <li
+                  className={`flex items-start gap-3 ${plan.limits.checkin ? "text-foreground" : "text-muted-foreground/60 line-through"}`}
+                >
                   {plan.limits.checkin ? (
                     <Check className="size-4 shrink-0 text-primary mt-0.5" />
                   ) : (
@@ -375,7 +432,9 @@ export function PricingTable({
                   <span>{t("pricing.card.checkin")}</span>
                 </li>
 
-                <li className={`flex items-start gap-3 ${plan.limits.giftQr ? "text-foreground" : "text-muted-foreground/60 line-through"}`}>
+                <li
+                  className={`flex items-start gap-3 ${plan.limits.giftQr ? "text-foreground" : "text-muted-foreground/60 line-through"}`}
+                >
                   {plan.limits.giftQr ? (
                     <Check className="size-4 shrink-0 text-primary mt-0.5" />
                   ) : (
@@ -384,7 +443,9 @@ export function PricingTable({
                   <span>{t("pricing.card.giftQr")}</span>
                 </li>
 
-                <li className={`flex items-start gap-3 ${plan.limits.customSlug ? "text-foreground" : "text-muted-foreground/60 line-through"}`}>
+                <li
+                  className={`flex items-start gap-3 ${plan.limits.customSlug ? "text-foreground" : "text-muted-foreground/60 line-through"}`}
+                >
                   {plan.limits.customSlug ? (
                     <Check className="size-4 shrink-0 text-primary mt-0.5" />
                   ) : (
@@ -411,8 +472,16 @@ export function PricingTable({
               {/* Nút hành động */}
               <div className="pt-2">
                 {plan.code === "FREE" ? (
-                  <Button asChild variant="outline" className="w-full rounded-full py-5 text-sm font-medium">
-                    <Link href={startHref}>{startHref === "/register" ? t("pricing.card.startFree") : t("pricing.card.goToWorkspace")}</Link>
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="w-full rounded-full py-5 text-sm font-medium"
+                  >
+                    <Link href={startHref}>
+                      {startHref === "/register"
+                        ? t("pricing.card.startFree")
+                        : t("pricing.card.goToWorkspace")}
+                    </Link>
                   </Button>
                 ) : (
                   <Button
@@ -440,10 +509,10 @@ export function PricingTable({
       <div className="rounded-3xl border border-border bg-card p-6 sm:p-10 mb-12 shadow-sm">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-border pb-6">
           <div>
-            <h3 className="font-serif text-2xl font-normal text-foreground">{t("pricing.comparison.title")}</h3>
-            <p className="text-sm text-muted-foreground mt-1">
-              {t("pricing.comparison.subtitle")}
-            </p>
+            <h3 className="font-serif text-2xl font-normal text-foreground">
+              {t("pricing.comparison.title")}
+            </h3>
+            <p className="text-sm text-muted-foreground mt-1">{t("pricing.comparison.subtitle")}</p>
           </div>
           <Button
             variant="outline"
@@ -451,7 +520,9 @@ export function PricingTable({
             onClick={() => setShowComparison(!showComparison)}
             className="rounded-full gap-2 text-xs"
           >
-            <span>{showComparison ? t("pricing.comparison.collapse") : t("pricing.comparison.expand")}</span>
+            <span>
+              {showComparison ? t("pricing.comparison.collapse") : t("pricing.comparison.expand")}
+            </span>
             {showComparison ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
           </Button>
         </div>
@@ -461,23 +532,39 @@ export function PricingTable({
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-foreground">
-                  <th className="py-3 px-4 font-semibold w-2/5">{t("pricing.comparison.feature")}</th>
-                  <th className="py-3 px-4 font-semibold text-center w-1/5">{t("pricing.fallbackName.FREE")}</th>
-                  <th className="py-3 px-4 font-semibold text-center w-1/5 text-primary">{t("pricing.fallbackName.BASIC")}</th>
-                  <th className="py-3 px-4 font-semibold text-center w-1/5 text-amber-600">{t("pricing.fallbackName.PREMIUM")}</th>
+                  <th className="py-3 px-4 font-semibold w-2/5">
+                    {t("pricing.comparison.feature")}
+                  </th>
+                  <th className="py-3 px-4 font-semibold text-center w-1/5">
+                    {t("pricing.fallbackName.FREE")}
+                  </th>
+                  <th className="py-3 px-4 font-semibold text-center w-1/5 text-primary">
+                    {t("pricing.fallbackName.BASIC")}
+                  </th>
+                  <th className="py-3 px-4 font-semibold text-center w-1/5 text-amber-600">
+                    {t("pricing.fallbackName.PREMIUM")}
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {COMPARISON_ROWS.map((section) => (
                   <Fragment key={section.category}>
                     <tr>
-                      <td colSpan={4} className="bg-muted/40 font-semibold px-4 py-2.5 text-xs uppercase tracking-wider text-muted-foreground">
+                      <td
+                        colSpan={4}
+                        className="bg-muted/40 font-semibold px-4 py-2.5 text-xs uppercase tracking-wider text-muted-foreground"
+                      >
                         {t(`pricing.comparison.categories.${section.category}`)}
                       </td>
                     </tr>
                     {section.items.map((row, rowIdx) => (
-                      <tr key={rowIdx} className="border-b border-border/50 hover:bg-muted/20 transition-colors">
-                        <td className="py-3 px-4 text-foreground font-medium">{t(`pricing.comparison.rows.${row.name}`)}</td>
+                      <tr
+                        key={rowIdx}
+                        className="border-b border-border/50 hover:bg-muted/20 transition-colors"
+                      >
+                        <td className="py-3 px-4 text-foreground font-medium">
+                          {t(`pricing.comparison.rows.${row.name}`)}
+                        </td>
                         <td className="py-3 px-4 text-center text-muted-foreground">
                           {renderCell(row.free, "text-emerald-600")}
                         </td>
@@ -518,7 +605,11 @@ export function PricingTable({
                       className="flex w-full items-center justify-between gap-4 text-left font-medium text-foreground"
                     >
                       <span className="font-serif text-base">{t(`pricing.faq.${faqKey}.q`)}</span>
-                      {isOpen ? <ChevronUp className="size-4 shrink-0 text-muted-foreground" /> : <ChevronDown className="size-4 shrink-0 text-muted-foreground" />}
+                      {isOpen ? (
+                        <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
+                      ) : (
+                        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                      )}
                     </button>
                     {isOpen && (
                       <p className="mt-3 text-sm text-muted-foreground leading-relaxed animate-in fade-in duration-200">
@@ -568,7 +659,10 @@ export function PricingTable({
   }
 
   return (
-    <div ref={rootRef} className="pricing-page min-h-screen py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+    <div
+      ref={rootRef}
+      className="pricing-page min-h-screen py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto"
+    >
       {content}
     </div>
   );

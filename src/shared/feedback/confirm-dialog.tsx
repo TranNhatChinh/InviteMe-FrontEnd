@@ -46,7 +46,10 @@ export function ConfirmDialog({
             <AlertDialog.Cancel className={buttonVariants({ variant: "outline" })}>
               {cancelLabel ?? t("cancelAction")}
             </AlertDialog.Cancel>
-            <AlertDialog.Action className={cn(buttonVariants(), confirmClassName)} onClick={onConfirm}>
+            <AlertDialog.Action
+              className={cn(buttonVariants(), confirmClassName)}
+              onClick={onConfirm}
+            >
               {confirmLabel ?? t("confirmAction")}
             </AlertDialog.Action>
           </div>

@@ -10,10 +10,12 @@ export const SMS_TEMPLATE_FIELDS = [
 
 export type SmsTemplateField = (typeof SMS_TEMPLATE_FIELDS)[number];
 export type SmsTemplateToken = SmsTemplateField | "RsvpButton";
-export type SmsTemplatePart = { type: "text"; value: string } | { type: "token"; name: SmsTemplateToken; label?: string };
+export type SmsTemplatePart =
+  { type: "text"; value: string } | { type: "token"; name: SmsTemplateToken; label?: string };
 export type SmsTemplateValues = Partial<Record<SmsTemplateField, string | null>>;
 
-const TOKEN_REGEX = /\{\{(GuestName|CoupleNames|WeddingTitle|ReceptionName|EventDateTime|VenueName|VenueAddress|RsvpButton)(?::([^{}\r\n]{1,40}))?\}\}/g;
+const TOKEN_REGEX =
+  /\{\{(GuestName|CoupleNames|WeddingTitle|ReceptionName|EventDateTime|VenueName|VenueAddress|RsvpButton)(?::([^{}\r\n]{1,40}))?\}\}/g;
 const INVALID_SMS_COPY = /https?:\/\/|<[^>]*>|\bQR\b|mã QR/i;
 
 export function hasSmsTemplateTokens(value: string): boolean {
@@ -28,10 +30,15 @@ export function parseSmsTemplate(value: string): SmsTemplatePart[] {
   for (const match of value.matchAll(TOKEN_REGEX)) {
     const index = match.index ?? 0;
     if (index > cursor) parts.push({ type: "text", value: value.slice(cursor, index) });
-    parts.push({ type: "token", name: match[1] as SmsTemplateToken, ...(match[2] ? { label: match[2].trim() } : {}) });
+    parts.push({
+      type: "token",
+      name: match[1] as SmsTemplateToken,
+      ...(match[2] ? { label: match[2].trim() } : {}),
+    });
     cursor = index + match[0].length;
   }
-  if (cursor < value.length || parts.length === 0) parts.push({ type: "text", value: value.slice(cursor) });
+  if (cursor < value.length || parts.length === 0)
+    parts.push({ type: "text", value: value.slice(cursor) });
   return parts;
 }
 
@@ -55,7 +62,9 @@ export function smsTemplatePartsFromValue(value: string): SmsTemplatePart[] {
 }
 
 export function createSmsToken(name: SmsTemplateToken, buttonLabel: string): string {
-  return name === "RsvpButton" ? `{{RsvpButton:${buttonLabel.trim().slice(0, 40)}}}` : `{{${name}}}`;
+  return name === "RsvpButton"
+    ? `{{RsvpButton:${buttonLabel.trim().slice(0, 40)}}}`
+    : `{{${name}}}`;
 }
 
 export function toPersonalizedSmsTemplate(value: string, buttonLabel: string): string {

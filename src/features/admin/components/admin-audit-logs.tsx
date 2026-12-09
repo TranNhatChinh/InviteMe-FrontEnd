@@ -76,10 +76,7 @@ export function AdminAuditLogs() {
   return (
     <div className="space-y-6">
       <PageHeader title={t("platformAuditTitle")} description={t("platformAuditDescription")} />
-      <form
-        onSubmit={apply}
-        className="space-y-3 rounded-2xl border bg-card p-4"
-      >
+      <form onSubmit={apply} className="space-y-3 rounded-2xl border bg-card p-4">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <label className="grid gap-1 text-sm">
             {t("from")}
@@ -181,7 +178,9 @@ export function AdminAuditLogs() {
                         <p className="mt-1 text-sm text-muted-foreground">
                           {actor}
                           {channelLabel ? ` · ${channelLabel}` : null}
-                          {log.weddingTitle ? ` · ${t("weddingLabel", { title: log.weddingTitle })}` : null}
+                          {log.weddingTitle
+                            ? ` · ${t("weddingLabel", { title: log.weddingTitle })}`
+                            : null}
                         </p>
                       </div>
                       <time className="text-sm text-muted-foreground" dateTime={log.createdAt}>

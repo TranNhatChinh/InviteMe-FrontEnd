@@ -286,7 +286,15 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
             })),
         }))
         .filter((group) => group.items.length > 0 || group.content),
-    [access?.receptionIds, available, plan.data, plan.isError, weddingPath, weddingId, selectedReceptionId],
+    [
+      access?.receptionIds,
+      available,
+      plan.data,
+      plan.isError,
+      weddingPath,
+      weddingId,
+      selectedReceptionId,
+    ],
   );
   const status = wedding.data
     ? statusPresentation(website.data?.status ?? wedding.data.status, website.data !== undefined, t)

@@ -204,7 +204,8 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
     .map((row) => ({ id: row.id, label: t(`receptionTypes.${row.type}`) }));
   const receptionNames = new Map(receptionOptions.map((row) => [row.id, row.label]));
   const receptionBackendMismatch = receptionOptions.length > 0 && !access?.supportsReceptionGrants;
-  const receptionCatalogReady = !env.multiReception || (receptionsQuery.isSuccess && !receptionBackendMismatch);
+  const receptionCatalogReady =
+    !env.multiReception || (receptionsQuery.isSuccess && !receptionBackendMismatch);
   const groupNames = new Map(groups.data.map((group) => [group.id, group.name]));
   const activeMembers = members.data.filter((member) => member.status === "ACTIVE");
   const openInvitations = invitations.data.filter((invitation) =>
@@ -273,7 +274,9 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
         </p>
       )}
       {receptionBackendMismatch && (
-        <p role="status" className="text-sm text-muted-foreground">{t("receptionBackendMismatch")}</p>
+        <p role="status" className="text-sm text-muted-foreground">
+          {t("receptionBackendMismatch")}
+        </p>
       )}
       {coHostGate?.locked && (
         <FeatureLimitNotice

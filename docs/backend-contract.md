@@ -4,12 +4,12 @@ These contracts are **proposals**, not claims about an existing backend. Align t
 
 ## Auth
 
-| Endpoint under API base     | Request                                                               | Success                                                |
-| --------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------ |
-| `POST /auth/login`          | `{ email, password }`; credentials included to accept optional cookie | `{ accessToken: string, expiresIn: number }` (seconds) |
-| `POST /auth/refresh`        | Credentials included, no body                                         | Same token response; rotate refresh cookie             |
-| `POST /auth/logout`         | Credentials included, no body                                         | 204; revoke refresh session and expire cookie          |
-| `GET /auth/me`              | Bearer JWT                                                            | `{ id, displayName, email, role: "USER" \| "ADMIN" }`  |
+| Endpoint under API base     | Request                                                               | Success                                                                                              |
+| --------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `POST /auth/login`          | `{ email, password }`; credentials included to accept optional cookie | `{ accessToken: string, expiresIn: number }` (seconds)                                               |
+| `POST /auth/refresh`        | Credentials included, no body                                         | Same token response; rotate refresh cookie                                                           |
+| `POST /auth/logout`         | Credentials included, no body                                         | 204; revoke refresh session and expire cookie                                                        |
+| `GET /auth/me`              | Bearer JWT                                                            | `{ id, displayName, email, role: "USER" \| "ADMIN" }`                                                |
 | `GET /weddings/{id}/access` | Bearer JWT                                                            | `{ weddingId, isOwner, permissions, scopes: [{ permission, weddingWide, groups: [{ id, name }] }] }` |
 
 An active Co-host receives `WEDDING_VIEW` for the wedding workspace and realtime channel. This does not grant guest, RSVP, or seating data access. Those permissions remain separately scoped; `CHECKIN_MANAGE` is wedding-wide. Group-scoped seating edits are assigned to a guest group, and only wedding-wide `SEATING_EDIT` can publish or unpublish the seating plan.

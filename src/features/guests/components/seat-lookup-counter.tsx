@@ -829,7 +829,11 @@ export function SeatLookupCounter({
       className={styles.counter}
       data-reception-saving={checkInPending || walkInPending || voidPending}
       data-reception-dirty={Boolean(
-        selectedIds.length || walkInName.trim() || walkInNames.trim() || voidReason.trim() || capacityAttempt
+        selectedIds.length ||
+        walkInName.trim() ||
+        walkInNames.trim() ||
+        voidReason.trim() ||
+        capacityAttempt,
       )}
     >
       <header className={styles.pageHeader}>

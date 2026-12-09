@@ -89,9 +89,14 @@ export function CheckInOverview({
 
   return (
     <section className="space-y-6">
-      {showHeader && <PageHeader title={t("checkIn.title")} description={t("checkIn.description")} />}
+      {showHeader && (
+        <PageHeader title={t("checkIn.title")} description={t("checkIn.description")} />
+      )}
       {exportError && (
-        <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
           {exportError}
         </p>
       )}

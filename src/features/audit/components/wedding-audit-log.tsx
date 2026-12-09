@@ -19,7 +19,9 @@ function metadataText(metadata: unknown, key: string): string | undefined {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
 
   const record = metadata as Record<string, unknown>;
-  const value = Object.entries(record).find(([name]) => name.toLowerCase() === key.toLowerCase())?.[1];
+  const value = Object.entries(record).find(
+    ([name]) => name.toLowerCase() === key.toLowerCase(),
+  )?.[1];
   return typeof value === "string" || typeof value === "number" ? String(value) : undefined;
 }
 
@@ -72,10 +74,7 @@ export function WeddingAuditLog({ weddingId }: { weddingId: string }) {
 
   return (
     <section className="space-y-6">
-      <PageHeader
-        title={t("title")}
-        description={t("description")}
-      />
+      <PageHeader title={t("title")} description={t("description")} />
       <form
         onSubmit={apply}
         className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 xl:grid-cols-5"

@@ -39,11 +39,18 @@ export function StoryTemplateDevicePreview({
     if (!frame) return;
 
     const handleLoad = () => {
-      setPortalTarget(frame.contentDocument?.getElementById("inviteme-template-preview-root") ?? null);
+      setPortalTarget(
+        frame.contentDocument?.getElementById("inviteme-template-preview-root") ?? null,
+      );
     };
 
-    const stylesheetMarkup = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'))
-      .map((stylesheet) => `<link rel="stylesheet" href="${stylesheet.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">`)
+    const stylesheetMarkup = Array.from(
+      document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'),
+    )
+      .map(
+        (stylesheet) =>
+          `<link rel="stylesheet" href="${stylesheet.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">`,
+      )
       .join("");
     const inlineStyleMarkup = Array.from(document.querySelectorAll<HTMLStyleElement>("style"))
       .map((style) => style.outerHTML)
@@ -60,16 +67,21 @@ export function StoryTemplateDevicePreview({
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const measure = () => setStageSize({ width: stage.clientWidth - 32, height: stage.clientHeight - 32 });
+    const measure = () =>
+      setStageSize({ width: stage.clientWidth - 32, height: stage.clientHeight - 32 });
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(stage);
     return () => observer.disconnect();
   }, [height, viewport]);
 
-  const scale = stageSize.width > 0 && stageSize.height > 0
-    ? Math.max(0.2, Math.min(1, stageSize.width / dimensions.width, stageSize.height / dimensions.height))
-    : 1;
+  const scale =
+    stageSize.width > 0 && stageSize.height > 0
+      ? Math.max(
+          0.2,
+          Math.min(1, stageSize.width / dimensions.width, stageSize.height / dimensions.height),
+        )
+      : 1;
   const screenWidth = dimensions.width * scale;
   const screenHeight = dimensions.height * scale;
 
@@ -97,16 +109,22 @@ export function StoryTemplateDevicePreview({
         >
           <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[inherit] bg-background">
             <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-white px-3 text-[11px] text-muted-foreground">
-              {viewport === "desktop" && <span className="flex shrink-0 gap-1.5" aria-hidden="true">
-                <span className="size-2.5 rounded-full bg-[#e7aaa9]" />
-                <span className="size-2.5 rounded-full bg-[#e9d8b6]" />
-                <span className="size-2.5 rounded-full bg-[#bdd0bb]" />
-              </span>}
-              {viewport !== "desktop" && <span className="h-1 w-10 shrink-0 rounded-full bg-[#ddd5d3]" aria-hidden="true" />}
+              {viewport === "desktop" && (
+                <span className="flex shrink-0 gap-1.5" aria-hidden="true">
+                  <span className="size-2.5 rounded-full bg-[#e7aaa9]" />
+                  <span className="size-2.5 rounded-full bg-[#e9d8b6]" />
+                  <span className="size-2.5 rounded-full bg-[#bdd0bb]" />
+                </span>
+              )}
+              {viewport !== "desktop" && (
+                <span className="h-1 w-10 shrink-0 rounded-full bg-[#ddd5d3]" aria-hidden="true" />
+              )}
               <div className="min-w-0 flex-1 truncate rounded-full border border-border bg-[#faf8f7] px-3 py-1 text-center">
                 {url}
               </div>
-              <span className="shrink-0 font-mono text-[10px]">{dimensions.width} × {dimensions.height}</span>
+              <span className="shrink-0 font-mono text-[10px]">
+                {dimensions.width} × {dimensions.height}
+              </span>
             </div>
             <div
               className="min-h-0 flex-1 overflow-auto overscroll-contain bg-background"
@@ -119,9 +137,13 @@ export function StoryTemplateDevicePreview({
                 className="block size-full border-0 bg-white"
                 style={{ width: dimensions.width, height: dimensions.height - 40 }}
               />
-              {portalTarget && (websiteDocument
-                ? createPortal(<StoryBuilderV4Renderer document={websiteDocument} />, portalTarget)
-                : fallback && createPortal(fallback, portalTarget))}
+              {portalTarget &&
+                (websiteDocument
+                  ? createPortal(
+                      <StoryBuilderV4Renderer document={websiteDocument} />,
+                      portalTarget,
+                    )
+                  : fallback && createPortal(fallback, portalTarget))}
             </div>
           </div>
         </div>

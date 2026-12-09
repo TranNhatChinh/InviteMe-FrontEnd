@@ -44,7 +44,7 @@ export function GuestRsvp({ token, embedded = false }: { token: string; embedded
 
   const recipientDisplay = hub
     ? `${hub.honorific ? `${hub.honorific} ` : ""}${hub.recipientName}`.trim()
-    : fallbackRsvp?.recipientName ?? "";
+    : (fallbackRsvp?.recipientName ?? "");
 
   if (loading) {
     return (

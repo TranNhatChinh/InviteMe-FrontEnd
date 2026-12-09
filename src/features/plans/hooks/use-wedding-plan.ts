@@ -44,13 +44,13 @@ export function planEntitlementState(
     entitlement === "customSlug" ||
     entitlement === "publicSeatLookup"
   ) {
-    return plan.limits[entitlement]
-      ? { locked: false }
-      : { locked: true, reason: "not-included" };
+    return plan.limits[entitlement] ? { locked: false } : { locked: true, reason: "not-included" };
   }
 
   if (entitlement === "premiumTemplates") {
-    return plan.limits.premiumTemplates ? { locked: false } : { locked: true, reason: "not-included" };
+    return plan.limits.premiumTemplates
+      ? { locked: false }
+      : { locked: true, reason: "not-included" };
   }
 
   const limit = plan.limits[entitlement];
