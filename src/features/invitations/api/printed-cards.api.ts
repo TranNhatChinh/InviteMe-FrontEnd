@@ -8,6 +8,11 @@ import {
   type SetInvitationHandDeliveryInput,
 } from "@/shared/api/invitation-hand-delivery";
 import { groupKind } from "@/shared/lib/planning-groups";
+import {
+  printedStudioDocumentSchema,
+  printedWordingPresetSchema,
+  resolvePrintedStudioDocumentMedia,
+} from "../utils/printed-studio-document";
 
 export {
   invitationHandDeliveryResultSchema,
@@ -34,6 +39,33 @@ export const exportPrintedCardsInputSchema = z.object({
 
 export type ExportPrintedCardsInput = z.infer<typeof exportPrintedCardsInputSchema>;
 
+export const printedInvitationDesignPreviewSchema = z.object({
+  weddingId: z.string(),
+  receptionId: z.string(),
+  published: z.boolean(),
+  document: printedStudioDocumentSchema
+    .nullish()
+    .transform((doc) => (doc ? resolvePrintedStudioDocumentMedia(doc) : null)),
+  wordingPresets: z.array(printedWordingPresetSchema).optional().default([]),
+});
+
+export type PrintedInvitationDesignPreview = z.infer<typeof printedInvitationDesignPreviewSchema>;
+
+export function getPrintedInvitationDesignPreview(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  signal?: AbortSignal,
+) {
+  return api.request(
+    `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/invitations/print-cards/design-preview`,
+    {
+      ...(signal ? { signal } : {}),
+      schema: printedInvitationDesignPreviewSchema,
+    },
+  );
+}
+
 export const printedInvitationCardSchema = z.object({
   guestId: z.string(),
   honorific: z.string().nullable(),
@@ -44,6 +76,8 @@ export const printedInvitationCardSchema = z.object({
   handDeliveredAt: z.string().nullable(),
   invitationUrl: z.string(),
   qrSvg: z.string(),
+  wordingContent: z.string().optional().default(""),
+  recipientLabel: z.string().optional().default(""),
 });
 
 export type PrintedInvitationCard = z.infer<typeof printedInvitationCardSchema>;
@@ -58,6 +92,9 @@ export const printedInvitationCardBatchSchema = z.object({
   timezone: z.string(),
   venueName: z.string().nullable(),
   venueAddress: z.string().nullable(),
+  document: printedStudioDocumentSchema
+    .nullish()
+    .transform((doc) => (doc ? resolvePrintedStudioDocumentMedia(doc) : null)),
   cards: z.array(printedInvitationCardSchema),
 });
 
