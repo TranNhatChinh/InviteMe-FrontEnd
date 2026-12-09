@@ -10,7 +10,9 @@ import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
 import { ApiError } from "@/core/api/api-error";
+import { isDemoGiftMessage } from "@/shared/api/demo-workflows.api";
 import { BankHubLinkDialog } from "./bank-hub-link-dialog";
+import { DemoGiftPanel } from "./demo-gift-panel";
 import {
   addGiftAccount,
   confirmGift,
@@ -580,6 +582,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
       {/* TAB 1: TỔNG QUAN */}
       {activeTab === "overview" && (
         <div className="space-y-6">
+          <DemoGiftPanel weddingId={weddingId} />
           {summary.isError && (
             <p role="alert" className="text-sm text-destructive">
               {t("loadSummaryFailed")}
@@ -667,7 +670,11 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                             <span className="ml-1 text-amber-700">{t("mismatch")}</span>
                           )}
                         </td>
-                        <td className="max-w-56 truncate px-3 py-3">{gift.message || "—"}</td>
+                        <td className="max-w-56 truncate px-3 py-3">
+                          {isDemoGiftMessage(gift.message)
+                            ? t("demoGifts.demoTag")
+                            : gift.message || "—"}
+                        </td>
                         <td className="px-3 py-3">
                           {formatDate(gift.paidAt || gift.createdAt, language, {
                             dateStyle: "medium",
@@ -821,7 +828,11 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                           <span className="ml-1 text-amber-700">{t("mismatch")}</span>
                         )}
                       </td>
-                      <td className="max-w-56 truncate px-3 py-3">{gift.message || "—"}</td>
+                      <td className="max-w-56 truncate px-3 py-3">
+                        {isDemoGiftMessage(gift.message)
+                          ? t("demoGifts.demoTag")
+                          : gift.message || "—"}
+                      </td>
                       <td className="px-3 py-3">
                         {formatDate(gift.paidAt || gift.createdAt, language, {
                           dateStyle: "medium",

@@ -93,6 +93,8 @@
     "RSVP_POLICY_CHANGED": "Đã cập nhật cài đặt RSVP của tiệc",
     "RSVP_EXTRA_PLACES_ALLOCATED": "Đã bổ sung suất tham dự",
     "DEMO_RSVP_RESET": "Đã xóa dữ liệu demo RSVP",
+    "DEMO_GIFTS_RESET": "Đã xóa dữ liệu demo tiền mừng",
+    "DEMO_CHECKIN_RESET": "Đã xóa dữ liệu demo check-in",
     "SEAT_NEEDS_ATTENTION": "Chỗ ngồi cần được kiểm tra lại",
     "STORY_WISH_DELETED": "Đã xóa lời chúc",
     "STORY_WISH_COMMENT_DELETED": "Đã xóa bình luận lời chúc",

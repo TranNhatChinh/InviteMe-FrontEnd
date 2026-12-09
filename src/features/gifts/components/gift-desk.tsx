@@ -13,6 +13,7 @@ import { Input } from "@/shared/ui/input";
 import { cn } from "@/shared/lib/utils";
 import { useLocale } from "@/i18n/language-context";
 import { formatCurrency, formatDate, formatNumber } from "@/i18n/format";
+import { isDemoGiftMessage } from "@/shared/api/demo-workflows.api";
 import {
   cancelGift,
   getReceptionGifts,
@@ -22,6 +23,7 @@ import {
   type ReceptionGift,
   type RecordGiftInput,
 } from "../api/gifts.api";
+import { DemoGiftPanel } from "./demo-gift-panel";
 
 type Method = "CASH" | "ITEM" | "TRANSFER";
 type Giver = { guestId: string; name: string } | null;
@@ -194,9 +196,11 @@ export function GiftDesk({
     <div
       className="space-y-6"
       data-reception-saving={record.isPending || cancel.isPending}
-      data-reception-dirty={Boolean(giver || giverName.trim() || amount || itemName.trim() || itemValue || proof)}
+      data-reception-dirty={Boolean(
+        giver || giverName.trim() || amount || itemName.trim() || itemValue || proof,
+      )}
     >
-      {showHeader && (
+      {showHeader ? (
         <PageHeader
           title={t("title")}
           description={
@@ -208,7 +212,12 @@ export function GiftDesk({
                 })
               : t("description")
           }
+          action={<DemoGiftPanel weddingId={weddingId} receptionId={receptionId} compact />}
         />
+      ) : (
+        <div className="flex justify-end empty:hidden">
+          <DemoGiftPanel weddingId={weddingId} receptionId={receptionId} compact />
+        </div>
       )}
 
       {notice && (
@@ -476,6 +485,7 @@ function DeskRow({
   onCancel: () => void;
 }) {
   const { t } = useTranslation("gifts", { keyPrefix: "desk" });
+  const { t: tGifts } = useTranslation("gifts");
   const { language } = useLocale();
   const amount = gift.amountReceived ?? gift.amountExpected;
   const cancelled = gift.status === "CANCELLED";
@@ -483,6 +493,9 @@ function DeskRow({
     gift.method === "ITEM"
       ? `${gift.itemName ?? t("methods.ITEM")}${gift.itemQuantity && gift.itemQuantity > 1 ? ` × ${gift.itemQuantity}` : ""}`
       : t(`methods.${gift.method}`, { defaultValue: gift.method });
+  const note = isDemoGiftMessage(gift.message)
+    ? tGifts("demoGifts.demoTag")
+    : gift.message?.trim() || null;
   return (
     <li className={cn("flex items-start gap-4 px-4 py-3", cancelled && "text-muted-foreground")}>
       <div className="min-w-0 flex-1">
@@ -495,6 +508,7 @@ function DeskRow({
             day: "2-digit",
             month: "2-digit",
           })}
+          {note ? ` · ${note}` : ""}
         </p>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">

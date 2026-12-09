@@ -1,10 +1,9 @@
 {
   "demoRsvp": {
     "title": "Run RSVP demo",
-    "description": "Generate responses for unanswered invitations (approximately 95% attending and 5% declined or maybe) while keeping existing real responses untouched. Gift records are simulated; no money is transferred.",
-    "settings": "Demo and gift settings",
+    "description": "Generate responses for unanswered invitations (approximately 95% attending and 5% declined or maybe) while keeping existing real responses untouched.",
+    "settings": "RSVP demo settings",
     "delay": "Processing interval per guest (seconds; 0 is fastest)",
-    "recordGifts": "Record simulated cash gifts for ~60% of demo invitations",
     "start": "Run demo",
     "rerun": "Rerun / fill new guests",
     "running": "Demo running…",
@@ -16,7 +15,6 @@
     "duration": "Processing time: {{seconds}} seconds.",
     "declined": "Target: {{count}} declined, {{maybe}} maybe invitations.",
     "skipped": "Preserved {{count}} invitations that already responded or are locked.",
-    "giftsRecorded": "Recorded {{succeeded}}/{{target}} simulated gift entries.",
     "loadError": "Unable to load demo progress. Check your connection and try again.",
     "retry": "Retry",
     "status": {
@@ -26,26 +24,54 @@
       "COMPLETED_WITH_ERRORS": "Finished with items to review",
       "FAILED": "Not completed"
     },
-    "groups": {
-      "FAMILY": "Family",
-      "RELATIVES": "Relatives",
-      "FRIENDS": "Friends",
-      "COLLEAGUES": "Colleagues",
-      "PARTNERS": "Partners",
-      "NEIGHBORS": "Neighbors",
-      "VIP": "VIP",
-      "OTHER": "Other"
-    },
     "errors": {
       "guests": "Import guests successfully and ensure guests have invitation links first.",
       "closed": "The reception RSVP window is not open yet, has expired, or is locked. Open RSVP for this reception first before running the demo.",
       "realResponse": "There are non-demo responses. Use a separate demo reception to protect real data.",
-      "realGift": "There are non-demo gift records. Use a separate demo reception or disable gift recording.",
       "running": "Another demo is running for this wedding. Wait and check progress again.",
       "changed": "The guest list or responses changed. Review them before continuing.",
-      "input": "Use an interval of 0–60 seconds (for example 0.02) and amounts of 10,000–100,000,000 VND.",
-      "amountChanged": "A demo gift already exists with a different amount. Use the original settings or a new demo reception.",
+      "input": "Use an interval of 0–60 seconds (for example 0.02).",
       "generic": "The demo did not finish. Saved records are retained; check prerequisites and resume."
+    }
+  },
+  "demoCheckIn": {
+    "title": "Run check-in demo",
+    "description": "Simulate guest arrivals for this reception following its check-in policy while keeping existing real check-ins untouched.",
+    "settings": "Check-in demo settings",
+    "delay": "Processing interval per guest (seconds; 0 is fastest)",
+    "arrivalRate": "Simulated arrival rate (%)",
+    "start": "Run check-in demo",
+    "rerun": "Rerun / fill new guests",
+    "running": "Check-in demo running…",
+    "reset": "Reset demo data",
+    "resetting": "Resetting demo data…",
+    "resetDone": "Cleared demo check-in data for this reception. Real check-in records were preserved.",
+    "background": "Runs on the server; you can leave this page and return to check progress.",
+    "progress": "Processed {{processed}}/{{total}} invitations · {{failed}} errors",
+    "checkedInPlaces": "Recorded {{count}} simulated guest arrival places.",
+    "skipped": "Preserved {{count}} invitations that already had check-in records.",
+    "duration": "Processing time: {{seconds}} seconds.",
+    "openRsvpPage": "Open reception RSVP page",
+    "loadError": "Unable to load check-in demo progress. Check your connection and try again.",
+    "retry": "Retry",
+    "status": {
+      "QUEUED": "Queued",
+      "RUNNING": "Processing",
+      "COMPLETED": "Completed",
+      "COMPLETED_WITH_ERRORS": "Finished with items to review",
+      "FAILED": "Not completed"
+    },
+    "errors": {
+      "guests": "Import guests with allocated places into this reception before running the check-in demo.",
+      "requiresRsvp": "This reception requires confirmed RSVPs before check-in, and no guests have confirmed attendance yet. Run the RSVP demo first or update the check-in policy.",
+      "noEligibleGuests": "No eligible non-declined guests are available for the check-in demo.",
+      "capacityExceeded": "This reception has reached its venue capacity, so additional unconfirmed guests cannot be checked in.",
+      "planLocked": "Your current wedding plan does not include the guest check-in feature.",
+      "running": "Another check-in demo is running for this reception. Wait and check progress again.",
+      "receptionInvalid": "The selected reception is no longer active. Reload and choose an active reception.",
+      "changed": "The guest list or reception state changed. Review it before continuing.",
+      "input": "Use an interval of 0–60 seconds and an arrival rate between 10% and 100%.",
+      "generic": "The check-in demo did not finish. Saved records are retained; check prerequisites and resume."
     }
   },
   "loadingList": "Loading guest list…",
