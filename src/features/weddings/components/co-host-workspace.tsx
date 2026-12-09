@@ -179,9 +179,7 @@ export function CoHostWeddingWorkspace({
                 <Flower2 className="size-6" aria-hidden="true" />
               </span>
               <p className="mt-3 text-sm leading-5 text-muted-foreground">
-                {coverImageUrl
-                  ? t("workspace.coverLoadFailed")
-                  : t("workspace.coverMissing")}
+                {coverImageUrl ? t("workspace.coverLoadFailed") : t("workspace.coverMissing")}
               </p>
             </div>
           )}
@@ -218,7 +216,10 @@ export function CoHostReceptionList({
   return (
     <section aria-labelledby="assigned-receptions-title" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="assigned-receptions-title" className="font-display text-2xl text-[#49383a] sm:text-3xl">
+        <h2
+          id="assigned-receptions-title"
+          className="font-display text-2xl text-[#49383a] sm:text-3xl"
+        >
           {t("assignedReceptions")}
         </h2>
         <span className="inline-flex min-h-8 items-center rounded-full border border-[#eadbd6] bg-white px-3 text-sm font-medium text-[#754953]">
@@ -260,7 +261,10 @@ export function CoHostReceptionList({
                 <Button asChild className="mt-5 min-h-12 w-full justify-between rounded-xl px-4">
                   <Link href={receptionPath(weddingId, reception.id)}>
                     {t("workspace.openReception")}
-                    <ArrowRight className="transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
+                    <ArrowRight
+                      className="transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none"
+                      aria-hidden="true"
+                    />
                   </Link>
                 </Button>
               </article>
@@ -349,7 +353,9 @@ export function CoHostReceptionWorkspace({
   const { t } = useTranslation("cohost");
   const ReceptionIcon = receptionIcons[reception.type];
   const areas = workAreas.flatMap((area) => {
-    const granted = area.permissions.filter((permission) => access.permissions.includes(permission));
+    const granted = area.permissions.filter((permission) =>
+      access.permissions.includes(permission),
+    );
     if (!granted.length) return [];
 
     const groupScopes = granted.flatMap((permission) => {
@@ -387,7 +393,10 @@ export function CoHostReceptionWorkspace({
         href={receptionPath(weddingId)}
         className="group inline-flex min-h-10 items-center gap-2 rounded-full border border-[#eadbd6] bg-white/80 px-4 text-sm font-medium text-[#754953] shadow-sm transition hover:border-[#d7b8bd] hover:bg-white hover:shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <ArrowRight className="size-4 rotate-180 transition-transform group-hover:-translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
+        <ArrowRight
+          className="size-4 rotate-180 transition-transform group-hover:-translate-x-0.5 motion-reduce:transform-none"
+          aria-hidden="true"
+        />
         {t("workspace.backToAssignedReceptions")}
       </Link>
 
@@ -471,7 +480,10 @@ export function CoHostReceptionWorkspace({
                   >
                     <Link href={`${receptionPath(weddingId, reception.id)}/${area.path}`}>
                       {t("workspace.openArea")}
-                      <ArrowRight className="transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" aria-hidden="true" />
+                      <ArrowRight
+                        className="transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none"
+                        aria-hidden="true"
+                      />
                     </Link>
                   </Button>
                 </article>

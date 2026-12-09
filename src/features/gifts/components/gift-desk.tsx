@@ -19,29 +19,20 @@ import {
   getReceptionGifts,
   recordGift,
   searchDeskGuests,
-  uploadGiftProof,
   type ReceptionGift,
   type RecordGiftInput,
 } from "../api/gifts.api";
 import { DemoGiftPanel } from "./demo-gift-panel";
 
-type Method = "CASH" | "ITEM" | "TRANSFER";
+type Method = "CASH" | "ITEM";
 type Giver = { guestId: string; name: string } | null;
 
-const MIN_AMOUNT = 10_000;
-const MAX_AMOUNT = 100_000_000;
 const deskKey = (weddingId: string, receptionId?: string) =>
   ["gift-desk", weddingId, receptionId] as const;
 
-/** Digits only, so "500.000" and "500 000" both read as 500000. */
-const parseAmount = (value: string) => {
-  const digits = value.replace(/\D/g, "");
-  return digits ? Number(digits) : undefined;
-};
-
 /**
- * The reception desk: whoever sits there (the couple or a co-host with GIFT_RECORD) writes down each envelope, present
- * or transfer shown on a phone, and sees what was already written so nothing is entered twice.
+ * The reception desk: whoever sits there (the couple or a co-host with GIFT_RECORD) writes down each sealed envelope
+ * or present handed over at the desk without recording money amounts, and sees what was already written so nothing is entered twice.
  */
 export function GiftDesk({
   weddingId,
@@ -64,11 +55,8 @@ export function GiftDesk({
   const [giver, setGiver] = useState<Giver>(null);
   const [giverName, setGiverName] = useState("");
   const [search, setSearch] = useState("");
-  const [amount, setAmount] = useState("");
   const [itemName, setItemName] = useState("");
   const [quantity, setQuantity] = useState("1");
-  const [itemValue, setItemValue] = useState("");
-  const [proof, setProof] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
 
@@ -101,11 +89,8 @@ export function GiftDesk({
     setGiver(null);
     setGiverName("");
     setSearch("");
-    setAmount("");
     setItemName("");
     setQuantity("1");
-    setItemValue("");
-    setProof(null);
     setErrors({});
     attemptKey.current = null;
   }
@@ -121,13 +106,29 @@ export function GiftDesk({
       resetForm();
       await queryClient.invalidateQueries({ queryKey: deskKey(weddingId, receptionId) });
     },
-    onError: (error) =>
-      setErrors({
-        form:
-          error instanceof ApiError && error.code === "network"
-            ? t("errors.network")
-            : t("errors.failed"),
-      }),
+    onError: (error) => {
+      if (error instanceof ApiError) {
+        if (error.code === "network") {
+          setErrors({ form: t("errors.network") });
+          return;
+        }
+        if (error.backendCode === "RECEPTION_GUEST_REQUIRED") {
+          setErrors({ giver: t("errors.receptionGuest") });
+          return;
+        }
+        if (error.code === "validation") {
+          const fieldKeys = Object.keys(error.fieldErrors);
+          setErrors({
+            form:
+              fieldKeys.length > 0
+                ? `${t("errors.validation")} (${fieldKeys.join(", ")})`
+                : t("errors.validation"),
+          });
+          return;
+        }
+      }
+      setErrors({ form: t("errors.failed") });
+    },
   });
   const cancel = useMutation({
     mutationFn: (giftId: string) => cancelGift(api, weddingId, giftId),
@@ -150,37 +151,14 @@ export function GiftDesk({
         method,
         itemName: itemName.trim(),
         quantity: qty,
-        estimatedValue: receptionId ? undefined : parseAmount(itemValue),
         ...who,
       };
     } else {
-      const value = receptionId ? undefined : parseAmount(amount);
-      const required = method === "TRANSFER";
-      if (
-        (required && value === undefined) ||
-        (value !== undefined && (value < MIN_AMOUNT || value > MAX_AMOUNT))
-      )
-        next.amount = t("errors.amount", {
-          min: formatCurrency(MIN_AMOUNT, language),
-          max: formatCurrency(MAX_AMOUNT, language),
-        });
-      input =
-        method === "CASH"
-          ? { method, amount: value, ...who }
-          : { method, amount: value ?? 0, ...who };
+      input = { method: "CASH", ...who };
     }
     setErrors(next);
     if (Object.keys(next).length || !input) return;
 
-    if (input.method === "TRANSFER" && proof) {
-      try {
-        const uploaded = await uploadGiftProof(api, weddingId, proof);
-        input = { ...input, proofId: uploaded.id };
-      } catch {
-        setErrors({ proof: t("errors.proofUpload") });
-        return;
-      }
-    }
     record.mutate(input);
   }
 
@@ -196,9 +174,7 @@ export function GiftDesk({
     <div
       className="space-y-6"
       data-reception-saving={record.isPending || cancel.isPending}
-      data-reception-dirty={Boolean(
-        giver || giverName.trim() || amount || itemName.trim() || itemValue || proof,
-      )}
+      data-reception-dirty={Boolean(giver || giverName.trim() || itemName.trim())}
     >
       {showHeader ? (
         <PageHeader
@@ -239,34 +215,32 @@ export function GiftDesk({
 
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">{t("method")}</legend>
-            <div className="grid grid-cols-3 rounded-lg bg-muted p-1">
-              {((receptionId ? ["CASH", "ITEM"] : ["CASH", "ITEM", "TRANSFER"]) as Method[]).map(
-                (value) => (
-                  <label
-                    key={value}
-                    className={cn(
-                      "flex h-10 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm transition-colors",
-                      "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
-                      method === value
-                        ? "bg-background font-medium text-foreground ring-1 ring-foreground/10"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name={`${formId}-method`}
-                      aria-label={t(`methods.${value}`)}
-                      className="sr-only"
-                      checked={method === value}
-                      onChange={() => {
-                        setMethod(value);
-                        setErrors({});
-                      }}
-                    />
-                    {t(`methods.${value}`)}
-                  </label>
-                ),
-              )}
+            <div className="grid grid-cols-2 rounded-lg bg-muted p-1">
+              {(["CASH", "ITEM"] as const).map((value) => (
+                <label
+                  key={value}
+                  className={cn(
+                    "flex h-10 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm transition-colors",
+                    "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                    method === value
+                      ? "bg-background font-medium text-foreground ring-1 ring-foreground/10"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name={`${formId}-method`}
+                    aria-label={t(`methods.${value}`)}
+                    className="sr-only"
+                    checked={method === value}
+                    onChange={() => {
+                      setMethod(value);
+                      setErrors({});
+                    }}
+                  />
+                  {t(`methods.${value}`)}
+                </label>
+              ))}
             </div>
           </fieldset>
 
@@ -349,79 +323,23 @@ export function GiftDesk({
                 />
                 {fieldError("itemName")}
               </div>
-              <div className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3">
-                <div className="space-y-2">
-                  <label htmlFor={`${formId}-qty`} className="text-sm font-medium">
-                    {t("quantity")}
-                  </label>
-                  <Input
-                    id={`${formId}-qty`}
-                    inputMode="numeric"
-                    value={quantity}
-                    aria-describedby={describedBy("quantity")}
-                    onChange={(event) => setQuantity(event.target.value.replace(/\D/g, ""))}
-                  />
-                </div>
-                {!receptionId && (
-                  <div className="space-y-2">
-                    <label htmlFor={`${formId}-value`} className="text-sm font-medium">
-                      {t("itemValue")}
-                    </label>
-                    <Input
-                      id={`${formId}-value`}
-                      inputMode="numeric"
-                      value={itemValue}
-                      onChange={(event) => setItemValue(event.target.value)}
-                    />
-                  </div>
-                )}
+              <div className="space-y-2">
+                <label htmlFor={`${formId}-qty`} className="text-sm font-medium">
+                  {t("quantity")}
+                </label>
+                <Input
+                  id={`${formId}-qty`}
+                  inputMode="numeric"
+                  className="max-w-28"
+                  value={quantity}
+                  aria-describedby={describedBy("quantity")}
+                  onChange={(event) => setQuantity(event.target.value.replace(/\D/g, ""))}
+                />
               </div>
               {fieldError("quantity")}
             </>
           ) : (
-            !receptionId && (
-              <div className="space-y-2">
-                <label htmlFor={`${formId}-amount`} className="text-sm font-medium">
-                  {method === "CASH" ? t("amountOptional") : t("amount")}
-                </label>
-                <Input
-                  id={`${formId}-amount`}
-                  inputMode="numeric"
-                  value={amount}
-                  aria-describedby={cn(`${formId}-amount-hint`, describedBy("amount"))}
-                  onChange={(event) => setAmount(event.target.value)}
-                />
-                <p id={`${formId}-amount-hint`} className="text-sm text-muted-foreground">
-                  {parseAmount(amount) !== undefined
-                    ? formatCurrency(parseAmount(amount) ?? 0, language)
-                    : method === "CASH"
-                      ? t("sealedHint")
-                      : t("transferHint")}
-                </p>
-                {fieldError("amount")}
-              </div>
-            )
-          )}
-
-          {method === "TRANSFER" && (
-            <div className="space-y-2">
-              <label htmlFor={`${formId}-proof`} className="text-sm font-medium">
-                {t("proofOptional")}
-              </label>
-              <input
-                id={`${formId}-proof`}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                capture="environment"
-                aria-describedby={cn(`${formId}-proof-hint`, describedBy("proof"))}
-                className="block w-full text-sm file:mr-3 file:h-10 file:rounded-lg file:border-0 file:bg-muted file:px-3 file:text-sm file:font-medium"
-                onChange={(event) => setProof(event.target.files?.[0] ?? null)}
-              />
-              <p id={`${formId}-proof-hint`} className="text-sm text-muted-foreground">
-                {t("proofHint")}
-              </p>
-              {fieldError("proof")}
-            </div>
+            <p className="text-sm text-muted-foreground">{t("sealedHint")}</p>
           )}
 
           {errors.form && (

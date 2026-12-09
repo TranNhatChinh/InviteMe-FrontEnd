@@ -124,6 +124,12 @@
   "waitingTransfer": "Chờ chuyển",
   "mismatch": "(lệch)",
   "confirmReceived": "Xác nhận đã nhận",
+  "confirmEnvelopeTitle": "Xác nhận số tiền trong phong bì",
+  "confirmEnvelopeDescription": "Nhập số tiền thực đếm trong phong bì của {{name}} để ghi nhận vào tổng tiền mừng đã nhận.",
+  "confirmEnvelopeAmountLabel": "Số tiền thực nhận (VNĐ)",
+  "confirmEnvelopeAmountPlaceholder": "Ví dụ: 1.000.000",
+  "confirmEnvelopeAmountError": "Nhập số tiền nguyên từ 1 đến 100.000.000 VNĐ.",
+  "confirmEnvelopeCancel": "Hủy",
   "noTransactions": "Chưa có giao dịch quà mừng.",
   "transactionCount": "{{count}} giao dịch",
   "page": "Trang {{page}}",
@@ -131,7 +137,7 @@
   "next": "Tiếp",
   "desk": {
     "title": "Quầy ghi quà",
-    "description": "Ghi lại phong bì, quà hiện vật và chuyển khoản khách đưa tại quầy.",
+    "description": "Ghi lại phong bì dán kín và quà hiện vật khách đưa tại quầy.",
     "summary": "Đã ghi {{cash}} phong bì · {{items}} món quà · {{transfers}} chuyển khoản tại quầy",
     "formTitle": "Ghi một món mừng",
     "method": "Khách mừng bằng",
@@ -195,6 +201,7 @@
       "amount": "Số tiền từ {{min}} đến {{max}}.",
       "proofUpload": "Chưa tải được ảnh, thử chụp lại hoặc chọn ảnh khác.",
       "failed": "Chưa ghi được, vui lòng thử lại.",
+      "validation": "Dữ liệu chưa hợp lệ. Tại quầy chỉ ghi nhận phong bì dán kín hoặc quà hiện vật.",
       "network": "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.",
       "load": "Chưa tải được danh sách đã ghi."
     }

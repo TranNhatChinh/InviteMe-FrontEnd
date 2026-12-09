@@ -52,17 +52,25 @@ export function EffectsPanel({
                         if (!event.target.checked && particles !== "none") {
                           lastParticleEffect.current = particles;
                         }
-                        onParticlesChange(event.target.checked ? lastParticleEffect.current : "none");
+                        onParticlesChange(
+                          event.target.checked ? lastParticleEffect.current : "none",
+                        );
                       }}
                     />
                   </label>
                   <div className={styles.effectLabel}>{t("effectsPanel.effectType")}</div>
-                  <div className={styles.effectGrid} role="group" aria-label={t("library.backgroundEffect")}>
-                    {([
-                      ["hearts", "♥️"],
-                      ["leaves", "🍃"],
-                      ["happiness", "囍"],
-                    ] as const).map(([effect, icon]) => (
+                  <div
+                    className={styles.effectGrid}
+                    role="group"
+                    aria-label={t("library.backgroundEffect")}
+                  >
+                    {(
+                      [
+                        ["hearts", "♥️"],
+                        ["leaves", "🍃"],
+                        ["happiness", "囍"],
+                      ] as const
+                    ).map(([effect, icon]) => (
                       <button
                         key={effect}
                         type="button"
@@ -73,7 +81,9 @@ export function EffectsPanel({
                           onParticlesChange(effect);
                         }}
                       >
-                        <span className={styles.effectIcon} aria-hidden="true">{icon}</span>
+                        <span className={styles.effectIcon} aria-hidden="true">
+                          {icon}
+                        </span>
                         <span>{t(`library.${effect}`)}</span>
                       </button>
                     ))}

@@ -114,14 +114,14 @@ test("BR01 at most 500 nonblank rows are accepted", () => {
   assert.throws(() => parseCoupleCsv(coupleCsv([coupleHeaders, ...data, row(502).values])));
 });
 
-test("each imported guest allows one to ten places independently of the row limit", () => {
-  for (const count of ["1", "10"]) {
+test("each imported guest allows one to twelve places independently of the row limit", () => {
+  for (const count of ["1", "12"]) {
     const [result] = validateCoupleRows([row(2, count)]);
     assert.deepEqual(result!.errors, []);
   }
-  for (const count of ["0", "11", "500", "1.5"]) {
+  for (const count of ["0", "13", "500", "1.5"]) {
     const [result] = validateCoupleRows([row(2, count)]);
-    assert.ok(result!.errors.some((message) => message.includes("1 đến 10")));
+    assert.ok(result!.errors.some((message) => message.includes("1 đến 12")));
     assert.equal(importRowStatus(result!, null, {}, new Set()), "ERROR");
   }
 });
@@ -131,7 +131,7 @@ test("BR04 validation rejects every text/count boundary before check", () => {
     [0, "a".repeat(151)],
     [1, "a".repeat(51)],
     [6, "a".repeat(2001)],
-    [2, "11"],
+    [2, "13"],
     [2, "0"],
     [2, "1.5"],
     [5, "bad"],

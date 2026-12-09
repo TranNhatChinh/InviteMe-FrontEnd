@@ -164,7 +164,18 @@ test("companion rows warn once per member when leader-only columns are filled wi
   const [singleWithCode, grouped] = parseCoupleCsv(
     coupleCsv([
       guestImportHeaders,
-      ["Hùng", "Anh", 1, "Nhà trai", "Bạn bè", "0900111222", "hung@example.com", "Ghi chú riêng", 1, ""],
+      [
+        "Hùng",
+        "Anh",
+        1,
+        "Nhà trai",
+        "Bạn bè",
+        "0900111222",
+        "hung@example.com",
+        "Ghi chú riêng",
+        1,
+        "",
+      ],
       ["An", "Bác", 4, "Nhà trai", "Họ hàng", "0900000001", "an@example.com", "Bàn đầu", 2, "Có"],
       ["Nhi", "Chị", 2, "Nhà gái", "Bạn bè", "0900000002", "nhi@example.com", "Ăn chay", 2, ""],
       ["Linh", "", "", "", "", "0900000003", "", "", 2, ""],

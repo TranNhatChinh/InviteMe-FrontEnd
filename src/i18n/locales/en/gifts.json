@@ -124,6 +124,12 @@
   "waitingTransfer": "Awaiting transfer",
   "mismatch": "(mismatch)",
   "confirmReceived": "Confirm received",
+  "confirmEnvelopeTitle": "Confirm counted envelope amount",
+  "confirmEnvelopeDescription": "Enter the counted cash amount inside {{name}}’s envelope to include it in your received total.",
+  "confirmEnvelopeAmountLabel": "Counted amount (VND)",
+  "confirmEnvelopeAmountPlaceholder": "e.g. 1,000,000",
+  "confirmEnvelopeAmountError": "Enter a whole amount between 1 and 100,000,000 VND.",
+  "confirmEnvelopeCancel": "Cancel",
   "noTransactions": "No gift transactions yet.",
   "transactionCount": "{{count}} transactions",
   "page": "Page {{page}}",
@@ -131,7 +137,7 @@
   "next": "Next",
   "desk": {
     "title": "Gift desk",
-    "description": "Record envelopes, presents and transfers handed over at the desk.",
+    "description": "Record sealed envelopes and presents handed over at the desk.",
     "summary": "Recorded at the desk: {{cash}} envelopes · {{items}} presents · {{transfers}} transfers",
     "formTitle": "Record a gift",
     "method": "Given as",
@@ -195,6 +201,7 @@
       "amount": "Amount from {{min}} to {{max}}.",
       "proofUpload": "Couldn’t upload the photo; take it again or choose another.",
       "failed": "Couldn’t record it, please try again.",
+      "validation": "Invalid gift desk entry. Only sealed envelopes or presents without amounts can be recorded at the desk.",
       "network": "Couldn’t reach the server. Check the connection and try again.",
       "load": "Couldn’t load what was recorded."
     }

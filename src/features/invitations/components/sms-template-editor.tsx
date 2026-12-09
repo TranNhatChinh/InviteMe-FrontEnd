@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import type { ClipboardEvent } from "react";
 import { Link2, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -41,8 +41,11 @@ function serializeNode(node: Node, defaultButtonLabel: string): string {
     return `{{${token}}}`;
   }
   if (node.tagName === "BR") return "\n";
-  return Array.from(node.childNodes).map((child) => serializeNode(child, defaultButtonLabel)).join("") +
-    (isBlockElement(node) ? "\n" : "");
+  return (
+    Array.from(node.childNodes)
+      .map((child) => serializeNode(child, defaultButtonLabel))
+      .join("") + (isBlockElement(node) ? "\n" : "")
+  );
 }
 
 function serializeEditor(root: HTMLElement, defaultButtonLabel: string) {
@@ -60,26 +63,39 @@ function addTextWithBreaks(root: HTMLElement, value: string) {
   });
 }
 
-function fieldChipText(token: SmsTemplateField, labels: Record<SmsTemplateToken, string>, values?: SmsTemplateValues) {
+function fieldChipText(
+  token: SmsTemplateField,
+  labels: Record<SmsTemplateToken, string>,
+  values?: SmsTemplateValues,
+) {
   const actualValue = values?.[token]?.trim();
   return actualValue ? `${labels[token]}: ${actualValue}` : labels[token];
 }
 
-export function SmsTemplateEditor({ value, onChange, sampleValues, disabled = false, defaultButtonLabel }: Props) {
+export function SmsTemplateEditor({
+  value,
+  onChange,
+  sampleValues,
+  disabled = false,
+  defaultButtonLabel,
+}: Props) {
   const { t } = useTranslation("invitations");
   const editorRef = useRef<HTMLDivElement>(null);
   const savedRange = useRef<Range | null>(null);
   const sampleSignature = JSON.stringify(sampleValues ?? {});
-  const labels: Record<SmsTemplateToken, string> = {
-    GuestName: t("smsFields.guestName"),
-    CoupleNames: t("smsFields.coupleNames"),
-    WeddingTitle: t("smsFields.weddingTitle"),
-    ReceptionName: t("smsFields.receptionName"),
-    EventDateTime: t("smsFields.eventDateTime"),
-    VenueName: t("smsFields.venueName"),
-    VenueAddress: t("smsFields.venueAddress"),
-    RsvpButton: defaultButtonLabel,
-  };
+  const labels = useMemo<Record<SmsTemplateToken, string>>(
+    () => ({
+      GuestName: t("smsFields.guestName"),
+      CoupleNames: t("smsFields.coupleNames"),
+      WeddingTitle: t("smsFields.weddingTitle"),
+      ReceptionName: t("smsFields.receptionName"),
+      EventDateTime: t("smsFields.eventDateTime"),
+      VenueName: t("smsFields.venueName"),
+      VenueAddress: t("smsFields.venueAddress"),
+      RsvpButton: defaultButtonLabel,
+    }),
+    [defaultButtonLabel, t],
+  );
   const labelSignature = JSON.stringify(labels);
   const renderSignature = `${value}\u0000${sampleSignature}\u0000${labelSignature}`;
   const lastRenderedSignature = useRef("");
@@ -95,9 +111,10 @@ export function SmsTemplateEditor({ value, onChange, sampleValues, disabled = fa
       }
       const chip = document.createElement("span");
       chip.dataset.smsToken = part.name;
-      chip.className = part.name === "RsvpButton"
-        ? "mx-0.5 inline-flex max-w-full min-w-0 cursor-text whitespace-normal break-words rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 align-middle text-xs font-semibold text-primary-hover"
-        : "mx-0.5 inline-flex max-w-full min-w-0 whitespace-normal break-words rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 align-middle text-xs font-medium text-primary-hover";
+      chip.className =
+        part.name === "RsvpButton"
+          ? "mx-0.5 inline-flex max-w-full min-w-0 cursor-text whitespace-normal break-words rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 align-middle text-xs font-semibold text-primary-hover"
+          : "mx-0.5 inline-flex max-w-full min-w-0 whitespace-normal break-words rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 align-middle text-xs font-medium text-primary-hover";
       chip.setAttribute("contenteditable", part.name === "RsvpButton" ? "true" : "false");
       if (part.name === "RsvpButton") {
         chip.textContent = part.label || defaultButtonLabel;
@@ -109,7 +126,15 @@ export function SmsTemplateEditor({ value, onChange, sampleValues, disabled = fa
       root.append(chip);
     }
     lastRenderedSignature.current = renderSignature;
-  }, [defaultButtonLabel, labelSignature, parseSmsTemplate, renderSignature, sampleSignature, sampleValues, value]);
+  }, [
+    defaultButtonLabel,
+    labelSignature,
+    labels,
+    renderSignature,
+    sampleSignature,
+    sampleValues,
+    value,
+  ]);
 
   function saveSelection() {
     const root = editorRef.current;
@@ -139,11 +164,13 @@ export function SmsTemplateEditor({ value, onChange, sampleValues, disabled = fa
     range.deleteContents();
     const chip = document.createElement("span");
     chip.dataset.smsToken = name;
-    chip.className = name === "RsvpButton"
-      ? "mx-0.5 inline-flex max-w-full min-w-0 cursor-text whitespace-normal break-words rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 align-middle text-xs font-semibold text-primary-hover"
-      : "mx-0.5 inline-flex max-w-full min-w-0 whitespace-normal break-words rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 align-middle text-xs font-medium text-primary-hover";
+    chip.className =
+      name === "RsvpButton"
+        ? "mx-0.5 inline-flex max-w-full min-w-0 cursor-text whitespace-normal break-words rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 align-middle text-xs font-semibold text-primary-hover"
+        : "mx-0.5 inline-flex max-w-full min-w-0 whitespace-normal break-words rounded-md border border-primary/20 bg-primary/5 px-1.5 py-0.5 align-middle text-xs font-medium text-primary-hover";
     chip.setAttribute("contenteditable", name === "RsvpButton" ? "true" : "false");
-    chip.textContent = name === "RsvpButton" ? defaultButtonLabel : fieldChipText(name, labels, sampleValues);
+    chip.textContent =
+      name === "RsvpButton" ? defaultButtonLabel : fieldChipText(name, labels, sampleValues);
     if (name !== "RsvpButton") {
       chip.title = `${labels[name]}: ${sampleValues?.[name]?.trim() || labels[name]}`;
       chip.setAttribute("aria-label", chip.title);
@@ -175,7 +202,9 @@ export function SmsTemplateEditor({ value, onChange, sampleValues, disabled = fa
     publishChange();
   }
 
-  const hasButton = parseSmsTemplate(value).some((part) => part.type === "token" && part.name === "RsvpButton");
+  const hasButton = parseSmsTemplate(value).some(
+    (part) => part.type === "token" && part.name === "RsvpButton",
+  );
 
   return (
     <div className="space-y-2">

@@ -21,10 +21,10 @@ import { isoToLocalDateTime, localDateTimeToIso } from "@/shared/lib/zoned-datet
 function dateLabel(value: string | null | undefined, zone: string) {
   return value
     ? new Intl.DateTimeFormat("vi-VN", {
-      dateStyle: "short",
-      timeStyle: "short",
-      timeZone: zone,
-    }).format(new Date(value))
+        dateStyle: "short",
+        timeStyle: "short",
+        timeZone: zone,
+      }).format(new Date(value))
     : "Chưa đặt";
 }
 
@@ -103,12 +103,13 @@ export function ReceptionRsvpControl({
         </p>
       )}
       <div
-        className={`grid gap-3 ${receptions.length === 2
-          ? "md:grid-cols-2"
-          : receptions.length >= 3
-            ? "md:grid-cols-2 xl:grid-cols-3"
-            : ""
-          }`}
+        className={`grid gap-3 ${
+          receptions.length === 2
+            ? "md:grid-cols-2"
+            : receptions.length >= 3
+              ? "md:grid-cols-2 xl:grid-cols-3"
+              : ""
+        }`}
       >
         {receptions.map((row) => (
           <div
@@ -401,12 +402,13 @@ export function RsvpWindowDialog({
                 </span>
               ) : (
                 <span
-                  className={`size-2 rounded-full ${closed
-                    ? "bg-rose-500"
-                    : started || countdown.expired
-                      ? "bg-amber-500"
-                      : "bg-stone-400"
-                    }`}
+                  className={`size-2 rounded-full ${
+                    closed
+                      ? "bg-rose-500"
+                      : started || countdown.expired
+                        ? "bg-amber-500"
+                        : "bg-stone-400"
+                  }`}
                 />
               )}
               <span className="text-stone-600">

@@ -1707,9 +1707,7 @@
       "bodyFont": "\"Be Vietnam Pro\", sans-serif",
       "fontsLoaded": "loaded",
       "overflow": false,
-      "videoRequests": [
-        "http://localhost:3100/videos/wedding-hero.mp4"
-      ],
+      "videoRequests": ["http://localhost:3100/videos/wedding-hero.mp4"],
       "errors": []
     },
     {
@@ -4131,9 +4129,7 @@
       "bodyFont": "\"Be Vietnam Pro\", sans-serif",
       "fontsLoaded": "loaded",
       "overflow": false,
-      "videoRequests": [
-        "http://localhost:3100/videos/wedding-hero.mp4"
-      ],
+      "videoRequests": ["http://localhost:3100/videos/wedding-hero.mp4"],
       "errors": []
     }
   ]

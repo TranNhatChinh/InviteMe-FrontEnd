@@ -1,12 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyStoryHistoryOperation, mergeStoryDocuments, resolveStoryMergeConflict } from "../src/features/weddings/schemas/story-builder-v4-collaboration";
+import {
+  applyStoryHistoryOperation,
+  mergeStoryDocuments,
+  resolveStoryMergeConflict,
+} from "../src/features/weddings/schemas/story-builder-v4-collaboration";
 
 const base = {
-  pages: [{ id: "home", title: "Home", sections: [
-    { id: "hero", content: { title: "Welcome", subtitle: "Save the date" } },
-    { id: "gallery", content: { images: [{ id: "photo-1", imageUrl: "/one.jpg" }] } },
-  ] }],
+  pages: [
+    {
+      id: "home",
+      title: "Home",
+      sections: [
+        { id: "hero", content: { title: "Welcome", subtitle: "Save the date" } },
+        { id: "gallery", content: { images: [{ id: "photo-1", imageUrl: "/one.jpg" }] } },
+      ],
+    },
+  ],
 };
 
 test("three-way merge preserves simultaneous edits to different fields and stable sections", () => {
@@ -20,7 +30,10 @@ test("three-way merge preserves simultaneous edits to different fields and stabl
   assert.deepEqual(result.conflicts, []);
   assert.equal(result.document.pages[0]!.sections[0]!.content.title, "Our wedding");
   assert.equal(result.document.pages[0]!.sections[0]!.content.subtitle, "Join our day");
-  assert.deepEqual(result.document.pages[0]!.sections[1]!.content.images!.map((image) => image.id), ["photo-1", "photo-2"]);
+  assert.deepEqual(
+    result.document.pages[0]!.sections[1]!.content.images!.map((image) => image.id),
+    ["photo-1", "photo-2"],
+  );
 });
 
 test("same-field concurrent edits are surfaced and can be resolved to remote", () => {
@@ -31,7 +44,14 @@ test("same-field concurrent edits are surfaced and can be resolved to remote", (
   const result = mergeStoryDocuments(base, local, remote);
 
   assert.equal(result.conflicts.length, 1);
-  assert.deepEqual(result.conflicts[0]!.path, ["pages", "@home", "sections", "@hero", "content", "title"]);
+  assert.deepEqual(result.conflicts[0]!.path, [
+    "pages",
+    "@home",
+    "sections",
+    "@hero",
+    "content",
+    "title",
+  ]);
   const resolved = resolveStoryMergeConflict(result.document, result.conflicts[0]!, "remote");
   assert.equal(resolved.pages[0]!.sections[0]!.content.title, "Minh & Lan");
 });
@@ -56,7 +76,10 @@ test("simultaneous section reorder is reported while independent reorder applies
   const both = mergeStoryDocuments(orderBase, local, remote);
   assert.ok(both.conflicts.some((conflict) => conflict.path.at(-1) === "$order"));
   const remoteOnly = mergeStoryDocuments(orderBase, orderBase, remote);
-  assert.deepEqual(remoteOnly.document.sections.map((item) => item.id), ["a", "c", "b"]);
+  assert.deepEqual(
+    remoteOnly.document.sections.map((item) => item.id),
+    ["a", "c", "b"],
+  );
 });
 
 test("undo reverses the local field change without erasing another session's independent edit", () => {
@@ -89,5 +112,8 @@ test("undoing a section addition keeps a section added by another session", () =
   const current = structuredClone(after);
   current.pages[0]!.sections.push({ id: "gallery-remote", content: { title: "Remote" } });
   const result = applyStoryHistoryOperation(current, { before, after }, "undo");
-  assert.deepEqual(result.document.pages[0]!.sections.map(section => section.id), ["hero", "gallery-remote"]);
+  assert.deepEqual(
+    result.document.pages[0]!.sections.map((section) => section.id),
+    ["hero", "gallery-remote"],
+  );
 });

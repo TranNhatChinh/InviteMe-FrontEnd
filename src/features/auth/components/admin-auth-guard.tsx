@@ -57,9 +57,7 @@ export function AdminAuthGuard({ children }: { children: ReactNode }) {
       <main className="flex min-h-screen items-center justify-center bg-background px-5">
         <section className="max-w-md rounded-2xl border bg-card p-8 text-center shadow-sm">
           <h1 className="font-display text-2xl">{t("adminGuard.sessionFailed")}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {t("adminGuard.sessionFailedHelp")}
-          </p>
+          <p className="mt-2 text-sm text-muted-foreground">{t("adminGuard.sessionFailedHelp")}</p>
           <Button className="mt-5" onClick={() => void refetch()}>
             {t("common:retry")}
           </Button>

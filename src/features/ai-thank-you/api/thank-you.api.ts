@@ -222,7 +222,12 @@ export function queueThankYouTemplateMessages(
   });
 }
 
-export function generateThankYouSms(api: ApiClient, weddingId: string, guestIds: string[], receptionId?: string) {
+export function generateThankYouSms(
+  api: ApiClient,
+  weddingId: string,
+  guestIds: string[],
+  receptionId?: string,
+) {
   return api.request(`${messageBase(weddingId)}/sms/generate`, {
     method: "POST",
     body: { guestIds, receptionId },

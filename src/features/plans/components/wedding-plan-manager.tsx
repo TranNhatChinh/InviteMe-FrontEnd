@@ -108,7 +108,12 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
   const publicPlans = publicPlansQuery.data ?? [];
 
   // Helper for quota progress bar
-  const renderQuota = (label: string, used: number, max: number | null | undefined, unit: string) => {
+  const renderQuota = (
+    label: string,
+    used: number,
+    max: number | null | undefined,
+    unit: string,
+  ) => {
     const isUnlimited = max === null || max === undefined;
     const percentage = isUnlimited ? 0 : Math.min(100, Math.round((used / max) * 100));
     const isNearLimit = !isUnlimited && percentage >= 85;
@@ -118,7 +123,8 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted-foreground">{label}</span>
           <span className="font-medium">
-            {used} / {isUnlimited ? t("manager.unlimited") : t(`manager.quotaLimit.${unit}`, { count: max })}
+            {used} /{" "}
+            {isUnlimited ? t("manager.unlimited") : t(`manager.quotaLimit.${unit}`, { count: max })}
           </span>
         </div>
         <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -183,39 +189,78 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
         <div className="mt-6 space-y-4">
           <h3 className="font-semibold text-sm text-foreground">{t("manager.usageTitle")}</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {renderQuota(t("manager.quota.guestPlaces"), usage.guestPlaces, limits.guestPlaces, "guests")}
-            {renderQuota(t("manager.quota.mediaImages"), usage.mediaImages, limits.mediaImages, "photos")}
-            {renderQuota(t("manager.quota.emailInvites"), usage.emailInvites, limits.emailInvites, "sends")}
+            {renderQuota(
+              t("manager.quota.guestPlaces"),
+              usage.guestPlaces,
+              limits.guestPlaces,
+              "guests",
+            )}
+            {renderQuota(
+              t("manager.quota.mediaImages"),
+              usage.mediaImages,
+              limits.mediaImages,
+              "photos",
+            )}
+            {renderQuota(
+              t("manager.quota.emailInvites"),
+              usage.emailInvites,
+              limits.emailInvites,
+              "sends",
+            )}
             {renderQuota(t("manager.quota.smsInvites"), usage.smsInvites, limits.smsInvites, "sms")}
-            {renderQuota(t("manager.quota.seatingTables"), usage.seatingTables, limits.seatingTables, "tables")}
+            {renderQuota(
+              t("manager.quota.seatingTables"),
+              usage.seatingTables,
+              limits.seatingTables,
+              "tables",
+            )}
             {renderQuota(t("manager.quota.coHosts"), usage.coHosts, limits.coHosts, "people")}
-            {renderQuota(t("manager.quota.aiThankYouRuns"), usage.aiThankYouRuns, limits.aiThankYouRuns, "runs")}
+            {renderQuota(
+              t("manager.quota.aiThankYouRuns"),
+              usage.aiThankYouRuns,
+              limits.aiThankYouRuns,
+              "runs",
+            )}
           </div>
         </div>
 
         {/* Feature Pills */}
         <div className="mt-6 border-t border-border pt-6">
-          <h3 className="font-semibold text-sm text-foreground mb-3">{t("manager.featuresTitle")}</h3>
+          <h3 className="font-semibold text-sm text-foreground mb-3">
+            {t("manager.featuresTitle")}
+          </h3>
           <div className="flex flex-wrap gap-2 text-xs">
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 border ${limits.checkin ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "border-border bg-muted text-muted-foreground line-through"}`}>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 border ${limits.checkin ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "border-border bg-muted text-muted-foreground line-through"}`}
+            >
               {limits.checkin ? <Check className="size-3" /> : <Lock className="size-3" />}
               {t("manager.feature.checkin")}
             </span>
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 border ${limits.giftQr ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "border-border bg-muted text-muted-foreground line-through"}`}>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 border ${limits.giftQr ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "border-border bg-muted text-muted-foreground line-through"}`}
+            >
               {limits.giftQr ? <Check className="size-3" /> : <Lock className="size-3" />}
               {t("manager.feature.giftQr")}
             </span>
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 border ${limits.customSlug ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "border-border bg-muted text-muted-foreground line-through"}`}>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 border ${limits.customSlug ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "border-border bg-muted text-muted-foreground line-through"}`}
+            >
               {limits.customSlug ? <Check className="size-3" /> : <Lock className="size-3" />}
               {t("manager.feature.customSlug")}
             </span>
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 border ${limits.publicSeatLookup ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "border-border bg-muted text-muted-foreground line-through"}`}>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 border ${limits.publicSeatLookup ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "border-border bg-muted text-muted-foreground line-through"}`}
+            >
               {limits.publicSeatLookup ? <Check className="size-3" /> : <Lock className="size-3" />}
               {t("manager.feature.seatLookup")}
             </span>
-            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 border ${!limits.brandingBadge ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "border-border bg-muted text-muted-foreground"}`}>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 border ${!limits.brandingBadge ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "border-border bg-muted text-muted-foreground"}`}
+            >
               {!limits.brandingBadge ? <Check className="size-3" /> : <Info className="size-3" />}
-              {!limits.brandingBadge ? t("manager.feature.brandingRemoved") : t("manager.feature.brandingShown")}
+              {!limits.brandingBadge
+                ? t("manager.feature.brandingRemoved")
+                : t("manager.feature.brandingShown")}
             </span>
           </div>
         </div>
@@ -225,14 +270,17 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
       {isOwner && currentPlan.planCode !== "PREMIUM" && !currentPlan.legacy && (
         <section className="space-y-6">
           <div>
-            <h2 className="font-serif text-2xl font-normal text-foreground">{t("manager.upgradeTitle")}</h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              {t("manager.upgradeSubtitle")}
-            </p>
+            <h2 className="font-serif text-2xl font-normal text-foreground">
+              {t("manager.upgradeTitle")}
+            </h2>
+            <p className="text-sm text-muted-foreground mt-1">{t("manager.upgradeSubtitle")}</p>
           </div>
 
           {orderError && (
-            <p role="alert" className="rounded-xl bg-destructive/10 p-4 text-sm text-destructive font-medium">
+            <p
+              role="alert"
+              className="rounded-xl bg-destructive/10 p-4 text-sm text-destructive font-medium"
+            >
               {orderError}
             </p>
           )}
@@ -255,7 +303,9 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
                   >
                     <div>
                       <div className="flex items-center justify-between">
-                        <h3 className="font-serif text-2xl font-normal text-foreground">{plan.name}</h3>
+                        <h3 className="font-serif text-2xl font-normal text-foreground">
+                          {plan.name}
+                        </h3>
                         {isPremium ? (
                           <span className="rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 px-3 py-0.5 text-xs font-semibold">
                             {t("manager.vipUnlimited")}
@@ -271,20 +321,32 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
                         <span className="font-serif text-3xl font-bold text-foreground">
                           {formatCurrency(plan.price, "vi")}
                         </span>
-                        <span className="text-xs text-muted-foreground">{t("manager.perWedding")}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {t("manager.perWedding")}
+                        </span>
                       </div>
 
                       <ul className="mt-6 space-y-2.5 text-sm">
                         <li className="flex items-center gap-2.5">
                           <Check className="size-4 text-emerald-600 shrink-0" />
                           <span>
-                            <Trans t={t} i18nKey="manager.perk.guestPlaces" values={{ value: plan.limits.guestPlaces }} components={{ strong: <strong /> }} />
+                            <Trans
+                              t={t}
+                              i18nKey="manager.perk.guestPlaces"
+                              values={{ value: plan.limits.guestPlaces }}
+                              components={{ strong: <strong /> }}
+                            />
                           </span>
                         </li>
                         <li className="flex items-center gap-2.5">
                           <Check className="size-4 text-emerald-600 shrink-0" />
                           <span>
-                            <Trans t={t} i18nKey="manager.perk.mediaImages" values={{ value: plan.limits.mediaImages }} components={{ strong: <strong /> }} />
+                            <Trans
+                              t={t}
+                              i18nKey="manager.perk.mediaImages"
+                              values={{ value: plan.limits.mediaImages }}
+                              components={{ strong: <strong /> }}
+                            />
                           </span>
                         </li>
                         <li className="flex items-center gap-2.5">
@@ -331,7 +393,9 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
         <section className="space-y-4 rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-sm">
           <div className="flex items-center gap-2 border-b border-border pb-4">
             <History className="size-5 text-muted-foreground" />
-            <h3 className="font-serif text-xl font-normal text-foreground">{t("manager.historyTitle")}</h3>
+            <h3 className="font-serif text-xl font-normal text-foreground">
+              {t("manager.historyTitle")}
+            </h3>
           </div>
 
           <div className="overflow-x-auto">
@@ -354,7 +418,9 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
                     <tr key={order.id} className="border-b border-border/40 hover:bg-muted/30">
                       <td className="py-3 px-3 font-mono font-medium">{order.code}</td>
                       <td className="py-3 px-3 font-medium">{order.planName}</td>
-                      <td className="py-3 px-3 font-semibold">{formatCurrency(order.amount, "vi")}</td>
+                      <td className="py-3 px-3 font-semibold">
+                        {formatCurrency(order.amount, "vi")}
+                      </td>
                       <td className="py-3 px-3">
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
@@ -365,11 +431,18 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
                                 : "bg-muted text-muted-foreground"
                           }`}
                         >
-                          {isPaid ? t("manager.status.paid") : isPending ? t("manager.status.pending") : t("manager.status.cancelled")}
+                          {isPaid
+                            ? t("manager.status.paid")
+                            : isPending
+                              ? t("manager.status.pending")
+                              : t("manager.status.cancelled")}
                         </span>
                       </td>
                       <td className="py-3 px-3 text-muted-foreground text-xs">
-                        {formatDate(order.createdAt, "vi", { dateStyle: "short", timeStyle: "short" })}
+                        {formatDate(order.createdAt, "vi", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
                       </td>
                       <td className="py-3 px-3 text-right">
                         {isPending && (

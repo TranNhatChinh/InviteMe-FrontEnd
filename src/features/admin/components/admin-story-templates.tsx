@@ -3,7 +3,18 @@
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Download, Eye, Monitor, Plus, Search, Smartphone, Tablet, Trash2, Upload } from "lucide-react";
+import {
+  Archive,
+  Download,
+  Eye,
+  Monitor,
+  Plus,
+  Search,
+  Smartphone,
+  Tablet,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
 import { PageHeader } from "@/shared/components/page-header";
@@ -72,22 +83,59 @@ function createEmptyTemplate(): StoryTemplateConfig {
     key: "",
     name: "",
     sections: [
-      { type: "hero", variant: "floral", defaultContent: { eyebrow: "SAVE THE DATE", subtitle: "Một lời mời dành cho những người thân yêu.", ctaLabel: "Xem ngày vui", overlayStrength: "soft" } },
-      { type: "couple", variant: "alternating", defaultContent: { intro: "Hai cá tính, một hành trình chung." } },
-      { type: "countdown", variant: "banner", defaultContent: { showSeconds: false, completedMessage: "Hôm nay là ngày chúng mình mong đợi.", defaultEventTarget: "joint-first" } },
-      { type: "loveStory", variant: "photo-journal", defaultContent: { intro: "Những khoảnh khắc bình dị tạo nên câu chuyện của chúng mình." } },
+      {
+        type: "hero",
+        variant: "floral",
+        defaultContent: {
+          eyebrow: "SAVE THE DATE",
+          subtitle: "Một lời mời dành cho những người thân yêu.",
+          ctaLabel: "Xem ngày vui",
+          overlayStrength: "soft",
+        },
+      },
+      {
+        type: "couple",
+        variant: "alternating",
+        defaultContent: { intro: "Hai cá tính, một hành trình chung." },
+      },
+      {
+        type: "countdown",
+        variant: "banner",
+        defaultContent: {
+          showSeconds: false,
+          completedMessage: "Hôm nay là ngày chúng mình mong đợi.",
+          defaultEventTarget: "joint-first",
+        },
+      },
+      {
+        type: "loveStory",
+        variant: "photo-journal",
+        defaultContent: { intro: "Những khoảnh khắc bình dị tạo nên câu chuyện của chúng mình." },
+      },
       { type: "events", variant: "cards" },
       { type: "weddingParty", variant: "editorial" },
-      { type: "gallery", variant: "flipbook", defaultContent: { intro: "Cùng xem lại những khoảnh khắc đáng nhớ." } },
+      {
+        type: "gallery",
+        variant: "flipbook",
+        defaultContent: { intro: "Cùng xem lại những khoảnh khắc đáng nhớ." },
+      },
       { type: "rsvp", variant: "default" },
-      { type: "wishes", variant: "fountain", defaultContent: { displayLimit: 6, allowLikes: true, allowComments: true } },
+      {
+        type: "wishes",
+        variant: "fountain",
+        defaultContent: { displayLimit: 6, allowLikes: true, allowComments: true },
+      },
       { type: "gift", variant: "minimal" },
     ],
     theme: { colors, fontHeading: "Georgia", fontBody: "Georgia" },
     palettes: [{ id: "blush", label: "Hồng phấn", colors }],
     allowedFonts: ["Georgia"],
     accessTier: "UNCLASSIFIED",
-    guestExperienceDefaults: { tools: ["rsvp", "calendar", "gift", "wishes"], decoration: "none", intensity: "light" },
+    guestExperienceDefaults: {
+      tools: ["rsvp", "calendar", "gift", "wishes"],
+      decoration: "none",
+      intensity: "light",
+    },
     category: null,
     previewImageUrl: null,
   };
@@ -179,8 +227,7 @@ export function AdminStoryTemplates() {
       templates.filter((row) => {
         const haystack = `${row.name} ${row.key} ${row.draft.category ?? ""}`.toLocaleLowerCase();
         return (
-          haystack.includes(search.trim().toLocaleLowerCase()) &&
-          statusOf(row) === catalogStatus
+          haystack.includes(search.trim().toLocaleLowerCase()) && statusOf(row) === catalogStatus
         );
       }),
     [catalogStatus, search, templates],
@@ -216,8 +263,8 @@ export function AdminStoryTemplates() {
       : (selectedTemplate?.version ?? 1);
   const guestDefaults = {
     tools: form?.guestExperienceDefaults?.tools ?? [],
-    decoration: form?.guestExperienceDefaults?.decoration ?? "none" as const,
-    intensity: form?.guestExperienceDefaults?.intensity ?? "light" as const,
+    decoration: form?.guestExperienceDefaults?.decoration ?? ("none" as const),
+    intensity: form?.guestExperienceDefaults?.intensity ?? ("light" as const),
   };
 
   const refresh = async () => {
@@ -241,9 +288,15 @@ export function AdminStoryTemplates() {
     const sections = form.sections.map((section, index) => {
       if (index !== sectionIndex) return section;
       const defaultContent: Record<string, unknown> = { ...(section.defaultContent ?? {}) };
-      if (value === undefined || (typeof value === "string" && !value.trim())) delete defaultContent[field];
+      if (value === undefined || (typeof value === "string" && !value.trim()))
+        delete defaultContent[field];
       else defaultContent[field] = value;
-      return { ...section, defaultContent: Object.keys(defaultContent).length ? defaultContent as StoryTemplateConfig["sections"][number]["defaultContent"] : undefined };
+      return {
+        ...section,
+        defaultContent: Object.keys(defaultContent).length
+          ? (defaultContent as StoryTemplateConfig["sections"][number]["defaultContent"])
+          : undefined,
+      };
     });
     change({ ...form, sections });
   };
@@ -258,7 +311,10 @@ export function AdminStoryTemplates() {
       ...form,
       sections: form.sections.map((section, index) =>
         index === sectionIndex
-          ? { ...section, style: { ...(section.style ?? {}), [field]: value } as TemplateSectionStyle }
+          ? {
+              ...section,
+              style: { ...(section.style ?? {}), [field]: value } as TemplateSectionStyle,
+            }
           : section,
       ),
     });
@@ -290,7 +346,9 @@ export function AdminStoryTemplates() {
   const permanentlyDeleteSelected = async () => {
     if (!selectedTemplate || deleteConfirmationText.trim() !== selectedTemplate.key) return;
     if (selectedTemplate.weddingUsageCount > 0) {
-      setError(t("storyTemplates.deleteBlockedInUse", { count: selectedTemplate.weddingUsageCount }));
+      setError(
+        t("storyTemplates.deleteBlockedInUse", { count: selectedTemplate.weddingUsageCount }),
+      );
       setConfirmation(null);
       setDeleteConfirmationText("");
       return;
@@ -312,7 +370,9 @@ export function AdminStoryTemplates() {
     } catch (cause) {
       setError(
         cause instanceof ApiError && cause.backendCode === "STORY_TEMPLATE_IN_USE"
-          ? t("storyTemplates.deleteBlockedInUse", { count: selectedTemplate.weddingUsageCount || 1 })
+          ? t("storyTemplates.deleteBlockedInUse", {
+              count: selectedTemplate.weddingUsageCount || 1,
+            })
           : cause instanceof Error
             ? cause.message
             : t("storyTemplates.actionFailed"),
@@ -488,7 +548,13 @@ export function AdminStoryTemplates() {
         description={t("storyTemplates.description")}
         action={
           canManage ? (
-            <Button onClick={() => { setCatalogView("archive"); setArchiveCategory("draft"); edit(null); }}>
+            <Button
+              onClick={() => {
+                setCatalogView("archive");
+                setArchiveCategory("draft");
+                edit(null);
+              }}
+            >
               <Plus className="mr-2 size-4" />
               {t("storyTemplates.create")}
             </Button>
@@ -496,7 +562,10 @@ export function AdminStoryTemplates() {
         }
       />
 
-      <p role="note" className="rounded-lg border border-primary/15 bg-primary/[0.04] px-4 py-3 text-sm leading-6 text-muted-foreground">
+      <p
+        role="note"
+        className="rounded-lg border border-primary/15 bg-primary/[0.04] px-4 py-3 text-sm leading-6 text-muted-foreground"
+      >
         {t("storyTemplates.versioningHelp")}
       </p>
 
@@ -512,7 +581,11 @@ export function AdminStoryTemplates() {
       {query.data && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-border pb-4">
-            <div className="inline-flex rounded-lg border border-border bg-muted/30 p-1" role="group" aria-label={t("storyTemplates.areasLabel")}>
+            <div
+              className="inline-flex rounded-lg border border-border bg-muted/30 p-1"
+              role="group"
+              aria-label={t("storyTemplates.areasLabel")}
+            >
               <Button
                 type="button"
                 aria-pressed={catalogView === "library"}
@@ -520,7 +593,8 @@ export function AdminStoryTemplates() {
                 size="sm"
                 onClick={() => setCatalogView("library")}
               >
-                {t("storyTemplates.libraryArea")} <span className="tabular-nums opacity-80">{counts.published}</span>
+                {t("storyTemplates.libraryArea")}{" "}
+                <span className="tabular-nums opacity-80">{counts.published}</span>
               </Button>
               <Button
                 type="button"
@@ -529,7 +603,8 @@ export function AdminStoryTemplates() {
                 size="sm"
                 onClick={() => setCatalogView("archive")}
               >
-                <Archive /> {t("storyTemplates.archiveArea")} <span className="tabular-nums opacity-80">{counts.archive}</span>
+                <Archive /> {t("storyTemplates.archiveArea")}{" "}
+                <span className="tabular-nums opacity-80">{counts.archive}</span>
               </Button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -570,14 +645,20 @@ export function AdminStoryTemplates() {
             <aside className="min-w-0" aria-label={t("storyTemplates.catalogLabel")}>
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold">
-                  {catalogView === "library" ? t("storyTemplates.libraryArea") : t("storyTemplates.archiveArea")}
+                  {catalogView === "library"
+                    ? t("storyTemplates.libraryArea")
+                    : t("storyTemplates.archiveArea")}
                 </h2>
                 <span className="font-mono text-xs text-muted-foreground">
                   {filtered.length}/{catalogView === "library" ? counts.published : counts.archive}
                 </span>
               </div>
               {catalogView === "archive" && (
-                <div className="mt-3 grid grid-cols-2 rounded-lg border border-border bg-muted/30 p-1" role="group" aria-label={t("storyTemplates.archiveCategoriesLabel")}>
+                <div
+                  className="mt-3 grid grid-cols-2 rounded-lg border border-border bg-muted/30 p-1"
+                  role="group"
+                  aria-label={t("storyTemplates.archiveCategoriesLabel")}
+                >
                   {(["archived", "draft"] as const).map((category) => (
                     <Button
                       key={category}
@@ -785,34 +866,93 @@ export function AdminStoryTemplates() {
 
                     <section className="space-y-3 border-b border-border pb-5">
                       <div>
-                        <h3 className="text-sm font-semibold">{t("storyTemplates.guestExperienceTitle")}</h3>
-                        <p className="mt-1 text-xs text-muted-foreground">{t("storyTemplates.guestExperienceHelp")}</p>
+                        <h3 className="text-sm font-semibold">
+                          {t("storyTemplates.guestExperienceTitle")}
+                        </h3>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {t("storyTemplates.guestExperienceHelp")}
+                        </p>
                       </div>
                       <fieldset className="space-y-2">
-                        <legend className="text-xs font-medium text-muted-foreground">{t("storyTemplates.guestToolsLabel")}</legend>
+                        <legend className="text-xs font-medium text-muted-foreground">
+                          {t("storyTemplates.guestToolsLabel")}
+                        </legend>
                         {(["rsvp", "calendar", "gift", "wishes", "share"] as const).map((tool) => {
                           const checked = guestDefaults.tools.includes(tool);
                           const disabled = !checked && guestDefaults.tools.length >= 4;
-                          return <label key={tool} className={`flex min-h-9 items-center gap-2 text-sm ${disabled ? "opacity-50" : ""}`}>
-                            <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => {
-                              if (!form) return;
-                              const tools = event.target.checked
-                                ? [...guestDefaults.tools, tool]
-                                : guestDefaults.tools.filter((item) => item !== tool);
-                              change({ ...form, guestExperienceDefaults: { ...guestDefaults, tools } });
-                            }} className="size-4 accent-primary" />
-                            <span>{t(`storyTemplates.guestTools.${tool}`)}</span>
-                          </label>;
+                          return (
+                            <label
+                              key={tool}
+                              className={`flex min-h-9 items-center gap-2 text-sm ${disabled ? "opacity-50" : ""}`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={disabled}
+                                onChange={(event) => {
+                                  if (!form) return;
+                                  const tools = event.target.checked
+                                    ? [...guestDefaults.tools, tool]
+                                    : guestDefaults.tools.filter((item) => item !== tool);
+                                  change({
+                                    ...form,
+                                    guestExperienceDefaults: { ...guestDefaults, tools },
+                                  });
+                                }}
+                                className="size-4 accent-primary"
+                              />
+                              <span>{t(`storyTemplates.guestTools.${tool}`)}</span>
+                            </label>
+                          );
                         })}
                       </fieldset>
-                      <label className="grid gap-1 text-xs text-muted-foreground">{t("storyTemplates.guestDecorationLabel")}
-                        <select className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground" value={guestDefaults.decoration} onChange={(event) => form && change({ ...form, guestExperienceDefaults: { ...guestDefaults, decoration: event.target.value as "none" | "petals" | "sparkles" | "hearts" | "fireflies" } })}>
-                          {(["none", "petals", "sparkles", "hearts", "fireflies"] as const).map((effect) => <option key={effect} value={effect}>{t(`storyTemplates.guestDecorations.${effect}`)}</option>)}
+                      <label className="grid gap-1 text-xs text-muted-foreground">
+                        {t("storyTemplates.guestDecorationLabel")}
+                        <select
+                          className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground"
+                          value={guestDefaults.decoration}
+                          onChange={(event) =>
+                            form &&
+                            change({
+                              ...form,
+                              guestExperienceDefaults: {
+                                ...guestDefaults,
+                                decoration: event.target.value as
+                                  "none" | "petals" | "sparkles" | "hearts" | "fireflies",
+                              },
+                            })
+                          }
+                        >
+                          {(["none", "petals", "sparkles", "hearts", "fireflies"] as const).map(
+                            (effect) => (
+                              <option key={effect} value={effect}>
+                                {t(`storyTemplates.guestDecorations.${effect}`)}
+                              </option>
+                            ),
+                          )}
                         </select>
                       </label>
-                      <label className="grid gap-1 text-xs text-muted-foreground">{t("storyTemplates.guestIntensityLabel")}
-                        <select className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground" value={guestDefaults.intensity} onChange={(event) => form && change({ ...form, guestExperienceDefaults: { ...guestDefaults, intensity: event.target.value as "light" | "medium" | "vivid" } })}>
-                          {(["light", "medium", "vivid"] as const).map((level) => <option key={level} value={level}>{t(`storyTemplates.guestIntensities.${level}`)}</option>)}
+                      <label className="grid gap-1 text-xs text-muted-foreground">
+                        {t("storyTemplates.guestIntensityLabel")}
+                        <select
+                          className="h-10 rounded-lg border border-input bg-background px-3 text-sm text-foreground"
+                          value={guestDefaults.intensity}
+                          onChange={(event) =>
+                            form &&
+                            change({
+                              ...form,
+                              guestExperienceDefaults: {
+                                ...guestDefaults,
+                                intensity: event.target.value as "light" | "medium" | "vivid",
+                              },
+                            })
+                          }
+                        >
+                          {(["light", "medium", "vivid"] as const).map((level) => (
+                            <option key={level} value={level}>
+                              {t(`storyTemplates.guestIntensities.${level}`)}
+                            </option>
+                          ))}
                         </select>
                       </label>
                     </section>
@@ -826,9 +966,9 @@ export function AdminStoryTemplates() {
                           <p className="mt-1 text-xs text-muted-foreground">
                             {t("storyTemplates.sectionsHelp")}
                           </p>
-                        <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
-                          {t("storyTemplates.defaultContentHelp")}
-                        </p>
+                          <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
+                            {t("storyTemplates.defaultContentHelp")}
+                          </p>
                         </div>
                         <span className="font-mono text-xs text-muted-foreground">
                           {form.sections.length}/12
@@ -836,10 +976,7 @@ export function AdminStoryTemplates() {
                       </div>
                       <ol className="divide-y divide-border border-y border-border">
                         {form.sections.map((section, index) => (
-                          <li
-                            key={section.type}
-                            className="py-3"
-                          >
+                          <li key={section.type} className="py-3">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="w-6 font-mono text-xs text-muted-foreground">
                                 {String(index + 1).padStart(2, "0")}
@@ -929,119 +1066,255 @@ export function AdminStoryTemplates() {
                                   <Input
                                     value={section.defaultContent?.title ?? ""}
                                     maxLength={150}
-                                    onChange={(event) => updateDefaultContent(index, "title", event.target.value)}
+                                    onChange={(event) =>
+                                      updateDefaultContent(index, "title", event.target.value)
+                                    }
                                     className="h-9 text-sm"
                                   />
                                 </label>
-                                {section.type !== "hero" && <label className="grid gap-1 text-xs text-muted-foreground">
-                                  {t("storyTemplates.defaultIntroLabel")}
-                                  <textarea
-                                    value={section.defaultContent?.intro ?? ""}
-                                    maxLength={section.type === "couple" ? 1000 : 500}
-                                    onChange={(event) => updateDefaultContent(index, "intro", event.target.value)}
-                                    rows={2}
-                                    className="min-h-9 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                  />
-                                </label>}
-                                {section.type === "hero" && <>
+                                {section.type !== "hero" && (
                                   <label className="grid gap-1 text-xs text-muted-foreground">
-                                    {t("storyTemplates.defaultEyebrowLabel")}
-                                    <Input
-                                      value={section.defaultContent?.eyebrow ?? ""}
-                                      maxLength={120}
-                                      onChange={(event) => updateDefaultContent(index, "eyebrow", event.target.value)}
-                                      className="h-9 text-sm"
+                                    {t("storyTemplates.defaultIntroLabel")}
+                                    <textarea
+                                      value={section.defaultContent?.intro ?? ""}
+                                      maxLength={section.type === "couple" ? 1000 : 500}
+                                      onChange={(event) =>
+                                        updateDefaultContent(index, "intro", event.target.value)
+                                      }
+                                      rows={2}
+                                      className="min-h-9 rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     />
                                   </label>
+                                )}
+                                {section.type === "hero" && (
+                                  <>
+                                    <label className="grid gap-1 text-xs text-muted-foreground">
+                                      {t("storyTemplates.defaultEyebrowLabel")}
+                                      <Input
+                                        value={section.defaultContent?.eyebrow ?? ""}
+                                        maxLength={120}
+                                        onChange={(event) =>
+                                          updateDefaultContent(index, "eyebrow", event.target.value)
+                                        }
+                                        className="h-9 text-sm"
+                                      />
+                                    </label>
+                                    <label className="grid gap-1 text-xs text-muted-foreground">
+                                      {t("storyTemplates.defaultSubtitleLabel")}
+                                      <Input
+                                        value={section.defaultContent?.subtitle ?? ""}
+                                        maxLength={500}
+                                        onChange={(event) =>
+                                          updateDefaultContent(
+                                            index,
+                                            "subtitle",
+                                            event.target.value,
+                                          )
+                                        }
+                                        className="h-9 text-sm"
+                                      />
+                                    </label>
+                                    <label className="grid gap-1 text-xs text-muted-foreground">
+                                      {t("storyTemplates.heroCtaLabel")}
+                                      <Input
+                                        value={section.defaultContent?.ctaLabel ?? ""}
+                                        maxLength={60}
+                                        onChange={(event) =>
+                                          updateDefaultContent(
+                                            index,
+                                            "ctaLabel",
+                                            event.target.value,
+                                          )
+                                        }
+                                        className="h-9 text-sm"
+                                      />
+                                    </label>
+                                    <label className="grid gap-1 text-xs text-muted-foreground">
+                                      {t("storyTemplates.heroOverlayLabel")}
+                                      <select
+                                        value={
+                                          section.defaultContent?.overlayStrength ?? "template"
+                                        }
+                                        onChange={(event) =>
+                                          updateDefaultContent(
+                                            index,
+                                            "overlayStrength",
+                                            event.target.value === "template"
+                                              ? undefined
+                                              : event.target.value,
+                                          )
+                                        }
+                                        className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                                      >
+                                        <option value="template">
+                                          {t("storyTemplates.heroOverlayOptions.template")}
+                                        </option>
+                                        <option value="none">
+                                          {t("storyTemplates.heroOverlayOptions.none")}
+                                        </option>
+                                        <option value="soft">
+                                          {t("storyTemplates.heroOverlayOptions.soft")}
+                                        </option>
+                                        <option value="strong">
+                                          {t("storyTemplates.heroOverlayOptions.strong")}
+                                        </option>
+                                      </select>
+                                    </label>
+                                  </>
+                                )}
+                                {section.type === "rsvp" && (
                                   <label className="grid gap-1 text-xs text-muted-foreground">
-                                    {t("storyTemplates.defaultSubtitleLabel")}
+                                    {t("storyTemplates.defaultSubmitLabel")}
                                     <Input
-                                      value={section.defaultContent?.subtitle ?? ""}
-                                      maxLength={500}
-                                      onChange={(event) => updateDefaultContent(index, "subtitle", event.target.value)}
-                                      className="h-9 text-sm"
-                                    />
-                                  </label>
-                                  <label className="grid gap-1 text-xs text-muted-foreground">
-                                    {t("storyTemplates.heroCtaLabel")}
-                                    <Input
-                                      value={section.defaultContent?.ctaLabel ?? ""}
+                                      value={section.defaultContent?.submitLabel ?? ""}
                                       maxLength={60}
-                                      onChange={(event) => updateDefaultContent(index, "ctaLabel", event.target.value)}
+                                      onChange={(event) =>
+                                        updateDefaultContent(
+                                          index,
+                                          "submitLabel",
+                                          event.target.value,
+                                        )
+                                      }
                                       className="h-9 text-sm"
                                     />
                                   </label>
-                                  <label className="grid gap-1 text-xs text-muted-foreground">
-                                    {t("storyTemplates.heroOverlayLabel")}
-                                    <select
-                                      value={section.defaultContent?.overlayStrength ?? "template"}
-                                      onChange={(event) => updateDefaultContent(index, "overlayStrength", event.target.value === "template" ? undefined : event.target.value)}
-                                      className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
-                                    >
-                                      <option value="template">{t("storyTemplates.heroOverlayOptions.template")}</option>
-                                      <option value="none">{t("storyTemplates.heroOverlayOptions.none")}</option>
-                                      <option value="soft">{t("storyTemplates.heroOverlayOptions.soft")}</option>
-                                      <option value="strong">{t("storyTemplates.heroOverlayOptions.strong")}</option>
-                                    </select>
-                                  </label>
-                                </>}
-                                {section.type === "rsvp" && <label className="grid gap-1 text-xs text-muted-foreground">
-                                  {t("storyTemplates.defaultSubmitLabel")}
-                                  <Input
-                                    value={section.defaultContent?.submitLabel ?? ""}
-                                    maxLength={60}
-                                    onChange={(event) => updateDefaultContent(index, "submitLabel", event.target.value)}
-                                    className="h-9 text-sm"
-                                  />
-                                </label>}
+                                )}
                               </div>
                             </details>
-                            {section.type === "countdown" && <details className="mt-2 rounded-md bg-muted/30 px-3 py-2">
-                              <summary className="cursor-pointer text-xs font-medium text-foreground">{t("storyTemplates.countdownOptionsTitle")}</summary>
-                              <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("storyTemplates.countdownOptionsHelp")}</p>
-                              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                                <label className="grid gap-1 text-xs text-muted-foreground sm:col-span-2">
-                                  {t("storyTemplates.countdownDefaultTarget")}
-                                  <select
-                                    value={section.defaultContent?.defaultEventTarget ?? "joint-first"}
-                                    onChange={(event) => updateDefaultContent(index, "defaultEventTarget", event.target.value)}
-                                    className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
-                                  >
-                                    <option value="joint-first">{t("storyTemplates.countdownDefaultTargets.jointFirst")}</option>
-                                    <option value="next-upcoming">{t("storyTemplates.countdownDefaultTargets.nextUpcoming")}</option>
-                                    <option value="couple-chooses">{t("storyTemplates.countdownDefaultTargets.coupleChooses")}</option>
-                                  </select>
-                                </label>
-                                <label className="flex min-h-10 items-center gap-2 text-sm text-foreground">
-                                  <input type="checkbox" checked={section.defaultContent?.showSeconds ?? false} onChange={(event) => updateDefaultContent(index, "showSeconds", event.target.checked)} className="size-4 accent-primary" />
-                                  <span>{t("storyTemplates.countdownShowSeconds")}</span>
-                                </label>
-                                <label className="grid gap-1 text-xs text-muted-foreground">
-                                  {t("storyTemplates.countdownCompletedMessage")}
-                                  <Input value={section.defaultContent?.completedMessage ?? ""} maxLength={200} onChange={(event) => updateDefaultContent(index, "completedMessage", event.target.value)} className="h-9 text-sm" />
-                                </label>
-                              </div>
-                            </details>}
-                            {section.type === "wishes" && <details className="mt-2 rounded-md bg-muted/30 px-3 py-2">
-                              <summary className="cursor-pointer text-xs font-medium text-foreground">{t("storyTemplates.wishesOptionsTitle")}</summary>
-                              <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("storyTemplates.wishesOptionsHelp")}</p>
-                              <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                                <label className="grid gap-1 text-xs text-muted-foreground">
-                                  {t("storyTemplates.wishesDisplayLimit")}
-                                  <select value={section.defaultContent?.displayLimit ?? 3} onChange={(event) => updateDefaultContent(index, "displayLimit", Number(event.target.value))} className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground">
-                                    {[3, 6, 9, 12, 0].map((limit) => <option key={limit} value={limit}>{limit === 0 ? t("storyTemplates.wishesDisplayAll") : t("storyTemplates.wishesDisplayCount", { count: limit })}</option>)}
-                                  </select>
-                                </label>
-                                <label className="flex min-h-10 items-center gap-2 text-sm text-foreground">
-                                  <input type="checkbox" checked={section.defaultContent?.allowLikes ?? false} onChange={(event) => updateDefaultContent(index, "allowLikes", event.target.checked)} className="size-4 accent-primary" />
-                                  <span>{t("storyTemplates.wishesAllowLikes")}</span>
-                                </label>
-                                <label className="flex min-h-10 items-center gap-2 text-sm text-foreground">
-                                  <input type="checkbox" checked={section.defaultContent?.allowComments ?? false} onChange={(event) => updateDefaultContent(index, "allowComments", event.target.checked)} className="size-4 accent-primary" />
-                                  <span>{t("storyTemplates.wishesAllowComments")}</span>
-                                </label>
-                              </div>
-                            </details>}
+                            {section.type === "countdown" && (
+                              <details className="mt-2 rounded-md bg-muted/30 px-3 py-2">
+                                <summary className="cursor-pointer text-xs font-medium text-foreground">
+                                  {t("storyTemplates.countdownOptionsTitle")}
+                                </summary>
+                                <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                                  {t("storyTemplates.countdownOptionsHelp")}
+                                </p>
+                                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                  <label className="grid gap-1 text-xs text-muted-foreground sm:col-span-2">
+                                    {t("storyTemplates.countdownDefaultTarget")}
+                                    <select
+                                      value={
+                                        section.defaultContent?.defaultEventTarget ?? "joint-first"
+                                      }
+                                      onChange={(event) =>
+                                        updateDefaultContent(
+                                          index,
+                                          "defaultEventTarget",
+                                          event.target.value,
+                                        )
+                                      }
+                                      className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                                    >
+                                      <option value="joint-first">
+                                        {t("storyTemplates.countdownDefaultTargets.jointFirst")}
+                                      </option>
+                                      <option value="next-upcoming">
+                                        {t("storyTemplates.countdownDefaultTargets.nextUpcoming")}
+                                      </option>
+                                      <option value="couple-chooses">
+                                        {t("storyTemplates.countdownDefaultTargets.coupleChooses")}
+                                      </option>
+                                    </select>
+                                  </label>
+                                  <label className="flex min-h-10 items-center gap-2 text-sm text-foreground">
+                                    <input
+                                      type="checkbox"
+                                      checked={section.defaultContent?.showSeconds ?? false}
+                                      onChange={(event) =>
+                                        updateDefaultContent(
+                                          index,
+                                          "showSeconds",
+                                          event.target.checked,
+                                        )
+                                      }
+                                      className="size-4 accent-primary"
+                                    />
+                                    <span>{t("storyTemplates.countdownShowSeconds")}</span>
+                                  </label>
+                                  <label className="grid gap-1 text-xs text-muted-foreground">
+                                    {t("storyTemplates.countdownCompletedMessage")}
+                                    <Input
+                                      value={section.defaultContent?.completedMessage ?? ""}
+                                      maxLength={200}
+                                      onChange={(event) =>
+                                        updateDefaultContent(
+                                          index,
+                                          "completedMessage",
+                                          event.target.value,
+                                        )
+                                      }
+                                      className="h-9 text-sm"
+                                    />
+                                  </label>
+                                </div>
+                              </details>
+                            )}
+                            {section.type === "wishes" && (
+                              <details className="mt-2 rounded-md bg-muted/30 px-3 py-2">
+                                <summary className="cursor-pointer text-xs font-medium text-foreground">
+                                  {t("storyTemplates.wishesOptionsTitle")}
+                                </summary>
+                                <p className="mt-2 text-xs leading-5 text-muted-foreground">
+                                  {t("storyTemplates.wishesOptionsHelp")}
+                                </p>
+                                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                                  <label className="grid gap-1 text-xs text-muted-foreground">
+                                    {t("storyTemplates.wishesDisplayLimit")}
+                                    <select
+                                      value={section.defaultContent?.displayLimit ?? 3}
+                                      onChange={(event) =>
+                                        updateDefaultContent(
+                                          index,
+                                          "displayLimit",
+                                          Number(event.target.value),
+                                        )
+                                      }
+                                      className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+                                    >
+                                      {[3, 6, 9, 12, 0].map((limit) => (
+                                        <option key={limit} value={limit}>
+                                          {limit === 0
+                                            ? t("storyTemplates.wishesDisplayAll")
+                                            : t("storyTemplates.wishesDisplayCount", {
+                                                count: limit,
+                                              })}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  <label className="flex min-h-10 items-center gap-2 text-sm text-foreground">
+                                    <input
+                                      type="checkbox"
+                                      checked={section.defaultContent?.allowLikes ?? false}
+                                      onChange={(event) =>
+                                        updateDefaultContent(
+                                          index,
+                                          "allowLikes",
+                                          event.target.checked,
+                                        )
+                                      }
+                                      className="size-4 accent-primary"
+                                    />
+                                    <span>{t("storyTemplates.wishesAllowLikes")}</span>
+                                  </label>
+                                  <label className="flex min-h-10 items-center gap-2 text-sm text-foreground">
+                                    <input
+                                      type="checkbox"
+                                      checked={section.defaultContent?.allowComments ?? false}
+                                      onChange={(event) =>
+                                        updateDefaultContent(
+                                          index,
+                                          "allowComments",
+                                          event.target.checked,
+                                        )
+                                      }
+                                      className="size-4 accent-primary"
+                                    />
+                                    <span>{t("storyTemplates.wishesAllowComments")}</span>
+                                  </label>
+                                </div>
+                              </details>
+                            )}
                             <details className="mt-2 rounded-md bg-muted/30 px-3 py-2">
                               <summary className="cursor-pointer text-xs font-medium text-foreground">
                                 {t("storyTemplates.sectionStyleTitle")}
@@ -1054,38 +1327,78 @@ export function AdminStoryTemplates() {
                                   {t("storyTemplates.sectionBackground")}
                                   <select
                                     value={section.style?.background ?? "default"}
-                                    onChange={(event) => updateSectionStyle(index, "background", event.target.value as TemplateSectionStyle["background"])}
+                                    onChange={(event) =>
+                                      updateSectionStyle(
+                                        index,
+                                        "background",
+                                        event.target.value as TemplateSectionStyle["background"],
+                                      )
+                                    }
                                     className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
                                   >
-                                    <option value="default">{t("storyTemplates.sectionBackgrounds.default")}</option>
-                                    <option value="soft">{t("storyTemplates.sectionBackgrounds.soft")}</option>
-                                    <option value="accent">{t("storyTemplates.sectionBackgrounds.accent")}</option>
+                                    <option value="default">
+                                      {t("storyTemplates.sectionBackgrounds.default")}
+                                    </option>
+                                    <option value="soft">
+                                      {t("storyTemplates.sectionBackgrounds.soft")}
+                                    </option>
+                                    <option value="accent">
+                                      {t("storyTemplates.sectionBackgrounds.accent")}
+                                    </option>
                                   </select>
                                 </label>
                                 <label className="grid gap-1 text-xs text-muted-foreground">
                                   {t("storyTemplates.sectionSpacing")}
                                   <select
                                     value={section.style?.spacing ?? "normal"}
-                                    onChange={(event) => updateSectionStyle(index, "spacing", event.target.value as TemplateSectionStyle["spacing"])}
+                                    onChange={(event) =>
+                                      updateSectionStyle(
+                                        index,
+                                        "spacing",
+                                        event.target.value as TemplateSectionStyle["spacing"],
+                                      )
+                                    }
                                     className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
                                   >
-                                    <option value="compact">{t("storyTemplates.sectionSpacings.compact")}</option>
-                                    <option value="normal">{t("storyTemplates.sectionSpacings.normal")}</option>
-                                    <option value="spacious">{t("storyTemplates.sectionSpacings.spacious")}</option>
+                                    <option value="compact">
+                                      {t("storyTemplates.sectionSpacings.compact")}
+                                    </option>
+                                    <option value="normal">
+                                      {t("storyTemplates.sectionSpacings.normal")}
+                                    </option>
+                                    <option value="spacious">
+                                      {t("storyTemplates.sectionSpacings.spacious")}
+                                    </option>
                                   </select>
                                 </label>
                                 <label className="grid gap-1 text-xs text-muted-foreground">
                                   {t("storyTemplates.sectionAnimation")}
                                   <select
                                     value={section.style?.animation ?? "none"}
-                                    onChange={(event) => updateSectionStyle(index, "animation", event.target.value as TemplateSectionStyle["animation"])}
+                                    onChange={(event) =>
+                                      updateSectionStyle(
+                                        index,
+                                        "animation",
+                                        event.target.value as TemplateSectionStyle["animation"],
+                                      )
+                                    }
                                     className="h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground"
                                   >
-                                    <option value="none">{t("storyTemplates.sectionAnimations.none")}</option>
-                                    <option value="fade">{t("storyTemplates.sectionAnimations.fade")}</option>
-                                    <option value="rise">{t("storyTemplates.sectionAnimations.rise")}</option>
-                                    <option value="stagger">{t("storyTemplates.sectionAnimations.stagger")}</option>
-                                    <option value="zoom">{t("storyTemplates.sectionAnimations.zoom")}</option>
+                                    <option value="none">
+                                      {t("storyTemplates.sectionAnimations.none")}
+                                    </option>
+                                    <option value="fade">
+                                      {t("storyTemplates.sectionAnimations.fade")}
+                                    </option>
+                                    <option value="rise">
+                                      {t("storyTemplates.sectionAnimations.rise")}
+                                    </option>
+                                    <option value="stagger">
+                                      {t("storyTemplates.sectionAnimations.stagger")}
+                                    </option>
+                                    <option value="zoom">
+                                      {t("storyTemplates.sectionAnimations.zoom")}
+                                    </option>
                                   </select>
                                 </label>
                               </div>
@@ -1344,29 +1657,37 @@ export function AdminStoryTemplates() {
                               ? t("storyTemplates.restore")
                               : t("storyTemplates.archive")}
                           </Button>
-                          {catalogView === "archive" && statusOf(selectedTemplate) !== "published" && (
-                            <Button
-                              type="button"
-                              variant="destructive"
-                              disabled={busy || selectedTemplate.weddingUsageCount > 0}
-                              onClick={() => {
-                                setDeleteConfirmationText("");
-                                setConfirmation("delete");
-                              }}
-                            >
-                              <Trash2 /> {t("storyTemplates.deletePermanently")}
-                            </Button>
-                          )}
+                          {catalogView === "archive" &&
+                            statusOf(selectedTemplate) !== "published" && (
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                disabled={busy || selectedTemplate.weddingUsageCount > 0}
+                                onClick={() => {
+                                  setDeleteConfirmationText("");
+                                  setConfirmation("delete");
+                                }}
+                              >
+                                <Trash2 /> {t("storyTemplates.deletePermanently")}
+                              </Button>
+                            )}
                         </>
                       )}
                     </div>
                   </div>
 
-                  {selectedTemplate && catalogView === "archive" && selectedTemplate.weddingUsageCount > 0 && (
-                    <p role="note" className="rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-sm leading-5 text-amber-900">
-                      {t("storyTemplates.deleteBlockedInUse", { count: selectedTemplate.weddingUsageCount })}
-                    </p>
-                  )}
+                  {selectedTemplate &&
+                    catalogView === "archive" &&
+                    selectedTemplate.weddingUsageCount > 0 && (
+                      <p
+                        role="note"
+                        className="rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-sm leading-5 text-amber-900"
+                      >
+                        {t("storyTemplates.deleteBlockedInUse", {
+                          count: selectedTemplate.weddingUsageCount,
+                        })}
+                      </p>
+                    )}
 
                   <aside className="min-w-0 space-y-3 2xl:sticky 2xl:top-5 2xl:self-start">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1426,7 +1747,9 @@ export function AdminStoryTemplates() {
                         {selectedTemplate.version}
                       </p>
                       <h2 className="mt-1 font-display text-2xl">{selectedTemplate.name}</h2>
-                      <p className={`mt-2 text-sm ${selectedTemplate.weddingUsageCount > 0 ? "text-amber-800" : "text-muted-foreground"}`}>
+                      <p
+                        className={`mt-2 text-sm ${selectedTemplate.weddingUsageCount > 0 ? "text-amber-800" : "text-muted-foreground"}`}
+                      >
                         {t(
                           selectedTemplate.weddingUsageCount > 0
                             ? "storyTemplates.weddingUsageCount"
@@ -1564,28 +1887,47 @@ export function AdminStoryTemplates() {
                       : selectedTemplate.isArchived
                         ? "storyTemplates.confirmRestore"
                         : "storyTemplates.confirmArchive",
-                  { name: selectedTemplate.name, key: selectedTemplate.key, count: selectedTemplate.weddingUsageCount },
+                  {
+                    name: selectedTemplate.name,
+                    key: selectedTemplate.key,
+                    count: selectedTemplate.weddingUsageCount,
+                  },
                 )}
               </p>
             </div>
             {confirmation === "delete" && (
               <label className="grid gap-1.5 text-sm">
-                <span>{t("storyTemplates.deleteConfirmationPrompt", { key: selectedTemplate.key })}</span>
+                <span>
+                  {t("storyTemplates.deleteConfirmationPrompt", { key: selectedTemplate.key })}
+                </span>
                 <Input
                   value={deleteConfirmationText}
                   onChange={(event) => setDeleteConfirmationText(event.target.value)}
                   autoComplete="off"
-                  aria-label={t("storyTemplates.deleteConfirmationPrompt", { key: selectedTemplate.key })}
+                  aria-label={t("storyTemplates.deleteConfirmationPrompt", {
+                    key: selectedTemplate.key,
+                  })}
                 />
               </label>
             )}
             <div className="flex justify-end gap-2">
-              <Button variant="outline" disabled={busy} onClick={() => { setConfirmation(null); setDeleteConfirmationText(""); }}>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setConfirmation(null);
+                  setDeleteConfirmationText("");
+                }}
+              >
                 {t("storyTemplates.cancel")}
               </Button>
               <Button
                 variant={confirmation === "delete" ? "destructive" : "default"}
-                disabled={busy || (confirmation === "delete" && deleteConfirmationText.trim() !== selectedTemplate.key)}
+                disabled={
+                  busy ||
+                  (confirmation === "delete" &&
+                    deleteConfirmationText.trim() !== selectedTemplate.key)
+                }
                 onClick={() => {
                   if (confirmation === "publish")
                     void action(

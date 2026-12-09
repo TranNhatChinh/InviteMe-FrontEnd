@@ -41,7 +41,10 @@ export function VietQrPaymentModal({
     initialData: initialOrder,
     refetchInterval: (query) => {
       const data = query.state.data;
-      if (data && (data.status === "PAID" || data.status === "CANCELLED" || data.status === "EXPIRED")) {
+      if (
+        data &&
+        (data.status === "PAID" || data.status === "CANCELLED" || data.status === "EXPIRED")
+      ) {
         return false;
       }
       return 3000;
@@ -155,7 +158,12 @@ export function VietQrPaymentModal({
               {t("payment.successTitle")}
             </h3>
             <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-              <Trans t={t} i18nKey="payment.successBody" values={{ name: order.planName }} components={{ strong: <strong /> }} />
+              <Trans
+                t={t}
+                i18nKey="payment.successBody"
+                values={{ name: order.planName }}
+                components={{ strong: <strong /> }}
+              />
             </p>
           </div>
         ) : isCancelled || isExpired ? (
@@ -166,9 +174,7 @@ export function VietQrPaymentModal({
             <h3 className="font-serif text-xl font-semibold">
               {isCancelled ? t("payment.orderCancelled") : t("payment.orderExpired")}
             </h3>
-            <p className="text-sm text-muted-foreground">
-              {t("payment.createNewOrder")}
-            </p>
+            <p className="text-sm text-muted-foreground">{t("payment.createNewOrder")}</p>
             <Button onClick={onClose} variant="outline" className="mt-2">
               {t("payment.close")}
             </Button>
@@ -208,14 +214,22 @@ export function VietQrPaymentModal({
               <div className="flex items-center justify-between py-1 border-b border-border/50">
                 <span className="text-muted-foreground">{t("payment.accountNumber")}</span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono font-semibold text-foreground">{order.accountNumber}</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    {order.accountNumber}
+                  </span>
                   <button
                     type="button"
                     onClick={() => copyToClipboard(order.accountNumber, "account")}
                     className="text-xs text-primary hover:underline flex items-center gap-1"
                   >
-                    {copiedField === "account" ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
-                    <span>{copiedField === "account" ? t("payment.copied") : t("payment.copy")}</span>
+                    {copiedField === "account" ? (
+                      <Check className="size-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="size-3" />
+                    )}
+                    <span>
+                      {copiedField === "account" ? t("payment.copied") : t("payment.copy")}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -234,8 +248,14 @@ export function VietQrPaymentModal({
                     onClick={() => copyToClipboard(String(order.amount), "amount")}
                     className="text-xs text-primary hover:underline flex items-center gap-1"
                   >
-                    {copiedField === "amount" ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
-                    <span>{copiedField === "amount" ? t("payment.copied") : t("payment.copy")}</span>
+                    {copiedField === "amount" ? (
+                      <Check className="size-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="size-3" />
+                    )}
+                    <span>
+                      {copiedField === "amount" ? t("payment.copied") : t("payment.copy")}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -250,7 +270,11 @@ export function VietQrPaymentModal({
                     onClick={() => copyToClipboard(order.code, "code")}
                     className="text-xs text-primary hover:underline flex items-center gap-1 font-semibold"
                   >
-                    {copiedField === "code" ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
+                    {copiedField === "code" ? (
+                      <Check className="size-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="size-3" />
+                    )}
                     <span>{copiedField === "code" ? t("payment.copied") : t("payment.copy")}</span>
                   </button>
                 </div>
@@ -258,13 +282,9 @@ export function VietQrPaymentModal({
             </div>
 
             {/* Note */}
-            <p className="text-xs text-muted-foreground text-center">
-              {t("payment.autoNote")}
-            </p>
+            <p className="text-xs text-muted-foreground text-center">{t("payment.autoNote")}</p>
 
-            {cancelError && (
-              <p className="text-xs text-destructive text-center">{cancelError}</p>
-            )}
+            {cancelError && <p className="text-xs text-destructive text-center">{cancelError}</p>}
 
             {/* Actions */}
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
