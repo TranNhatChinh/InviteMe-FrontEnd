@@ -59,6 +59,34 @@ export function formatCardFileName(
   return `${padded}-${slug}.png`;
 }
 
+export function formatCardPageFileName(
+  index: number,
+  total: number,
+  honorific: string | null | undefined,
+  recipientName: string,
+  suffix: string,
+): string {
+  const digits = Math.max(3, String(Math.max(1, Math.trunc(total))).length);
+  const padded = String(Math.max(1, Math.trunc(index) + 1)).padStart(digits, "0");
+
+  const cleanHonorific = honorific?.trim() ?? "";
+  const cleanRecipient = recipientName.trim();
+  const fullLabel =
+    cleanHonorific && cleanRecipient
+      ? `${cleanHonorific} ${cleanRecipient}`
+      : cleanHonorific || cleanRecipient;
+
+  const slug = sanitizeArchiveSegment(fullLabel, "Khach-moi");
+  const safeSuffix = sanitizeArchiveSegment(suffix, "trang");
+  return `${padded}-${slug}-${safeSuffix}.png`;
+}
+
+export function formatSharedArtworkFileName(pageNumber: number, totalPages: number): string {
+  const digits = Math.max(2, String(Math.max(1, Math.trunc(totalPages))).length);
+  const padded = String(Math.max(1, Math.trunc(pageNumber))).padStart(digits, "0");
+  return `00-thiep-goc-trang-${padded}.png`;
+}
+
 export function crc32(data: Uint8Array): number {
   let crc = 0xffffffff;
   for (const byte of data) {

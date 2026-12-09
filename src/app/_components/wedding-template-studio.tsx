@@ -185,6 +185,7 @@ function StudioSession({
       throw error;
     }
     acceptDesign(saved);
+    void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
     return saved;
   }
 
@@ -202,6 +203,8 @@ function StudioSession({
       throw new Error(t("studioDraftSavedPublishFailed"));
     }
     acceptDesign(published);
+    void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
+    void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
   }
 
   const Studio =
