@@ -11,6 +11,14 @@ import {
   Plus,
   Info,
   ArrowLeft,
+  Lock,
+  BarChart3,
+  AlertTriangle,
+  Users,
+  Armchair,
+  QrCode,
+  CalendarCheck2,
+  CheckCircle2,
 } from "lucide-react";
 import { ReceptionIllustration } from "@/shared/components/reception-illustration";
 import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control";
@@ -28,6 +36,8 @@ import { DateTimePicker } from "@/shared/ui/date-time-picker";
 import { ErrorState } from "@/shared/feedback/error-state";
 import {
   createReception,
+  finalizeReception,
+  getFinalizationPreview,
   getReception,
   listReceptions,
   receptionKeys,
@@ -54,6 +64,7 @@ export function ReceptionManagement({
   const { access, isOwner } = usePermission();
   const [editing, setEditing] = useState(false);
   const [creatingType, setCreatingType] = useState<(typeof receptionTypes)[number] | null>(null);
+  const [finalizingReception, setFinalizingReception] = useState<Reception | null>(null);
   const list = useQuery({
     queryKey: receptionKeys.list(weddingId),
     queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
@@ -132,24 +143,66 @@ export function ReceptionManagement({
                   </div>
                   <h2 className="font-display text-3xl font-semibold">{receptionLabels[type]}</h2>
                   <span
-                    className={`mt-3 rounded-full px-3 py-1 text-xs font-medium ${reception?.status === "DELETING" ? "bg-primary/10 text-primary" : reception ? "bg-emerald-50 text-emerald-800" : "bg-amber-100/70 text-amber-900"}`}
+                    className={`mt-3 rounded-full px-3 py-1 text-xs font-medium ${
+                      reception?.status === "DELETING"
+                        ? "bg-primary/10 text-primary"
+                        : reception?.status === "FINALIZED"
+                          ? "border border-slate-200 bg-slate-100 text-slate-800"
+                          : reception
+                            ? "bg-emerald-50 text-emerald-800"
+                            : "bg-amber-100/70 text-amber-900"
+                    }`}
                   >
                     {reception?.status === "DELETING"
                       ? "Đang xóa"
-                      : reception
-                        ? "Đã tạo"
-                        : "Chưa có tiệc"}
+                      : reception?.status === "FINALIZED"
+                        ? "Đã kết thúc"
+                        : reception
+                          ? "Đã tạo"
+                          : "Chưa có tiệc"}
                   </span>
-                  <p className="mb-6 mt-4 flex-1 text-sm leading-6 text-muted-foreground">
+                  <p className="mb-4 mt-4 flex-1 text-sm leading-6 text-muted-foreground">
                     {type === "JOINT"
                       ? "Tiệc chung cho cả hai bên"
                       : `Tiệc ${receptionLabels[type]}`}{" "}
                     để quản lý khách mời, thiệp mời, xác nhận tham dự và sơ đồ bàn.
                   </p>
+                  {reception?.status === "FINALIZED" && reception.finalizedAt && (
+                    <p className="mb-4 text-xs text-muted-foreground">
+                      Chốt tiệc lúc{" "}
+                      {new Intl.DateTimeFormat("vi-VN", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                        timeZone: reception.timezone,
+                      }).format(new Date(reception.finalizedAt))}
+                      {reception.finalizedByName ? ` bởi ${reception.finalizedByName}` : ""}
+                    </p>
+                  )}
                   {reception ? (
-                    <Button asChild variant="outline">
-                      <Link href={receptionPath(weddingId, reception.id)}>Xem thông tin</Link>
-                    </Button>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <Button asChild variant="outline">
+                        <Link href={receptionPath(weddingId, reception.id)}>Xem thông tin</Link>
+                      </Button>
+                      {reception.status === "FINALIZED" ? (
+                        <Button asChild>
+                          <Link href={`/weddings/${weddingId}/receptions/${reception.id}/summary`}>
+                            <BarChart3 />
+                            Xem tổng kết
+                          </Link>
+                        </Button>
+                      ) : (
+                        reception.status === "ACTIVE" &&
+                        isOwner && (
+                          <Button
+                            variant="outline"
+                            onClick={() => setFinalizingReception(reception)}
+                          >
+                            <Lock />
+                            Kết thúc tiệc
+                          </Button>
+                        )
+                      )}
+                    </div>
                   ) : isOwner ? (
                     <Button
                       className="min-w-36 rounded-xl"
@@ -174,12 +227,39 @@ export function ReceptionManagement({
             <ArrowLeft className="mr-2 inline size-4" />
             Quản lý tiệc cưới
           </Link>
+          {row.status === "FINALIZED" && (
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/90 px-5 py-4">
+              <div className="flex items-start gap-3">
+                <Lock className="mt-0.5 size-4 text-slate-700" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">Tiệc đã kết thúc</p>
+                  <p className="text-xs text-muted-foreground">
+                    Dữ liệu vận hành đã chuyển sang chế độ chỉ xem
+                    {row.finalizedAt
+                      ? ` · Chốt lúc ${new Intl.DateTimeFormat("vi-VN", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                          timeZone: row.timezone,
+                        }).format(new Date(row.finalizedAt))}`
+                      : ""}
+                    {row.finalizedByName ? ` bởi ${row.finalizedByName}` : ""}
+                  </p>
+                </div>
+              </div>
+              <Button asChild>
+                <Link href={`/weddings/${weddingId}/receptions/${row.id}/summary`}>
+                  <BarChart3 />
+                  Xem tổng kết
+                </Link>
+              </Button>
+            </div>
+          )}
           {row.status === "ACTIVE" && (
             <ReceptionRsvpControl weddingId={weddingId} receptions={[row]} editable={isOwner} />
           )}
           {row.status === "DELETING" ? (
             <p role="status">Tiệc đang được xóa. Bạn không thể thay đổi thông tin tiệc này.</p>
-          ) : editing ? (
+          ) : editing && row.status === "ACTIVE" ? (
             <ReceptionForm
               key={`${weddingId}:${row.id}:${row.version}`}
               row={row}
@@ -192,12 +272,20 @@ export function ReceptionManagement({
             <div className="max-w-3xl rounded-2xl border bg-card p-6">
               <div className="mb-5 flex items-center justify-between gap-4">
                 <h2 className="text-lg font-semibold">Thông tin tiệc</h2>
-                {isOwner && (
-                  <Button variant="outline" onClick={() => setEditing(true)}>
-                    <Pencil />
-                    Chỉnh sửa
-                  </Button>
-                )}
+                <div className="flex items-center gap-2">
+                  {isOwner && row.status === "ACTIVE" && (
+                    <>
+                      <Button variant="outline" onClick={() => setEditing(true)}>
+                        <Pencil />
+                        Chỉnh sửa
+                      </Button>
+                      <Button variant="outline" onClick={() => setFinalizingReception(row)}>
+                        <Lock />
+                        Kết thúc tiệc
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
               <dl className="divide-y divide-border/60">
                 {[
@@ -249,8 +337,15 @@ export function ReceptionManagement({
           )}
         </>
       )}
-      {row && isOwner && (
+      {row && isOwner && row.status !== "FINALIZED" && (
         <ReceptionDeletionPanel weddingId={weddingId} receptionId={row.id} reception={row} />
+      )}
+      {finalizingReception && (
+        <FinalizeReceptionModal
+          weddingId={weddingId}
+          reception={finalizingReception}
+          onClose={() => setFinalizingReception(null)}
+        />
       )}
     </section>
   );
@@ -581,6 +676,8 @@ function ReceptionError({
       "Thông tin tiệc đã thay đổi. Tải lại thông tin mới nhất trước khi lưu tiếp.",
     RECEPTION_DELETING: "Tiệc đang được xóa nên không thể chỉnh sửa.",
     RECEPTION_DELETION_DISABLED: "Chức năng xóa tiệc hiện chưa khả dụng.",
+    RECEPTION_FINALIZED: "Tiệc đã kết thúc và dữ liệu đã chuyển sang chế độ chỉ xem.",
+    RECEPTION_ALREADY_FINALIZED: "Tiệc này đã được kết thúc trước đó.",
   };
   const message = error instanceof ApiError ? messages[error.backendCode ?? ""] : undefined;
   if (!message) return <ErrorState error={error} retry={retry} />;
@@ -593,5 +690,199 @@ function ReceptionError({
         </Button>
       )}
     </div>
+  );
+}
+
+function FinalizeReceptionModal({
+  weddingId,
+  reception,
+  onClose,
+}: {
+  weddingId: string;
+  reception: Reception;
+  onClose: () => void;
+}) {
+  const { api } = useRuntime();
+  const client = useQueryClient();
+  const [confirmText, setConfirmText] = useState("");
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const preview = useQuery({
+    queryKey: receptionKeys.finalizationPreview(weddingId, reception.id),
+    queryFn: ({ signal }) => getFinalizationPreview(api, weddingId, reception.id, signal),
+  });
+  const finalize = useMutation({
+    mutationFn: () =>
+      finalizeReception(api, weddingId, reception.id, preview.data?.version ?? reception.version),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: receptionKeys.list(weddingId) }),
+        client.invalidateQueries({ queryKey: receptionKeys.detail(weddingId, reception.id) }),
+      ]);
+      onClose();
+    },
+  });
+
+  const label = receptionLabels[reception.type];
+  const hasPending =
+    preview.data &&
+    (preview.data.pendingRsvpChangeRequests > 0 ||
+      preview.data.pendingArrivalRecords > 0 ||
+      preview.data.pendingInvitationJobs > 0);
+
+  function handleConfirmSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (confirmText.trim() !== "KẾT THÚC") {
+      setConfirmError('Vui lòng nhập đúng chữ "KẾT THÚC" để xác nhận.');
+      return;
+    }
+    setConfirmError(null);
+    finalize.mutate();
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      size="small"
+      title={`Kết thúc tiệc ${label}?`}
+      description="Dữ liệu của tiệc sẽ được khóa sau khi xác nhận."
+    >
+      <form onSubmit={handleConfirmSubmit} className="space-y-4">
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-foreground/90">Dữ liệu chuyển sang chế độ chỉ xem</p>
+          <ul className="divide-y divide-border/40 rounded-2xl bg-muted/35 px-3.5 py-1">
+            {[
+              { Icon: CalendarHeart, text: "Thông tin và cấu hình tiệc" },
+              { Icon: Users, text: "Danh sách khách mời và suất khách" },
+              { Icon: CalendarCheck2, text: "Thiệp mời và xác nhận tham dự" },
+              { Icon: Armchair, text: "Sơ đồ bàn và phân bổ chỗ ngồi" },
+              { Icon: QrCode, text: "Check-in và xử lý khách phát sinh" },
+            ].map(({ Icon, text }) => (
+              <li key={text} className="flex items-center justify-between gap-3 py-2 text-xs text-foreground/90">
+                <span className="flex items-center gap-2.5">
+                  <Icon className="size-3.5 shrink-0 text-primary/75" />
+                  <span>{text}</span>
+                </span>
+                <Lock className="size-3 shrink-0 text-muted-foreground/70" />
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        {preview.isPending ? (
+          <p className="text-xs text-muted-foreground">Đang kiểm tra nghiệp vụ tồn đọng...</p>
+        ) : preview.isError ? (
+          <ErrorState error={preview.error} retry={() => void preview.refetch()} />
+        ) : hasPending ? (
+          <div className="space-y-1.5 rounded-xl border border-amber-300/80 bg-amber-50/80 p-3 text-xs text-amber-950">
+            <p className="flex items-center gap-1.5 font-semibold">
+              <AlertTriangle className="size-3.5 shrink-0 text-amber-700" />
+              Cần rà soát trước khi kết thúc
+            </p>
+            <ul className="list-disc space-y-1 pl-5">
+              {preview.data.pendingRsvpChangeRequests > 0 && (
+                <li>
+                  {preview.data.pendingRsvpChangeRequests} yêu cầu RSVP chờ duyệt
+                  {preview.data.pendingRsvpExtraPlaces > 0
+                    ? ` (+${preview.data.pendingRsvpExtraPlaces} suất)`
+                    : ""}
+                  .{" "}
+                  <Link
+                    href={`/weddings/${weddingId}/receptions/${reception.id}/rsvp`}
+                    onClick={onClose}
+                    className="font-medium text-primary underline"
+                  >
+                    Rà soát RSVP
+                  </Link>
+                </li>
+              )}
+              {preview.data.pendingArrivalRecords > 0 && (
+                <li>
+                  {preview.data.pendingArrivalRecords} lượt khách đến chưa xử lý ({preview.data.pendingArrivalPeople} người).{" "}
+                  <Link
+                    href={`/weddings/${weddingId}/receptions/${reception.id}/check-in`}
+                    onClick={onClose}
+                    className="font-medium text-primary underline"
+                  >
+                    Rà soát Check-in
+                  </Link>
+                </li>
+              )}
+              {preview.data.pendingInvitationJobs > 0 && (
+                <li>
+                  {preview.data.pendingInvitationJobs} lượt gửi thiệp đang chờ.{" "}
+                  <Link
+                    href={`/weddings/${weddingId}/receptions/${reception.id}/invitations`}
+                    onClick={onClose}
+                    className="font-medium text-primary underline"
+                  >
+                    Kiểm tra Thiệp mời
+                  </Link>
+                </li>
+              )}
+            </ul>
+          </div>
+        ) : (
+          <div className="flex items-start gap-2.5 px-0.5 text-xs">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+            <div>
+              <p className="font-semibold text-emerald-700">Sẵn sàng kết thúc tiệc</p>
+              <p className="text-muted-foreground">
+                Không còn yêu cầu RSVP hoặc lượt đón khách đang chờ xử lý.
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-start gap-2 border-t pt-3 text-xs text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            Các tiệc khác không bị ảnh hưởng. Bạn vẫn có thể xem báo cáo và đối soát quà mừng.
+          </span>
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="finalize-confirm-input" className="block text-xs font-medium text-foreground">
+            Nhập <span className="font-semibold">KẾT THÚC</span> để xác nhận
+          </label>
+          <Input
+            id="finalize-confirm-input"
+            value={confirmText}
+            onChange={(e) => {
+              setConfirmText(e.target.value);
+              if (confirmError) setConfirmError(null);
+            }}
+            placeholder="KẾT THÚC"
+            autoComplete="off"
+            aria-invalid={confirmError ? true : undefined}
+          />
+          {confirmError && (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {confirmError}
+            </p>
+          )}
+        </div>
+
+        {finalize.isError && (
+          <ReceptionError
+            error={finalize.error}
+            weddingId={weddingId}
+            retry={() => void preview.refetch()}
+          />
+        )}
+
+        <div className="flex justify-end gap-2 pt-1">
+          <Button type="button" variant="outline" onClick={onClose} disabled={finalize.isPending}>
+            Hủy
+          </Button>
+          <Button
+            type="submit"
+            disabled={finalize.isPending || preview.isPending}
+          >
+            {finalize.isPending ? "Đang kết thúc..." : "Kết thúc tiệc"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
