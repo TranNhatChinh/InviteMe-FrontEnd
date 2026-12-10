@@ -173,6 +173,30 @@ function statusLabel(status: string, t: (key: string) => string) {
   return statusKeys[status] ? t(statusKeys[status]) : status;
 }
 
+function statusTone(status: string) {
+  if (status === "SENT" || status === "DELIVERED" || status === "COMPLETED") {
+    return "border-emerald-200/80 bg-emerald-50 text-emerald-800";
+  }
+  if (status === "FAILED" || status === "PARTIAL_FAILED") {
+    return "border-destructive/20 bg-destructive/10 text-destructive";
+  }
+  if (
+    status === "PENDING" ||
+    status === "SENDING" ||
+    status === "ACCEPTED" ||
+    status === "UNKNOWN" ||
+    status === "REVIEW_REQUIRED" ||
+    status === "NEEDS_REVIEW"
+  ) {
+    return "border-amber-200/80 bg-amber-50 text-amber-900";
+  }
+  return "border-border bg-muted text-muted-foreground";
+}
+
+function channelLabel(channel: InvitationChannel) {
+  return channel === "EMAIL" ? "Email" : "SMS";
+}
+
 export function InvitationMessaging({
   weddingId,
   isPublished,
@@ -267,6 +291,10 @@ export function InvitationMessaging({
         groupName: guest.group?.name,
       })),
     [recipientsQuery.data],
+  );
+  const recipientNameById = useMemo(
+    () => new Map(allRecipients.map((recipient) => [recipient.id, recipient.recipientName])),
+    [allRecipients],
   );
   const previewGuestId = useMemo(() => {
     if (!canViewGuests || !recipientsQuery.isSuccess) return selectedPreviewGuestId;
@@ -919,110 +947,177 @@ export function InvitationMessaging({
               {t("loadingStatus")}
             </p>
           ) : (
-            <>
-              <div className="mt-5 flex flex-col gap-3 rounded-xl bg-muted/50 p-4 sm:flex-row sm:items-center sm:justify-end">
-                <div className="shrink-0 text-sm sm:text-right">
-                  <p className="font-medium">{formatBatchDate(batchQuery.data.createdAt)}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {[...new Set(batchQuery.data.jobs.map((job) => job.channel))].join(" + ")}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8">
-                {[
-                  ["statusLabel", statusLabel(batchQuery.data.status, t)],
-                  ["total", batchQuery.data.totalCount],
-                  ["sent", batchQuery.data.sentCount],
-                  ["accepted", batchQuery.data.acceptedCount ?? 0],
-                  ["delivered", batchQuery.data.deliveredCount ?? 0],
-                  ["unknown", batchQuery.data.unknownCount ?? 0],
-                  ["simulated", batchQuery.data.simulatedCount ?? 0],
-                  [
-                    "failedOrPending",
-                    batchQuery.data.failedCount + " / " + batchQuery.data.pendingCount,
-                  ],
-                ].map(([label, value]) => (
-                  <div key={String(label)} className="rounded-xl bg-muted/50 p-3">
-                    <p className="text-xs text-muted-foreground">{t(String(label))}</p>
-                    <p className="mt-1 font-semibold">{value}</p>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-4 flex flex-wrap items-center gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowRecipients((v) => !v)}
-                >
-                  {showRecipients ? t("hideRecipients") : t("showRecipients")}
-                </Button>
-                {batchQuery.data.jobs.some((job) => job.status === "FAILED") && (
-                  <Button
-                    type="button"
-                    disabled={retryMutation.isPending}
-                    onClick={() => retryMutation.mutate()}
-                  >
-                    {retryMutation.isPending ? (
-                      <LoaderCircle className="animate-spin" />
-                    ) : (
-                      <RefreshCw />
-                    )}
-                    {t("retryFailed")}
-                  </Button>
-                )}
-                {retryMutation.data && (
-                  <span role="status" className="text-sm text-muted-foreground">
-                    {t("retriedJobs", { count: retryMutation.data.retried })}
-                  </span>
-                )}
-                {retryMutation.isError && (
-                  <span role="alert" className="text-sm text-destructive">
-                    {friendlyError(retryMutation.error, t)}
-                  </span>
-                )}
-              </div>
-              <div className="mt-4 divide-y rounded-xl border">
-                {batchQuery.data.jobs.slice(0, visibleJobs).map((job) => (
-                  <div
-                    key={job.id}
-                    className="grid gap-1 p-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center"
-                  >
-                    <div className="min-w-0">
-                      <span className="font-medium">{job.channel}</span>
-                      <span className="ml-2 break-all text-muted-foreground">
-                        {showRecipients ? job.recipient : maskRecipient(job.recipient)}
+            (() => {
+              const batch = batchQuery.data;
+              const batchChannels = [...new Set(batch.jobs.map((job) => job.channel))];
+              const inProgressCount = batch.pendingCount + (batch.acceptedCount ?? 0);
+              const extraNotes = [
+                (batch.unknownCount ?? 0) > 0 ? `${t("unknown")}: ${batch.unknownCount}` : null,
+                (batch.simulatedCount ?? 0) > 0
+                  ? `${t("simulated")}: ${batch.simulatedCount}`
+                  : null,
+              ].filter((note): note is string => Boolean(note));
+              const hasFailedJobs = batch.jobs.some((job) => job.status === "FAILED");
+
+              return (
+                <>
+                  <div className="mt-5 flex flex-col gap-3 rounded-xl border bg-muted/35 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusTone(batch.status)}`}
+                      >
+                        {statusLabel(batch.status, t)}
                       </span>
+                      <span className="text-sm font-medium text-foreground">
+                        {formatBatchDate(batch.createdAt)}
+                      </span>
+                      {batchChannels.map((channel) => (
+                        <span
+                          key={channel}
+                          className="rounded-md bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground ring-1 ring-border"
+                        >
+                          {channelLabel(channel)}
+                        </span>
+                      ))}
                     </div>
-                    <span className="text-muted-foreground">
-                      {statusLabel(job.status, t)}
-                      {job.errorCode
-                        ? " · " +
-                          friendlyError(
-                            new ApiError(422, "business-rule", "", {}, job.errorCode),
-                            t,
-                          )
-                        : ""}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {t("attempt", { count: job.attemptCount })}
-                    </span>
+                    {hasFailedJobs && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={retryMutation.isPending}
+                        onClick={() => retryMutation.mutate()}
+                      >
+                        {retryMutation.isPending ? (
+                          <LoaderCircle className="animate-spin" />
+                        ) : (
+                          <RefreshCw />
+                        )}
+                        {t("retryFailed")}
+                      </Button>
+                    )}
                   </div>
-                ))}
-              </div>
-              {batchQuery.data.jobs.length > visibleJobs && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="mt-3"
-                  onClick={() => setVisibleJobs((n) => n + 50)}
-                >
-                  {t("loadMore")}
-                </Button>
-              )}
-              <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                {t("deliveryDisclaimer")}
-              </p>
-            </>
+
+                  {(retryMutation.data || retryMutation.isError) && (
+                    <p
+                      role={retryMutation.isError ? "alert" : "status"}
+                      className={`mt-3 text-sm ${retryMutation.isError ? "text-destructive" : "text-muted-foreground"}`}
+                    >
+                      {retryMutation.isError
+                        ? friendlyError(retryMutation.error, t)
+                        : t("retriedJobs", { count: retryMutation.data?.retried ?? 0 })}
+                    </p>
+                  )}
+
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded-xl border bg-muted/25 p-3.5">
+                      <p className="text-xs text-muted-foreground">{t("total")}</p>
+                      <p className="mt-1 text-xl font-semibold tabular-nums">{batch.totalCount}</p>
+                    </div>
+                    <div className="rounded-xl border bg-muted/25 p-3.5">
+                      <p className="text-xs text-muted-foreground">{t("sent")}</p>
+                      <p
+                        className={`mt-1 text-xl font-semibold tabular-nums ${batch.sentCount > 0 ? "text-emerald-700" : ""}`}
+                      >
+                        {batch.sentCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border bg-muted/25 p-3.5">
+                      <p className="text-xs text-muted-foreground">{t("inProgress")}</p>
+                      <p
+                        className={`mt-1 text-xl font-semibold tabular-nums ${inProgressCount > 0 ? "text-amber-700" : ""}`}
+                      >
+                        {inProgressCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border bg-muted/25 p-3.5">
+                      <p className="text-xs text-muted-foreground">{t("failed")}</p>
+                      <p
+                        className={`mt-1 text-xl font-semibold tabular-nums ${batch.failedCount > 0 ? "text-destructive" : ""}`}
+                      >
+                        {batch.failedCount}
+                      </p>
+                    </div>
+                  </div>
+
+                  {extraNotes.length > 0 && (
+                    <p className="mt-3 text-xs text-muted-foreground">
+                      {t("batchExtraNote", { details: extraNotes.join(" · ") })}
+                    </p>
+                  )}
+
+                  <div className="mt-5 flex items-center justify-between gap-3">
+                    <h4 className="text-sm font-medium text-foreground">
+                      {t("recipientsListTitle", { count: batch.jobs.length })}
+                    </h4>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 text-xs text-muted-foreground"
+                      onClick={() => setShowRecipients((v) => !v)}
+                    >
+                      {showRecipients ? t("hideRecipients") : t("showRecipients")}
+                    </Button>
+                  </div>
+
+                  <div className="mt-2 divide-y rounded-xl border">
+                    {batch.jobs.slice(0, visibleJobs).map((job) => {
+                      const guestName = recipientNameById.get(job.guestId);
+                      return (
+                        <div
+                          key={job.id}
+                          className="flex flex-col gap-2 p-3.5 text-sm sm:flex-row sm:items-center sm:justify-between"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                {channelLabel(job.channel)}
+                              </span>
+                              {guestName && (
+                                <span className="font-medium text-foreground">{guestName}</span>
+                              )}
+                              <span className="break-all text-muted-foreground">
+                                {showRecipients ? job.recipient : maskRecipient(job.recipient)}
+                              </span>
+                            </div>
+                            {job.errorCode && (
+                              <p className="mt-1 text-xs text-destructive">
+                                {friendlyError(
+                                  new ApiError(422, "business-rule", "", {}, job.errorCode),
+                                  t,
+                                )}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            {job.attemptCount > 1 && (
+                              <span className="text-xs text-muted-foreground">
+                                {t("attempt", { count: job.attemptCount })}
+                              </span>
+                            )}
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusTone(job.status)}`}
+                            >
+                              {statusLabel(job.status, t)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {batch.jobs.length > visibleJobs && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="mt-3"
+                      onClick={() => setVisibleJobs((n) => n + 50)}
+                    >
+                      {t("loadMore")}
+                    </Button>
+                  )}
+                </>
+              );
+            })()
           )}
         </section>
       )}
