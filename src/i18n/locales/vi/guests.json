@@ -441,10 +441,36 @@
     "changeRequests": "Yêu cầu đang chờ xử lý",
     "loadingRequests": "Đang tải yêu cầu…",
     "noRequests": "Không có yêu cầu chờ duyệt.",
-    "reasons": {
-      "LOCKED": "Thiệp đã khóa",
-      "DEADLINE_PASSED": "Đã quá hạn"
+    "noPendingHint": "Tất cả yêu cầu thay đổi từ khách mời đã được xử lý.",
+    "noApproved": "Chưa có yêu cầu nào được duyệt.",
+    "noRejected": "Chưa có yêu cầu nào bị từ chối.",
+    "tabsLabel": "Lọc yêu cầu theo trạng thái",
+    "tabs": {
+      "PENDING": "Chờ duyệt",
+      "APPROVED": "Đã duyệt",
+      "REJECTED": "Đã từ chối"
     },
+    "statuses": {
+      "PENDING": "Chờ duyệt",
+      "APPROVED": "Đã duyệt",
+      "REJECTED": "Đã từ chối",
+      "SUPERSEDED": "Đã thay thế"
+    },
+    "reasons": {
+      "EXTRA_PEOPLE": "Thêm người đi cùng",
+      "LOCKED": "Thiệp đã khóa",
+      "DEADLINE_PASSED": "Sau hạn xác nhận"
+    },
+    "extraPeopleBadge": "+{{count}} khách phát sinh",
+    "extraAttendeeTag": "Thêm mới",
+    "attendeesHeading": "Danh sách thành viên ({{count}})",
+    "unnamedGuest": "Người {{index}}",
+    "dietaryNote": "Ăn kiêng / dị ứng",
+    "resolvedAt": "Xử lý lúc {{time}}",
+    "approvedNotice": "Đã duyệt yêu cầu của {{name}}.",
+    "rejectedNotice": "Đã từ chối yêu cầu của {{name}}.",
+    "refresh": "Làm mới",
+    "dismiss": "Đóng thông báo",
     "awaitingReview": "Chờ duyệt",
     "wantsAttend": "Muốn tham dự",
     "wantsDecline": "Không tham dự",

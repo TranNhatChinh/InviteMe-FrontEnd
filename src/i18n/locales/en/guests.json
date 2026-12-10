@@ -441,10 +441,36 @@
     "changeRequests": "Change requests",
     "loadingRequests": "Loading requests…",
     "noRequests": "No requests are waiting for review.",
-    "reasons": {
-      "LOCKED": "Invitation is locked",
-      "DEADLINE_PASSED": "Deadline has passed"
+    "noPendingHint": "All guest change requests have been handled.",
+    "noApproved": "No requests have been approved yet.",
+    "noRejected": "No requests have been rejected.",
+    "tabsLabel": "Filter requests by status",
+    "tabs": {
+      "PENDING": "Pending",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected"
     },
+    "statuses": {
+      "PENDING": "Pending review",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "SUPERSEDED": "Superseded"
+    },
+    "reasons": {
+      "EXTRA_PEOPLE": "Additional guests",
+      "LOCKED": "Invitation locked",
+      "DEADLINE_PASSED": "After deadline"
+    },
+    "extraPeopleBadge": "+{{count}} extra",
+    "extraAttendeeTag": "Added",
+    "attendeesHeading": "Attendees ({{count}})",
+    "unnamedGuest": "Guest {{index}}",
+    "dietaryNote": "Dietary note",
+    "resolvedAt": "Handled {{time}}",
+    "approvedNotice": "Approved {{name}}'s request.",
+    "rejectedNotice": "Rejected {{name}}'s request.",
+    "refresh": "Refresh",
+    "dismiss": "Dismiss",
     "awaitingReview": "Awaiting review",
     "wantsAttend": "Would like to attend",
     "wantsDecline": "Would like to decline",
