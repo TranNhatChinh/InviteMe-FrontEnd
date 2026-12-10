@@ -2,12 +2,17 @@
 
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Check } from "lucide-react";
+import { Check, ClipboardCheck, LayoutGrid, Sparkles, Users } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/lib/utils";
-import type { CoHostPermission, PermissionScope } from "../api/co-host.api";
-import { isWeddingWideOnly } from "../api/co-host.api";
 import {
+  CO_HOST_PERMISSIONS,
+  isWeddingWideOnly,
+  type CoHostPermission,
+  type PermissionScope,
+} from "../api/co-host.api";
+import {
+  emptyScopeDraft,
   grantsFromScopeDraft,
   includeSeatingViewScope,
   PERMISSION_AREAS,
@@ -16,6 +21,32 @@ import {
   scopeValidationMessage,
   type ScopeDraft,
 } from "../utils/scopes";
+
+const ROLE_PRESETS: {
+  key: "presetReceptionDesk" | "presetGuestAndSeating" | "presetAllAccess";
+  permissions: readonly CoHostPermission[];
+}[] = [
+  {
+    key: "presetReceptionDesk",
+    permissions: ["GUEST_VIEW", "CHECKIN_MANAGE", "WALK_IN_MANAGE", "GIFT_RECORD"],
+  },
+  {
+    key: "presetGuestAndSeating",
+    permissions: ["GUEST_VIEW", "GUEST_EDIT", "RSVP_VIEW", "SEATING_VIEW", "SEATING_EDIT"],
+  },
+  {
+    key: "presetAllAccess",
+    permissions: CO_HOST_PERMISSIONS,
+  },
+];
+
+function AreaIcon({ area }: { area: "guests" | "seating" | "reception" }) {
+  if (area === "guests")
+    return <Users className="size-3.5 text-primary-hover" aria-hidden="true" />;
+  if (area === "seating")
+    return <LayoutGrid className="size-3.5 text-primary-hover" aria-hidden="true" />;
+  return <ClipboardCheck className="size-3.5 text-primary-hover" aria-hidden="true" />;
+}
 
 export function ScopeEditor({
   groups,
@@ -54,11 +85,22 @@ export function ScopeEditor({
   }
 
   function togglePermission(permission: CoHostPermission, enabled: boolean) {
-    // Reception permissions only exist for the whole wedding, so turning one on says so.
-    setScope(
-      permission,
-      isWeddingWideOnly(permission) ? { enabled, weddingWide: true, groupIds: [] } : { enabled },
-    );
+    if (!enabled) {
+      setScope(permission, { enabled: false });
+      return;
+    }
+    setScope(permission, { enabled: true, weddingWide: true, groupIds: [] });
+  }
+
+  function applyPreset(permissions: readonly CoHostPermission[]) {
+    updateDraft(() => {
+      const next = emptyScopeDraft();
+      for (const permission of permissions) {
+        next[permission] = { enabled: true, weddingWide: true, groupIds: [] };
+      }
+      return next;
+    });
+    setError("");
   }
 
   function toggleGroup(permission: CoHostPermission, groupId: string) {
@@ -77,6 +119,15 @@ export function ScopeEditor({
   }
 
   const grants = grantsFromScopeDraft(draft);
+  const activePermissionsSet = new Set(grants.map((grant) => grant.permission));
+
+  function isPresetActive(permissions: readonly CoHostPermission[]) {
+    return (
+      permissions.length === grants.length &&
+      permissions.every((permission) => activePermissionsSet.has(permission)) &&
+      grants.every((grant) => grant.weddingWide)
+    );
+  }
 
   function save() {
     setShowErrors(true);
@@ -95,17 +146,63 @@ export function ScopeEditor({
 
   return (
     <div className="space-y-4">
+      <div className="space-y-2 rounded-xl border border-border/70 bg-muted/25 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+            <Sparkles className="size-3.5 text-primary-hover" aria-hidden="true" />
+            {t("ui.quickPresets")}
+          </span>
+          {grants.length > 0 && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => applyPreset([])}
+              className="text-xs font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+            >
+              {t("ui.presetClear")}
+            </button>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {ROLE_PRESETS.map((preset) => {
+            const active = isPresetActive(preset.permissions);
+            return (
+              <button
+                key={preset.key}
+                type="button"
+                disabled={busy}
+                aria-pressed={active}
+                onClick={() => applyPreset(preset.permissions)}
+                className={cn(
+                  "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                  active
+                    ? "border-primary bg-primary/15 text-primary-hover"
+                    : "border-border bg-background text-foreground hover:border-primary/40 hover:bg-primary/5",
+                )}
+              >
+                {active && <Check className="size-3 shrink-0" aria-hidden="true" />}
+                <span>{t(`ui.${preset.key}`)}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          {t("ui.defaultWideNote")}
+        </p>
+      </div>
+
       {PERMISSION_AREAS.map((area) => {
         const enabledInArea = area.permissions.filter((p) => draft[p].enabled).length;
         return (
           <div key={area.key} className="space-y-2">
             <div className="flex items-center justify-between gap-2 px-0.5">
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                <AreaIcon area={area.key} />
                 {t(`areas.${area.key}`)}
               </p>
               {enabledInArea > 0 && (
-                <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-semibold text-primary-hover tabular-nums">
-                  {enabledInArea}
+                <span className="rounded-full bg-primary/12 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-primary-hover">
+                  {enabledInArea}/{area.permissions.length}
                 </span>
               )}
             </div>
@@ -125,7 +222,7 @@ export function ScopeEditor({
                     key={permission}
                     className={cn(
                       "space-y-3 px-3.5 py-3 transition-colors",
-                      scope.enabled && "bg-primary/[0.03]",
+                      scope.enabled && "bg-primary/[0.04]",
                     )}
                   >
                     <div className="flex items-start gap-3">
@@ -149,7 +246,7 @@ export function ScopeEditor({
                             {t(`permissions.${permission}`)}
                           </label>
                           {scope.enabled && isWeddingWideOnly(permission) && scope.weddingWide && (
-                            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary-hover">
                               {t(reception ? "wholeReception" : "wholeWedding")}
                             </span>
                           )}
@@ -193,7 +290,7 @@ export function ScopeEditor({
                             >
                               <input
                                 type="radio"
-                                className="sr-only"
+                                className="sr-only left-0 top-0"
                                 disabled={busy}
                                 name={`${inputId}-scope`}
                                 aria-label={option.label}

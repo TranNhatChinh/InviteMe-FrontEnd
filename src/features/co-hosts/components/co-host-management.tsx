@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, UserPlus } from "lucide-react";
+import { Mail, RefreshCw, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { z } from "zod";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
@@ -245,23 +245,36 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
   return (
     <div className="space-y-6">
       <PageHeader title={t("title")} description={t("description")} />
-      <section className="flex flex-col gap-3 rounded-2xl border border-border/80 bg-card px-4 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-5">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-foreground">
-            {t("summaryLine", {
-              members: formatNumber(activeMembers.length, language),
-              invites: formatNumber(openInvitations.length, language),
-            })}
+      <section aria-describedby="co-host-package-status" className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-border/80 bg-card px-4 py-3.5 shadow-xs">
+          <p className="text-xs font-medium text-muted-foreground">{t("ui.statMembers")}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+            {formatNumber(activeMembers.length, language)}
           </p>
-          <p id="co-host-package-status" className="mt-1 text-sm text-muted-foreground">
+        </div>
+        <div className="rounded-2xl border border-border/80 bg-card px-4 py-3.5 shadow-xs">
+          <p className="text-xs font-medium text-muted-foreground">{t("ui.statInvites")}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
+            {formatNumber(openInvitations.length, language)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-border/80 bg-card px-4 py-3.5 shadow-xs">
+          <p className="text-xs font-medium text-muted-foreground">
+            {plan.data && !planUnavailable
+              ? t("ui.statQuota", { plan: plan.data.planName })
+              : t("activeMembers")}
+          </p>
+          <div className="mt-1 flex items-baseline justify-between gap-2">
+            <p className="text-2xl font-semibold tabular-nums text-primary-hover">
+              {plan.data && !planUnavailable
+                ? `${formatNumber(plan.data.usage.coHosts, language)} / ${quotaLimitLabel}`
+                : "—"}
+            </p>
+          </div>
+          <p id="co-host-package-status" className="sr-only">
             {packageStatusText}
           </p>
         </div>
-        {plan.data && !planUnavailable && (
-          <span className="inline-flex min-h-9 shrink-0 items-center rounded-full bg-petal/70 px-3 text-sm font-medium text-primary-hover">
-            {formatNumber(plan.data.usage.coHosts, language)} / {quotaLimitLabel}
-          </span>
-        )}
       </section>
       {notice && (
         <p role="status" className="rounded-lg bg-success/10 px-4 py-3 text-sm text-foreground">
@@ -324,7 +337,7 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
               </h2>
               <Button
                 type="button"
-                className="min-h-10 w-full rounded-xl sm:w-auto"
+                className={`min-h-10 w-full rounded-xl sm:w-auto ${invitationAvailable ? "xl:hidden" : ""}`}
                 disabled={!invitationAvailable}
                 aria-describedby="co-host-package-status"
                 onClick={scrollToInviteForm}
@@ -333,9 +346,12 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
               </Button>
             </div>
             {activeMembers.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-foreground/15 px-4 py-6 text-sm text-muted-foreground">
-                {t("noCoHostsDescription")}
-              </p>
+              <div className="flex items-center gap-3 rounded-2xl border border-dashed border-border bg-muted/15 px-4 py-6 text-sm text-muted-foreground">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary-hover">
+                  <Users className="size-4" aria-hidden="true" />
+                </span>
+                <p>{t("noCoHostsDescription")}</p>
+              </div>
             ) : (
               <ul className="space-y-3">
                 {activeMembers.map((member) => (
@@ -374,9 +390,12 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
               </Button>
             </div>
             {!openInvitations.length ? (
-              <p className="rounded-xl border border-dashed border-foreground/15 px-4 py-6 text-sm text-muted-foreground">
-                {t("noPendingInvitesDescription")}
-              </p>
+              <div className="flex items-center gap-3 rounded-2xl border border-dashed border-border bg-muted/15 px-4 py-6 text-sm text-muted-foreground">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+                  <Mail className="size-4" aria-hidden="true" />
+                </span>
+                <p>{t("noPendingInvitesDescription")}</p>
+              </div>
             ) : (
               <ul className="space-y-3">
                 {openInvitations.map((invitation) => (
@@ -462,50 +481,60 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
           <section
             aria-labelledby="co-host-invite-form"
             id="co-host-invitation"
-            className="space-y-5 rounded-2xl border border-border/80 bg-card p-5 shadow-xs sm:p-6"
+            className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm"
           >
-            <div>
-              <h2 id="co-host-invite-form" className="text-lg font-semibold">
-                {t("sendInvite")}
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">{t("inviteDescription")}</p>
+            <div className="border-b border-border/70 bg-gradient-to-b from-primary/[0.06] to-transparent px-5 py-4 sm:px-6">
+              <div className="flex items-center gap-2">
+                <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary-hover">
+                  <UserPlus className="size-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 id="co-host-invite-form" className="text-base font-semibold text-foreground">
+                    {t("sendInvite")}
+                  </h2>
+                  <p className="text-xs text-muted-foreground">{t("inviteDescription")}</p>
+                </div>
+              </div>
             </div>
-            <FormField control={form.control} name="email" label={t("coHostEmail")}>
-              {(field) => (
-                <Input
-                  {...field}
-                  value={String(field.value ?? "")}
-                  type="email"
-                  autoComplete="email"
-                  placeholder="linh.nguyen@gmail.com"
+            <div className="space-y-5 p-5 sm:p-6">
+              <FormField control={form.control} name="email" label={t("ui.stepEmail")}>
+                {(field) => (
+                  <Input
+                    {...field}
+                    value={String(field.value ?? "")}
+                    type="email"
+                    autoComplete="email"
+                    placeholder="linh.nguyen@gmail.com"
+                  />
+                )}
+              </FormField>
+              {receptionsQuery.isError && env.multiReception && (
+                <ErrorState
+                  error={receptionsQuery.error}
+                  retry={() => void receptionsQuery.refetch()}
                 />
               )}
-            </FormField>
-            {receptionsQuery.isError && env.multiReception && (
-              <ErrorState
-                error={receptionsQuery.error}
-                retry={() => void receptionsQuery.refetch()}
-              />
-            )}
-            {receptionCatalogReady && (
-              <ReceptionScopeEditor
-                key={inviteFormVersion}
-                groups={groups.data}
-                receptions={receptionOptions}
-                submitLabel={t("sendInvite")}
-                busy={invite.isPending || revokeInvitation.isPending}
-                onSubmit={(grants) =>
-                  void form.handleSubmit((values) =>
-                    invite.mutate({ email: values.email, grants }),
-                  )()
-                }
-              />
-            )}
-            {invite.isPending && !invite.variables?.resend && (
-              <p role="status" className="text-sm text-muted-foreground">
-                {t("sendingInvite")}
-              </p>
-            )}
+              {receptionCatalogReady && (
+                <ReceptionScopeEditor
+                  key={inviteFormVersion}
+                  groups={groups.data}
+                  receptions={receptionOptions}
+                  stepped
+                  submitLabel={t("sendInvite")}
+                  busy={invite.isPending || revokeInvitation.isPending}
+                  onSubmit={(grants) =>
+                    void form.handleSubmit((values) =>
+                      invite.mutate({ email: values.email, grants }),
+                    )()
+                  }
+                />
+              )}
+              {invite.isPending && !invite.variables?.resend && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t("sendingInvite")}
+                </p>
+              )}
+            </div>
           </section>
         )}
       </div>
@@ -624,7 +653,7 @@ function CoHostRow({
   );
 }
 
-/** What a co-host can do, one line per part of the wedding, in the editor's order. */
+/** What a co-host can do, grouped cleanly by reception with scannable permission pills. */
 function GrantSummary({
   grants,
   groupNames,
@@ -635,28 +664,44 @@ function GrantSummary({
   receptionNames: Map<string, string>;
 }) {
   const { t } = useTranslation("cohost");
-  if (!grants.length) return <p className="text-sm text-muted-foreground">{t("noPermissions")}</p>;
+  if (!grants.length) return <p className="text-xs text-muted-foreground">{t("noPermissions")}</p>;
   const receptionIds = [...new Set(grants.map((grant) => grant.receptionId ?? null))];
   return (
-    <ul className="space-y-2 text-sm">
-      {receptionIds.map((receptionId) => (
-        <li key={receptionId ?? "wedding"}>
-          <p className="font-medium">
-            {receptionId
-              ? (receptionNames.get(receptionId) ?? t("unavailableReception"))
-              : t("wholeWedding")}
-          </p>
-          <p className="text-muted-foreground">
-            {grants
-              .filter((grant) => (grant.receptionId ?? null) === receptionId)
-              .map(
-                (grant) =>
-                  `${t(`permissions.${grant.permission}`)} (${scopeDescription(grant, groupNames, t)})`,
-              )
-              .join(" · ")}
-          </p>
-        </li>
-      ))}
+    <ul className="mt-2.5 space-y-2.5">
+      {receptionIds.map((receptionId) => {
+        const receptionGrants = grants.filter(
+          (grant) => (grant.receptionId ?? null) === receptionId,
+        );
+        return (
+          <li
+            key={receptionId ?? "wedding"}
+            className="rounded-xl border border-border/60 bg-muted/20 p-2.5"
+          >
+            <p className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-foreground">
+              <ShieldCheck className="size-3.5 text-primary-hover" aria-hidden="true" />
+              {receptionId
+                ? (receptionNames.get(receptionId) ?? t("unavailableReception"))
+                : t("wholeWedding")}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {receptionGrants.map((grant) => {
+                const isRestricted = !grant.weddingWide && !isWeddingWideOnly(grant.permission);
+                const detail = scopeDescription(grant, groupNames, t);
+                return (
+                  <span
+                    key={`${receptionId ?? "wedding"}-${grant.permission}`}
+                    title={`${t(`permissions.${grant.permission}`)} (${detail})`}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${isRestricted ? "border-primary/30 bg-primary/10 text-primary-hover" : "border-border/70 bg-background text-foreground/85"}`}
+                  >
+                    <span>{t(`permissions.${grant.permission}`)}</span>
+                    {isRestricted && <span className="opacity-80">· {detail}</span>}
+                  </span>
+                );
+              })}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
