@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { CheckCheck } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import type { PermissionScope } from "../api/co-host.api";
@@ -18,6 +19,7 @@ export function ReceptionScopeEditor({
   busy,
   onSubmit,
   footerStart,
+  stepped = false,
 }: {
   groups: { id: string; name: string }[];
   receptions: ReceptionOption[];
@@ -26,6 +28,7 @@ export function ReceptionScopeEditor({
   busy: boolean;
   onSubmit: (grants: PermissionScope[]) => void;
   footerStart?: ReactNode;
+  stepped?: boolean;
 }) {
   const { t } = useTranslation("cohost");
   const [legacy, setLegacy] = useState(
@@ -33,18 +36,26 @@ export function ReceptionScopeEditor({
       (!receptions.length && !initialGrants.some((g) => g.receptionId)) ||
       (initialGrants.length > 0 && initialGrants.every((grant) => !grant.receptionId)),
   );
-  const [drafts, setDrafts] = useState<Record<string, PermissionScope[]>>(() =>
-    Object.fromEntries(
+  const [drafts, setDrafts] = useState<Record<string, PermissionScope[]>>(() => {
+    const fromInitial = Object.fromEntries(
       receptions
         .filter(({ id }) => initialGrants.some((grant) => grant.receptionId === id))
         .map(({ id }) => [id, initialGrants.filter((grant) => grant.receptionId === id)]),
-    ),
-  );
+    );
+    if (Object.keys(fromInitial).length > 0) return fromInitial;
+    // When inviting into a wedding with a single reception, pre-select it so permissions are immediately visible.
+    if (initialGrants.length === 0 && receptions.length === 1 && receptions[0]) {
+      return { [receptions[0].id]: [] };
+    }
+    return {};
+  });
   const [showErrors, setShowErrors] = useState(false);
   const selected = receptions.flatMap((reception) => {
     const grants = drafts[reception.id];
     return grants ? [{ ...reception, grants }] : [];
   });
+  const allReceptionsSelected =
+    receptions.length > 0 && receptions.every(({ id }) => Object.hasOwn(drafts, id));
   const totalSelectedPermissions = selected.reduce((sum, item) => sum + item.grants.length, 0);
 
   if (legacy)
@@ -77,8 +88,32 @@ export function ReceptionScopeEditor({
 
   return (
     <div className="space-y-5">
-      <div className="space-y-2">
-        <p className="text-sm font-semibold text-foreground">{t("selectReceptions")}</p>
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-foreground">
+            {stepped ? t("ui.stepReceptions") : t("selectReceptions")}
+          </p>
+          {receptions.length > 1 && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                setDrafts((current) => {
+                  if (allReceptionsSelected) return {};
+                  const next = { ...current };
+                  for (const reception of receptions) {
+                    if (!Object.hasOwn(next, reception.id)) next[reception.id] = [];
+                  }
+                  return next;
+                })
+              }
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary-hover underline-offset-4 hover:underline disabled:opacity-50"
+            >
+              <CheckCheck className="size-3.5" aria-hidden="true" />
+              {allReceptionsSelected ? t("ui.clearReceptions") : t("ui.selectAllReceptions")}
+            </button>
+          )}
+        </div>
         <div className="flex flex-wrap gap-2">
           {receptions.map(({ id, label }) => {
             const isChecked = Object.hasOwn(drafts, id);
@@ -115,50 +150,63 @@ export function ReceptionScopeEditor({
         </div>
       </div>
 
-      {selected.map(({ id, label, grants }) => {
-        const error =
-          showErrors &&
-          (!grants.length ? t("validation.selectPermission") : scopeValidationMessage(grants, t));
-        return (
-          <section
-            key={id}
-            aria-label={label}
-            className="overflow-hidden rounded-2xl border border-border/80 bg-muted/10"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/35 px-4 py-2.5">
-              <h3 className="text-sm font-semibold text-foreground">{label}</h3>
-              <span
-                className={cn(
-                  "rounded-full px-2.5 py-0.5 text-xs font-medium",
-                  grants.length > 0
-                    ? "bg-primary/12 text-primary-hover"
-                    : "bg-background text-muted-foreground ring-1 ring-border",
-                )}
+      {selected.length > 0 ? (
+        <div className="space-y-4">
+          {stepped && (
+            <p className="text-sm font-semibold text-foreground">{t("ui.stepPermissions")}</p>
+          )}
+          {selected.map(({ id, label, grants }) => {
+            const error =
+              showErrors &&
+              (!grants.length
+                ? t("validation.selectPermission")
+                : scopeValidationMessage(grants, t));
+            return (
+              <section
+                key={id}
+                aria-label={label}
+                className="overflow-hidden rounded-2xl border border-border/80 bg-muted/10"
               >
-                {t("selectedCount", { count: grants.length })}
-              </span>
-            </div>
-            <div className="space-y-3 p-3.5 sm:p-4">
-              <ScopeEditor
-                groups={groups}
-                initialGrants={grants}
-                submitLabel={submitLabel}
-                busy={busy}
-                reception
-                onChange={(next) => setDrafts((current) => ({ ...current, [id]: next }))}
-              />
-              {error && (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
-                >
-                  {error}
-                </p>
-              )}
-            </div>
-          </section>
-        );
-      })}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/35 px-4 py-2.5">
+                  <h3 className="text-sm font-semibold text-foreground">{label}</h3>
+                  <span
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-xs font-medium",
+                      grants.length > 0
+                        ? "bg-primary/12 text-primary-hover"
+                        : "bg-background text-muted-foreground ring-1 ring-border",
+                    )}
+                  >
+                    {t("selectedCount", { count: grants.length })}
+                  </span>
+                </div>
+                <div className="space-y-3 p-3.5 sm:p-4">
+                  <ScopeEditor
+                    groups={groups}
+                    initialGrants={grants}
+                    submitLabel={submitLabel}
+                    busy={busy}
+                    reception
+                    onChange={(next) => setDrafts((current) => ({ ...current, [id]: next }))}
+                  />
+                  {error && (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                    >
+                      {error}
+                    </p>
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="rounded-xl border border-dashed border-border bg-muted/15 px-4 py-5 text-center text-xs text-muted-foreground">
+          {t("ui.chooseReceptionHint")}
+        </p>
+      )}
 
       {showErrors && !selected.length && (
         <p

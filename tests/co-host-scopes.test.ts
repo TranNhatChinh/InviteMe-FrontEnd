@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  emptyScopeDraft,
   grantsFromScopeDraft,
+  includeSeatingViewScope,
   scopeDraftFromGrants,
   scopeValidationMessage,
 } from "../src/features/co-hosts/utils/scopes";
@@ -60,4 +62,18 @@ test("seating edit scope must be covered by its view scope", () => {
     ]),
     /cần quyền xem sơ đồ/,
   );
+});
+
+test("empty scope draft defaults newly toggled permissions to wedding-wide", () => {
+  const draft = emptyScopeDraft();
+  draft.GUEST_VIEW = { ...draft.GUEST_VIEW, enabled: true };
+  draft.SEATING_EDIT = { ...draft.SEATING_EDIT, enabled: true };
+  const grants = grantsFromScopeDraft(includeSeatingViewScope(draft));
+
+  assert.deepEqual(grants, [
+    { permission: "GUEST_VIEW", weddingWide: true, groupIds: [] },
+    { permission: "SEATING_VIEW", weddingWide: true, groupIds: [] },
+    { permission: "SEATING_EDIT", weddingWide: true, groupIds: [] },
+  ]);
+  assert.equal(scopeValidationMessage(grants), "");
 });

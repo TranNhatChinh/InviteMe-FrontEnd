@@ -46,7 +46,7 @@ export function permissionScopeError(permission: CoHostPermission, draft: ScopeD
 export function emptyScopeDraft(): ScopeDraft {
   const draft: Partial<ScopeDraft> = {};
   for (const permission of CO_HOST_PERMISSIONS) {
-    draft[permission] = { enabled: false, weddingWide: false, groupIds: [] };
+    draft[permission] = { enabled: false, weddingWide: true, groupIds: [] };
   }
   return draft as ScopeDraft;
 }

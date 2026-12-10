@@ -239,5 +239,23 @@
     "BRIDE": "Bride’s reception",
     "JOINT": "Joint reception",
     "UNCLASSIFIED": "Unclassified reception"
+  },
+  "ui": {
+    "statMembers": "Active co-hosts",
+    "statInvites": "Pending invitations",
+    "statQuota": "{{plan}} plan seats",
+    "stepEmail": "1. Enter invitee email",
+    "stepReceptions": "2. Choose receptions",
+    "stepPermissions": "3. Assign permissions",
+    "selectAllReceptions": "Select all receptions",
+    "clearReceptions": "Clear",
+    "chooseReceptionHint": "Select at least one reception above to configure permissions.",
+    "quickPresets": "Quick role presets",
+    "presetReceptionDesk": "Check-in & gift desk",
+    "presetGuestAndSeating": "Guests & seating",
+    "presetAllAccess": "All permissions",
+    "presetClear": "Clear all",
+    "defaultWideNote": "Newly checked permissions apply to the entire wedding / reception by default. Switch to \"Selected guest groups only\" if you want to restrict them.",
+    "allPermissionsWide": "All"
   }
 }

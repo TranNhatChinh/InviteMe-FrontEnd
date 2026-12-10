@@ -239,5 +239,23 @@
     "BRIDE": "Tiệc nhà gái",
     "JOINT": "Tiệc chung",
     "UNCLASSIFIED": "Tiệc chưa phân loại"
+  },
+  "ui": {
+    "statMembers": "Đang đồng quản lý",
+    "statInvites": "Lời mời chờ phản hồi",
+    "statQuota": "Suất gói {{plan}}",
+    "stepEmail": "1. Nhập email người được mời",
+    "stepReceptions": "2. Chọn tiệc phụ trách",
+    "stepPermissions": "3. Phân quyền cho từng tiệc",
+    "selectAllReceptions": "Chọn tất cả tiệc",
+    "clearReceptions": "Bỏ chọn",
+    "chooseReceptionHint": "Chọn ít nhất một tiệc ở trên để hiện danh sách quyền tương ứng.",
+    "quickPresets": "Chọn nhanh theo vai trò",
+    "presetReceptionDesk": "Lễ tân đón khách",
+    "presetGuestAndSeating": "Khách & sơ đồ bàn",
+    "presetAllAccess": "Tất cả quyền",
+    "presetClear": "Bỏ chọn hết",
+    "defaultWideNote": "Mặc định mỗi quyền áp dụng cho toàn bộ đám cưới / tiệc. Chỉ chuyển sang \"Chỉ một số nhóm\" khi muốn giới hạn.",
+    "allPermissionsWide": "Toàn bộ"
   }
 }
