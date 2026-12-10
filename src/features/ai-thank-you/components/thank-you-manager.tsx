@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -127,6 +127,74 @@ function deliveryStatusTone(status: string) {
   }
 }
 
+const DEFAULT_THANK_YOU_SMS = "Cảm ơn bạn đã dành tình cảm cho chúng mình!";
+const smsDraftKey = (weddingId: string) => `inviteme:thank-you-sms:${weddingId}`;
+const smsDraftChangeEvent = "inviteme:thank-you-sms-change";
+const thankYouBatchKey = (weddingId: string) => `inviteme:last-thank-you-batch:${weddingId}`;
+const thankYouBatchChangeEvent = "inviteme:thank-you-batch-change";
+
+function useStoredThankYouSms(weddingId: string) {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener("storage", onChange);
+      window.addEventListener(smsDraftChangeEvent, onChange);
+      return () => {
+        window.removeEventListener("storage", onChange);
+        window.removeEventListener(smsDraftChangeEvent, onChange);
+      };
+    },
+    () => {
+      try {
+        return window.localStorage.getItem(smsDraftKey(weddingId)) ?? DEFAULT_THANK_YOU_SMS;
+      } catch {
+        return DEFAULT_THANK_YOU_SMS;
+      }
+    },
+    () => DEFAULT_THANK_YOU_SMS,
+  );
+}
+
+function persistThankYouSms(weddingId: string, content: string): boolean {
+  try {
+    window.localStorage.setItem(smsDraftKey(weddingId), content);
+    window.dispatchEvent(new Event(smsDraftChangeEvent));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function useStoredThankYouBatchId(weddingId: string) {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener("storage", onChange);
+      window.addEventListener(thankYouBatchChangeEvent, onChange);
+      return () => {
+        window.removeEventListener("storage", onChange);
+        window.removeEventListener(thankYouBatchChangeEvent, onChange);
+      };
+    },
+    () => {
+      try {
+        return window.localStorage.getItem(thankYouBatchKey(weddingId)) ?? "";
+      } catch {
+        return "";
+      }
+    },
+    () => "",
+  );
+}
+
+function persistThankYouBatchId(weddingId: string, id: string): boolean {
+  try {
+    window.localStorage.setItem(thankYouBatchKey(weddingId), id);
+    window.dispatchEvent(new Event(thankYouBatchChangeEvent));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const { t } = useTranslation("thankYou");
   const { t: tPlans } = useTranslation("plans");
@@ -140,7 +208,13 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const [includeGiftAmount, setIncludeGiftAmount] = useState(false);
   const [sendChannels, setSendChannels] = useState<string[]>(["EMAIL"]);
   const [editorChannel, setEditorChannel] = useState<"EMAIL" | "SMS">("EMAIL");
-  const [smsContent, setSmsContent] = useState("Cảm ơn bạn đã dành tình cảm cho chúng mình!");
+  const storedSmsContent = useStoredThankYouSms(weddingId);
+  const [fallbackSmsContent, setFallbackSmsContent] = useState<string | null>(null);
+  const smsContent = fallbackSmsContent ?? storedSmsContent;
+  function updateSmsContent(value: string) {
+    if (persistThankYouSms(weddingId, value)) setFallbackSmsContent(null);
+    else setFallbackSmsContent(value);
+  }
   const [smsGuestId, setSmsGuestId] = useState("");
   const [smsShownPreview, setSmsShownPreview] = useState<{
     content: string;
@@ -153,7 +227,13 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const [previewContent, setPreviewContent] = useState<Preview | null>(null);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
-  const [batchId, setBatchId] = useState("");
+  const storedBatchId = useStoredThankYouBatchId(weddingId);
+  const [fallbackBatchId, setFallbackBatchId] = useState<string | null>(null);
+  const batchId = fallbackBatchId ?? storedBatchId;
+  function updateBatchId(id: string) {
+    if (persistThankYouBatchId(weddingId, id)) setFallbackBatchId(null);
+    else setFallbackBatchId(id);
+  }
   const [showBatchJobs, setShowBatchJobs] = useState(false);
   const [visibleJobs, setVisibleJobs] = useState(50);
   const [uncertainSend, setUncertainSend] = useState<SendAttempt | null>(null);
@@ -258,8 +338,10 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const generateSms = useMutation({
     mutationFn: () => generateThankYouSms(api, weddingId, selectedGuestIds),
     onSuccess: (result) => {
-      setSmsContent(result.content);
+      updateSmsContent(result.content);
+      setSmsShownPreview(null);
       setError("");
+      void client.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
     },
     onError: showError,
   });
@@ -319,7 +401,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     onSuccess: async (result) => {
       setError("");
       setUncertainSend(null);
-      setBatchId(result.id);
+      updateBatchId(result.id);
       setShowBatchJobs(false);
       setVisibleJobs(50);
       await Promise.all([
@@ -948,7 +1030,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                   maxLength={500}
                   disabled={locked}
                   onChange={(event) => {
-                    setSmsContent(event.target.value);
+                    updateSmsContent(event.target.value);
                     setSmsShownPreview(null);
                   }}
                   className="min-h-24 w-full rounded-xl border bg-background p-3 text-sm"
