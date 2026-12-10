@@ -1424,7 +1424,9 @@ export function InvitationWorkspaceView(props: Props) {
               {[
                 ["total", props.batch.totalCount],
                 ["sent", props.batch.sentCount],
-                ["inProgress", props.batch.pendingCount + (props.batch.acceptedCount ?? 0)],
+                (props.batch.acceptedCount ?? 0) > 0 && props.batch.pendingCount === 0
+                  ? ["acceptedShort", props.batch.acceptedCount ?? 0]
+                  : ["inProgress", props.batch.pendingCount],
                 ["failed", props.batch.failedCount],
               ].map(([label, value]) => (
                 <div key={String(label)} className="min-w-0">
