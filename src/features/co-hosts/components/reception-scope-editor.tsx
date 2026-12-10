@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import type { PermissionScope } from "../api/co-host.api";
 import { scopeValidationMessage } from "../utils/scopes";
@@ -44,13 +45,14 @@ export function ReceptionScopeEditor({
     const grants = drafts[reception.id];
     return grants ? [{ ...reception, grants }] : [];
   });
+  const totalSelectedPermissions = selected.reduce((sum, item) => sum + item.grants.length, 0);
 
   if (legacy)
     return (
       <div className="space-y-4">
         {receptions.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-muted-foreground">{t("legacyWeddingScope")}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/25 px-3.5 py-2.5">
+            <p className="text-xs text-muted-foreground">{t("legacyWeddingScope")}</p>
             <Button
               type="button"
               variant="outline"
@@ -74,61 +76,108 @@ export function ReceptionScopeEditor({
     );
 
   return (
-    <div className="space-y-4">
-      <fieldset className="space-y-2" disabled={busy}>
-        <legend className="text-sm font-semibold">{t("selectReceptions")}</legend>
-        <div className="flex flex-wrap gap-3">
-          {receptions.map(({ id, label }) => (
-            <label key={id} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-              <input
-                type="checkbox"
-                className="accent-primary"
-                checked={Object.hasOwn(drafts, id)}
-                onChange={(event) => {
-                  const checked = event.currentTarget.checked;
-                  setDrafts((current) => {
-                    const next = { ...current };
-                    if (checked) next[id] = [];
-                    else delete next[id];
-                    return next;
-                  });
-                }}
-              />
-              {label}
-            </label>
-          ))}
+    <div className="space-y-5">
+      <div className="space-y-2">
+        <p className="text-sm font-semibold text-foreground">{t("selectReceptions")}</p>
+        <div className="flex flex-wrap gap-2">
+          {receptions.map(({ id, label }) => {
+            const isChecked = Object.hasOwn(drafts, id);
+            return (
+              <label
+                key={id}
+                className={cn(
+                  "inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-sm transition-colors",
+                  isChecked
+                    ? "border-primary bg-primary/10 font-medium text-primary-hover"
+                    : "border-border bg-background text-foreground hover:border-primary/40 hover:bg-muted/30",
+                  busy && "pointer-events-none opacity-60",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  disabled={busy}
+                  checked={isChecked}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setDrafts((current) => {
+                      const next = { ...current };
+                      if (checked) next[id] = [];
+                      else delete next[id];
+                      return next;
+                    });
+                  }}
+                />
+                <span>{label}</span>
+              </label>
+            );
+          })}
         </div>
-      </fieldset>
+      </div>
+
       {selected.map(({ id, label, grants }) => {
         const error =
           showErrors &&
           (!grants.length ? t("validation.selectPermission") : scopeValidationMessage(grants, t));
         return (
-          <fieldset key={id} disabled={busy} className="space-y-3 rounded-xl border p-3">
-            <legend className="font-medium">{label}</legend>
-            <ScopeEditor
-              groups={groups}
-              initialGrants={grants}
-              submitLabel={submitLabel}
-              busy={busy}
-              reception
-              onChange={(next) => setDrafts((current) => ({ ...current, [id]: next }))}
-            />
-            {error && (
-              <p role="alert" className="text-sm text-destructive">
-                {error}
-              </p>
-            )}
-          </fieldset>
+          <section
+            key={id}
+            aria-label={label}
+            className="overflow-hidden rounded-2xl border border-border/80 bg-muted/10"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/35 px-4 py-2.5">
+              <h3 className="text-sm font-semibold text-foreground">{label}</h3>
+              <span
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 text-xs font-medium",
+                  grants.length > 0
+                    ? "bg-primary/12 text-primary-hover"
+                    : "bg-background text-muted-foreground ring-1 ring-border",
+                )}
+              >
+                {t("selectedCount", { count: grants.length })}
+              </span>
+            </div>
+            <div className="space-y-3 p-3.5 sm:p-4">
+              <ScopeEditor
+                groups={groups}
+                initialGrants={grants}
+                submitLabel={submitLabel}
+                busy={busy}
+                reception
+                onChange={(next) => setDrafts((current) => ({ ...current, [id]: next }))}
+              />
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                >
+                  {error}
+                </p>
+              )}
+            </div>
+          </section>
         );
       })}
+
       {showErrors && !selected.length && (
-        <p role="alert" className="text-sm text-destructive">
+        <p
+          role="alert"
+          className="rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+        >
           {t("selectReceptions")}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>{footerStart}</div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+        <div className="flex items-center gap-2">
+          {footerStart}
+          {!footerStart && selected.length > 0 && (
+            <span className="text-xs text-muted-foreground" aria-live="polite">
+              {t("selectedCount", { count: totalSelectedPermissions })}
+            </span>
+          )}
+        </div>
         <Button
           type="button"
           disabled={busy}

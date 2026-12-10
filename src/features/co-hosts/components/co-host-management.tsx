@@ -311,7 +311,7 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
       )}
 
       <div
-        className={`grid gap-8 ${invitationAvailable ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start" : "grid-cols-1"}`}
+        className={`grid gap-6 ${invitationAvailable ? "xl:grid-cols-[minmax(0,1fr)_minmax(0,32rem)] xl:items-start" : "grid-cols-1"}`}
       >
         <div className="space-y-8">
           <section aria-labelledby="co-host-members" className="space-y-3">
@@ -462,7 +462,7 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
           <section
             aria-labelledby="co-host-invite-form"
             id="co-host-invitation"
-            className="space-y-5 rounded-xl border border-foreground/10 bg-card p-5 lg:sticky lg:top-6"
+            className="space-y-5 rounded-2xl border border-border/80 bg-card p-5 shadow-xs sm:p-6"
           >
             <div>
               <h2 id="co-host-invite-form" className="text-lg font-semibold">

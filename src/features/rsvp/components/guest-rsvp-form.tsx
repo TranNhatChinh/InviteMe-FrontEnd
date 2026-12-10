@@ -55,7 +55,6 @@ import {
 } from "../utils/rsvp-wizard-state";
 
 const DECISIONS: readonly MemberDecision[] = ["ATTENDING", "MAYBE", "DECLINED"];
-const PENDING_BADGE_CLASS = "rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900";
 
 const DECISION_LABELS: Record<MemberDecision, string> = {
   PENDING: "Chưa phản hồi",
@@ -291,7 +290,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         return;
       }
       if (responding.some((rec) => decisions[rec.receptionInvitationId]?.includes("PENDING"))) {
-        setError("Vui lòng chọn phản hồi cho những thành viên đang chờ xác nhận.");
+        setError("Vui lòng chọn phản hồi cho tất cả thành viên đã chọn.");
         return;
       }
       const knownIds = new Set(
@@ -490,7 +489,6 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 initial.members,
                 initial.decisions[rec.receptionInvitationId],
               );
-              const pendingMemberIndexes = new Set<number>();
               const pendingWithoutRosterEntry = pendingAttendees?.filter((attendee) => {
                 const index = memberIndexes.find((memberIndex) => {
                   const member = initial.members[memberIndex];
@@ -501,9 +499,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         attendee.participantId ===
                           member.participantIdByGuest[rec.receptionInvitationId];
                 });
-                if (index === undefined) return true;
-                pendingMemberIndexes.add(index);
-                return false;
+                return index === undefined;
               });
               const badgeColor =
                 rec.rsvp.status === "ATTENDING"
@@ -511,13 +507,20 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   : rec.rsvp.status === "MAYBE"
                     ? "bg-amber-100 text-amber-800"
                     : "bg-stone-100 text-stone-700";
+              const pendingExtraCount =
+                pendingAttendees?.filter((attendee) => attendee.decision !== "DECLINED").length ??
+                0;
               const statusText =
                 rec.rsvp.response?.attendees?.length === 0 && rec.rsvp.rsvpId
                   ? "Đã gửi — chưa chọn thành viên nào"
                   : rec.rsvp.status === "ATTENDING"
-                    ? `Sẽ đến (${rec.rsvp.partySize} người)`
+                    ? pendingExtraCount > 0
+                      ? `Sẽ đến (${rec.rsvp.partySize} + ${pendingExtraCount} đi cùng)`
+                      : `Sẽ đến (${rec.rsvp.partySize} người)`
                     : rec.rsvp.status === "MAYBE"
-                      ? `Phân vân (${rec.rsvp.partySize} người)`
+                      ? pendingExtraCount > 0
+                        ? `Phân vân (${rec.rsvp.partySize} + ${pendingExtraCount} đi cùng)`
+                        : `Phân vân (${rec.rsvp.partySize} người)`
                       : rec.rsvp.status === "DECLINED"
                         ? "Không thể đến"
                         : "Chưa xác nhận";
@@ -533,9 +536,6 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         <span className="font-semibold text-[#5e2333]">
                           {receptionTitle(rec.receptionType)}
                         </span>
-                        {pendingReception && (
-                          <span className={PENDING_BADGE_CLASS}>Chờ xác nhận</span>
-                        )}
                       </div>
                       {meta.length > 0 && (
                         <p className="mt-1 text-xs text-[#8d616d]">{meta.join(" · ")}</p>
@@ -559,12 +559,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           key={member.guestId ?? index}
                           className="flex items-center justify-between gap-3 py-1.5 text-[#5e2333]"
                         >
-                          <span className="flex flex-wrap items-center gap-2">
-                            {member.fullName || "Suất chưa có tên"}
-                            {pendingMemberIndexes.has(index) && (
-                              <span className={PENDING_BADGE_CLASS}>Chờ xác nhận</span>
-                            )}
-                          </span>
+                          <span>{member.fullName || "Suất chưa có tên"}</span>
                           <span className="text-xs text-[#8d616d]">
                             {
                               DECISION_LABELS[
@@ -581,16 +576,20 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         key={attendee.guestId ?? attendee.participantId ?? `pending-${index}`}
                         className="flex items-center justify-between gap-3 py-1.5 text-[#5e2333]"
                       >
-                        <span className="flex flex-wrap items-center gap-2">
-                          {attendee.fullName || "Suất chưa có tên"}
-                          <span className={PENDING_BADGE_CLASS}>Chờ xác nhận</span>
-                        </span>
+                        <span>{attendee.fullName || "Suất chưa có tên"}</span>
                         <span className="text-xs text-[#8d616d]">
                           {DECISION_LABELS[attendee.decision]}
                         </span>
                       </li>
                     ))}
                   </ul>
+                  {(pendingReception || (pendingAttendees && pendingAttendees.length > 0)) && (
+                    <p className="mt-2.5 border-t border-rose-100/70 pt-2.5 text-xs text-[#8d616d]">
+                      {pending?.reason === "EXTRA_PEOPLE"
+                        ? "Đã gửi thông tin khách đi cùng đến cô dâu chú rể để sắp xếp chu đáo."
+                        : "Đã gửi cập nhật của bạn đến cô dâu chú rể."}
+                    </p>
+                  )}
                 </div>
               );
             })}
