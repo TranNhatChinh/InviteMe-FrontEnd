@@ -123,6 +123,19 @@ export const publishInvitationDesign = (
     })
     .then(resolveDesign);
 
+export const unpublishInvitationDesign = (
+  api: ApiClient,
+  id: string,
+  expectedVersion: number,
+) =>
+  api
+    .request(`${path(id)}/unpublish`, {
+      method: "POST",
+      body: { expectedVersion },
+      schema: invitationDesignSchema,
+    })
+    .then(resolveDesign);
+
 export async function copyInvitationDesign(
   api: ApiClient,
   weddingId: string,

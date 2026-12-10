@@ -1,5 +1,6 @@
 "use client";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
+import { env } from "@/core/config/env";
 import { invitationWorkspaceBase, invitationStorageScope } from "@/shared/lib/invitation-scope";
 import { ApiError } from "@/core/api/api-error";
 import { GiftSettingsPanel, GiftPreviewPanel } from "@/features/gifts";
@@ -13,6 +14,7 @@ import {
   getInvitationDesign,
   saveInvitationDesign,
   publishInvitationDesign,
+  unpublishInvitationDesign,
   parseStudioDocument,
   resolveInvitationDocument,
 } from "@/features/template-studio";
@@ -61,7 +63,11 @@ export function WeddingTemplateStudio({
             initialTemplate={template ?? false}
             initialPreview={preview}
             initialWording={wording}
-            backHref={`${invitationWorkspaceBase(weddingId, scope)}/invitations`}
+            backHref={
+              env.multiReception
+                ? `/weddings/${encodeURIComponent(weddingId)}/receptions`
+                : `${invitationWorkspaceBase(weddingId, scope)}/invitations`
+            }
             wordingPanel={({ onPreview }) => (
               <PermissionGuard
                 permission="INVITATION_SEND"
@@ -144,6 +150,10 @@ function StudioSession({
   const { user } = useCurrentUser();
   const cache = useQueryClient();
   const [version, setVersion] = useState(snapshot.version);
+  const [isPublished, setIsPublished] = useState(snapshot.status === "PUBLISHED");
+  const [hasUnpublishedChanges, setHasUnpublishedChanges] = useState(
+    snapshot.hasUnpublishedChanges,
+  );
   const [initial, setInitial] = useState(
     props.initialDocument ??
       (!props.initialTemplate &&
@@ -157,6 +167,8 @@ function StudioSession({
   const designKey = ["invitation-design", weddingId];
   function acceptDesign(design: typeof snapshot) {
     setVersion(design.version);
+    setIsPublished(design.status === "PUBLISHED");
+    setHasUnpublishedChanges(design.hasUnpublishedChanges);
     cache.setQueryData(designKey, design);
   }
 
@@ -207,6 +219,36 @@ function StudioSession({
     void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
   }
 
+  async function publishSavedDesign() {
+    let published;
+    try {
+      published = await publishInvitationDesign(
+        api,
+        weddingId,
+        version,
+        snapshot.wordingVersion,
+      );
+    } catch {
+      throw new Error(t("studioDraftSavedPublishFailed"));
+    }
+    acceptDesign(published);
+    void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
+    void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
+  }
+
+  async function unpublishDesign() {
+    let unpublished;
+    try {
+      unpublished = await unpublishInvitationDesign(api, weddingId, version);
+    } catch (error) {
+      if (error instanceof ApiError) throw new Error(error.message || t("studioDraftSavedPublishFailed"));
+      throw new Error(t("studioDraftSavedPublishFailed"));
+    }
+    acceptDesign(unpublished);
+    void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
+    void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
+  }
+
   const Studio =
     props.importMode || (initial && JSON.parse(initial).kind === "IMPORTED")
       ? ImportedStudio
@@ -223,6 +265,8 @@ function StudioSession({
             className="ml-2 underline"
             onClick={() => {
               setVersion(snapshot.version);
+              setIsPublished(snapshot.status === "PUBLISHED");
+              setHasUnpublishedChanges(snapshot.hasUnpublishedChanges);
               setInitial(snapshot.document ? JSON.stringify(snapshot.document) : undefined);
               setGeneration((value) => value + 1);
             }}
@@ -260,6 +304,10 @@ function StudioSession({
             : undefined
         }
         onPublish={isOwner ? publishDesign : undefined}
+        onPublishSaved={isOwner ? publishSavedDesign : undefined}
+        onUnpublish={isOwner ? unpublishDesign : undefined}
+        isPublished={isPublished}
+        hasUnpublishedChanges={hasUnpublishedChanges}
       />
     </>
   );

@@ -586,7 +586,8 @@ function ReceptionForm({
           <span>
             Cho phép yêu cầu thêm suất
             <span className="mt-1 block text-xs text-muted-foreground">
-              Khách được gửi phản hồi vượt số suất đã cấp; suất thêm phải được Couple duyệt.
+              Cho phép khách gửi yêu cầu tăng số người đi cùng hơn số suất đã cấp hoặc số suất mặc
+              định; suất thêm phải được cô dâu chú rể duyệt trước khi cập nhật.
             </span>
           </span>
         </label>

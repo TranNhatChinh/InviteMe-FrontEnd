@@ -108,6 +108,13 @@
     "adminHome": "Trang quản trị",
     "navigationMenu": "Menu điều hướng",
     "backWedding": "Về đám cưới",
+    "manageReceptions": "Quản lý tiệc cưới",
+    "studioTitle": "Studio thiết kế thiệp",
+    "receptionTypes": {
+      "GROOM": "Tiệc nhà trai",
+      "BRIDE": "Tiệc nhà gái",
+      "JOINT": "Tiệc chung"
+    },
     "saving": "Đang lưu…",
     "saveDraft": "Lưu bản nháp",
     "undo": "Hoàn tác",

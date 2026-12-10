@@ -31,6 +31,10 @@ export type TemplateStudioProps = {
   availableTemplates?: Array<(typeof templateCatalog)[number]>;
   onSave?: (serialized: string) => Promise<void>;
   onPublish?: (serialized: string) => Promise<void>;
+  onPublishSaved?: () => Promise<void>;
+  onUnpublish?: () => Promise<void>;
+  isPublished?: boolean;
+  hasUnpublishedChanges?: boolean;
   onUploadImage?: (file: File) => Promise<{ src: string; name: string }>;
   loadImages?: () => Promise<{ src: string; name: string }[]>;
 };
