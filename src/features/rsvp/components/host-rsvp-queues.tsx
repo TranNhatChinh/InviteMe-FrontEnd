@@ -29,9 +29,9 @@ import { LoadingState } from "@/shared/feedback/loading-state";
 import { EmptyState } from "@/shared/feedback/empty-state";
 import { hostRsvpKeys, listRsvpRequests, resolveRsvpRequest } from "../api/host-rsvp.api";
 
-type QueueStatus = "PENDING" | "APPROVED" | "REJECTED";
+type QueueStatus = "PENDING" | "APPROVED";
 
-const QUEUE_TABS: readonly QueueStatus[] = ["PENDING", "APPROVED", "REJECTED"];
+const QUEUE_TABS: readonly QueueStatus[] = ["PENDING", "APPROVED"];
 
 function initialsOf(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -83,10 +83,7 @@ export function HostRsvpQueues({
   const editable = can("GUEST_EDIT") && isWeddingWide("GUEST_EDIT");
   const [statusTab, setStatusTab] = useState<QueueStatus>("PENDING");
   const [requestPage, setRequestPage] = useState(1);
-  const [busyAction, setBusyAction] = useState<{
-    id: string;
-    decision: "approve" | "reject";
-  } | null>(null);
+  const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -100,11 +97,6 @@ export function HostRsvpQueues({
     queryFn: ({ signal }) => listRsvpRequests(api, weddingId, "APPROVED", 1, signal),
     enabled: canView,
   });
-  const rejectedCountQuery = useQuery({
-    queryKey: hostRsvpKeys.requests(weddingId, "REJECTED", 1),
-    queryFn: ({ signal }) => listRsvpRequests(api, weddingId, "REJECTED", 1, signal),
-    enabled: canView,
-  });
 
   const activeRequestsQuery = useQuery({
     queryKey: hostRsvpKeys.requests(weddingId, statusTab, requestPage),
@@ -115,16 +107,15 @@ export function HostRsvpQueues({
   const tabCounts: Record<QueueStatus, number | undefined> = {
     PENDING: pendingCountQuery.data?.totalCount,
     APPROVED: approvedCountQuery.data?.totalCount,
-    REJECTED: rejectedCountQuery.data?.totalCount,
   };
 
-  async function decide(id: string, recipientName: string, decision: "approve" | "reject") {
-    if (!canView || !editable || busyAction) return;
-    setBusyAction({ id, decision });
+  async function approve(id: string, recipientName: string) {
+    if (!canView || !editable || busyId) return;
+    setBusyId(id);
     setError("");
     setNotice("");
     try {
-      await resolveRsvpRequest(api, weddingId, id, decision);
+      await resolveRsvpRequest(api, weddingId, id, "approve");
       await Promise.all([
         cache.invalidateQueries({ queryKey: hostRsvpKeys.all(weddingId) }),
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
@@ -132,18 +123,14 @@ export function HostRsvpQueues({
         cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
         cache.invalidateQueries({ queryKey: ["planning-seating", weddingId] }),
       ]);
-      setNotice(
-        decision === "approve"
-          ? t("queues.approvedNotice", { name: recipientName })
-          : t("queues.rejectedNotice", { name: recipientName }),
-      );
+      setNotice(t("queues.approvedNotice", { name: recipientName }));
     } catch (cause) {
       setError(
         sharedGuestQuotaError(cause, language) ??
           (cause instanceof ApiError ? cause.message : t("queues.errors.generic")),
       );
     } finally {
-      setBusyAction(null);
+      setBusyId("");
     }
   }
 
@@ -151,7 +138,6 @@ export function HostRsvpQueues({
     void activeRequestsQuery.refetch();
     void pendingCountQuery.refetch();
     void approvedCountQuery.refetch();
-    void rejectedCountQuery.refetch();
   }
 
   if (!canView)
@@ -165,7 +151,7 @@ export function HostRsvpQueues({
   const items = activeRequestsQuery.data?.items ?? [];
 
   return (
-    <div className="space-y-5" data-reception-saving={Boolean(busyAction)}>
+    <div className="space-y-5" data-reception-saving={Boolean(busyId)}>
       {showHeader && <PageHeader title={t("queues.title")} description={t("queues.description")} />}
 
       {error && (
@@ -279,11 +265,7 @@ export function HostRsvpQueues({
           <div className="rounded-2xl border bg-card px-6 py-12 text-center shadow-xs">
             <CheckCircle2 className="mx-auto size-8 text-emerald-600/80" aria-hidden="true" />
             <p className="mt-3 text-base font-semibold text-foreground">
-              {statusTab === "PENDING"
-                ? t("queues.noRequests")
-                : statusTab === "APPROVED"
-                  ? t("queues.noApproved")
-                  : t("queues.noRejected")}
+              {statusTab === "PENDING" ? t("queues.noRequests") : t("queues.noApproved")}
             </p>
             {statusTab === "PENDING" && (
               <p className="mt-1 text-sm text-muted-foreground">{t("queues.noPendingHint")}</p>
@@ -292,8 +274,7 @@ export function HostRsvpQueues({
         )}
 
         {items.map((item) => {
-          const isApproving = busyAction?.id === item.id && busyAction.decision === "approve";
-          const isRejecting = busyAction?.id === item.id && busyAction.decision === "reject";
+          const isApproving = busyId === item.id;
           const extraIds = new Set(
             (item.extraAttendees ?? [])
               .map((person) => person.guestId ?? person.participantId ?? person.fullName ?? "")
@@ -357,35 +338,19 @@ export function HostRsvpQueues({
                     {t(`queues.statuses.${item.status}`, { defaultValue: item.status })}
                   </span>
                   {statusTab === "PENDING" && editable && (
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={Boolean(busyAction)}
-                        onClick={() => void decide(item.id, item.recipientName, "approve")}
-                      >
-                        {isApproving ? (
-                          <LoaderCircle className="animate-spin" />
-                        ) : (
-                          <Check className="size-4" />
-                        )}
-                        {isApproving ? t("queues.processing") : t("queues.approve")}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={Boolean(busyAction)}
-                        onClick={() => void decide(item.id, item.recipientName, "reject")}
-                      >
-                        {isRejecting ? (
-                          <LoaderCircle className="animate-spin" />
-                        ) : (
-                          <X className="size-4" />
-                        )}
-                        {t("queues.reject")}
-                      </Button>
-                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={Boolean(busyId)}
+                      onClick={() => void approve(item.id, item.recipientName)}
+                    >
+                      {isApproving ? (
+                        <LoaderCircle className="animate-spin" />
+                      ) : (
+                        <Check className="size-4" />
+                      )}
+                      {isApproving ? t("queues.processing") : t("queues.approve")}
+                    </Button>
                   )}
                 </div>
               </div>
