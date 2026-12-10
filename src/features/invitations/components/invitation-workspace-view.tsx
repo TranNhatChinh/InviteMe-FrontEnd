@@ -1424,12 +1424,12 @@ export function InvitationWorkspaceView(props: Props) {
               {[
                 ["total", props.batch.totalCount],
                 ["sent", props.batch.sentCount],
-                ["accepted", props.batch.acceptedCount ?? 0],
-                ["failedOrPending", `${props.batch.failedCount} / ${props.batch.pendingCount}`],
+                ["inProgress", props.batch.pendingCount + (props.batch.acceptedCount ?? 0)],
+                ["failed", props.batch.failedCount],
               ].map(([label, value]) => (
                 <div key={String(label)} className="min-w-0">
                   <p className="text-xs text-muted-foreground">{t(String(label))}</p>
-                  <p className="mt-0.5 truncate text-lg font-semibold">{value}</p>
+                  <p className="mt-0.5 truncate text-lg font-semibold tabular-nums">{value}</p>
                 </div>
               ))}
             </div>
