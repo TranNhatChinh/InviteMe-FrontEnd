@@ -1,31 +1,18 @@
 "use client";
 import { GiftCardsPreview } from "./gift-settings-panel";
-import { useState } from "react";
 import { WeddingGiftCard } from "@/shared/components/wedding-gift-card";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useRuntime } from "@/core/config/runtime";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/shared/ui/button";
-import { claimGuestGift, getGuestGiftPage } from "../api/gifts.api";
-import { useLocale } from "@/i18n/language-context";
-import { formatCurrency } from "@/i18n/format";
+import { getGuestGiftPage } from "../api/gifts.api";
 
 export function GuestGiftPanel({ token }: { token: string }) {
   const { t } = useTranslation("gifts");
-  const { language } = useLocale();
   const { api } = useRuntime();
-  const cache = useQueryClient();
-  const [error, setError] = useState("");
-  const queryKey = ["guest-gifts", token];
   const page = useQuery({
-    queryKey,
+    queryKey: ["guest-gifts", token],
     queryFn: ({ signal }) => getGuestGiftPage(api, token, signal),
     refetchInterval: 10000,
-  });
-  const claim = useMutation({
-    mutationFn: (id: string) => claimGuestGift(api, token, id),
-    onSuccess: () => cache.invalidateQueries({ queryKey }),
-    onError: () => setError(t("claimError")),
   });
   if (page.isPending) return <p role="status">{t("loadingAccounts")}</p>;
   if (page.isError)
@@ -79,52 +66,6 @@ export function GuestGiftPanel({ token }: { token: string }) {
             transferContent: card.transferContent,
           }))}
         />
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
-      )}
-      {!!data.myGifts.length && (
-        <details className="border-t pt-3">
-          <summary className="cursor-pointer text-sm font-medium">{t("myTransfers")}</summary>
-          <div className="mt-3 grid gap-3">
-            {data.myGifts.map((gift) => (
-              <article key={gift.id} className="rounded-xl border p-3 text-sm">
-                <div className="flex justify-between gap-2">
-                  <strong>{formatCurrency(gift.amount ?? 0, language)}</strong>
-                  <span>
-                    {gift.status === "PAID"
-                      ? t("paid")
-                      : gift.status === "PENDING"
-                        ? t("pending")
-                        : gift.status === "CLAIMED"
-                          ? t("claimed")
-                          : gift.status}
-                  </span>
-                </div>
-                {gift.account && (
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {gift.account.label || gift.account.accountName} · {gift.account.bankName}
-                  </p>
-                )}
-                {gift.transferContent && <p className="mt-1 text-xs">{gift.transferContent}</p>}
-                {gift.status === "PENDING" && (
-                  <Button
-                    className="mt-2"
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={claim.isPending}
-                    onClick={() => claim.mutate(gift.id)}
-                  >
-                    {t("markTransferred")}
-                  </Button>
-                )}
-              </article>
-            ))}
-          </div>
-        </details>
       )}
     </div>
   );

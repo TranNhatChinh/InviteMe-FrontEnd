@@ -404,7 +404,6 @@ function ReceptionForm({
         rsvpDeadline,
         maxCapacity,
         defaultPartySlots,
-        allowExtraSlotRequests,
       } = input;
       return createReception(api, weddingId, creatingType, {
         startsAt,
@@ -415,7 +414,6 @@ function ReceptionForm({
         rsvpDeadline,
         maxCapacity,
         defaultPartySlots,
-        allowExtraSlotRequests,
       });
     },
     onSuccess: (saved) => {
@@ -478,7 +476,6 @@ function ReceptionForm({
         venueAddress: text("venueAddress") || null,
         maxCapacity,
         defaultPartySlots: Number(text("defaultPartySlots") || 1),
-        allowExtraSlotRequests: data.get("allowExtraSlotRequests") === "on",
       });
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Thông tin chưa hợp lệ.");
@@ -575,20 +572,6 @@ function ReceptionForm({
           <span className="block text-xs text-muted-foreground">
             Áp dụng khi không khai báo số suất riêng, bao gồm người đại diện nếu tham dự. Đổi mặc
             định không cập nhật các nhóm đã cấp suất.
-          </span>
-        </label>
-        <label className="flex items-start gap-3 text-sm">
-          <input
-            type="checkbox"
-            name="allowExtraSlotRequests"
-            defaultChecked={row?.allowExtraSlotRequests ?? true}
-          />
-          <span>
-            Cho phép yêu cầu thêm suất
-            <span className="mt-1 block text-xs text-muted-foreground">
-              Cho phép khách gửi yêu cầu tăng số người đi cùng hơn số suất đã cấp hoặc số suất mặc
-              định; suất thêm phải được cô dâu chú rể duyệt trước khi cập nhật.
-            </span>
           </span>
         </label>
       </fieldset>
