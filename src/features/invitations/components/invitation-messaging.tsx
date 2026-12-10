@@ -177,13 +177,15 @@ function statusTone(status: string) {
   if (status === "SENT" || status === "DELIVERED" || status === "COMPLETED") {
     return "border-emerald-200/80 bg-emerald-50 text-emerald-800";
   }
+  if (status === "ACCEPTED") {
+    return "border-sky-200/80 bg-sky-50 text-sky-800";
+  }
   if (status === "FAILED" || status === "PARTIAL_FAILED") {
     return "border-destructive/20 bg-destructive/10 text-destructive";
   }
   if (
     status === "PENDING" ||
     status === "SENDING" ||
-    status === "ACCEPTED" ||
     status === "UNKNOWN" ||
     status === "REVIEW_REQUIRED" ||
     status === "NEEDS_REVIEW"
@@ -490,7 +492,21 @@ export function InvitationMessaging({
       return mergeInvitationBatches(batches);
     },
     enabled: activeBatchIds.length > 0,
-    refetchInterval: (query) => (query.state.data?.pendingCount ? 3000 : false),
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) return false;
+      if (data.pendingCount > 0) return 3000;
+      if ((data.acceptedCount ?? 0) > 0) {
+        const latestActivityMs = Math.max(
+          Date.parse(data.createdAt) || 0,
+          ...data.jobs.map((job) =>
+            job.providerAcceptedAt ? Date.parse(job.providerAcceptedAt) || 0 : 0,
+          ),
+        );
+        return Date.now() - latestActivityMs < 2 * 60 * 1000 ? 5000 : false;
+      }
+      return false;
+    },
     retry: false,
   });
   const retryMutation = useMutation({
@@ -950,8 +966,13 @@ export function InvitationMessaging({
             (() => {
               const batch = batchQuery.data;
               const batchChannels = [...new Set(batch.jobs.map((job) => job.channel))];
-              const inProgressCount = batch.pendingCount + (batch.acceptedCount ?? 0);
+              const acceptedCount = batch.acceptedCount ?? 0;
+              const pendingCount = batch.pendingCount;
+              const showAcceptedMetric = acceptedCount > 0 && pendingCount === 0;
               const extraNotes = [
+                acceptedCount > 0 && pendingCount > 0
+                  ? `${t("acceptedShort")}: ${acceptedCount}`
+                  : null,
                 (batch.unknownCount ?? 0) > 0 ? `${t("unknown")}: ${batch.unknownCount}` : null,
                 (batch.simulatedCount ?? 0) > 0
                   ? `${t("simulated")}: ${batch.simulatedCount}`
@@ -1021,14 +1042,23 @@ export function InvitationMessaging({
                         {batch.sentCount}
                       </p>
                     </div>
-                    <div className="rounded-xl border bg-muted/25 p-3.5">
-                      <p className="text-xs text-muted-foreground">{t("inProgress")}</p>
-                      <p
-                        className={`mt-1 text-xl font-semibold tabular-nums ${inProgressCount > 0 ? "text-amber-700" : ""}`}
-                      >
-                        {inProgressCount}
-                      </p>
-                    </div>
+                    {showAcceptedMetric ? (
+                      <div className="rounded-xl border bg-muted/25 p-3.5">
+                        <p className="text-xs text-muted-foreground">{t("acceptedShort")}</p>
+                        <p className="mt-1 text-xl font-semibold tabular-nums text-sky-700">
+                          {acceptedCount}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border bg-muted/25 p-3.5">
+                        <p className="text-xs text-muted-foreground">{t("inProgress")}</p>
+                        <p
+                          className={`mt-1 text-xl font-semibold tabular-nums ${pendingCount > 0 ? "text-amber-700" : ""}`}
+                        >
+                          {pendingCount}
+                        </p>
+                      </div>
+                    )}
                     <div className="rounded-xl border bg-muted/25 p-3.5">
                       <p className="text-xs text-muted-foreground">{t("failed")}</p>
                       <p
@@ -1039,8 +1069,14 @@ export function InvitationMessaging({
                     </div>
                   </div>
 
-                  {extraNotes.length > 0 && (
+                  {acceptedCount > 0 && (
                     <p className="mt-3 text-xs text-muted-foreground">
+                      {t("smsAcceptedWaitingConfirm")}
+                    </p>
+                  )}
+
+                  {extraNotes.length > 0 && (
+                    <p className="mt-2 text-xs text-muted-foreground">
                       {t("batchExtraNote", { details: extraNotes.join(" · ") })}
                     </p>
                   )}
