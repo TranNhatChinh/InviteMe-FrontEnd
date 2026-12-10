@@ -111,49 +111,54 @@ export function CheckInWorkspaceClient({
         </section>
       )}
       <SharedGuestQuota weddingId={weddingId} />
-      {scope && can("SEATING_VIEW") && (
-        <div className="flex justify-end">
-          <Button asChild variant="outline" size="sm">
-            <Link
-              href={receptionToolHref(weddingId, "seating", scope.receptionId)}
-              onClick={(event) => {
-                if (!canLeaveReception(t("receptionTools.discardChanges"))) event.preventDefault();
-              }}
+      {(canUseDesk && canViewOverview) || (scope && can("SEATING_VIEW")) ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {canUseDesk && canViewOverview ? (
+            <div
+              role="tablist"
+              aria-label={t("checkIn.viewsLabel")}
+              className="inline-flex max-w-full gap-1 rounded-xl border bg-muted/40 p-1"
             >
-              {t("receptionTools.sections.seating.open")}
-            </Link>
-          </Button>
+              {(
+                [
+                  ["desk", t("checkIn.deskTab")],
+                  ["overview", t("checkIn.overviewTab")],
+                ] as const
+              ).map(([view, label]) => (
+                <button
+                  key={view}
+                  type="button"
+                  role="tab"
+                  aria-selected={currentView === view}
+                  className={`min-h-10 rounded-lg px-4 text-sm font-medium transition-colors ${
+                    currentView === view
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                  onClick={() => selectView(view)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span />
+          )}
+          {scope && can("SEATING_VIEW") && (
+            <Button asChild variant="outline" size="sm">
+              <Link
+                href={receptionToolHref(weddingId, "seating", scope.receptionId)}
+                onClick={(event) => {
+                  if (!canLeaveReception(t("receptionTools.discardChanges")))
+                    event.preventDefault();
+                }}
+              >
+                {t("receptionTools.sections.seating.open")}
+              </Link>
+            </Button>
+          )}
         </div>
-      )}
-      {canUseDesk && canViewOverview && (
-        <div
-          role="tablist"
-          aria-label={t("checkIn.viewsLabel")}
-          className="inline-flex max-w-full gap-1 rounded-xl border bg-muted/40 p-1"
-        >
-          {(
-            [
-              ["desk", t("checkIn.deskTab")],
-              ["overview", t("checkIn.overviewTab")],
-            ] as const
-          ).map(([view, label]) => (
-            <button
-              key={view}
-              type="button"
-              role="tab"
-              aria-selected={currentView === view}
-              className={`min-h-10 rounded-lg px-4 text-sm font-medium transition-colors ${
-                currentView === view
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              onClick={() => selectView(view)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
+      ) : null}
 
       <div role="tabpanel">
         {currentView === "overview" && canViewOverview ? (
@@ -164,6 +169,11 @@ export function CheckInWorkspaceClient({
                 weddingId={weddingId}
                 receptionId={scope?.receptionId}
                 showHeader={showHeader}
+                seatingHref={
+                  scope && can("SEATING_VIEW")
+                    ? receptionToolHref(weddingId, "seating", scope.receptionId)
+                    : undefined
+                }
               />
             </div>
           </PlanEntitlementGate>
