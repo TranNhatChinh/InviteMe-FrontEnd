@@ -24,11 +24,14 @@ import {
   type InvitationDraft,
   type InvitationSendBody,
 } from "../api/invitation-messaging.api";
+import { loadAllMessageRecipients, MAX_MESSAGE_RECIPIENTS } from "@/shared/lib/message-recipients";
 import {
-  loadAllMessageRecipients,
-  MAX_MESSAGE_RECIPIENTS,
-  missingRecipientContacts,
-} from "@/shared/lib/message-recipients";
+  buildInvitationSendBodies,
+  isRecipientEligibleForChannels,
+  mergeInvitationBatches,
+  parseStoredBatchIds,
+  partitionInvitationRecipients,
+} from "../utils/recipient-routing";
 import { z } from "zod";
 import { useTranslation } from "react-i18next";
 import { MAX_SMS_UNICODE_UNITS } from "../utils/sms-segments";
@@ -209,6 +212,9 @@ export function InvitationMessaging({
   const [workspaceTab, setWorkspaceTab] = useState<"COMPOSE" | "HISTORY">("COMPOSE");
   const [recipientGroupFilter, setRecipientGroupFilter] = useState("ALL");
   const [recipientStatusFilter, setRecipientStatusFilter] = useState("ALL");
+  const [recipientContactFilter, setRecipientContactFilter] = useState<
+    "ALL" | "ELIGIBLE" | "MISSING"
+  >("ALL");
   const [reviewedPreview, setReviewedPreview] = useState<{
     guestId: string;
     version: number;
@@ -218,11 +224,11 @@ export function InvitationMessaging({
     ? invitationStorageScope(storageUserId ?? "session", weddingId, scope)
     : weddingId;
   const activeBatchId = useStoredBatchId(storageId);
+  const activeBatchIds = useMemo(() => parseStoredBatchIds(activeBatchId), [activeBatchId]);
   const [showRecipients, setShowRecipients] = useState(false);
   const [visibleJobs, setVisibleJobs] = useState(50);
   const [uncertainSend, setUncertainSend] = useState<{
-    body: InvitationSendBody;
-    key: string;
+    requests: { body: InvitationSendBody; key: string; batchId?: string }[];
   } | null>(null);
 
   const form = edits ??
@@ -274,19 +280,18 @@ export function InvitationMessaging({
       allRecipients.find((recipient) => recipient.email?.trim()) ?? allRecipients[0];
     return sampleRecipient?.id ?? "";
   }, [allRecipients, canViewGuests, recipientsQuery.isSuccess, selectedPreviewGuestId]);
+  const routing = useMemo(
+    () => partitionInvitationRecipients(allRecipients, selectedIds, channels),
+    [allRecipients, selectedIds, channels],
+  );
+  const smsTargetIds = useMemo(() => [...routing.smsIds].sort(), [routing.smsIds]);
   const smsPreflightQuery = useQuery({
-    queryKey: [
-      "invitation-messaging",
-      weddingId,
-      "sms-preflight",
-      selectedRecipientIds,
-      form.version,
-    ],
-    queryFn: ({ signal }) => preflightInvitationSms(api, weddingId, selectedRecipientIds, signal),
+    queryKey: ["invitation-messaging", weddingId, "sms-preflight", smsTargetIds, form.version],
+    queryFn: ({ signal }) => preflightInvitationSms(api, weddingId, smsTargetIds, signal),
     enabled: Boolean(
       channels.includes("SMS") &&
-      selectedRecipientIds.length > 0 &&
-      selectedRecipientIds.length <= MAX_MESSAGE_RECIPIENTS &&
+      smsTargetIds.length > 0 &&
+      smsTargetIds.length <= MAX_MESSAGE_RECIPIENTS &&
       draftQuery.data &&
       !dirty &&
       recipientsQuery.isSuccess,
@@ -320,12 +325,14 @@ export function InvitationMessaging({
     },
   });
   const generateSmsMutation = useMutation({
-    mutationFn: () =>
-      generateInvitationSmsDraft(api, weddingId, {
+    mutationFn: () => {
+      const targetIds = smsTargetIds.length ? smsTargetIds : selectedRecipientIds;
+      return generateInvitationSmsDraft(api, weddingId, {
         expectedVersion: form.version,
-        ...(selectedRecipientIds.length ? { guestIds: selectedRecipientIds } : {}),
+        ...(targetIds.length ? { guestIds: targetIds } : {}),
         ...(smsInstructions.trim() ? { additionalInstructions: smsInstructions.trim() } : {}),
-      }),
+      });
+    },
     onSuccess: (next) => {
       queryClient.setQueryData(draftKey(weddingId), next);
       setEdits((current) =>
@@ -391,20 +398,38 @@ export function InvitationMessaging({
     mutationFn: () => sendTestInvitation(api, weddingId, previewGuestId),
   });
   const sendMutation = useMutation({
-    mutationFn: (attempt: { body: InvitationSendBody; key: string }) =>
-      queueInvitationBatch(api, weddingId, attempt.body, attempt.key),
-    onSuccess: (batch) => {
+    mutationFn: async (attempt: {
+      requests: { body: InvitationSendBody; key: string; batchId?: string }[];
+    }) => {
+      const completedIds: string[] = [];
+      for (const req of attempt.requests) {
+        if (req.batchId) {
+          completedIds.push(req.batchId);
+          continue;
+        }
+        const batch = await queueInvitationBatch(api, weddingId, req.body, req.key);
+        req.batchId = batch.id;
+        completedIds.push(batch.id);
+      }
+      return completedIds;
+    },
+    onSuccess: (batchIds) => {
+      const storedBatchId = batchIds.join(",");
       setUncertainSend(null);
-      persistBatchId(storageId, batch.id);
+      persistBatchId(storageId, storedBatchId);
       setVisibleJobs(50);
-      void queryClient.invalidateQueries({ queryKey: batchQueryKey(weddingId, batch.id) });
+      void queryClient.invalidateQueries({ queryKey: batchQueryKey(weddingId, storedBatchId) });
       void queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
       void queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
       void queryClient.invalidateQueries({
         queryKey: ["guest-planning", weddingId, "wedding-guests"],
       });
     },
-    onError: async (error) => {
+    onError: async (error, attempt) => {
+      const completedIds = attempt.requests.flatMap((req) => (req.batchId ? [req.batchId] : []));
+      if (completedIds.length) {
+        persistBatchId(storageId, completedIds.join(","));
+      }
       if (!(error instanceof ApiError) || error.code === "network") {
         setSaveMessage(t("uncertainSend"));
       } else {
@@ -430,13 +455,23 @@ export function InvitationMessaging({
   });
   const batchQuery = useQuery({
     queryKey: batchQueryKey(weddingId, activeBatchId),
-    queryFn: ({ signal }) => getInvitationBatch(api, weddingId, activeBatchId, signal),
-    enabled: Boolean(activeBatchId),
+    queryFn: async ({ signal }) => {
+      const batches = await Promise.all(
+        activeBatchIds.map((id) => getInvitationBatch(api, weddingId, id, signal)),
+      );
+      return mergeInvitationBatches(batches);
+    },
+    enabled: activeBatchIds.length > 0,
     refetchInterval: (query) => (query.state.data?.pendingCount ? 3000 : false),
     retry: false,
   });
   const retryMutation = useMutation({
-    mutationFn: () => retryInvitationBatch(api, weddingId, activeBatchId),
+    mutationFn: async () => {
+      const results = await Promise.all(
+        activeBatchIds.map((id) => retryInvitationBatch(api, weddingId, id)),
+      );
+      return { retried: results.reduce((sum, item) => sum + item.retried, 0) };
+    },
     onSuccess: () => void batchQuery.refetch(),
   });
 
@@ -453,6 +488,13 @@ export function InvitationMessaging({
     () =>
       allRecipients.filter((guest) => {
         if (recipientGroupFilter !== "ALL" && guest.groupId !== recipientGroupFilter) return false;
+        if (
+          recipientContactFilter === "ELIGIBLE" &&
+          !isRecipientEligibleForChannels(guest, channels)
+        )
+          return false;
+        if (recipientContactFilter === "MISSING" && isRecipientEligibleForChannels(guest, channels))
+          return false;
         if (recipientStatusFilter === "ALL") return true;
         const statuses = latestStatusesByGuest.get(guest.id);
         if (recipientStatusFilter === "NOT_IN_BATCH") return !statuses?.size;
@@ -465,14 +507,22 @@ export function InvitationMessaging({
         if (recipientStatusFilter === "FAILED") return statuses.has("FAILED");
         return true;
       }),
-    [allRecipients, latestStatusesByGuest, recipientGroupFilter, recipientStatusFilter],
+    [
+      allRecipients,
+      channels,
+      latestStatusesByGuest,
+      recipientContactFilter,
+      recipientGroupFilter,
+      recipientStatusFilter,
+    ],
   );
 
   const { subject, content, smsContent } = form;
   const templateErrors = validateTemplate(subject, content, smsContent, t);
   const recipientIds = selectedIds;
-  const missingContacts = missingRecipientContacts(allRecipients, recipientIds, channels);
+  const missingContacts = routing.missingIds;
   const selectionCount = recipientIds.length;
+  const hasDeliverableTargets = routing.emailIds.length > 0 || routing.smsIds.length > 0;
   const quotaFor = (channel: InvitationChannel) => {
     if (!plan.data) return null;
     const isEmail = channel === "EMAIL";
@@ -488,9 +538,16 @@ export function InvitationMessaging({
   const quotaIssue =
     plan.data && !plan.isError
       ? channels
-          .map((channel) => ({ channel, quota: quotaFor(channel) }))
+          .map((channel) => ({
+            channel,
+            quota: quotaFor(channel),
+            requested: channel === "EMAIL" ? routing.emailIds.length : routing.smsIds.length,
+          }))
           .find(
-            ({ quota }) => quota && quota.remaining !== null && quota.remaining < selectionCount,
+            ({ quota, requested }) =>
+              quota &&
+              quota.remaining !== null &&
+              (quota.limit === 0 || (requested > 0 && quota.remaining < requested)),
           )
       : undefined;
   const planUnavailable = plan.isError || (!plan.isPending && !plan.data);
@@ -499,6 +556,7 @@ export function InvitationMessaging({
     isPublished &&
     canViewGuests &&
     selectionCount > 0 &&
+    hasDeliverableTargets &&
     selectionCount <= MAX_MESSAGE_RECIPIENTS &&
     recipientsQuery.isSuccess &&
     templateErrors.length === 0 &&
@@ -511,6 +569,7 @@ export function InvitationMessaging({
     !conflictDraft &&
     !missingContacts.length &&
     (!channels.includes("SMS") ||
+      smsTargetIds.length === 0 ||
       (smsPreflightQuery.isSuccess &&
         !smsPreflightQuery.isFetching &&
         smsPreflightQuery.data.unsendableCount === 0 &&
@@ -574,6 +633,12 @@ export function InvitationMessaging({
       timeZone: "Asia/Ho_Chi_Minh",
     }).format(new Date(value));
   }
+  function removeMissingContacts() {
+    if (!missingContacts.length) return;
+    const missing = new Set(missingContacts);
+    setSelectedIds((current) => current.filter((id) => !missing.has(id)));
+  }
+
   function confirmSend() {
     if (!canSend) return;
     const groupGuestIds = allRecipients
@@ -585,10 +650,17 @@ export function InvitationMessaging({
       Boolean(groupId) &&
       groupGuestIds.length === selectedIds.length &&
       groupGuestIds.every((id) => selectedSet.has(id));
-    const body: InvitationSendBody = isCompleteSingleGroupSelection
-      ? { groupId, channels: [...channels] }
-      : { guestIds: [...selectedIds], channels: [...channels] };
-    const attempt = { body, key: window.crypto.randomUUID() };
+    const bodies = buildInvitationSendBodies({
+      routing,
+      selectedIds,
+      channels,
+      groupId,
+      isCompleteSingleGroupSelection,
+    });
+    if (!bodies.length) return;
+    const attempt = {
+      requests: bodies.map((body) => ({ body, key: window.crypto.randomUUID() })),
+    };
     setUncertainSend(attempt);
     sendMutation.mutate(attempt);
   }
@@ -742,6 +814,8 @@ export function InvitationMessaging({
           onRecipientGroupFilterChange={setRecipientGroupFilter}
           recipientStatusFilter={recipientStatusFilter}
           onRecipientStatusFilterChange={setRecipientStatusFilter}
+          recipientContactFilter={recipientContactFilter}
+          onRecipientContactFilterChange={setRecipientContactFilter}
           filteredRecipients={filteredRecipients}
           recipientsPending={recipientsQuery.isPending}
           recipientsError={recipientsQuery.isError}
@@ -751,7 +825,9 @@ export function InvitationMessaging({
           onReloadRecipients={() => void recipientsQuery.refetch()}
           channels={channels}
           onChannelsChange={setChannels}
+          routing={routing}
           missingContactCount={missingContacts.length}
+          onRemoveMissingContacts={removeMissingContacts}
           selectionCount={selectionCount}
           previewGuestId={previewGuestId}
           onPreviewGuestIdChange={(id) => {
@@ -838,6 +914,10 @@ export function InvitationMessaging({
                 {t("retry")}
               </Button>
             </div>
+          ) : !batchQuery.data ? (
+            <p role="status" className="py-8 text-sm text-muted-foreground">
+              {t("loadingStatus")}
+            </p>
           ) : (
             <>
               <div className="mt-5 flex flex-col gap-3 rounded-xl bg-muted/50 p-4 sm:flex-row sm:items-center sm:justify-end">

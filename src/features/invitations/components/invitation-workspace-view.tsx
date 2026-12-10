@@ -37,6 +37,10 @@ import {
   toPersonalizedSmsTemplate,
   type SmsTemplateValues,
 } from "../utils/sms-template";
+import {
+  isRecipientEligibleForChannels,
+  type InvitationRecipientRouting,
+} from "../utils/recipient-routing";
 import type {
   InvitationBatch,
   InvitationChannel,
@@ -47,7 +51,8 @@ import type {
 
 type PlanQuery = ReturnType<typeof useWeddingPlan>;
 type Quota = { limit: number | null; used: number; remaining: number | null; feature: string };
-type QuotaIssue = { channel: InvitationChannel; quota: Quota | null } | undefined;
+type QuotaIssue =
+  { channel: InvitationChannel; quota: Quota | null; requested: number } | undefined;
 type Recipient = MessageRecipient & { groupId?: string | null; groupName?: string | null };
 type Group = { id: string; name: string };
 type FieldName = "subject" | "content" | "smsContent";
@@ -105,6 +110,8 @@ type Props = {
   onRecipientGroupFilterChange: (id: string) => void;
   recipientStatusFilter: string;
   onRecipientStatusFilterChange: (status: string) => void;
+  recipientContactFilter: "ALL" | "ELIGIBLE" | "MISSING";
+  onRecipientContactFilterChange: (filter: "ALL" | "ELIGIBLE" | "MISSING") => void;
   filteredRecipients: Recipient[];
   recipientsPending: boolean;
   recipientsError: boolean;
@@ -112,7 +119,9 @@ type Props = {
   onReloadRecipients: () => void;
   channels: InvitationChannel[];
   onChannelsChange: (channels: InvitationChannel[]) => void;
+  routing: InvitationRecipientRouting;
   missingContactCount: number;
+  onRemoveMissingContacts: () => void;
   selectionCount: number;
   previewGuestId: string;
   onPreviewGuestIdChange: (id: string) => void;
@@ -225,9 +234,26 @@ export function InvitationWorkspaceView(props: Props) {
     previewSmsSegments !== undefined &&
     previewSmsSegments > PREFERRED_SMS_SEGMENTS &&
     previewSmsSegments <= MAX_SMS_SEGMENTS;
-  const sendAllowed = props.canSend && !(props.channels.includes("SMS") && hasSmsOverLimit);
+  const hasSmsTargets = props.channels.includes("SMS") && props.routing.smsIds.length > 0;
+  const sendAllowed = props.canSend && !(hasSmsTargets && hasSmsOverLimit);
   const queueing = props.sendPending;
   const activeChannelQuota = props.quotaIssue?.quota;
+  const isEmailOnlyChannel = props.channels.length === 1 && props.channels[0] === "EMAIL";
+  const isSmsOnlyChannel = props.channels.length === 1 && props.channels[0] === "SMS";
+  const effectiveSendChannels: InvitationChannel[] = [
+    ...(props.routing.emailIds.length > 0 ? (["EMAIL"] as const) : []),
+    ...(props.routing.smsIds.length > 0 ? (["SMS"] as const) : []),
+  ];
+  const missingContactsMessage = isEmailOnlyChannel
+    ? t("missingContactsEmail", { count: props.missingContactCount })
+    : isSmsOnlyChannel
+      ? t("missingContactsSms", { count: props.missingContactCount })
+      : t("missingContactsBoth", { count: props.missingContactCount });
+  const removeMissingContactsLabel = isEmailOnlyChannel
+    ? t("removeMissingEmail", { count: props.missingContactCount })
+    : isSmsOnlyChannel
+      ? t("removeMissingSms", { count: props.missingContactCount })
+      : t("removeMissingContacts", { count: props.missingContactCount });
   const batchStatusTone =
     props.batch?.status === "FAILED" || props.batch?.status === "PARTIAL_FAILED"
       ? "bg-destructive/10 text-destructive"
@@ -328,7 +354,10 @@ export function InvitationWorkspaceView(props: Props) {
                   activeChannelQuota.remaining === null
                     ? t("plan.unlimited")
                     : formatNumber(activeChannelQuota.remaining, language),
-                requested: formatNumber(props.selectionCount, language),
+                requested: formatNumber(
+                  props.quotaIssue?.requested ?? props.selectionCount,
+                  language,
+                ),
               })
         }
         usage={t("plan.quotaUsage", {
@@ -903,6 +932,24 @@ export function InvitationWorkspaceView(props: Props) {
             </span>
           </div>
 
+          <fieldset className="mt-3 border-b pb-3">
+            <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {t("deliveryChannels")}
+            </legend>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+              {renderChannel("EMAIL")}
+              {renderChannel("SMS")}
+            </div>
+            {props.channels.length > 1 && (
+              <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                {t("smartChannelRoutingHelp")}
+              </p>
+            )}
+            {!props.channels.length && (
+              <p className="mt-1.5 text-xs text-destructive">{t("selectAtLeastOneChannel")}</p>
+            )}
+          </fieldset>
+
           <div
             role="tablist"
             aria-label={t("recipientMode")}
@@ -961,39 +1008,60 @@ export function InvitationWorkspaceView(props: Props) {
           )}
 
           {props.recipientMode === "GUESTS" && (
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              <label className="sr-only" htmlFor={`guest-group-filter-${props.weddingId}`}>
-                {t("filterGroup")}
-              </label>
-              <select
-                id={`guest-group-filter-${props.weddingId}`}
-                className="h-9 min-w-0 rounded-lg border bg-background px-2 text-xs"
-                value={props.recipientGroupFilter}
-                onChange={(event) => props.onRecipientGroupFilterChange(event.target.value)}
-              >
-                <option value="ALL">{t("filterAllGroups")}</option>
-                {props.groups.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name}
-                  </option>
-                ))}
-              </select>
-              <label className="sr-only" htmlFor={`guest-status-filter-${props.weddingId}`}>
-                {t("filterDeliveryStatus")}
-              </label>
-              <select
-                id={`guest-status-filter-${props.weddingId}`}
-                className="h-9 min-w-0 rounded-lg border bg-background px-2 text-xs"
-                value={props.recipientStatusFilter}
-                onChange={(event) => props.onRecipientStatusFilterChange(event.target.value)}
-              >
-                <option value="ALL">{t("filterAllStatuses")}</option>
-                <option value="NOT_IN_BATCH">{t("filterNotInLatestBatch")}</option>
-                <option value="PENDING">{t("filterPending")}</option>
-                <option value="ACCEPTED">{t("filterAccepted")}</option>
-                <option value="DELIVERED">{t("filterDelivered")}</option>
-                <option value="FAILED">{t("filterFailed")}</option>
-              </select>
+            <div className="mt-3 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="sr-only" htmlFor={`guest-group-filter-${props.weddingId}`}>
+                  {t("filterGroup")}
+                </label>
+                <select
+                  id={`guest-group-filter-${props.weddingId}`}
+                  className="h-9 min-w-0 rounded-lg border bg-background px-2 text-xs"
+                  value={props.recipientGroupFilter}
+                  onChange={(event) => props.onRecipientGroupFilterChange(event.target.value)}
+                >
+                  <option value="ALL">{t("filterAllGroups")}</option>
+                  {props.groups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </select>
+                <label className="sr-only" htmlFor={`guest-status-filter-${props.weddingId}`}>
+                  {t("filterDeliveryStatus")}
+                </label>
+                <select
+                  id={`guest-status-filter-${props.weddingId}`}
+                  className="h-9 min-w-0 rounded-lg border bg-background px-2 text-xs"
+                  value={props.recipientStatusFilter}
+                  onChange={(event) => props.onRecipientStatusFilterChange(event.target.value)}
+                >
+                  <option value="ALL">{t("filterAllStatuses")}</option>
+                  <option value="NOT_IN_BATCH">{t("filterNotInLatestBatch")}</option>
+                  <option value="PENDING">{t("filterPending")}</option>
+                  <option value="ACCEPTED">{t("filterAccepted")}</option>
+                  <option value="DELIVERED">{t("filterDelivered")}</option>
+                  <option value="FAILED">{t("filterFailed")}</option>
+                </select>
+              </div>
+              <div>
+                <label className="sr-only" htmlFor={`guest-contact-filter-${props.weddingId}`}>
+                  {t("filterContact")}
+                </label>
+                <select
+                  id={`guest-contact-filter-${props.weddingId}`}
+                  className="h-9 w-full min-w-0 rounded-lg border bg-background px-2 text-xs"
+                  value={props.recipientContactFilter}
+                  onChange={(event) =>
+                    props.onRecipientContactFilterChange(
+                      event.target.value as "ALL" | "ELIGIBLE" | "MISSING",
+                    )
+                  }
+                >
+                  <option value="ALL">{t("filterAllContacts")}</option>
+                  <option value="ELIGIBLE">{t("filterEligibleContacts")}</option>
+                  <option value="MISSING">{t("filterMissingContacts")}</option>
+                </select>
+              </div>
             </div>
           )}
           {props.activeBatchId &&
@@ -1042,17 +1110,53 @@ export function InvitationWorkspaceView(props: Props) {
                   disabled={props.sendPending || props.hasUncertainSend}
                   totalRecipientCount={props.allRecipients.length}
                   selectionHint={t("filteredSelectionHint")}
-                  renderRecipientMeta={(guest) => (
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
-                      {guest.groupName && <span>{guest.groupName}</span>}
-                      <span className={guest.email?.trim() ? "text-emerald-700" : "text-rose-700"}>
-                        {guest.email?.trim() ? t("hasEmail") : t("missingEmail")}
+                  isRecipientEligible={(guest) =>
+                    isRecipientEligibleForChannels(guest, props.channels)
+                  }
+                  renderRecipientMeta={(guest) => {
+                    const hasEmail = Boolean(guest.email?.trim());
+                    const hasPhone = Boolean(guest.phone?.trim());
+                    const wantsEmail = props.channels.includes("EMAIL");
+                    const wantsSms = props.channels.includes("SMS");
+                    const bothChannels = wantsEmail && wantsSms;
+                    return (
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
+                        {guest.groupName && <span>{guest.groupName}</span>}
+                        <span
+                          className={
+                            hasEmail
+                              ? "text-emerald-700"
+                              : wantsEmail && (!bothChannels || !hasPhone)
+                                ? "text-rose-700"
+                                : "text-muted-foreground"
+                          }
+                        >
+                          {hasEmail ? t("hasEmail") : t("missingEmail")}
+                        </span>
+                        <span
+                          className={
+                            hasPhone
+                              ? "text-emerald-700"
+                              : wantsSms && (!bothChannels || !hasEmail)
+                                ? "text-rose-700"
+                                : "text-muted-foreground"
+                          }
+                        >
+                          {hasPhone ? t("hasPhone") : t("missingPhone")}
+                        </span>
+                        {bothChannels && hasEmail && !hasPhone && (
+                          <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary-hover">
+                            {t("channelEmailOnlyBadge")}
+                          </span>
+                        )}
+                        {bothChannels && !hasEmail && hasPhone && (
+                          <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary-hover">
+                            {t("channelSmsOnlyBadge")}
+                          </span>
+                        )}
                       </span>
-                      <span className={guest.phone?.trim() ? "text-emerald-700" : "text-rose-700"}>
-                        {guest.phone?.trim() ? t("hasPhone") : t("missingPhone")}
-                      </span>
-                    </span>
-                  )}
+                    );
+                  }}
                 />
               </div>
             )}
@@ -1072,16 +1176,37 @@ export function InvitationWorkspaceView(props: Props) {
               <p className="mt-0.5 font-semibold">{formatNumber(smsReadyCount, language)}</p>
             </div>
           </div>
-          {props.missingContactCount > 0 && (
+          {props.routing.needsSplitBatches && (
             <p
-              role="note"
-              className="mt-2 rounded-lg bg-amber-50 p-2.5 text-xs leading-relaxed text-amber-950"
+              role="status"
+              className="mt-2 rounded-lg bg-primary/5 p-2.5 text-xs leading-relaxed text-foreground"
             >
-              {t("missingContacts", { count: props.missingContactCount })}
+              {t("splitChannelBreakdown", {
+                emailCount: formatNumber(props.routing.emailIds.length, language),
+                smsCount: formatNumber(props.routing.smsIds.length, language),
+              })}
             </p>
           )}
+          {props.missingContactCount > 0 && (
+            <div
+              role="alert"
+              className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950"
+            >
+              <p>{missingContactsMessage}</p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8 w-full border-amber-300 bg-white text-xs font-medium text-amber-950 hover:bg-amber-100"
+                disabled={props.sendPending || props.hasUncertainSend}
+                onClick={props.onRemoveMissingContacts}
+              >
+                {removeMissingContactsLabel}
+              </Button>
+            </div>
+          )}
 
-          {props.channels.includes("SMS") && props.selectionCount > 0 && (
+          {hasSmsTargets && (
             <div
               role={props.smsPreflightError ? "alert" : "status"}
               aria-live="polite"
@@ -1153,20 +1278,6 @@ export function InvitationWorkspaceView(props: Props) {
             </div>
           )}
 
-          <fieldset className="mt-4 border-t pt-3">
-            <legend className="text-sm font-medium">{t("deliveryChannels")}</legend>
-            <div className="mt-1 grid grid-cols-2 gap-1">
-              {renderChannel("EMAIL")}
-              {renderChannel("SMS")}
-            </div>
-            {props.channels.length > 1 && (
-              <p className="mt-1 text-[11px] text-muted-foreground">{t("reviewChannelHelp")}</p>
-            )}
-            {!props.channels.length && (
-              <p className="mt-1 text-xs text-destructive">{t("selectAtLeastOneChannel")}</p>
-            )}
-          </fieldset>
-
           {renderPlanMessage()}
           {!props.isPublished && (
             <p className="mt-3 rounded-lg bg-muted/60 p-2.5 text-xs">{t("publishBeforeSend")}</p>
@@ -1212,24 +1323,25 @@ export function InvitationWorkspaceView(props: Props) {
             </Button>
             {!sendAllowed && props.selectionCount > 0 && (
               <p className="mt-2 text-center text-xs text-muted-foreground">
-                {props.channels.includes("SMS") && props.smsPreflightPending
-                  ? t("smsPreflightPending")
-                  : props.channels.includes("SMS") && props.smsPreflightError
-                    ? t("smsPreflightError")
-                    : props.channels.includes("SMS") &&
-                        (props.smsPreflight?.unsendableCount ?? 0) > 0
-                      ? (props.smsPreflight?.shortenedCount ?? 0) > 0
-                        ? t("smsResolveShortened", {
-                            count: props.smsPreflight?.shortenedCount ?? 0,
-                          })
-                        : t("smsUnsendableRecipients", {
-                            count: props.smsPreflight?.unsendableCount ?? 0,
-                          })
-                      : hasSmsOverLimit && props.channels.includes("SMS")
-                        ? t("smsOverLimit")
-                        : !props.previewReviewed
-                          ? t("previewMustBeReviewed")
-                          : t("reviewRequirements")}
+                {props.missingContactCount > 0
+                  ? missingContactsMessage
+                  : hasSmsTargets && props.smsPreflightPending
+                    ? t("smsPreflightPending")
+                    : hasSmsTargets && props.smsPreflightError
+                      ? t("smsPreflightError")
+                      : hasSmsTargets && (props.smsPreflight?.unsendableCount ?? 0) > 0
+                        ? (props.smsPreflight?.shortenedCount ?? 0) > 0
+                          ? t("smsResolveShortened", {
+                              count: props.smsPreflight?.shortenedCount ?? 0,
+                            })
+                          : t("smsUnsendableRecipients", {
+                              count: props.smsPreflight?.unsendableCount ?? 0,
+                            })
+                        : hasSmsOverLimit && hasSmsTargets
+                          ? t("smsOverLimit")
+                          : !props.previewReviewed
+                            ? t("previewMustBeReviewed")
+                            : t("reviewRequirements")}
               </p>
             )}
           </div>
@@ -1355,20 +1467,38 @@ export function InvitationWorkspaceView(props: Props) {
               <div className="flex justify-between gap-3 py-3 text-sm">
                 <dt className="text-muted-foreground">{t("deliveryChannels")}</dt>
                 <dd className="text-right font-medium">
-                  {props.channels.join(" + ") || t("noneSelected")}
+                  {(effectiveSendChannels.length ? effectiveSendChannels : props.channels).join(
+                    " + ",
+                  ) || t("noneSelected")}
                 </dd>
               </div>
               <div className="flex justify-between gap-3 py-3 text-sm">
                 <dt className="text-muted-foreground">{t("recipientsSummary")}</dt>
                 <dd className="font-medium">{formatNumber(props.selectionCount, language)}</dd>
               </div>
+              {props.channels.length > 1 && (
+                <>
+                  <div className="flex justify-between gap-3 py-3 text-sm">
+                    <dt className="text-muted-foreground">{t("emailRecipientsReady")}</dt>
+                    <dd className="font-medium">
+                      {formatNumber(props.routing.emailIds.length, language)}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 py-3 text-sm">
+                    <dt className="text-muted-foreground">{t("smsRecipientsReady")}</dt>
+                    <dd className="font-medium">
+                      {formatNumber(props.routing.smsIds.length, language)}
+                    </dd>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between gap-3 py-3 text-sm">
                 <dt className="text-muted-foreground">{t("contactsReady")}</dt>
                 <dd className="font-medium">
                   {formatNumber(props.selectionCount - props.missingContactCount, language)}
                 </dd>
               </div>
-              {props.channels.includes("SMS") && props.preview?.smsSegments !== undefined && (
+              {hasSmsTargets && props.preview?.smsSegments !== undefined && (
                 <div className="flex justify-between gap-3 py-3 text-sm">
                   <dt className="text-muted-foreground">{t("smsSegmentsPerGuest")}</dt>
                   <dd className="text-right font-medium">
@@ -1377,7 +1507,15 @@ export function InvitationWorkspaceView(props: Props) {
                 </div>
               )}
             </dl>
-            {props.channels.includes("SMS") && (
+            {props.routing.needsSplitBatches && (
+              <p className="mt-3 rounded-lg bg-primary/5 p-3 text-xs leading-relaxed text-foreground">
+                {t("splitChannelBreakdown", {
+                  emailCount: formatNumber(props.routing.emailIds.length, language),
+                  smsCount: formatNumber(props.routing.smsIds.length, language),
+                })}
+              </p>
+            )}
+            {hasSmsTargets && (
               <div
                 className="mt-3 rounded-xl bg-muted/50 p-3 text-sm"
                 role="status"
@@ -1448,16 +1586,26 @@ export function InvitationWorkspaceView(props: Props) {
               </div>
             )}
             {props.missingContactCount > 0 && (
-              <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
-                {t("missingContacts", { count: props.missingContactCount })}
-              </p>
+              <div className="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+                <p>{missingContactsMessage}</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="border-amber-300 bg-white text-amber-950 hover:bg-amber-100"
+                  disabled={props.sendPending || props.hasUncertainSend}
+                  onClick={props.onRemoveMissingContacts}
+                >
+                  {removeMissingContactsLabel}
+                </Button>
+              </div>
             )}
-            {props.channels.includes("SMS") && hasSmsOverLimit && (
+            {hasSmsTargets && hasSmsOverLimit && (
               <p className="mt-3 rounded-lg bg-destructive/5 p-3 text-sm text-destructive">
                 {t("smsOverLimit")}
               </p>
             )}
-            {props.channels.includes("SMS") && hasSmsPreferredLimit && !hasSmsOverLimit && (
+            {hasSmsTargets && hasSmsPreferredLimit && !hasSmsOverLimit && (
               <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
                 {t("smsPreferredLimit")}
               </p>

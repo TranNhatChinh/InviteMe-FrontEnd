@@ -20,6 +20,7 @@ export function MessageRecipientPicker({
   totalRecipientCount,
   selectionHint,
   renderRecipientMeta,
+  isRecipientEligible,
 }: {
   recipients: MessageRecipient[];
   selectedIds: string[];
@@ -31,6 +32,7 @@ export function MessageRecipientPicker({
   totalRecipientCount?: number;
   selectionHint?: string;
   renderRecipientMeta?: (recipient: MessageRecipient) => ReactNode;
+  isRecipientEligible?: (recipient: MessageRecipient) => boolean;
 }) {
   const { t } = useTranslation("common", { keyPrefix: "messageRecipients" });
   const [search, setSearch] = useState("");
@@ -156,38 +158,44 @@ export function MessageRecipientPicker({
             {t("selectPage")}
           </label>
           <ul className="max-h-72 divide-y overflow-y-auto">
-            {visible.map((guest) => (
-              <li key={guest.id}>
-                <label
-                  className={`flex items-center gap-3 px-3 py-3 transition-colors ${guest.thankYouSendStatus ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-muted/40"} ${selected.has(guest.id) ? "bg-primary/10" : ""}`}
-                >
-                  <input
-                    type="checkbox"
-                    className="size-4 shrink-0 accent-primary-hover"
-                    checked={selected.has(guest.id)}
-                    disabled={disabled || Boolean(guest.thankYouSendStatus)}
-                    aria-label={t("selectGuest", { name: guest.recipientName })}
-                    onChange={(event) =>
-                      onChange(toggleRecipientPage(selectedIds, [guest.id], event.target.checked))
-                    }
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">
-                      {guest.recipientName}
-                    </span>
-                    {renderRecipientMeta ? (
-                      <span className="mt-1 block">{renderRecipientMeta(guest)}</span>
-                    ) : (
-                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                        {[guest.groupName, guest.email || guest.phone || t("noContact")]
-                          .filter(Boolean)
-                          .join(" · ")}
+            {visible.map((guest) => {
+              const isChecked = selected.has(guest.id);
+              const ineligible = isRecipientEligible ? !isRecipientEligible(guest) : false;
+              const rowDisabled =
+                disabled || Boolean(guest.thankYouSendStatus) || (ineligible && !isChecked);
+              return (
+                <li key={guest.id}>
+                  <label
+                    className={`flex items-center gap-3 px-3 py-3 transition-colors ${rowDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-muted/40"} ${isChecked ? (ineligible ? "bg-amber-50/70" : "bg-primary/10") : ""}`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-primary-hover"
+                      checked={isChecked}
+                      disabled={rowDisabled}
+                      aria-label={t("selectGuest", { name: guest.recipientName })}
+                      onChange={(event) =>
+                        onChange(toggleRecipientPage(selectedIds, [guest.id], event.target.checked))
+                      }
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">
+                        {guest.recipientName}
                       </span>
-                    )}
-                  </span>
-                </label>
-              </li>
-            ))}
+                      {renderRecipientMeta ? (
+                        <span className="mt-1 block">{renderRecipientMeta(guest)}</span>
+                      ) : (
+                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                          {[guest.groupName, guest.email || guest.phone || t("noContact")]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
           </ul>
           {!visible.length && (
             <p className="px-4 py-8 text-center text-sm text-muted-foreground">{t("empty")}</p>
