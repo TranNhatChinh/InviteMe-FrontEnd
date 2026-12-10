@@ -28,7 +28,6 @@ import { useRuntime } from "@/core/config/runtime";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
 import { EmptyState } from "@/shared/feedback/empty-state";
-import { MessageRecipientPicker } from "@/shared/components/message-recipient-picker";
 import { MAX_MESSAGE_RECIPIENTS, missingRecipientContacts } from "@/shared/lib/message-recipients";
 import {
   approveThankYouTemplate,
@@ -38,14 +37,13 @@ import {
   previewThankYouSms,
   getThankYouBatch,
   listAllThankYouGuests,
-  linkDuplicateThankYouGuests,
   listThankYouTemplates,
   previewThankYouTemplate,
   queueThankYouTemplateMessages,
   retryThankYouBatch,
-  type ThankYouRecipient,
   type ThankYouTemplate,
 } from "../api/thank-you.api";
+import { ThankYouRecipientPanel } from "./thank-you-recipient-panel";
 
 type SendAttempt = {
   templateId: string;
@@ -106,57 +104,27 @@ function niceError(error: unknown, t: (key: string) => string) {
   return t("errors.generic");
 }
 
-function normalizeDuplicateName(value: string) {
-  return value
-    .replace(/[đĐ]/g, "d")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-function findPossibleDuplicateGroups(guests: ThankYouRecipient[]) {
-  const parent = new Map(guests.map((guest) => [guest.id, guest.id]));
-  const find = (id: string): string => {
-    const current = parent.get(id) ?? id;
-    if (current === id) return id;
-    const root = find(current);
-    parent.set(id, root);
-    return root;
-  };
-  const union = (left: string, right: string) => {
-    const a = find(left);
-    const b = find(right);
-    if (a !== b) parent.set(b, a);
-  };
-  const firstByContact = new Map<string, string>();
-  for (const guest of guests) {
-    const name = normalizeDuplicateName(guest.recipientName);
-    if (!name) continue;
-    const email = guest.email?.trim().toLocaleLowerCase();
-    const normalizedPhone = guest.phone?.replace(/\D/g, "");
-    const phone = normalizedPhone && normalizedPhone.length >= 7 ? normalizedPhone : "";
-    const keys = [
-      email ? `${name}|email|${email}` : "",
-      phone ? `${name}|phone|${phone}` : "",
-    ].filter(Boolean);
-    for (const key of keys) {
-      const priorId = firstByContact.get(key);
-      if (priorId) union(guest.id, priorId);
-      else firstByContact.set(key, guest.id);
-    }
+function deliveryStatusTone(status: string) {
+  switch (status) {
+    case "SENT":
+    case "DELIVERED":
+    case "COMPLETED":
+      return "border-emerald-200 bg-emerald-50 text-emerald-800";
+    case "FAILED":
+    case "PARTIAL_FAILED":
+      return "border-rose-200 bg-rose-50 text-rose-800";
+    case "PENDING":
+    case "SENDING":
+      return "border-sky-200 bg-sky-50 text-sky-800";
+    case "ACCEPTED":
+    case "UNKNOWN":
+    case "NEEDS_REVIEW":
+    case "REVIEW_REQUIRED":
+    case "SIMULATED":
+      return "border-amber-200 bg-amber-50 text-amber-900";
+    default:
+      return "border-border bg-muted text-muted-foreground";
   }
-  const groups = new Map<string, ThankYouRecipient[]>();
-  for (const guest of guests) {
-    const root = find(guest.id);
-    groups.set(root, [...(groups.get(root) ?? []), guest]);
-  }
-  return [...groups.values()].filter(
-    (group) =>
-      group.length > 1 &&
-      new Set(group.map((guest) => guest.thankYouIdentityId || guest.partyId || guest.id)).size > 1,
-  );
 }
 
 export function ThankYouManager({ weddingId }: { weddingId: string }) {
@@ -186,6 +154,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
   const [batchId, setBatchId] = useState("");
+  const [showBatchJobs, setShowBatchJobs] = useState(false);
   const [visibleJobs, setVisibleJobs] = useState(50);
   const [uncertainSend, setUncertainSend] = useState<SendAttempt | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -197,27 +166,12 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     queryFn: ({ signal }) => listAllThankYouGuests(api, weddingId, signal),
     staleTime: 60_000,
   });
-  const recipients = useMemo(() => {
-    const groups = new Map<string, ThankYouRecipient[]>();
-    for (const guest of guests.data ?? []) {
-      const key = guest.thankYouIdentityId || guest.partyId || guest.id;
-      groups.set(key, [...(groups.get(key) ?? []), guest]);
-    }
-    return [...groups.values()].flatMap((group) => {
-      const ordered = [...group].sort(
-        (a, b) =>
-          Number(Boolean(b.email)) +
-          Number(Boolean(b.phone)) -
-          (Number(Boolean(a.email)) + Number(Boolean(a.phone))),
-      );
-      const primary = ordered[0];
-      return primary
-        ? [{ ...primary, groupName: primary.group?.name, linkedProfileCount: group.length }]
-        : [];
-    });
-  }, [guests.data]);
-  const possibleDuplicateGroups = useMemo(
-    () => findPossibleDuplicateGroups(guests.data ?? []),
+  const recipients = useMemo(
+    () =>
+      (guests.data ?? []).map((guest) => ({
+        ...guest,
+        groupName: guest.group?.name ?? null,
+      })),
     [guests.data],
   );
   const blockedRecipientIds = useMemo(
@@ -366,6 +320,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
       setError("");
       setUncertainSend(null);
       setBatchId(result.id);
+      setShowBatchJobs(false);
       setVisibleJobs(50);
       await Promise.all([
         client.invalidateQueries({ queryKey: ["thank-you-guests", weddingId] }),
@@ -385,17 +340,6 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     mutationFn: () => retryThankYouBatch(api, weddingId, batchId),
     onSuccess: () =>
       client.invalidateQueries({ queryKey: ["thank-you-batch", weddingId, batchId] }),
-    onError: showError,
-  });
-  const linkDuplicates = useMutation({
-    mutationFn: (guestIds: string[]) => linkDuplicateThankYouGuests(api, weddingId, guestIds),
-    onSuccess: async () => {
-      setSelectedGuestIds([]);
-      setSmsGuestId("");
-      setSmsShownPreview(null);
-      setPreviewContent(null);
-      await client.invalidateQueries({ queryKey: ["thank-you-guests", weddingId] });
-    },
     onError: showError,
   });
   const busy =
@@ -421,6 +365,13 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
           })
       : null;
   const missingContacts = missingRecipientContacts(recipients, selectedGuestIds, sendChannels);
+  const smsIssueNames = useMemo(
+    () =>
+      (smsPreview.data ?? [])
+        .filter((item) => item.segments > 3 || !item.hasPhone)
+        .map((item) => item.guestName),
+    [smsPreview.data],
+  );
   const canSend =
     Boolean(activeTemplate) &&
     !conflict &&
@@ -428,7 +379,6 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     guests.isSuccess &&
     selectedGuestIds.length > 0 &&
     selectedGuestIds.length <= MAX_MESSAGE_RECIPIENTS &&
-    possibleDuplicateGroups.length === 0 &&
     sendChannels.length > 0 &&
     (!sendChannels.includes("SMS") ||
       (Boolean(smsContent.trim()) &&
@@ -498,6 +448,35 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     }
   }
 
+  const stepComposeReady =
+    Boolean(activeTemplate) &&
+    sendChannels.length > 0 &&
+    (!sendChannels.includes("SMS") || Boolean(smsContent.trim()));
+  const stepRecipientsReady = selectedGuestIds.length > 0 && missingContacts.length === 0;
+
+  function toggleSendChannel(channel: "EMAIL" | "SMS") {
+    setSendChannels((current) => {
+      const next = current.includes(channel)
+        ? current.filter((item) => item !== channel)
+        : [...current, channel];
+      if (!current.includes(channel) && next.length === 1) {
+        setEditorChannel(channel);
+      } else if (next.length === 1 && next[0] && next[0] !== editorChannel) {
+        setEditorChannel(next[0] as "EMAIL" | "SMS");
+      }
+      return next;
+    });
+  }
+
+  function triggerGenerateBaseTemplate() {
+    if (planUnavailable || !plan.data || generationGate?.locked) return;
+    if (dirty && !window.confirm(t("discardEdits"))) return;
+    generate.mutate({
+      guestIds: [...selectedGuestIds],
+      includeGiftAmount,
+    });
+  }
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -511,7 +490,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
         </div>
         <a
           href="#thank-you-recipients"
-          className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-sm transition-colors hover:bg-muted"
+          className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-sm transition-colors hover:bg-muted xl:hidden"
         >
           <Users className="size-4 text-primary-hover" />
           <span>{t("recipientAction")}</span>
@@ -520,6 +499,30 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
           </span>
         </a>
       </header>
+
+      <ol className="grid gap-2 rounded-2xl border border-border/80 bg-card/80 p-3 sm:grid-cols-3">
+        {[
+          { label: t("flow.stepCompose"), done: stepComposeReady },
+          { label: t("flow.stepRecipients"), done: stepRecipientsReady },
+          { label: t("flow.stepSend"), done: canSend },
+        ].map((step) => (
+          <li
+            key={step.label}
+            className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${step.done ? "bg-primary/10 text-primary-hover" : "bg-muted/35 text-muted-foreground"}`}
+          >
+            <span
+              className={`grid size-5 shrink-0 place-items-center rounded-full border ${step.done ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-muted-foreground"}`}
+            >
+              {step.done ? (
+                <Check className="size-3" />
+              ) : (
+                <span className="size-1.5 rounded-full bg-current" />
+              )}
+            </span>
+            <span className="truncate">{step.label}</span>
+          </li>
+        ))}
+      </ol>
       {error && (
         <div
           role="alert"
@@ -566,35 +569,58 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
           upgradeLabel={isOwner ? tPlans("gate.viewPlans") : undefined}
         />
       )}
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(340px,0.9fr)]">
-        <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
-          <div className="border-b p-4 sm:px-6">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(380px,1fr)]">
+        <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 p-4 sm:px-6">
             <div
               role="group"
               aria-label={t("composeChannel")}
               className="inline-flex w-full rounded-xl bg-muted/50 p-1 sm:w-auto"
             >
-              {(["EMAIL", "SMS"] as const).map((channel) => (
-                <button
-                  key={channel}
-                  type="button"
-                  aria-pressed={editorChannel === channel}
-                  onClick={() => setEditorChannel(channel)}
-                  className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium transition-colors sm:flex-none ${editorChannel === channel ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
-                >
-                  {channel === "EMAIL" ? (
-                    <Mail className="size-4" />
-                  ) : (
-                    <MessageSquareText className="size-4" />
-                  )}
-                  {channel === "EMAIL" ? "Email" : "SMS"}
-                </button>
-              ))}
+              {(["EMAIL", "SMS"] as const).map((channel) => {
+                const channelEnabled = sendChannels.includes(channel);
+                const selectedTab = editorChannel === channel;
+                return (
+                  <button
+                    key={channel}
+                    type="button"
+                    aria-pressed={selectedTab}
+                    onClick={() => setEditorChannel(channel)}
+                    className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors sm:flex-none ${selectedTab ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {channel === "EMAIL" ? (
+                      <Mail className="size-4" />
+                    ) : (
+                      <MessageSquareText className="size-4" />
+                    )}
+                    <span>{channel === "EMAIL" ? "Email" : "SMS"}</span>
+                    {channelEnabled && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${selectedTab ? "bg-white/20 text-primary-foreground" : "bg-primary/15 text-primary-hover"}`}
+                      >
+                        {t("flow.channelActive")}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">{t("composeChannelHint")}</p>
+            {!sendChannels.includes(editorChannel) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={locked}
+                onClick={() => toggleSendChannel(editorChannel)}
+              >
+                {editorChannel === "SMS"
+                  ? t("flow.enableSmsChannel")
+                  : t("flow.enableEmailChannel")}
+              </Button>
+            )}
           </div>
           <div hidden={editorChannel !== "EMAIL"}>
-            <div className="border-b bg-muted/30 p-5 sm:p-6">
+            <div className="border-b border-border/70 bg-muted/25 p-5 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="font-display text-2xl">{t("composeTitle")}</h2>
@@ -609,14 +635,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                     planUnavailable ||
                     Boolean(generationGate?.locked)
                   }
-                  onClick={() => {
-                    if (planUnavailable || !plan.data || generationGate?.locked) return;
-                    if (dirty && !window.confirm(t("discardEdits"))) return;
-                    generate.mutate({
-                      guestIds: [...selectedGuestIds],
-                      includeGiftAmount,
-                    });
-                  }}
+                  onClick={triggerGenerateBaseTemplate}
                 >
                   {generate.isPending ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
                   {generate.isPending
@@ -631,27 +650,18 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                   {aiQuotaText}
                 </p>
               )}
-              <details className="mt-4">
-                <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-medium text-muted-foreground">
-                  {t("contentOptions")}
-                  {includeGiftAmount && (
-                    <span className="text-primary-hover">{t("giftOptionEnabled")}</span>
-                  )}
-                  <ChevronDown className="size-3.5" />
-                </summary>
-                <label className="mt-3 flex cursor-pointer items-start gap-3 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4 shrink-0 accent-primary-hover"
-                    checked={includeGiftAmount}
-                    disabled={locked}
-                    onChange={(event) => setIncludeGiftAmount(event.target.checked)}
-                  />
-                  <span className="text-xs leading-relaxed text-muted-foreground">
-                    {t("includeGiftAmount")}
-                  </span>
-                </label>
-              </details>
+              <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-border/70 bg-background/80 px-3.5 py-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 size-4 shrink-0 accent-primary-hover"
+                  checked={includeGiftAmount}
+                  disabled={locked}
+                  onChange={(event) => setIncludeGiftAmount(event.target.checked)}
+                />
+                <span className="text-xs leading-relaxed text-muted-foreground">
+                  {t("includeGiftAmount")}
+                </span>
+              </label>
             </div>
             <div className="space-y-5 p-5 sm:p-6">
               {templates.isPending ? (
@@ -901,6 +911,34 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                 {aiQuotaText && <p className="mt-3 text-xs text-muted-foreground">{aiQuotaText}</p>}
               </div>
               <div className="space-y-4 p-5 sm:p-6">
+                {!activeTemplate && !templates.isPending && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-950">
+                    <p className="min-w-0 flex-1 leading-relaxed">
+                      {t("flow.smsBaseLetterNeeded")}
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0 border-amber-300 bg-white text-amber-950 hover:bg-amber-100"
+                      disabled={
+                        locked ||
+                        conflict ||
+                        plan.isPending ||
+                        planUnavailable ||
+                        Boolean(generationGate?.locked)
+                      }
+                      onClick={triggerGenerateBaseTemplate}
+                    >
+                      {generate.isPending ? (
+                        <LoaderCircle className="size-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="size-3.5" />
+                      )}
+                      {t("flow.createBaseLetter")}
+                    </Button>
+                  </div>
+                )}
                 <label htmlFor="thank-you-sms" className="text-sm font-medium">
                   {t("smsTitle")}
                 </label>
@@ -1012,183 +1050,36 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
           )}
         </section>
         <aside className="space-y-5 xl:sticky xl:top-6">
-          <section
-            id="thank-you-recipients"
-            className="scroll-mt-20 rounded-2xl border bg-card p-5 shadow-sm sm:p-6"
-          >
-            <h2 className="mb-1 font-display text-xl">{t("recipientsTitle")}</h2>
-            <p className="mb-5 text-xs leading-relaxed text-muted-foreground">
-              {t("recipientsDescription")}
-            </p>
-            {possibleDuplicateGroups.length > 0 && (
-              <div className="mb-4 space-y-3 rounded-xl border border-amber-300/60 bg-amber-50/60 p-3 dark:bg-amber-950/20">
-                <div>
-                  <p className="text-sm font-medium">{t("duplicateCandidatesTitle")}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {t("duplicateCandidatesDescription")}
-                  </p>
-                </div>
-                {possibleDuplicateGroups.map((group) => (
-                  <div
-                    key={group
-                      .map((guest) => guest.id)
-                      .sort()
-                      .join(":")}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3"
-                  >
-                    <span className="text-sm">
-                      {group.map((guest) => guest.recipientName).join(" · ")}
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={linkDuplicates.isPending || locked}
-                      onClick={() => linkDuplicates.mutate(group.map((guest) => guest.id))}
-                    >
-                      {linkDuplicates.isPending ? (
-                        <LoaderCircle className="animate-spin" />
-                      ) : (
-                        <Users />
-                      )}
-                      {t("linkDuplicateProfiles")}
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <MessageRecipientPicker
-              recipients={recipients}
-              selectedIds={selectedGuestIds}
-              onChange={setSelectedGuestIds}
-              loading={guests.isPending}
-              failed={guests.isError}
-              onRetry={() => void guests.refetch()}
-              disabled={locked || possibleDuplicateGroups.length > 0}
-              selectionHint={
-                possibleDuplicateGroups.length > 0
-                  ? t("resolveDuplicateProfiles")
-                  : t("weddingWideRecipientHint")
-              }
-              renderRecipientMeta={(guest) => (
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  <span>
-                    {[guest.groupName, guest.email || guest.phone].filter(Boolean).join(" · ")}
-                  </span>
-                  {(guest.linkedProfileCount ?? 1) > 1 && (
-                    <span>{t("linkedProfileCount", { count: guest.linkedProfileCount })}</span>
-                  )}
-                  {guest.thankYouSendStatus && (
-                    <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">
-                      {t(`recipientStatus.${guest.thankYouSendStatus}`, {
-                        defaultValue: guest.thankYouSendStatus,
-                      })}
-                    </span>
-                  )}
-                </span>
-              )}
-            />
-          </section>
-          <section className="rounded-2xl border border-primary/30 bg-card p-5 shadow-sm sm:p-6">
-            <h2 className="font-display text-xl">{t("sendStepTitle")}</h2>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {t("sendStepDescription")}
-            </p>
-            <fieldset className="mt-4">
-              <legend className="sr-only">{t("channelsLabel")}</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {(["EMAIL", "SMS"] as const).map((channel) => (
-                  <label
-                    key={channel}
-                    className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-medium transition-colors ${sendChannels.includes(channel) ? "border-primary bg-primary/10" : "bg-background"}`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-primary-hover"
-                      checked={sendChannels.includes(channel)}
-                      disabled={locked}
-                      onChange={() =>
-                        setSendChannels((current) =>
-                          current.includes(channel)
-                            ? current.filter((item) => item !== channel)
-                            : [...current, channel],
-                        )
-                      }
-                    />
-                    {channel === "EMAIL" ? (
-                      <Mail className="size-4" />
-                    ) : (
-                      <MessageSquareText className="size-4" />
-                    )}
-                    {channel === "EMAIL" ? "Email" : "SMS"}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <div className="my-4 flex items-center justify-between border-y py-3 text-sm">
-              <span className="text-muted-foreground">{t("recipientSummary")}</span>
-              <strong>{t("audienceCount", { count: selectedGuestIds.length })}</strong>
-            </div>
-            {missingContacts.length > 0 && (
-              <div
-                role="alert"
-                className="mb-3 rounded-lg bg-destructive/5 p-3 text-xs leading-relaxed text-destructive"
-              >
-                {t("missingContacts", { count: missingContacts.length })}
-                <button
-                  type="button"
-                  disabled={locked}
-                  className="mt-2 block font-medium underline underline-offset-4"
-                  onClick={() => {
-                    const missing = new Set(missingContacts);
-                    setSelectedGuestIds((ids) => ids.filter((id) => !missing.has(id)));
-                  }}
-                >
-                  {t("removeMissingContacts", { count: missingContacts.length })}
-                </button>
-              </div>
-            )}
-            {uncertainSend && (
-              <div
-                role="status"
-                className="mb-3 space-y-3 rounded-xl bg-muted p-3 text-xs leading-relaxed"
-              >
-                <p>{t("uncertainSend")}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={send.isPending}
-                  onClick={() => send.mutate(uncertainSend)}
-                >
-                  {send.isPending ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
-                  {t("retrySameRequest")}
-                </Button>
-              </div>
-            )}
-            <Button
-              type="button"
-              className="w-full"
-              disabled={!canSend}
-              onClick={() => {
-                setConfirmedReceptionsEnded(false);
-                setConfirmOpen(true);
-              }}
-            >
-              {send.isPending || preparingSend ? (
-                <LoaderCircle className="animate-spin" />
-              ) : (
-                <Send />
-              )}
-              {send.isPending || preparingSend
-                ? t("queueing")
-                : t("sendButton", { count: selectedGuestIds.length })}
-            </Button>
-            {!activeTemplate && (
-              <p className="mt-3 text-center text-xs text-muted-foreground">
-                {sendChannels.includes("SMS") ? t("smsNeedsLetter") : t("approveBeforeSend")}
-              </p>
-            )}
-          </section>
+          <ThankYouRecipientPanel
+            recipients={recipients}
+            selectedIds={selectedGuestIds}
+            onSelectedIdsChange={setSelectedGuestIds}
+            sendChannels={sendChannels}
+            onToggleChannel={toggleSendChannel}
+            loading={guests.isPending}
+            failed={guests.isError}
+            onRetry={() => void guests.refetch()}
+            disabled={locked}
+            missingContactIds={missingContacts}
+            onRemoveMissingContacts={() => {
+              const missing = new Set(missingContacts);
+              setSelectedGuestIds((ids) => ids.filter((id) => !missing.has(id)));
+            }}
+            canSend={canSend}
+            sending={send.isPending || preparingSend}
+            hasActiveTemplate={Boolean(activeTemplate)}
+            hasUncertainSend={Boolean(uncertainSend)}
+            onRetryUncertainSend={() => {
+              if (uncertainSend) send.mutate(uncertainSend);
+            }}
+            retryingUncertainSend={send.isPending}
+            smsIssueNames={smsIssueNames}
+            smsChecking={smsPreview.isFetching}
+            onOpenConfirm={() => {
+              setConfirmedReceptionsEnded(false);
+              setConfirmOpen(true);
+            }}
+          />
         </aside>
       </div>
       <Modal
@@ -1200,39 +1091,58 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
         description={t("reviewSendDescription")}
       >
         <div className="space-y-4">
-          <p className="text-sm">
-            {t("confirmSend", {
-              count: selectedGuestIds.length,
-              channels: sendChannels.join(" + "),
-            })}
-          </p>
-          <p className="rounded-lg bg-muted/50 p-3 text-sm">{t("weddingWideOnceAfterEnd")}</p>
-          <div className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-xl border bg-muted/30 p-4 text-sm leading-7">
-            {content
-              .replaceAll("{{GuestName}}", t("illustrativeGuest"))
-              .replaceAll("{{GiftThanks}}", t("giftThanksPreview"))}
-          </div>
-          <p className="text-xs text-muted-foreground">{t("reviewPersonalization")}</p>
-          {sendChannels.includes("SMS") && smsPreview.data && (
-            <div className="rounded-xl border p-3 text-sm">
-              <strong>{t("smsTitle")}</strong>
-              <p className="mt-2 whitespace-pre-wrap break-all">
-                {
-                  (smsPreview.data.find((x) => x.guestId === smsGuestId) ?? smsPreview.data[0])
-                    ?.content
-                }
-              </p>
-              <p className="mt-2 text-xs">
-                {t("smsMaxSegments", {
-                  count: Math.max(...smsPreview.data.map((x) => x.segments)),
-                })}
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-border/80 bg-muted/30 p-3.5 text-sm">
+            <div>
+              <p className="text-xs text-muted-foreground">{t("flow.confirmRecipientsLabel")}</p>
+              <p className="mt-0.5 font-semibold text-foreground">
+                {t("audienceCount", { count: selectedGuestIds.length })}
               </p>
             </div>
+            <div>
+              <p className="text-xs text-muted-foreground">{t("flow.confirmChannelsLabel")}</p>
+              <p className="mt-0.5 font-semibold text-foreground">{sendChannels.join(" + ")}</p>
+            </div>
+          </div>
+          <p className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950">
+            {t("flow.confirmOnceWarning")}
+          </p>
+          {sendChannels.includes("EMAIL") && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                {t("flow.confirmEmailPreview")}
+              </p>
+              <div className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded-xl border bg-muted/25 p-4 text-sm leading-7">
+                {content
+                  .replaceAll("{{GuestName}}", t("illustrativeGuest"))
+                  .replaceAll("{{GiftThanks}}", t("giftThanksPreview"))}
+              </div>
+              <p className="text-xs text-muted-foreground">{t("reviewPersonalization")}</p>
+            </div>
           )}
-          <div className="max-h-28 overflow-y-auto rounded-xl border p-3 text-sm">
+          {sendChannels.includes("SMS") && smsPreview.data && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                {t("flow.confirmSmsPreview")}
+              </p>
+              <div className="rounded-xl border bg-muted/25 p-3.5 text-sm">
+                <p className="whitespace-pre-wrap break-words">
+                  {
+                    (smsPreview.data.find((x) => x.guestId === smsGuestId) ?? smsPreview.data[0])
+                      ?.content
+                  }
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {t("smsMaxSegments", {
+                    count: Math.max(...smsPreview.data.map((x) => x.segments)),
+                  })}
+                </p>
+              </div>
+            </div>
+          )}
+          <div className="max-h-28 overflow-y-auto rounded-xl border bg-background p-3 text-xs leading-relaxed text-muted-foreground">
             {selectedGuests.map((guest) => guest.recipientName).join(", ")}
           </div>
-          <label className="flex items-start gap-3 rounded-xl border p-3 text-sm">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-3 text-sm">
             <input
               type="checkbox"
               className="mt-0.5 size-4 accent-primary-hover"
@@ -1262,102 +1172,255 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
           </div>
         </div>
       </Modal>
-      {batchId && (
-        <section className="space-y-4 rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-xl">{t("deliveryStatus")}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {batch.data
-                  ? t(`statuses.${batch.data.status}`, { defaultValue: batch.data.status })
-                  : t("queued")}
-              </p>
-              {batch.data?.receptionTypeSnapshot && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {t("batchReception", {
-                    reception: t(`receptionTypes.${batch.data.receptionTypeSnapshot}`),
-                  })}
-                </p>
-              )}
-            </div>
-            {Boolean(batch.data?.failedCount) && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={retry.isPending}
-                onClick={() => retry.mutate()}
-              >
-                <RefreshCw className={retry.isPending ? "animate-spin" : ""} />
-                {t("retryFailed")}
-              </Button>
-            )}
-          </div>
-          {batch.isPending ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {t("loadingProgress")}
-            </p>
-          ) : batch.isError ? (
-            <div role="alert">
-              <p className="text-sm text-destructive">{niceError(batch.error, t)}</p>
-              <Button type="button" variant="outline" onClick={() => void batch.refetch()}>
-                {t("reloadTemplate")}
-              </Button>
-            </div>
-          ) : (
-            batch.data && (
-              <>
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
-                  {[
-                    ["sentCount", batch.data.sentCount],
-                    ["acceptedCount", batch.data.acceptedCount ?? 0],
-                    ["deliveredCount", batch.data.deliveredCount ?? 0],
-                    ["failedCount", batch.data.failedCount],
-                    ["pendingCount", batch.data.pendingCount],
-                    ["unknownCount", batch.data.unknownCount ?? 0],
-                    ["simulatedCount", batch.data.simulatedCount ?? 0],
-                  ].map(([key, count]) => (
-                    <div key={String(key)} className="rounded-xl bg-muted/40 px-4 py-3 text-sm">
-                      {t(String(key), { count })}
-                    </div>
-                  ))}
-                </div>
-                <details>
-                  <summary className="cursor-pointer text-sm font-medium text-primary-hover">
-                    {t("deliveryDetails", { count: batch.data.jobs.length })}
-                  </summary>
-                  <div className="mt-3 max-h-80 divide-y overflow-y-auto rounded-xl border">
-                    {batch.data.jobs.slice(0, visibleJobs).map((job) => (
-                      <div
-                        key={job.id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
-                      >
-                        <span className="min-w-0 break-all">
-                          {recipientById.get(job.guestId)?.recipientName ?? job.recipient}
-                          <span className="ml-2 text-xs text-muted-foreground">{job.channel}</span>
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {t(`statuses.${job.status}`, { defaultValue: job.status })}
-                        </span>
-                      </div>
-                    ))}
+      {batchId &&
+        (() => {
+          const data = batch.data;
+          const acceptedCount = data?.acceptedCount ?? 0;
+          const unknownCount = data?.unknownCount ?? 0;
+          const simulatedCount = data?.simulatedCount ?? 0;
+          const effectiveBatchStatus = data
+            ? data.status === "PENDING" && data.pendingCount === 0 && acceptedCount > 0
+              ? "ACCEPTED"
+              : data.status
+            : "PENDING";
+          const batchChannels = data ? [...new Set(data.jobs.map((job) => job.channel))] : [];
+          const hasEmailInBatch = batchChannels.includes("EMAIL");
+          const summaryCards: Array<{ label: string; value: number; tone?: string }> = data
+            ? [
+                { label: t("deliveryCard.total"), value: data.totalCount },
+                {
+                  label: t("deliveryCard.sent"),
+                  value: data.sentCount,
+                  tone: data.sentCount > 0 ? "text-emerald-700" : undefined,
+                },
+                data.pendingCount === 0 && acceptedCount > 0
+                  ? {
+                      label: t("deliveryCard.accepted"),
+                      value: acceptedCount,
+                      tone: "text-amber-800",
+                    }
+                  : {
+                      label: t("deliveryCard.inProgress"),
+                      value: data.pendingCount,
+                      tone: data.pendingCount > 0 ? "text-sky-700" : undefined,
+                    },
+                unknownCount > 0 && data.failedCount === 0
+                  ? {
+                      label: t("deliveryCard.needsReview"),
+                      value: unknownCount,
+                      tone: "text-amber-800",
+                    }
+                  : {
+                      label: t("deliveryCard.failed"),
+                      value: data.failedCount,
+                      tone: data.failedCount > 0 ? "text-rose-700" : undefined,
+                    },
+              ]
+            : [];
+
+          return (
+            <section
+              aria-label={t("deliveryStatus")}
+              className="space-y-4 rounded-2xl border border-border/80 bg-card p-5 shadow-sm sm:p-6"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h2 className="font-display text-xl text-foreground">{t("deliveryStatus")}</h2>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${deliveryStatusTone(effectiveBatchStatus)}`}
+                    >
+                      {data
+                        ? t(`statuses.${effectiveBatchStatus}`, {
+                            defaultValue: effectiveBatchStatus,
+                          })
+                        : t("queued")}
+                    </span>
                   </div>
-                  {batch.data.jobs.length > visibleJobs && (
+                  {data && (
+                    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                      <span>
+                        {formatDate(data.createdAt, language, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </span>
+                      {batchChannels.length > 0 && <span>· {batchChannels.join(" + ")}</span>}
+                      {data.receptionTypeSnapshot && (
+                        <span>
+                          ·{" "}
+                          {t("batchReception", {
+                            reception: t(`receptionTypes.${data.receptionTypeSnapshot}`),
+                          })}
+                        </span>
+                      )}
+                      {simulatedCount > 0 && (
+                        <span>
+                          · {t("deliveryCard.simulated")}: {simulatedCount}
+                        </span>
+                      )}
+                      {data.failedCount > 0 && unknownCount > 0 && (
+                        <span className="font-medium text-amber-800">
+                          · {t("deliveryCard.needsReview")}: {unknownCount}
+                        </span>
+                      )}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={batch.isFetching}
+                    onClick={() => void batch.refetch()}
+                  >
+                    <RefreshCw className={batch.isFetching ? "animate-spin" : ""} />
+                    {t("deliveryCard.refresh")}
+                  </Button>
+                  {Boolean(data?.failedCount) && (
                     <Button
                       type="button"
-                      variant="ghost"
-                      className="mt-3"
-                      onClick={() => setVisibleJobs((count) => count + 50)}
+                      size="sm"
+                      disabled={retry.isPending}
+                      onClick={() => retry.mutate()}
                     >
-                      {t("loadMore")}
+                      <RefreshCw className={retry.isPending ? "animate-spin" : ""} />
+                      {t("retryFailed")}
                     </Button>
                   )}
-                </details>
-                <p className="text-xs leading-relaxed text-muted-foreground">{t("deliveryHint")}</p>
-              </>
-            )
-          )}
-        </section>
-      )}
+                </div>
+              </div>
+
+              {batch.isPending ? (
+                <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <LoaderCircle className="size-4 animate-spin" />
+                  {t("loadingProgress")}
+                </p>
+              ) : batch.isError ? (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive"
+                >
+                  <p>{niceError(batch.error, t)}</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-3"
+                    onClick={() => void batch.refetch()}
+                  >
+                    {t("deliveryCard.refresh")}
+                  </Button>
+                </div>
+              ) : (
+                data && (
+                  <>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {summaryCards.map((card) => (
+                        <div
+                          key={card.label}
+                          className="rounded-xl border border-border/70 bg-muted/25 px-4 py-3"
+                        >
+                          <p className="text-xs text-muted-foreground">{card.label}</p>
+                          <p
+                            className={`mt-1 text-xl font-semibold tabular-nums ${card.tone ?? "text-foreground"}`}
+                          >
+                            {card.value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                    {unknownCount > 0 && (
+                      <p
+                        role="status"
+                        className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950"
+                      >
+                        {t("deliveryCard.needsReviewHint")}
+                      </p>
+                    )}
+
+                    {data.pendingCount === 0 && acceptedCount > 0 && unknownCount === 0 && (
+                      <p
+                        role="status"
+                        className="rounded-xl border border-amber-200/80 bg-amber-50/60 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950"
+                      >
+                        {t("deliveryCard.acceptedHint")}
+                      </p>
+                    )}
+
+                    <div>
+                      <button
+                        type="button"
+                        aria-expanded={showBatchJobs}
+                        onClick={() => setShowBatchJobs((open) => !open)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-primary-hover transition hover:underline underline-offset-4"
+                      >
+                        <ChevronDown
+                          className={`size-4 transition-transform ${showBatchJobs ? "rotate-180" : ""}`}
+                          aria-hidden="true"
+                        />
+                        {showBatchJobs
+                          ? t("deliveryCard.hideRecipients")
+                          : t("deliveryCard.showRecipients", { count: data.jobs.length })}
+                      </button>
+
+                      {showBatchJobs && (
+                        <div className="mt-3">
+                          <div className="max-h-80 divide-y divide-border/60 overflow-y-auto rounded-xl border border-border/80 bg-background">
+                            {data.jobs.slice(0, visibleJobs).map((job) => (
+                              <div
+                                key={job.id}
+                                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span className="truncate font-medium text-foreground">
+                                    {recipientById.get(job.guestId)?.recipientName ?? job.recipient}
+                                  </span>
+                                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                    {job.channel === "EMAIL" ? (
+                                      <Mail className="size-3" aria-hidden="true" />
+                                    ) : (
+                                      <MessageSquareText className="size-3" aria-hidden="true" />
+                                    )}
+                                    {job.channel === "EMAIL" ? "Email" : "SMS"}
+                                  </span>
+                                </div>
+                                <span
+                                  className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-medium ${deliveryStatusTone(job.status)}`}
+                                >
+                                  {t(`statuses.${job.status}`, { defaultValue: job.status })}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                          {data.jobs.length > visibleJobs && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="mt-2"
+                              onClick={() => setVisibleJobs((count) => count + 50)}
+                            >
+                              {t("loadMore")}
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {hasEmailInBatch && (
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        {t("deliveryHint")}
+                      </p>
+                    )}
+                  </>
+                )
+              )}
+            </section>
+          );
+        })()}
     </div>
   );
 }
