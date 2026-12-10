@@ -63,7 +63,26 @@
 }
 :is(.studio, .studioToolbar) button:disabled {
   opacity: 0.4;
-  cursor: default;
+  cursor: not-allowed;
+}
+:is(.studio, .studioToolbar) .unpublishButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: #f3b8c2;
+  color: #b91c1c;
+  background: white;
+}
+:is(.studio, .studioToolbar) .unpublishButton:hover:not(:disabled) {
+  background: #fff1f2;
+  border-color: #e11d48;
+}
+:is(.studio, .studioToolbar) .unpublishButton:disabled {
+  border-color: #e7d5dc;
+  color: #927780;
+  background: #f9f4f6;
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 :is(.studio, .studioToolbar) button:hover:not(:disabled) {
   background: #faedf1;
@@ -863,19 +882,55 @@
 .studioIdentity {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
 }
 
-.studioIdentity a {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  place-items: center;
+.backButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #e7d5dc;
   border-radius: 8px;
+  background: #ffffff;
+  color: #702441;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.studioIdentity a:hover {
-  background: #fbeef2;
+.backButton:hover {
+  background: #faedf1;
+}
+
+.identityDivider {
+  width: 1px;
+  height: 22px;
+  background: #e7d5dc;
+  flex-shrink: 0;
+}
+
+.identityTitleGroup {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.studio .header .identityTitle,
+.studioToolbar .identityTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #422e35;
+}
+
+.identitySubtitle {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.2;
+  color: #8c6d77;
 }
 
 .studio[data-admin-layout="true"] .header h1 {

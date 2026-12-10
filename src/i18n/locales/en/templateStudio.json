@@ -108,6 +108,13 @@
     "adminHome": "Administration",
     "navigationMenu": "Navigation menu",
     "backWedding": "Back to wedding",
+    "manageReceptions": "Wedding management",
+    "studioTitle": "Invitation design studio",
+    "receptionTypes": {
+      "GROOM": "Groom's reception",
+      "BRIDE": "Bride's reception",
+      "JOINT": "Joint reception"
+    },
     "saving": "Saving…",
     "saveDraft": "Save draft",
     "undo": "Undo",

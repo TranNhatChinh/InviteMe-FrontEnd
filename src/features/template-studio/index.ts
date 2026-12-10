@@ -6,6 +6,7 @@ export {
   getInvitationDesign,
   saveInvitationDesign,
   publishInvitationDesign,
+  unpublishInvitationDesign,
   copyInvitationDesign,
 } from "./api/design.api";
 export { resolveInvitationDocument, storedInvitationDocument } from "./api/design.api";

@@ -5,7 +5,7 @@ import { Editor, Element, Frame, useEditor } from "@craftjs/core";
 import Moveable from "react-moveable";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, FileText, Menu, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeft, FileText, ZoomIn, ZoomOut } from "lucide-react";
 import {
   useCallback,
   useContext,
@@ -71,8 +71,7 @@ import { BackgroundPanel } from "./background-panel";
 import { EffectsPanel } from "./effects-panel";
 import { PreviewMusicPlayer } from "../components/preview-music-player";
 import { MusicPanel } from "./music-panel";
-import { BrandLogo } from "@/shared/components/brand-logo";
-import { ActionMenu } from "@/shared/ui/action-menu";
+import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import type { TemplateStudioProps } from "./studio.types";
 import { WordingPreviewContext } from "../components/wording-preview";
 import { defaultWordingText, resolveCoverGreeting } from "../components/wording-text";
@@ -84,6 +83,7 @@ import { formatNumber } from "@/i18n/format";
 import { useLanguage } from "@/i18n/language-context";
 
 function Workspace({
+  weddingId,
   giftPanel,
   giftPreview,
   initialTemplate = false,
@@ -97,6 +97,9 @@ function Workspace({
   availableTemplates,
   onSave,
   onPublish,
+  onPublishSaved,
+  isPublished = false,
+  hasUnpublishedChanges = false,
   onUploadImage,
   loadImages,
   resolvedMusic,
@@ -104,6 +107,7 @@ function Workspace({
 }: TemplateStudioProps) {
   const { api } = useRuntime();
   const router = useRouter();
+  const receptionScope = useReceptionScope();
   const { t } = useTranslation("templateStudio");
   const { language } = useLanguage();
   const {
@@ -142,6 +146,7 @@ function Workspace({
   );
   const [coverOpen, setCoverOpen] = useState(false);
   const [giftWarning, setGiftWarning] = useState("");
+  const [unsavedPublishOpen, setUnsavedPublishOpen] = useState(false);
   const [preview, setPreview] = useState(initialPreview);
   const [category, setCategory] = useState(
     adminLayout ? "page" : initialWording ? "presets" : initialTemplate ? "templates" : "utilities",
@@ -583,9 +588,13 @@ function Workspace({
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   }
-  async function saveDesign(publish = false) {
+  async function saveDesign(publish = false, allowUnsaved = false) {
     const persist = publish ? onPublish : onSave;
     if (!persist || saving) return;
+    if (publish && !allowUnsaved && serialized !== savedSerialized) {
+      setUnsavedPublishOpen(true);
+      return;
+    }
     setSaving(publish ? "publish" : "draft");
     try {
       const doc = parseStudioDocument(
@@ -600,6 +609,7 @@ function Workspace({
       const savedNodes = query.serialize();
       await persist(JSON.stringify(doc));
       setSavedSerialized(savedNodes);
+      setUnsavedPublishOpen(false);
       setMessage(publish ? t("invitations:saved.publishSuccess") : t("status.draftSaved"));
     } catch (error) {
       setMessage(
@@ -613,6 +623,22 @@ function Workspace({
       setSaving(null);
     }
   }
+  async function publishSavedOnly() {
+    if (!onPublishSaved || saving) return;
+    setSaving("publish");
+    try {
+      await onPublishSaved();
+      setUnsavedPublishOpen(false);
+      setMessage(t("invitations:saved.publishSuccess"));
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? error.message : t("invitations:saved.publishFailed"),
+      );
+    } finally {
+      setSaving(null);
+    }
+  }
+  const canPublish = !isPublished || hasUnpublishedChanges || serialized !== savedSerialized;
   function importJson(value: string) {
     try {
       const document = parseStudioDocument(value);
@@ -650,61 +676,66 @@ function Workspace({
     </>
   );
 
-  const navigationMenu = (
-    <ActionMenu
-      label={t("header.navigationMenu")}
-      icon={<Menu size={16} aria-hidden="true" />}
-      triggerClassName={styles.menuTrigger}
-      align="start"
-      items={[
-        ...(backHref
-          ? [
-              {
-                label: adminLayout?.backLabel ?? t("header.backWedding"),
-                onSelect: () => {
-                  if (confirmStudioNavigation()) router.push(backHref);
-                },
-              },
-            ]
-          : []),
-        {
-          label: adminLayout ? t("header.adminHome") : t("library.weddingList"),
-          onSelect: () => {
-            if (confirmStudioNavigation()) router.push(adminLayout ? "/admin" : "/weddings");
-          },
-        },
-        {
-          label: t("header.home"),
-          onSelect: () => {
-            if (confirmStudioNavigation()) router.push("/");
-          },
-        },
-      ]}
-    />
-  );
+  const resolvedBackHref =
+    backHref ?? (weddingId ? `/weddings/${encodeURIComponent(weddingId)}/receptions` : "/");
+  const backButtonLabel =
+    adminLayout?.backLabel ?? (weddingId ? t("header.manageReceptions") : t("header.home"));
+  const receptionLabel =
+    weddingId &&
+    receptionScope?.weddingId === weddingId &&
+    receptionScope.type &&
+    receptionScope.type !== "UNCLASSIFIED"
+      ? t(`header.receptionTypes.${receptionScope.type}`)
+      : null;
 
   const toolbar = (
     <header className={`${styles.header} ${styles.studioToolbar}`}>
-      {adminLayout && backHref ? (
-        <div className={styles.studioIdentity}>
-          {navigationMenu}
-          <Link href={backHref} aria-label={adminLayout.backLabel} title={adminLayout.backLabel}>
-            <ArrowLeft size={20} />
-          </Link>
-          <BrandLogo size="sm" className={styles.studioBrand} />
-          <h1 className="sr-only">InviteMe Studio</h1>
-          <div className={styles.buttons}>{historyButtons}</div>
+      <div className={styles.studioIdentity}>
+        <button
+          type="button"
+          className={styles.backButton}
+          onClick={() => {
+            if (confirmStudioNavigation()) router.push(resolvedBackHref);
+          }}
+        >
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>{backButtonLabel}</span>
+        </button>
+        <span className={styles.identityDivider} aria-hidden="true" />
+        <div className={styles.identityTitleGroup}>
+          <h1 className={styles.identityTitle}>{t("header.studioTitle")}</h1>
+          {receptionLabel && <p className={styles.identitySubtitle}>{receptionLabel}</p>}
         </div>
-      ) : (
-        <div className={styles.studioIdentity}>
-          {navigationMenu}
-          <BrandLogo size="sm" className={styles.studioBrand} />
-          <h1 className="sr-only">{t("header.title")}</h1>
-        </div>
-      )}
-      <p className={styles.status} role="status">
-        {adminLayout?.status || message}
-      </p>
+        {adminLayout && <div className={styles.buttons}>{historyButtons}</div>}
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="status">
+        {!adminLayout && onPublish && (
+          <>
+            {isPublished && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800 border border-emerald-200/80">
+                <span className="relative flex size-1.5" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-emerald-600" />
+                </span>
+                {t("invitations:saved.published")}
+              </span>
+            )}
+            {(!isPublished || hasUnpublishedChanges) && (
+              <span className="inline-flex items-center rounded-full bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-purple-800 border border-purple-200/80">
+                {t("invitations:saved.draftBadge")}
+              </span>
+            )}
+            {serialized !== savedSerialized && (
+              <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 border border-amber-200/80">
+                {t("invitations:saved.unsavedBadge")}
+              </span>
+            )}
+          </>
+        )}
+        {(adminLayout?.status || message) && (
+          <p className={styles.status}>{adminLayout?.status || message}</p>
+        )}
+      </div>
       <div className={styles.buttons}>
         {backup && onSave && !initialPreview && (
           <StudioBackups
@@ -752,10 +783,18 @@ function Workspace({
         {onPublish && (
           <button
             className={styles.saveButton}
-            disabled={saving !== null}
+            disabled={saving !== null || !canPublish}
             onClick={() => void saveDesign(true)}
           >
-            {t(saving === "publish" ? "invitations:saved.publishing" : "invitations:saved.publish")}
+            {t(
+              saving === "publish"
+                ? "invitations:saved.publishing"
+                : !canPublish
+                  ? "invitations:imported.alreadyPublished"
+                  : isPublished
+                    ? "invitations:saved.publishChanges"
+                    : "invitations:saved.publish",
+            )}
           </button>
         )}
         {adminLayout?.toolbarAction}
@@ -2218,6 +2257,50 @@ function Workspace({
           Cấu hình ngay
         </button>
       </Modal>
+      <Modal
+        open={unsavedPublishOpen}
+        onClose={() => {
+          if (!saving) setUnsavedPublishOpen(false);
+        }}
+        title={t("invitations:saved.unsavedPublishTitle")}
+        size="small"
+      >
+        <div className="grid gap-4">
+          <p className="text-sm leading-6 text-muted-foreground">
+            {t("invitations:saved.unsavedPublishDescription")}
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              className="rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted"
+              disabled={saving !== null}
+              onClick={() => setUnsavedPublishOpen(false)}
+            >
+              {t("invitations:saved.unpublishCancel")}
+            </button>
+            {onPublishSaved && (!isPublished || hasUnpublishedChanges) && (
+              <button
+                type="button"
+                className="rounded-lg border border-primary/40 px-3 py-2 text-sm font-medium text-primary hover:bg-primary/5"
+                disabled={saving !== null}
+                onClick={() => void publishSavedOnly()}
+              >
+                {t("invitations:saved.publishSavedOnly")}
+              </button>
+            )}
+            <button
+              type="button"
+              className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"
+              disabled={saving !== null}
+              onClick={() => void saveDesign(true, true)}
+            >
+              {saving === "publish"
+                ? t("invitations:saved.publishing")
+                : t("invitations:saved.saveAndPublish")}
+            </button>
+          </div>
+        </div>
+      </Modal>
       <PreviewViewport active={preview} toolbar={toolbar}>
         {content}
       </PreviewViewport>
@@ -2312,6 +2395,9 @@ export function TemplateStudio({
   availableTemplates,
   onSave,
   onPublish,
+  onPublishSaved,
+  isPublished = false,
+  hasUnpublishedChanges = false,
   onUploadImage,
   loadImages,
   resolvedMusic,
@@ -2358,6 +2444,9 @@ export function TemplateStudio({
             availableTemplates={availableTemplates}
             onSave={onSave}
             onPublish={onPublish}
+            onPublishSaved={onPublishSaved}
+            isPublished={isPublished}
+            hasUnpublishedChanges={hasUnpublishedChanges}
             onUploadImage={onUploadImage}
             loadImages={loadImages}
             resolvedMusic={resolvedMusic}

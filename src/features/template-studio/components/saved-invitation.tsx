@@ -4,7 +4,14 @@ import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
-import { ChevronRight, LayoutTemplate, Upload } from "lucide-react";
+import {
+  ChevronRight,
+  EyeOff,
+  ImageIcon,
+  LayoutTemplate,
+  Pencil,
+  Upload,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useRuntime } from "@/core/config/runtime";
 import { usePermission } from "@/shared/components/permission-guard";
@@ -12,7 +19,11 @@ import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
 import { LoadingState } from "@/shared/feedback/loading-state";
 import { ErrorState } from "@/shared/feedback/error-state";
-import { getInvitationDesign, publishInvitationDesign } from "../api/design.api";
+import {
+  getInvitationDesign,
+  publishInvitationDesign,
+  unpublishInvitationDesign,
+} from "../api/design.api";
 import { TemplateThumbnail } from "./template-thumbnail";
 import { InvitationCover } from "./invitation-cover";
 import { findTemplate } from "../templates/catalog";
@@ -27,6 +38,7 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [startOpen, setStartOpen] = useState(false);
+  const [unpublishOpen, setUnpublishOpen] = useState(false);
   const design = useQuery({
     queryKey: ["invitation-design", weddingId],
     queryFn: ({ signal }) => getInvitationDesign(api, weddingId, signal),
@@ -51,6 +63,24 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
       setMessage(t("saved.publishSuccess"));
     } catch {
       setMessage(t("saved.publishFailed"));
+      void design.refetch();
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function unpublish() {
+    if (!design.data || design.data.status !== "PUBLISHED") return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await unpublishInvitationDesign(api, weddingId, design.data.version);
+      cache.setQueryData(["invitation-design", weddingId], result);
+      void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
+      setUnpublishOpen(false);
+      setMessage(t("saved.unpublishSuccess"));
+    } catch {
+      setMessage(t("saved.unpublishFailed"));
       void design.refetch();
     } finally {
       setBusy(false);
@@ -83,7 +113,7 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
                       pointerEvents: "none",
                     }}
                   >
-                    <InvitationCover config={cover} editing onOpen={() => {}} />
+                    <InvitationCover config={cover} editing onOpen={() => { }} />
                   </div>
                 </div>
               ) : (
@@ -100,40 +130,26 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-              <span>
-                {t(
-                  design.data.status === "PUBLISHED" && !design.data.hasUnpublishedChanges
-                    ? "saved.versionPublished"
-                    : "saved.versionDraft",
-                  { version: design.data.version },
-                )}
-              </span>
               <span
-                className={`rounded-md px-2.5 py-1 ${
-                  design.data.status === "PUBLISHED"
+                className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 font-medium ${design.data.status === "PUBLISHED"
                     ? "bg-success/20 text-success-foreground"
                     : "bg-muted text-muted-foreground"
-                }`}
+                  }`}
               >
+                {design.data.status === "PUBLISHED" && (
+                  <span className="relative flex size-2" aria-hidden="true">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                    <span className="relative inline-flex size-2 rounded-full bg-emerald-600" />
+                  </span>
+                )}
                 {design.data.status === "PUBLISHED" ? t("saved.published") : t("saved.unpublished")}
               </span>
               {design.data.status === "PUBLISHED" && design.data.hasUnpublishedChanges && (
-                <span className="rounded-md bg-warning/30 px-2.5 py-1 text-warning-foreground">
+                <span className="rounded-full bg-warning/30 px-2.5 py-1 text-warning-foreground">
                   {t("saved.unpublishedChanges")}
                 </span>
               )}
             </div>
-
-            <p className="max-w-2xl text-sm leading-6 text-muted-foreground">
-              {t("saved.personalLinks")}
-            </p>
-            <p className="max-w-2xl text-sm leading-6">
-              {design.data.status === "PUBLISHED"
-                ? design.data.hasUnpublishedChanges
-                  ? t("saved.pendingChangesHelp")
-                  : t("saved.publishedHelp")
-                : t("saved.draftHelp")}
-            </p>
 
             {design.data.warnings.map((warning) => (
               <p role="alert" className="text-sm text-warning-foreground" key={warning}>
@@ -146,7 +162,7 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
               </p>
             )}
 
-            <div className="flex flex-wrap items-center gap-2 border-t pt-4">
+            <div className="flex flex-wrap items-center gap-2.5 border-t pt-4">
               {isOwner &&
                 (design.data.hasUnpublishedChanges || design.data.status !== "PUBLISHED") && (
                   <Button disabled={busy} onClick={() => void publish()}>
@@ -154,13 +170,32 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
                   </Button>
                 )}
               {can("WEDDING_EDIT") && (
-                <Button asChild variant="outline">
-                  <Link href={`${base}/studio`}>{t("saved.edit")}</Link>
+                <Button
+                  asChild
+                  variant="outline"
+                  className="border-rose-200/80 bg-rose-50/80 text-foreground hover:bg-rose-100/80"
+                >
+                  <Link href={`${base}/studio`}>
+                    <Pencil className="size-4" aria-hidden="true" />
+                    {t("saved.edit")}
+                  </Link>
                 </Button>
               )}
               {can("WEDDING_EDIT") && (
-                <Button variant="ghost" onClick={() => setStartOpen(true)}>
+                <Button variant="outline" onClick={() => setStartOpen(true)}>
+                  <ImageIcon className="size-4" aria-hidden="true" />
                   {t("picker.changeTemplate")}
+                </Button>
+              )}
+              {isOwner && (
+                <Button
+                  variant="outline"
+                  className="border-rose-200/80 bg-rose-50/70 text-rose-800 hover:bg-rose-100 disabled:border-border disabled:bg-muted disabled:text-muted-foreground"
+                  disabled={busy || design.data.status !== "PUBLISHED"}
+                  onClick={() => setUnpublishOpen(true)}
+                >
+                  <EyeOff className="size-4" aria-hidden="true" />
+                  {t("saved.unpublish")}
                 </Button>
               )}
             </div>
@@ -212,6 +247,40 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </Link>
           ))}
+        </div>
+      </Modal>
+      <Modal
+        open={unpublishOpen}
+        onClose={() => {
+          if (!busy) setUnpublishOpen(false);
+        }}
+        title={t("saved.unpublishConfirmTitle")}
+        size="small"
+      >
+        <div className="grid gap-5">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-rose-100 text-rose-700">
+              <EyeOff className="size-5" aria-hidden="true" />
+            </span>
+            <p className="text-sm leading-6 text-muted-foreground">
+              {t("saved.unpublishConfirmDescription")}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => setUnpublishOpen(false)}
+            >
+              {t("saved.unpublishCancel")}
+            </Button>
+            <Button
+              disabled={busy}
+              onClick={() => void unpublish()}
+            >
+              {busy ? t("saved.unpublishing") : t("saved.unpublish")}
+            </Button>
+          </div>
         </div>
       </Modal>
     </section>

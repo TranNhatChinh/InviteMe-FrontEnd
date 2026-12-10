@@ -1,13 +1,12 @@
 "use client";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
-import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
 import { useStudioUnsaved, confirmStudioNavigation } from "@/shared/hooks/use-studio-unsaved";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
-  Menu,
   Music,
   Sparkles,
   Files,
@@ -21,9 +20,7 @@ import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { useRuntime } from "@/core/config/runtime";
-import { BrandLogo } from "@/shared/components/brand-logo";
 import { Button } from "@/shared/ui/button";
-import { ActionMenu } from "@/shared/ui/action-menu";
 import { PreviewMusicPlayer } from "../components/preview-music-player";
 import { MusicPanel } from "../editor/music-panel";
 import { FallingParticles } from "../components/falling-particles";
@@ -59,7 +56,6 @@ export function ImportedStudio({
   const { api } = useRuntime();
   const router = useRouter();
   const scope = useReceptionScope();
-  const workspaceBase = invitationWorkspaceBase(weddingId, scope);
   const backupKey = props.backup ? `inviteme-import:${props.backup.scope}` : null;
   const [history, setHistory] = useState<{
     past: InvitationDocument[];
@@ -90,6 +86,7 @@ export function ImportedStudio({
   const settings = root.props;
   const [editing, setEditing] = useState(!!pages.length);
   const [giftWarning, setGiftWarning] = useState("");
+  const [unsavedPublishOpen, setUnsavedPublishOpen] = useState(false);
   const [preview, setPreview] = useState(props.initialPreview ?? false);
   const [panel, setPanel] = useState<"pages" | "music" | "effects" | "widgets">("pages");
   const [selectedWidget, setSelectedWidget] = useState<string | null>(null);
@@ -232,8 +229,12 @@ export function ImportedStudio({
         ?.scrollIntoView({ behavior: "smooth", block: "start" }),
     );
   }
-  async function persist(publish: boolean) {
+  async function persist(publish: boolean, allowUnsaved = false) {
     if (lock.current || !pages.length) return;
+    if (publish && !allowUnsaved && dirty) {
+      setUnsavedPublishOpen(true);
+      return;
+    }
     lock.current = true;
     setBusy(true);
     setError("");
@@ -252,6 +253,7 @@ export function ImportedStudio({
       if (!callback) return;
       await callback(value);
       setSaved(serialized);
+      setUnsavedPublishOpen(false);
       setMessage(t(publish ? "published" : "saved"));
     } catch (error) {
       setError(error instanceof Error ? error.message : t("saveFailed"));
@@ -260,35 +262,78 @@ export function ImportedStudio({
       setBusy(false);
     }
   }
+  async function publishSavedOnly() {
+    if (lock.current || !props.onPublishSaved) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await props.onPublishSaved();
+      setUnsavedPublishOpen(false);
+      setMessage(t("published"));
+    } catch (error) {
+      setError(error instanceof Error ? error.message : t("saveFailed"));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  const canPublish = !props.isPublished || props.hasUnpublishedChanges || dirty;
   const iconButton =
     "grid size-8 shrink-0 place-items-center rounded-lg border bg-white disabled:opacity-40";
   const visibleDocument = resolveInvitationDocument(document);
+  const receptionLabel =
+    scope?.weddingId === weddingId && scope.type && scope.type !== "UNCLASSIFIED"
+      ? t(`receptionTypes.${scope.type}`)
+      : null;
+  const resolvedBackHref = props.backHref ?? `/weddings/${encodeURIComponent(weddingId)}/receptions`;
   const toolbar = (
     <header className="flex min-h-[50px] shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-white px-3 py-2">
       <div className="flex items-center gap-3">
-        <ActionMenu
-          label={t("menu")}
-          align="start"
-          icon={<Menu size={16} />}
-          items={[
-            {
-              label: t("back"),
-              onSelect: () =>
-                confirmStudioNavigation() &&
-                router.push(props.backHref ?? `/weddings/${weddingId}/invitations`),
-            },
-            {
-              label: t("templates"),
-              onSelect: () => {
-                if (confirmStudioNavigation()) router.push(`${workspaceBase}/invitation-templates`);
-              },
-            },
-          ]}
-        />
-        <BrandLogo size="sm" />
+        <button
+          type="button"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e7d5dc] bg-white px-3 py-1.5 text-[13px] font-medium text-[#702441] hover:bg-[#faedf1]"
+          onClick={() => {
+            if (confirmStudioNavigation()) router.push(resolvedBackHref);
+          }}
+        >
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>{t("manageReceptions")}</span>
+        </button>
+        <span className="h-5 w-px shrink-0 bg-[#e7d5dc]" aria-hidden="true" />
+        <div className="min-w-0">
+          <h1 className="text-sm font-semibold leading-tight text-[#422e35]">{t("studioTitle")}</h1>
+          {receptionLabel && (
+            <p className="text-xs leading-tight text-[#8c6d77]">{receptionLabel}</p>
+          )}
+        </div>
       </div>
       {editing && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          {!props.adminLayout && props.onPublish && (
+            <div className="flex flex-wrap items-center gap-1.5" role="status">
+              {props.isPublished && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800">
+                  <span className="relative flex size-1.5" aria-hidden="true">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                    <span className="relative inline-flex size-1.5 rounded-full bg-emerald-600" />
+                  </span>
+                  {t("invitations:saved.published")}
+                </span>
+              )}
+              {(!props.isPublished || props.hasUnpublishedChanges) && (
+                <span className="inline-flex items-center rounded-full border border-purple-200/80 bg-purple-50 px-2.5 py-0.5 text-[11px] font-medium text-purple-800">
+                  {t("invitations:saved.draftBadge")}
+                </span>
+              )}
+              {dirty && (
+                <span className="inline-flex items-center rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                  {t("invitations:saved.unsavedBadge")}
+                </span>
+              )}
+            </div>
+          )}
           <span className="text-muted-foreground" role="status">
             {busy ? t("processing") : dirty ? t("unsaved") : t("saved")}
           </span>
@@ -325,10 +370,16 @@ export function ImportedStudio({
           </Button>
           <Button
             size="sm"
-            disabled={!pages.length || busy || !props.onPublish}
+            disabled={!pages.length || busy || !props.onPublish || !canPublish}
             onClick={() => void persist(true)}
           >
-            {t("publish")}
+            {t(
+              !canPublish && pages.length
+                ? "alreadyPublished"
+                : props.isPublished
+                  ? "invitations:saved.publishChanges"
+                  : "publish",
+            )}
           </Button>
         </div>
       )}
@@ -345,6 +396,47 @@ export function ImportedStudio({
         <Button type="button" className="mt-4" onClick={showGiftConfiguration}>
           Cấu hình ngay
         </Button>
+      </Modal>
+      <Modal
+        open={unsavedPublishOpen}
+        onClose={() => {
+          if (!busy) setUnsavedPublishOpen(false);
+        }}
+        title={t("invitations:saved.unsavedPublishTitle")}
+        size="small"
+      >
+        <div className="grid gap-4">
+          <p className="text-sm leading-6 text-muted-foreground">
+            {t("invitations:saved.unsavedPublishDescription")}
+          </p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => setUnsavedPublishOpen(false)}
+            >
+              {t("invitations:saved.unpublishCancel")}
+            </Button>
+            {props.onPublishSaved && (!props.isPublished || props.hasUnpublishedChanges) && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void publishSavedOnly()}
+              >
+                {t("invitations:saved.publishSavedOnly")}
+              </Button>
+            )}
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() => void persist(true, true)}
+            >
+              {busy ? t("processing") : t("invitations:saved.saveAndPublish")}
+            </Button>
+          </div>
+        </div>
       </Modal>
       <PreviewViewport active={preview} toolbar={toolbar}>
         <main
