@@ -188,32 +188,11 @@ export function confirmGift(api: ApiClient, weddingId: string, giftId: string, a
     schema: z.unknown(),
   });
 }
-export function createGuestGift(
-  api: ApiClient,
-  token: string,
-  body: { amount: number; message?: string; accountId?: string; messagePublic: boolean },
-  key: string,
-) {
-  return api.request(`/gifts/${encodeURIComponent(token)}`, {
-    method: "POST",
-    auth: "none",
-    headers: { "Idempotency-Key": key },
-    body,
-    schema: guestGift,
-  });
-}
 export function getGuestGiftPage(api: ApiClient, token: string, signal?: AbortSignal) {
   return api.request(`/gifts/${encodeURIComponent(token)}`, {
     auth: "none",
     signal,
     schema: guestGiftPageSchema,
-  });
-}
-export function claimGuestGift(api: ApiClient, token: string, id: string) {
-  return api.request(`/gifts/${encodeURIComponent(token)}/${encodeURIComponent(id)}/claim`, {
-    method: "POST",
-    auth: "none",
-    schema: guestGift,
   });
 }
 
