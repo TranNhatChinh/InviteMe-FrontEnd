@@ -3685,7 +3685,7 @@ function V4Studio({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex w-full min-w-0 max-w-[100vw] flex-col overflow-x-hidden bg-[#faf8f7] text-foreground"
+      className="fixed inset-0 z-40 flex w-full min-w-0 max-w-[100vw] flex-col overflow-clip bg-[#faf8f7] text-foreground"
       onFocusCapture={(event) => {
         const field = displayFieldName(event.target);
         focusedFieldRef.current = field;
@@ -4637,7 +4637,7 @@ function V4Studio({
             <ChevronRight className="size-4" />
           </button>
         )}
-        <main className="relative min-w-0 flex-1 overflow-hidden">
+        <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip">
           {!preview && (
             <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-3 sm:px-4">
               <div className="flex min-w-0 items-center gap-2">
@@ -4698,7 +4698,7 @@ function V4Studio({
               </Button>
             </div>
           )}
-          <div className="h-full overflow-auto bg-[#f1eeed] p-3 pb-20 sm:p-6 sm:pb-6">
+          <div className="min-h-0 flex-1 overflow-auto bg-[#f1eeed] p-3 pb-20 sm:p-6 sm:pb-6">
             <div
               className="mx-auto min-h-full overflow-hidden rounded-xl border border-border bg-background shadow-sm transition-[width]"
               style={{ width: viewportWidth, maxWidth: "100%" }}
@@ -4737,7 +4737,7 @@ function V4Studio({
           </div>
         </main>
         {!preview && rightOpen && (
-          <aside className="hidden w-[310px] min-w-0 shrink-0 flex-col overflow-x-hidden overflow-y-auto border-l border-border bg-background md:flex">
+          <aside className="relative hidden w-[310px] min-w-0 shrink-0 flex-col overflow-x-hidden overflow-y-auto border-l border-border bg-background md:flex">
             {inspectorPanel}
           </aside>
         )}
@@ -4801,7 +4801,7 @@ function V4Studio({
       )}
       {mobilePanel && !preview && (
         <div
-          className="fixed inset-0 z-30 w-full max-w-[100vw] overflow-x-hidden bg-black/30 md:hidden"
+          className="fixed inset-0 z-30 w-full max-w-[100vw] overflow-clip bg-black/30 md:hidden"
           role="presentation"
           onClick={() => setMobilePanel(null)}
         >
@@ -4815,7 +4815,7 @@ function V4Studio({
                   ? t("builderV4.guestExperience.title")
                   : t("builderV4.actions.editWebsite")
             }
-            className="absolute inset-x-0 bottom-0 flex w-full min-w-0 max-w-[100vw] max-h-[78dvh] flex-col overflow-x-hidden overflow-y-hidden rounded-t-2xl border-t border-border bg-background pb-[env(safe-area-inset-bottom)] shadow-2xl"
+            className="absolute inset-x-0 bottom-0 flex w-full min-w-0 max-w-[100vw] max-h-[78dvh] flex-col overflow-clip rounded-t-2xl border-t border-border bg-background pb-[env(safe-area-inset-bottom)] shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex min-w-0 shrink-0 items-center gap-2 border-b border-border px-2 py-3">
@@ -4859,7 +4859,7 @@ function V4Studio({
               </Button>
             </div>
             {mobilePanel === "structure" ? (
-              <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4">
+              <div className="relative min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4">
                 <p className="mb-2 text-xs font-medium text-muted-foreground">
                   {t("builderV4.workspace.pages")}
                 </p>
@@ -5060,7 +5060,7 @@ function V4Studio({
                 </label>
               </div>
             ) : (
-              <div className="min-h-0 w-full min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto">
+              <div className="relative min-h-0 w-full min-w-0 max-w-full flex-1 overflow-x-hidden overflow-y-auto">
                 {inspectorPanel}
               </div>
             )}
@@ -6202,7 +6202,7 @@ function GuestExperienceInspector({
     onChange({ ...settings, tools });
   };
   return (
-    <div className="min-h-[300px] w-full min-w-0 max-w-full overflow-x-hidden">
+    <div className="min-h-[300px] w-full min-w-0 max-w-full overflow-x-clip">
       <div className="sticky top-0 z-10 border-b border-border bg-background px-4 py-3">
         <p className="text-xs text-muted-foreground">
           {t("builderV4.guestExperience.websiteSettings", "WEBSITE SETTINGS")}
@@ -6865,7 +6865,7 @@ function GalleryImagesEditor({
         </span>
       </div>
 
-      <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+      <div className="relative grid grid-cols-4 gap-2 sm:grid-cols-5">
         {images.map((image, index) => (
           <button
             key={image.id}
@@ -6914,20 +6914,20 @@ function GalleryImagesEditor({
             </span>
           </label>
         )}
+        <input
+          id={inputId}
+          type="file"
+          multiple
+          disabled={uploading || images.length >= 30}
+          accept="image/jpeg,image/png,image/webp"
+          className="sr-only left-0 top-0"
+          onChange={(event) => {
+            const files = Array.from(event.target.files ?? []);
+            event.target.value = "";
+            if (files.length) void uploadFiles(files);
+          }}
+        />
       </div>
-      <input
-        id={inputId}
-        type="file"
-        multiple
-        disabled={uploading || images.length >= 30}
-        accept="image/jpeg,image/png,image/webp"
-        className="sr-only"
-        onChange={(event) => {
-          const files = Array.from(event.target.files ?? []);
-          event.target.value = "";
-          if (files.length) void uploadFiles(files);
-        }}
-      />
       {images.length > 0 && images.length < 30 && (
         <div
           onDragOver={(event) => {
@@ -7252,7 +7252,7 @@ function Inspector({
     onGift({ selectedAccounts: next });
   };
   return (
-    <div className="min-h-[300px] w-full min-w-0 max-w-full overflow-x-hidden">
+    <div className="min-h-[300px] w-full min-w-0 max-w-full overflow-x-clip">
       <div className="sticky top-0 z-10 border-b border-border bg-background px-4 py-3">
         <p className="text-xs text-muted-foreground">{t("builderV4.inspector.editing")}</p>
         <h2 className="mt-1 text-sm font-semibold">{sectionName}</h2>
@@ -7289,7 +7289,7 @@ function Inspector({
           {t("builderV4.inspector.displayTab")}
         </button>
       </div>
-      <div className="w-full min-w-0 max-w-full space-y-5 overflow-x-hidden p-4">
+      <div className="w-full min-w-0 max-w-full space-y-5 overflow-x-clip p-4">
         {page && tab === "content" && (
           <details
             className="border-b border-border pb-4"
@@ -7515,7 +7515,7 @@ function Inspector({
                         </select>
                       </label>
                     </fieldset>
-                    <section className="w-full min-w-0 max-w-full space-y-3 overflow-x-hidden rounded-xl border border-border p-3">
+                    <section className="w-full min-w-0 max-w-full space-y-3 overflow-x-clip rounded-xl border border-border p-3">
                       <div>
                         <h3 className="text-sm font-semibold">
                           {t("builderV4.inspector.slideshow")} ·{" "}
@@ -9460,7 +9460,7 @@ function ImageField({
         <div className="flex flex-wrap items-center gap-2">
           <label
             htmlFor={inputId}
-            className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 text-xs font-medium transition hover:bg-muted focus-within:ring-2 focus-within:ring-ring ${uploading ? "pointer-events-none opacity-60" : ""}`}
+            className={`relative inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 text-xs font-medium transition hover:bg-muted focus-within:ring-2 focus-within:ring-ring ${uploading ? "pointer-events-none opacity-60" : ""}`}
           >
             <Upload className="size-3.5" />
             {uploading
@@ -9468,19 +9468,19 @@ function ImageField({
               : value
                 ? t("builderV4.inspector.imageReplacing", "Replace image")
                 : t("builderV4.inspector.uploadImage", "Upload image")}
+            <input
+              id={inputId}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only left-0 top-0"
+              disabled={uploading}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                void selectImage(file);
+              }}
+            />
           </label>
-          <input
-            id={inputId}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="sr-only"
-            disabled={uploading}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              void selectImage(file);
-            }}
-          />
           <Button
             type="button"
             size="sm"
