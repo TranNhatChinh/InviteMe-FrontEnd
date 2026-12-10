@@ -2,13 +2,61 @@
   "title": "Thông báo",
   "open": "Mở thông báo",
   "unread": "{{count}} chưa đọc",
-  "markAllRead": "Đánh dấu đã đọc hết",
+  "markAllRead": "Đọc tất cả",
+  "unreadOnly": "Chỉ hiện chưa đọc",
   "empty": "Chưa có thông báo nào.",
+  "emptyFiltered": "Không có thông báo nào trong mục này.",
   "loading": "Đang tải thông báo…",
   "loadFailed": "Không tải được thông báo.",
   "aGuest": "Một khách",
+  "aGiftItem": "quà hiện vật",
   "noAmount": "chưa rõ số tiền",
   "generic": "Có cập nhật mới trong đám cưới.",
+  "prevPage": "Trước",
+  "nextPage": "Sau",
+  "pageOf": "Trang {{page}} / {{total}}",
+  "tabs": {
+    "ALL": "Tất cả",
+    "ACTION_REQUIRED": "Cần xử lý",
+    "UPDATES": "Cập nhật"
+  },
+  "receptions": {
+    "GROOM": "Tiệc nhà trai",
+    "BRIDE": "Tiệc nhà gái",
+    "JOINT": "Tiệc chung"
+  },
+  "status": {
+    "PENDING": "Chờ xử lý",
+    "APPROVED": "Đã xử lý",
+    "PAID": "Đã xác nhận",
+    "REJECTED": "Đã từ chối",
+    "CANCELLED": "Đã huỷ",
+    "SUPERSEDED": "Đã được thay thế",
+    "RESOLVED": "Đã xử lý"
+  },
+  "cta": {
+    "reviewRequest": "Xem yêu cầu",
+    "reconcileGift": "Đối soát",
+    "matchTransaction": "Xem giao dịch",
+    "reviewArrival": "Kiểm tra quầy"
+  },
+  "titles": {
+    "rsvpSubmitted": {
+      "ATTENDING": "Xác nhận tham dự",
+      "MAYBE": "Phản hồi phân vân",
+      "DECLINED": "Không tham dự"
+    },
+    "rsvpUpdated": "Cập nhật phản hồi RSVP",
+    "rsvpOverLimit": "Vượt ngưỡng thiệp mời",
+    "rsvpChangeRequested": "Yêu cầu thay đổi RSVP",
+    "giftClaimed": "Quà chuyển khoản chờ xác nhận",
+    "giftDeskPending": "Quà mừng tại quầy",
+    "giftItemDeclared": "Quà hiện vật mới",
+    "giftReceived": "Đã nhận quà mừng",
+    "giftUnmatched": "Giao dịch chưa khớp khách",
+    "arrivalPendingReview": "Khách tại quầy chờ duyệt",
+    "generic": "Cập nhật mới"
+  },
   "rsvpSubmitted": {
     "ATTENDING": "{{name}} xác nhận tham dự · {{people}} người",
     "MAYBE": "{{name}} còn phân vân · có thể {{people}} người",
@@ -21,11 +69,15 @@
   },
   "rsvpOverLimit": "{{name}} đăng ký {{people}} người, vượt ngưỡng {{max}} người của thiệp",
   "rsvpChangeRequested": {
-    "ATTENDING": "{{name}} muốn đổi sang tham dự · {{people}} người, cần bạn duyệt",
-    "MAYBE": "{{name}} muốn đổi sang phân vân, cần bạn duyệt",
-    "DECLINED": "{{name}} muốn đổi sang không tham dự, cần bạn duyệt"
+    "ATTENDING": "{{name}} muốn đổi sang tham dự · {{people}} người",
+    "MAYBE": "{{name}} muốn đổi sang phân vân",
+    "DECLINED": "{{name}} muốn đổi sang không tham dự"
   },
-  "giftClaimed": "{{giver}} báo đã chuyển {{amount}} qua mã QR, chờ bạn xác nhận",
-  "giftDeskTransfer": "Quầy ghi quà: {{giver}} chuyển khoản {{amount}}, chờ bạn xác nhận",
-  "giftDeskEnvelope": "Quầy ghi quà: phong bì của {{giver}}, chờ bạn nhập số tiền"
+  "giftClaimed": "{{giver}} báo đã chuyển {{amount}} qua mã QR",
+  "giftDeskTransfer": "Quầy ghi quà: {{giver}} chuyển khoản {{amount}}",
+  "giftDeskEnvelope": "Quầy ghi quà: phong bì của {{giver}}, chờ nhập số tiền",
+  "giftItemDeclared": "{{giver}} khai báo tặng {{itemName}}",
+  "giftReceived": "Đã nhận {{amount}} từ {{giver}} (tự động khớp)",
+  "giftUnmatched": "Có giao dịch {{amount}} từ {{giver}} chưa khớp khách mời",
+  "arrivalPendingReview": "{{name}} ({{people}} người) đang chờ duyệt tại quầy lễ tân"
 }

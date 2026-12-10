@@ -2,13 +2,61 @@
   "title": "Notifications",
   "open": "Open notifications",
   "unread": "{{count}} unread",
-  "markAllRead": "Mark all as read",
+  "markAllRead": "Mark all read",
+  "unreadOnly": "Unread only",
   "empty": "No notifications yet.",
+  "emptyFiltered": "No notifications in this tab.",
   "loading": "Loading notifications…",
   "loadFailed": "Couldn't load notifications.",
   "aGuest": "A guest",
+  "aGiftItem": "a gift item",
   "noAmount": "amount not set",
   "generic": "Something new happened in a wedding.",
+  "prevPage": "Prev",
+  "nextPage": "Next",
+  "pageOf": "Page {{page}} / {{total}}",
+  "tabs": {
+    "ALL": "All",
+    "ACTION_REQUIRED": "Action needed",
+    "UPDATES": "Updates"
+  },
+  "receptions": {
+    "GROOM": "Groom's reception",
+    "BRIDE": "Bride's reception",
+    "JOINT": "Joint reception"
+  },
+  "status": {
+    "PENDING": "Pending",
+    "APPROVED": "Resolved",
+    "PAID": "Confirmed",
+    "REJECTED": "Rejected",
+    "CANCELLED": "Cancelled",
+    "SUPERSEDED": "Superseded",
+    "RESOLVED": "Resolved"
+  },
+  "cta": {
+    "reviewRequest": "Review request",
+    "reconcileGift": "Reconcile",
+    "matchTransaction": "View transfer",
+    "reviewArrival": "Check desk"
+  },
+  "titles": {
+    "rsvpSubmitted": {
+      "ATTENDING": "Attending confirmed",
+      "MAYBE": "Maybe response",
+      "DECLINED": "Not attending"
+    },
+    "rsvpUpdated": "RSVP updated",
+    "rsvpOverLimit": "Over invitation limit",
+    "rsvpChangeRequested": "RSVP change request",
+    "giftClaimed": "QR gift awaiting confirmation",
+    "giftDeskPending": "Reception desk gift",
+    "giftItemDeclared": "New gift item declared",
+    "giftReceived": "Gift received",
+    "giftUnmatched": "Unmatched bank transfer",
+    "arrivalPendingReview": "Desk arrival awaiting review",
+    "generic": "New update"
+  },
   "rsvpSubmitted": {
     "ATTENDING": "{{name}} will attend · {{people}} people",
     "MAYBE": "{{name}} is not sure yet · maybe {{people}} people",
@@ -21,11 +69,15 @@
   },
   "rsvpOverLimit": "{{name}} registered {{people}} people, over the invitation's {{max}}",
   "rsvpChangeRequested": {
-    "ATTENDING": "{{name}} wants to change to attending · {{people}} people, waiting for your approval",
-    "MAYBE": "{{name}} wants to change to not sure, waiting for your approval",
-    "DECLINED": "{{name}} wants to change to not attending, waiting for your approval"
+    "ATTENDING": "{{name}} wants to change to attending · {{people}} people",
+    "MAYBE": "{{name}} wants to change to not sure",
+    "DECLINED": "{{name}} wants to change to not attending"
   },
-  "giftClaimed": "{{giver}} says they sent {{amount}} by QR, waiting for your confirmation",
-  "giftDeskTransfer": "Gift desk: {{giver}} transferred {{amount}}, waiting for your confirmation",
-  "giftDeskEnvelope": "Gift desk: envelope from {{giver}}, enter the amount to confirm"
+  "giftClaimed": "{{giver}} says they sent {{amount}} by QR",
+  "giftDeskTransfer": "Gift desk: {{giver}} transferred {{amount}}",
+  "giftDeskEnvelope": "Gift desk: envelope from {{giver}}, enter amount to confirm",
+  "giftItemDeclared": "{{giver}} declared {{itemName}}",
+  "giftReceived": "Received {{amount}} from {{giver}} (auto-matched)",
+  "giftUnmatched": "Transfer of {{amount}} from {{giver}} has no matched guest",
+  "arrivalPendingReview": "{{name}} ({{people}} people) is waiting at the check-in desk"
 }
