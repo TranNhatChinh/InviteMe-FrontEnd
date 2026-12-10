@@ -98,6 +98,33 @@
 body:has(.seating-details-dialog[open]) {
   overflow: hidden;
 }
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.sidebar-scroll:hover {
+  scrollbar-color: rgba(169, 75, 104, 0.28) transparent;
+}
+.sidebar-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: transparent;
+}
+.sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(169, 75, 104, 0.25);
+}
+.sidebar-scroll-collapsed {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.sidebar-scroll-collapsed::-webkit-scrollbar {
+  display: none;
+}
 .public-shell {
   min-height: 100vh;
   overflow: clip;

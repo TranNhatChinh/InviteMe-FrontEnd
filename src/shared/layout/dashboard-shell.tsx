@@ -14,11 +14,13 @@ import {
   Gift,
   HeartHandshake,
   Home,
+  Inbox,
   LayoutDashboard,
   LockKeyhole,
   Mail,
   Music,
   Menu,
+  NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   PanelsTopLeft,
@@ -69,7 +71,7 @@ const navigationIcons: Record<NavigationIcon, LucideIcon> = {
   invitations: Mail,
   rsvp: ClipboardCheck,
   reminders: Bell,
-  waitlist: Users,
+  waitlist: Inbox,
   seating: Armchair,
   checkin: ScanLine,
   gifts: Gift,
@@ -400,16 +402,22 @@ function DashboardShellFrame({
           open
             ? "visible translate-x-0"
             : "invisible -translate-x-full md:visible md:translate-x-0",
-          collapsed ? "md:px-2" : "md:px-5",
+          collapsed ? "md:px-2.5 md:py-3.5" : "md:px-5",
         )}
       >
         <div
           className={cn(
-            "mb-8 flex min-h-11 items-center justify-between gap-2",
-            collapsed && "md:justify-center",
+            "mb-6 flex min-h-11 items-center justify-between gap-2",
+            collapsed &&
+              "md:mb-4 md:flex-col md:items-center md:gap-2.5 md:border-b md:border-border/70 md:pb-3",
           )}
         >
-          <BrandLogo href={homeHref} size="md" markOnly={collapsed} />
+          <BrandLogo
+            href={homeHref}
+            size={collapsed ? "sm" : "md"}
+            markOnly={collapsed}
+            className="shrink-0"
+          />
           <div className="flex items-center gap-1">
             <Button
               ref={closeButtonRef}
@@ -427,7 +435,10 @@ function DashboardShellFrame({
             <Button
               variant="ghost"
               size="icon"
-              className="hidden size-10 shrink-0 md:inline-flex"
+              className={cn(
+                "hidden shrink-0 rounded-xl text-muted-foreground hover:text-foreground md:inline-flex",
+                collapsed ? "size-9" : "size-10",
+              )}
               aria-label={collapsed ? t("expandSidebar") : t("collapseSidebar")}
               title={collapsed ? t("expandSidebar") : t("collapseSidebar")}
               aria-expanded={!collapsed}
@@ -435,9 +446,9 @@ function DashboardShellFrame({
               onClick={() => setCollapsed((value) => !value)}
             >
               {collapsed ? (
-                <PanelLeftOpen aria-hidden="true" />
+                <PanelLeftOpen className="size-[1.125rem]" aria-hidden="true" />
               ) : (
-                <PanelLeftClose aria-hidden="true" />
+                <PanelLeftClose className="size-[1.125rem]" aria-hidden="true" />
               )}
             </Button>
           </div>
@@ -455,14 +466,25 @@ function DashboardShellFrame({
         )}
         <nav
           aria-label={t("mainNavigation")}
-          className="min-h-0 flex-1 space-y-6 overflow-y-auto pb-3"
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto pb-3",
+            collapsed
+              ? "sidebar-scroll-collapsed space-y-6 md:space-y-3"
+              : "sidebar-scroll space-y-6",
+          )}
         >
-          {navigation.map((group) => (
+          {navigation.map((group, groupIndex) => (
             <section
               key={group.label}
               aria-label={localizeNavigationLabel(group.label, t)}
-              className={group.content ? "rounded-xl bg-primary/[0.04] p-1.5" : undefined}
+              className={cn(group.content && !collapsed && "rounded-xl bg-primary/[0.04] p-1.5")}
             >
+              {collapsed && groupIndex > 0 && (
+                <div
+                  className="hidden md:mx-auto md:mb-2.5 md:block md:h-px md:w-6 md:bg-border/90"
+                  aria-hidden="true"
+                />
+              )}
               <h2
                 className={cn(
                   "mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground",
@@ -471,11 +493,13 @@ function DashboardShellFrame({
               >
                 {localizeNavigationLabel(group.label, t)}
               </h2>
-              <div className="space-y-1">
-                {group.content}
+              <div className={cn("space-y-1", collapsed && "md:space-y-1.5")}>
+                {!collapsed && group.content}
                 {group.items.map((item) => {
                   const active = isActiveRoute(pathname, item.href);
-                  const Icon = navigationIcons[item.icon];
+                  const Icon = item.href.endsWith("/gift-desk")
+                    ? NotebookPen
+                    : navigationIcons[item.icon];
                   return (
                     <Link
                       key={item.href}
@@ -490,9 +514,10 @@ function DashboardShellFrame({
                       }
                       onClick={() => setOpen(false)}
                       className={cn(
-                        "flex min-h-11 items-center gap-3 rounded-xl border-l-2 border-transparent px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                        "relative flex min-h-11 items-center gap-3 rounded-xl border-l-2 border-transparent px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                         "md:justify-start",
-                        collapsed && "md:justify-center md:border-l-0 md:px-0",
+                        collapsed &&
+                          "md:mx-auto md:size-10 md:min-h-10 md:justify-center md:border-l-0 md:px-0",
                         active
                           ? "border-primary-hover bg-petal font-semibold text-primary-hover"
                           : "text-foreground hover:bg-petal/80 hover:text-primary-hover",
@@ -504,7 +529,12 @@ function DashboardShellFrame({
                       </span>
                       {item.locked && (
                         <LockKeyhole
-                          className="ml-auto size-4 shrink-0 text-primary-hover"
+                          className={cn(
+                            "shrink-0 text-primary-hover",
+                            collapsed
+                              ? "ml-auto size-4 md:absolute md:right-1 md:top-1 md:ml-0 md:size-2.5"
+                              : "ml-auto size-4",
+                          )}
                           aria-label={t("planFeatureLocked")}
                         />
                       )}
@@ -516,6 +546,12 @@ function DashboardShellFrame({
           ))}
           {routeWeddingId && (
             <section aria-label={t("weddingSections")}>
+              {collapsed && navigation.length > 0 && (
+                <div
+                  className="hidden md:mx-auto md:mb-2.5 md:block md:h-px md:w-6 md:bg-border/90"
+                  aria-hidden="true"
+                />
+              )}
               <h2
                 className={cn(
                   "mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground",
@@ -524,35 +560,39 @@ function DashboardShellFrame({
               >
                 {t("manageWedding")}
               </h2>
-              <div className="mb-2 rounded-xl bg-background px-3 py-2.5">
-                <p
-                  className={cn(
-                    "truncate text-sm font-semibold text-foreground",
-                    collapsed && "md:sr-only",
-                  )}
-                >
+              <div
+                className={cn(
+                  "mb-2 rounded-xl bg-background px-3 py-2.5",
+                  collapsed && "md:hidden",
+                )}
+              >
+                <p className="truncate text-sm font-semibold text-foreground">
                   {wedding?.id === routeWeddingId ? wedding.name : t("loadingWedding")}
                 </p>
                 <Link
                   href="/weddings"
-                  title={collapsed ? t("allWeddings") : undefined}
                   onClick={() => setOpen(false)}
-                  className={cn(
-                    "mt-1 inline-flex min-h-8 items-center text-xs font-medium text-primary-hover hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    collapsed && "md:sr-only",
-                  )}
+                  className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-primary-hover hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   ← {t("allWeddings")}
                 </Link>
               </div>
               {contextualNavigation ? (
-                <div className="space-y-5">
-                  {contextualNavigation.groups.map((group) => (
+                <div className={cn("space-y-5", collapsed && "md:space-y-3")}>
+                  {contextualNavigation.groups.map((group, groupIndex) => (
                     <section
                       key={group.label}
                       aria-label={localizeNavigationLabel(group.label, t)}
-                      className={group.content ? "rounded-xl bg-primary/[0.04] p-1.5" : undefined}
+                      className={cn(
+                        group.content && !collapsed && "rounded-xl bg-primary/[0.04] p-1.5",
+                      )}
                     >
+                      {collapsed && groupIndex > 0 && (
+                        <div
+                          className="hidden md:mx-auto md:mb-2.5 md:block md:h-px md:w-6 md:bg-border/90"
+                          aria-hidden="true"
+                        />
+                      )}
                       <h3
                         className={cn(
                           "mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground",
@@ -561,10 +601,12 @@ function DashboardShellFrame({
                       >
                         {localizeNavigationLabel(group.label, t)}
                       </h3>
-                      <div className="space-y-1">
-                        {group.content}
+                      <div className={cn("space-y-1", collapsed && "md:space-y-1.5")}>
+                        {!collapsed && group.content}
                         {group.items.map((item) => {
-                          const Icon = navigationIcons[item.icon];
+                          const Icon = item.href.endsWith("/gift-desk")
+                            ? NotebookPen
+                            : navigationIcons[item.icon];
                           const active = activeContextHref === item.href;
                           return (
                             <Link
@@ -578,8 +620,9 @@ function DashboardShellFrame({
                               }
                               onClick={() => setOpen(false)}
                               className={cn(
-                                "flex min-h-11 items-center gap-3 rounded-xl border-l-2 border-transparent px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                                collapsed && "md:justify-center md:border-l-0 md:px-0",
+                                "relative flex min-h-11 items-center gap-3 rounded-xl border-l-2 border-transparent px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                                collapsed &&
+                                  "md:mx-auto md:size-10 md:min-h-10 md:justify-center md:border-l-0 md:px-0",
                                 active
                                   ? "border-primary-hover bg-petal font-semibold text-primary-hover"
                                   : "text-foreground hover:bg-petal/80 hover:text-primary-hover",
@@ -591,7 +634,12 @@ function DashboardShellFrame({
                               </span>
                               {item.locked && (
                                 <LockKeyhole
-                                  className="ml-auto size-4 shrink-0 text-primary-hover"
+                                  className={cn(
+                                    "shrink-0 text-primary-hover",
+                                    collapsed
+                                      ? "ml-auto size-4 md:absolute md:right-1 md:top-1 md:ml-0 md:size-2.5"
+                                      : "ml-auto size-4",
+                                  )}
                                   aria-label={t("planFeatureLocked")}
                                 />
                               )}
@@ -612,14 +660,14 @@ function DashboardShellFrame({
             </section>
           )}
         </nav>
-        <div className="mt-3 border-t border-border/80 pt-3">
+        <div className={cn("mt-3 border-t border-border/80 pt-3", collapsed && "md:space-y-1.5")}>
           <Link
             href="/"
             title={collapsed ? t("home") : undefined}
             onClick={() => setOpen(false)}
             className={cn(
               "flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-foreground transition-colors hover:bg-petal/80 hover:text-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-              collapsed && "md:justify-center md:px-0",
+              collapsed && "md:mx-auto md:size-10 md:min-h-10 md:justify-center md:px-0",
             )}
           >
             <Home className="size-[1.125rem] shrink-0" aria-hidden="true" />
@@ -635,7 +683,8 @@ function DashboardShellFrame({
             onClick={() => setOpen(false)}
             className={cn(
               "flex min-h-11 items-center gap-3 rounded-xl border-l-2 border-transparent px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-              collapsed && "md:justify-center md:border-l-0 md:px-0",
+              collapsed &&
+                "md:mx-auto md:size-10 md:min-h-10 md:justify-center md:border-l-0 md:px-0",
               isActiveRoute(pathname, "/account")
                 ? "border-primary-hover bg-petal font-semibold text-primary-hover"
                 : "text-foreground hover:bg-petal/80 hover:text-primary-hover",
