@@ -143,12 +143,16 @@ export function SeatLookupCounter({
   walkInSettingsLoading = false,
   walkInSettingsFailed = false,
   walkInOnly = false,
+  arrivalDesk,
+  receiving = false,
 }: {
   weddingId: string;
   walkInSettings: { rsvpCheckInPolicy: "REQUIRED" | "OPTIONAL"; allowWalkIns: boolean } | null;
   walkInSettingsLoading?: boolean;
   walkInSettingsFailed?: boolean;
   walkInOnly?: boolean;
+  arrivalDesk?: import("react").ReactNode;
+  receiving?: boolean;
 }) {
   const { t } = useTranslation("guests");
   const { language } = useLocale();
@@ -157,6 +161,7 @@ export function SeatLookupCounter({
   const mayCreateWalkIn = isOwner || can("WALK_IN_MANAGE");
   const allowWalkIns = walkInSettings?.allowWalkIns ?? false;
   const canCreateWalkIn =
+    !receiving &&
     mayCreateWalkIn &&
     allowWalkIns &&
     walkInSettings !== null &&
@@ -1063,7 +1068,7 @@ export function SeatLookupCounter({
                           }
                         >
                           <UserPlus aria-hidden="true" />
-                          {t("reception.addCompanion")}
+                          {arrivalDesk ? "Ghi nhận người đi cùng phát sinh" : t("reception.addCompanion")}
                         </Button>
                       </div>
                     </li>
@@ -1074,7 +1079,7 @@ export function SeatLookupCounter({
             {searchQuery && !searchPending && searchResults.length === 0 && (
               <div className={styles.searchEmpty}>
                 <p>{t("reception.noSearchMatchHint")}</p>
-                {canCreateWalkIn ? (
+                {canCreateWalkIn || arrivalDesk ? (
                   <Button
                     type="button"
                     variant="outline"
@@ -1094,7 +1099,10 @@ export function SeatLookupCounter({
           </div>
         )}
 
-        {mode === "WALK_IN" && (
+        {mode === "WALK_IN" && arrivalDesk && (
+          <div role="tabpanel" aria-labelledby="check-in-tab-walk_in">{arrivalDesk}</div>
+        )}
+        {mode === "WALK_IN" && !arrivalDesk && (
           <form
             id="check-in-panel-walk_in"
             role="tabpanel"

@@ -209,6 +209,7 @@ export const importReasonLabels: Record<string, string> = {
   SAME_NAME_OTHER_SIDE_GROUP: "Cùng tên nhưng khác phía hoặc nhóm khách",
   SHARED_PHONE: "Dùng chung SĐT với một khách khác",
   SHARED_EMAIL: "Dùng chung email với một khách khác",
+  CONFLICTING_IMPORT_CONTACTS: "SĐT và email khớp hai người khác nhau",
   DEFAULTED_SIDE: "Chưa chọn phía: dùng Chưa xác định.",
   DEFAULTED_GROUP: "Chưa chọn nhóm: dùng Khác.",
   DEFAULTED_COUNT: "Chưa nhập số suất: dùng 1 suất.",

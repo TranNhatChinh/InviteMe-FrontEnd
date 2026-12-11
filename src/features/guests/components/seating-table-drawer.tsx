@@ -13,6 +13,7 @@ import { cn } from "@/shared/lib/utils";
 import { trapDialogFocus } from "@/shared/lib/dialog-focus";
 import { seatingCapacities, type SeatingPlan } from "../api/planning-seating.api";
 import { queuePlaceName } from "./seating-queue";
+import { SeatingArrivalMark, SeatingSeatBadge } from "./seating-seat-badge";
 
 const attendanceLabels: Record<string, string> = {
   ATTENDING: "Đã xác nhận",
@@ -63,13 +64,15 @@ export function SeatingTableDrawer({
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "layout" });
   const { t: draftText } = useTranslation("guestPlanning", { keyPrefix: "generation" });
+  const { t: seatingText } = useTranslation("guestPlanning", { keyPrefix: "seating.legend" });
   const [side, setSide] = useState(table.side ?? "");
   const [name, setName] = useState(table.name);
   const [capacity, setCapacity] = useState(String(table.capacity));
   const confirmationRef = useRef<HTMLDialogElement>(null);
   const id = useId();
   const members = plan.assignments.filter((a) => a.tableId === table.id);
-  const occupied = members.length;
+  const arrivals = plan.arrivalSeats?.filter((seat) => seat.tableId === table.id) ?? [];
+  const occupied = members.length + arrivals.length;
   const free = table.capacity - occupied;
   const minimum = Math.max(1, ...members.map((a) => a.seatNumber));
   const number = Number(capacity);
@@ -89,7 +92,8 @@ export function SeatingTableDrawer({
     const assignment = members.find((a) => a.seatNumber === seatNumber);
     const place = plan.places.find((p) => p.id === assignment?.placeId);
     const guest = plan.guests.find((g) => g.id === place?.guestId);
-    return { seatNumber, place, guest };
+    const arrival = arrivals.find((person) => person.seatNumber === seatNumber);
+    return { seatNumber, place, guest, arrival };
   });
   return (
     <form
@@ -260,7 +264,37 @@ export function SeatingTableDrawer({
           <span className="text-[11px] text-muted-foreground">{table.capacity} ghế</span>
         </div>
         <ol className="space-y-2">
-          {rows.map(({ seatNumber, place, guest }, index) => {
+          {rows.map(({ seatNumber, place, guest, arrival }, index) => {
+            if (arrival)
+              return (
+                <li
+                  key={seatNumber}
+                  data-seat-number={seatNumber}
+                  className="flex min-h-16 items-center gap-2 rounded-xl border border-violet-100 bg-white px-2.5 py-2"
+                >
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground/5 text-[10px] tabular-nums text-muted-foreground">
+                    {seatNumber}
+                  </span>
+                  <span className="size-6 shrink-0">
+                    <SeatingSeatBadge name={arrival.guestName} status="WALK_IN" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className="block truncate text-xs font-semibold"
+                      title={arrival.guestName}
+                    >
+                      {arrival.guestName}
+                    </span>
+                    <span className="block text-[10px] text-muted-foreground">
+                      {seatingText("walkIn")}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1 text-[10px] text-sky-800">
+                    <SeatingArrivalMark />
+                    {seatingText("arrived")}
+                  </span>
+                </li>
+              );
             const assigned = !!place && !!guest;
             const placeholder = assigned && !place.person && place.position > 1;
             const personName = assigned ? queuePlaceName(place, guest) : "Ghế trống";
@@ -297,7 +331,7 @@ export function SeatingTableDrawer({
                 <button
                   type="button"
                   className="flex min-h-16 min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-                  aria-label={`Ghế ${seatNumber}, ${personName}${status ? `, ${status.toLocaleLowerCase("vi")}` : ""}`}
+                  aria-label={`Ghế ${seatNumber}, ${personName}${status ? `, ${status.toLocaleLowerCase("vi")}` : ""}${place?.isCheckedIn ? `, ${seatingText("arrived")}` : ""}`}
                   onClick={() => (assigned ? onView(place.id, seatNumber) : onAssign(seatNumber))}
                   disabled={!assigned && (!editable || saving)}
                 >
@@ -328,6 +362,12 @@ export function SeatingTableDrawer({
                       </span>
                     )}
                   </span>
+                  {place?.isCheckedIn && (
+                    <span className="flex shrink-0 items-center gap-1 text-[10px] text-sky-800">
+                      <SeatingArrivalMark />
+                      {seatingText("arrived")}
+                    </span>
+                  )}
                   {assigned && (
                     <Chip
                       tone={place.person?.attendanceStatus === "ATTENDING" ? "success" : "neutral"}
@@ -351,7 +391,7 @@ export function SeatingTableDrawer({
                       {
                         label: "Bỏ xếp",
                         onSelect: () => onUnassign(place.id),
-                        disabled: !editable,
+                        disabled: !editable || place.isCheckedIn,
                         destructive: true,
                       },
                     ]}

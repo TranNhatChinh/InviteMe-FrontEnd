@@ -116,11 +116,12 @@ export function PlanningDashboard({
     refetchInterval: 10000,
   });
   const weddingPlan = useWeddingPlan(weddingId, !archivedOnly);
-  const activeReceptions = (receptionsQuery.data ?? []).filter(
-    (r) => r.status === "ACTIVE" && (!receptionId || r.id === receptionId),
+  const viewableReceptions = (receptionsQuery.data ?? []).filter(
+    (r) => r.status !== "DELETING" && (!receptionId || r.id === receptionId),
   );
+  const activeReceptions = viewableReceptions.filter((r) => r.status === "ACTIVE");
   const selectedReception = receptionFilter
-    ? activeReceptions.find((r) => r.id === receptionFilter)
+    ? viewableReceptions.find((r) => r.id === receptionFilter)
     : undefined;
   const archiveReceptionId =
     receptionId ??
@@ -630,7 +631,7 @@ export function PlanningDashboard({
       {!archivedOnly && activeReceptions.length > 0 && (
         <ReceptionRsvpControl
           weddingId={weddingId}
-          receptions={activeReceptions}
+          receptions={viewableReceptions}
           editable={isOwner}
           onChanged={() => {
             void cache.invalidateQueries({ queryKey: ["guest-planning"] });
@@ -638,10 +639,10 @@ export function PlanningDashboard({
           }}
         />
       )}
-      {!archivedOnly && (activeReceptions.length > 0 || weddingList.data) && (
+      {!archivedOnly && (viewableReceptions.length > 0 || weddingList.data) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold">Thống kê khách mời</h2>
-          {!receptionId && activeReceptions.length > 0 && (
+          {!receptionId && viewableReceptions.length > 0 && (
             <label className="flex items-center gap-2 text-sm">
               Phạm vi xem
               <select
@@ -653,7 +654,7 @@ export function PlanningDashboard({
                 className="rounded-xl border bg-card px-3 py-2"
               >
                 <option value="">Tất cả tiệc</option>
-                {activeReceptions.map((reception) => (
+                {viewableReceptions.map((reception) => (
                   <option key={reception.id} value={reception.id}>
                     {receptionLabels[reception.type]}
                   </option>
@@ -692,7 +693,7 @@ export function PlanningDashboard({
           weddingId={weddingId}
           guest={partyDetail.data ?? managing}
           initialReceptionId={managingReceptionId ?? (receptionFilter || undefined)}
-          receptions={activeReceptions}
+          receptions={viewableReceptions}
           canEdit={canEditParty}
           canEditReception={canEditReception}
           canViewRsvp={can("RSVP_VIEW")}
@@ -931,7 +932,7 @@ export function PlanningDashboard({
                     <WeddingGuestTable
                       items={weddingList.data.items}
                       selectedReceptionId={receptionFilter}
-                      receptions={activeReceptions.filter(
+                      receptions={viewableReceptions.filter(
                         (r) => !receptionFilter || r.id === receptionFilter,
                       )}
                       onReceptionSelect={

@@ -28,4 +28,5 @@ export {
   type SeatingCanvasObject,
 } from "./components/seating-object-palette";
 
+export { WalkInDesk } from "./components/walk-in-desk";
 export { SeatingSeatBadge } from "./components/seating-seat-badge";

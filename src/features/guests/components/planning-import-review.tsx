@@ -139,6 +139,7 @@ const reasonTitles: Record<string, string> = {
   SAME_NAME_AND_CONTACT_CHANGED: "Cùng tên và thông tin liên hệ, nhưng dữ liệu khác",
   SHARED_PHONE: "Dùng chung SĐT với một khách khác",
   SHARED_EMAIL: "Dùng chung email với một khách khác",
+  CONFLICTING_IMPORT_CONTACTS: "SĐT và email khớp hai người khác nhau",
   MATCHES_EXISTING_COMPANION: "Tên trùng với người đi cùng của một khách khác trong đám cưới",
   SAME_NAME_DIFFERENT_CONTACT: "Cùng tên nhưng contact khác",
   SAME_NAME_NO_CONTACT: "Cùng tên, chưa đủ contact để xác định",
@@ -366,6 +367,7 @@ export function PlanningImportReview({
   onSkipExact,
   onAcceptNameMatches,
   onRestart,
+  onClose,
   onSubmit,
   onRetry,
   receptions = [],
@@ -399,6 +401,7 @@ export function PlanningImportReview({
   onSkipExact: () => void;
   onAcceptNameMatches?: (lines: number[]) => void;
   onRestart: () => void;
+  onClose?: () => void;
   onSubmit: () => void;
   onRetry: () => void;
   receptions?: Reception[];
@@ -568,14 +571,21 @@ export function PlanningImportReview({
       </nav>
 
       {overCapacity && (
-        <p
+        <div
           role="alert"
-          className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900"
+          className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50/90 p-4 text-red-900"
         >
-          Sau khi áp dụng CREATE, UPDATE và SKIP, số suất vượt sức chứa tiệc{" "}
-          {places - (preview?.capacityRemaining ?? 0)} người. Bỏ bớt dòng, giảm số người dự kiến
-          hoặc tăng sức chứa tiệc trước khi xác nhận.
-        </p>
+          <AlertCircle className="mt-0.5 size-5 shrink-0 text-red-600" aria-hidden="true" />
+          <div className="space-y-1 text-sm">
+            <p className="font-semibold text-red-900">
+              Vượt sức chứa tiệc {places - (preview?.capacityRemaining ?? 0)} suất
+            </p>
+            <p className="text-xs text-red-800/90">
+              Danh sách khách sau khi nhập vượt quá sức chứa đã thiết lập của tiệc. Hãy bỏ qua bớt
+              dòng, giảm số người dự kiến hoặc tăng sức chứa tiệc trước khi xác nhận.
+            </p>
+          </div>
+        </div>
       )}
       {/* Header & Stepper */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -726,7 +736,8 @@ export function PlanningImportReview({
       {preview &&
         (() => {
           const previewMap = new Map(preview.rows.map((item) => [item.rowNumber, item]));
-          const confidentRows: Array<{
+          const alreadyInvitedRows: CoupleRow[] = [];
+          const crossReceptionRows: Array<{
             row: CoupleRow;
             targetGuestId: string;
             targetMemberId?: string;
@@ -752,11 +763,15 @@ export function PlanningImportReview({
                 (ctx.isCrossReceptionInvite && ctx.contactConflict));
 
             if (isConfident && singleCandidate?.guestId) {
-              confidentRows.push({
-                row,
-                targetGuestId: singleCandidate.guestId,
-                targetMemberId: singleCandidate.matchedMemberId ?? undefined,
-              });
+              if (ctx.isCrossReceptionInvite) {
+                crossReceptionRows.push({
+                  row,
+                  targetGuestId: singleCandidate.guestId,
+                  targetMemberId: singleCandidate.matchedMemberId ?? undefined,
+                });
+              } else {
+                alreadyInvitedRows.push(row);
+              }
             } else if (status === "DECISION") {
               needsConfirmRows.push(row);
             } else if (check.status === "NEW" && (status === "VALID" || status === "WARNING")) {
@@ -764,16 +779,28 @@ export function PlanningImportReview({
             }
           }
 
-          if (!confidentRows.length && !needsConfirmRows.length && !newPartyRows.length)
+          if (
+            !alreadyInvitedRows.length &&
+            !crossReceptionRows.length &&
+            !needsConfirmRows.length &&
+            !newPartyRows.length
+          )
             return null;
 
-          const pendingConfident = confidentRows.filter(
-            (item) => actions[item.row.line] !== "ALLOCATE_EXISTING",
+          const pendingAlreadyInvited = alreadyInvitedRows.filter(
+            (row) => actions[row.line] !== "SKIP" && actions[row.line] !== "ALLOCATE_EXISTING",
+          );
+          const pendingCrossReception = crossReceptionRows.filter(
+            (item) =>
+              actions[item.row.line] !== "ALLOCATE_EXISTING" &&
+              actions[item.row.line] !== "SKIP",
           );
           const canBatchAllocate =
-            pendingConfident.length > 0 &&
+            pendingCrossReception.length > 0 &&
             (!receptions.length ||
-              pendingConfident.every((item) => (rowAllocations[item.row.line] ?? []).length > 0));
+              pendingCrossReception.every(
+                (item) => (rowAllocations[item.row.line] ?? []).length > 0,
+              ));
 
           const formatNames = (items: CoupleRow[]) => {
             const names = items.map((r) => r.values[0]?.trim() || `Dòng ${r.line}`);
@@ -781,9 +808,9 @@ export function PlanningImportReview({
             return `${names.slice(0, 3).join(", ")} và ${names.length - 3} nhóm khác`;
           };
 
-          async function confirmAllConfident() {
-            if (!pendingConfident.length) return;
-            const decisions: PlanningImportDecision[] = pendingConfident.map((item) => ({
+          async function confirmAllCrossReception() {
+            if (!pendingCrossReception.length) return;
+            const decisions: PlanningImportDecision[] = pendingCrossReception.map((item) => ({
               rowNumber: item.row.line,
               action: "ALLOCATE_EXISTING",
               targetGuestId: item.targetGuestId,
@@ -796,7 +823,7 @@ export function PlanningImportReview({
               const errs = onUpdateBatch
                 ? await onUpdateBatch(decisions)
                 : (await Promise.all(decisions.map((d) => onUpdate(d)))).flat();
-              const firstPending = pendingConfident[0];
+              const firstPending = pendingCrossReception[0];
               const firstErr = errs[0];
               if (firstPending && firstErr) {
                 setAllocationError({
@@ -816,7 +843,42 @@ export function PlanningImportReview({
             >
               <h2 className="text-sm font-semibold text-stone-900">Kết quả kiểm tra danh sách</h2>
               <div className="space-y-2">
-                {confidentRows.length > 0 && (
+                {alreadyInvitedRows.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3">
+                    <div className="flex items-start gap-2.5">
+                      <CheckCircle2
+                        className="mt-0.5 size-4 shrink-0 text-stone-500"
+                        aria-hidden="true"
+                      />
+                      <div className="text-xs">
+                        <p className="font-semibold text-stone-900">
+                          {alreadyInvitedRows.length} nhóm trùng với dữ liệu hiện có (đã được mời)
+                        </p>
+                        <p className="mt-0.5 text-stone-600">
+                          {formatNames(alreadyInvitedRows)} —{" "}
+                          {pendingAlreadyInvited.length === 0
+                            ? "Đã xử lý"
+                            : "Khách đã có lời mời ở tiệc đang chọn"}
+                        </p>
+                      </div>
+                    </div>
+                    {pendingAlreadyInvited.length > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={resolvingDecision || checking || saving}
+                        onClick={() => pendingAlreadyInvited.forEach((row) => onSkip(row))}
+                      >
+                        {pendingAlreadyInvited.length === 1
+                          ? "Bỏ qua"
+                          : `Bỏ qua tất cả (${pendingAlreadyInvited.length})`}
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {crossReceptionRows.length > 0 && (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/50 px-4 py-3">
                     <div className="flex items-start gap-2.5">
                       <CheckCircle2
@@ -825,27 +887,40 @@ export function PlanningImportReview({
                       />
                       <div className="text-xs">
                         <p className="font-semibold text-stone-900">
-                          {confidentRows.length} Thông tin khớp
+                          {crossReceptionRows.length} nhóm đã có ở tiệc khác (chưa mời tiệc này)
                         </p>
                         <p className="mt-0.5 text-stone-600">
-                          {formatNames(confidentRows.map((x) => x.row))} —{" "}
-                          {pendingConfident.length === 0
-                            ? "Đã xác nhận sử dụng nhóm hiện có"
-                            : "Có thể sử dụng nhóm hiện có"}
+                          {formatNames(crossReceptionRows.map((x) => x.row))} —{" "}
+                          {pendingCrossReception.length === 0
+                            ? "Đã xử lý"
+                            : "Có thể dùng nhóm hiện có để mời thêm"}
                         </p>
                       </div>
                     </div>
-                    {pendingConfident.length > 0 && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={!canBatchAllocate || resolvingDecision || checking || saving}
-                        onClick={() => void confirmAllConfident()}
-                      >
-                        {pendingConfident.length === 1
-                          ? "Xác nhận sử dụng nhóm hiện có"
-                          : `Xác nhận sử dụng cả ${pendingConfident.length} nhóm hiện có`}
-                      </Button>
+                    {pendingCrossReception.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={resolvingDecision || checking || saving}
+                          onClick={() =>
+                            pendingCrossReception.forEach((item) => onSkip(item.row))
+                          }
+                        >
+                          Bỏ qua
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!canBatchAllocate || resolvingDecision || checking || saving}
+                          onClick={() => void confirmAllCrossReception()}
+                        >
+                          {pendingCrossReception.length === 1
+                            ? "Dùng nhóm hiện có để mời thêm"
+                            : `Dùng cả ${pendingCrossReception.length} nhóm hiện có để mời thêm`}
+                        </Button>
+                      </div>
                     )}
                   </div>
                 )}
@@ -1651,9 +1726,19 @@ export function PlanningImportReview({
             Làm lại từ đầu
           </Button>
           <Button
-            aria-label="Xác nhận import"
+            aria-label={
+              totals.ready === 0 && totals.skipped === rows.length && onClose
+                ? "Xác nhận và quay lại"
+                : "Xác nhận import"
+            }
             disabled={disabled}
-            onClick={() => setConfirming(true)}
+            onClick={() => {
+              if (totals.ready === 0 && totals.skipped === rows.length && onClose) {
+                onClose();
+                return;
+              }
+              setConfirming(true);
+            }}
             className={cn(
               "rounded-xl px-5 py-2.5 text-xs font-medium transition-colors shadow-none",
               disabled
@@ -1661,7 +1746,11 @@ export function PlanningImportReview({
                 : "bg-[#a62b4c] text-white hover:bg-[#8f2441] shadow-xs",
             )}
           >
-            {saving ? "Đang import…" : "Xác nhận import"}
+            {saving
+              ? "Đang import…"
+              : totals.ready === 0 && totals.skipped === rows.length && onClose
+                ? "Xác nhận & quay lại"
+                : "Xác nhận import"}
           </Button>
         </div>
       </footer>

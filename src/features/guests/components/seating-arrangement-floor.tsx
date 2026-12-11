@@ -78,6 +78,7 @@ export function SeatingArrangementFloor({
                       <SeatingSeatBadge
                         name={placeId ? placeName(placeId) : undefined}
                         status={placeId ? places.get(placeId)?.person?.attendanceStatus : undefined}
+                        checkedIn={placeId ? places.get(placeId)?.isCheckedIn : undefined}
                       />
                     </div>
                   );

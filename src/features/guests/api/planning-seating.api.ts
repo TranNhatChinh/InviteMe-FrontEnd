@@ -67,6 +67,8 @@ export const seatingPlanSchema = z.object({
         id: z.string(),
         name: z.string(),
         capacity: z.number().int(),
+        isReserve: z.boolean().optional(),
+        reserveOpenedAt: z.string().nullish(),
         group: groupKind.nullable().optional(),
         side: z.enum(["BRIDE", "GROOM"]).nullable().optional(),
         row: z.number().int().positive().nullable().optional(),
@@ -92,12 +94,14 @@ export const seatingPlanSchema = z.object({
         .nullable(),
     }),
   ),
+  arrivalSeats: z.array(z.object({ arrivalId: z.string(), tableId: z.string(), seatNumber: z.number().int(), guestName: z.string() })).nullish(),
   assignments: z.array(
     z.object({ placeId: z.string(), tableId: z.string(), seatNumber: z.number().int() }),
   ),
 });
 export type SeatingPlan = z.infer<typeof seatingPlanSchema>;
 export type SeatingChange =
+  | { action: "SET_RESERVE_TABLES"; tableCount: number; capacity: number }
   | { action: "UPDATE_CANVAS_LAYOUT"; canvasLayout: CanvasLayout }
   | {
       action: "CREATE_TABLE";

@@ -77,7 +77,14 @@ export function CheckInOverview({
       timer = setTimeout(() => void refetch(), 350);
     };
     const offChange = realtime.onPlanningChange((change) => {
-      if (["GuestCheckedIn", "GuestCheckInVoided", "PlanningWalkInAdded"].includes(change.type))
+      if (
+        [
+          "GuestCheckedIn",
+          "GuestCheckInVoided",
+          "PlanningWalkInAdded",
+          "ReceptionArrivalChanged",
+        ].includes(change.type)
+      )
         refresh();
     });
     const offResync = realtime.onResync(refresh);
@@ -93,10 +100,11 @@ export function CheckInOverview({
     return <ErrorState error={summary.error} retry={() => void summary.refetch()} />;
 
   const data = summary.data;
-  const arrivalPct = computePercent(data.checkedIn, data.expectedPlaces);
+  const progressArrived = data.checkedInExpected ?? data.checkedIn;
+  const arrivalPct = computePercent(progressArrived, data.expectedPlaces);
   const progressBarWidth = Math.min(100, Math.max(0, arrivalPct));
-  const remainingPlaces = Math.max(0, data.expectedPlaces - data.checkedIn);
-  const overExpectedPlaces = Math.max(0, data.checkedIn - data.expectedPlaces);
+  const remainingPlaces = Math.max(0, data.expectedPlaces - progressArrived);
+  const overExpectedPlaces = Math.max(0, progressArrived - data.expectedPlaces);
   const lastUpdatedLabel = summary.dataUpdatedAt
     ? new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-US", {
         hour: "2-digit",
@@ -119,6 +127,13 @@ export function CheckInOverview({
             });
 
   const breakdownItems = [
+    {
+      key: "walkIns",
+      label: t("checkIn.walkIns"),
+      value: data.checkedInWalkIns,
+      dotCls: "bg-violet-500",
+      valueCls: "text-foreground",
+    },
     {
       key: "confirmedRsvp",
       label: t("checkIn.confirmedRsvp"),
@@ -231,7 +246,7 @@ export function CheckInOverview({
               </p>
               <div className="mt-1.5 flex items-baseline gap-2">
                 <span className="text-3xl font-bold tracking-tight text-foreground tabular-nums sm:text-4xl">
-                  {formatNumber(data.checkedIn, language)}
+                  {formatNumber(progressArrived, language)}
                 </span>
                 <span className="text-base font-medium text-muted-foreground tabular-nums sm:text-lg">
                   / {formatNumber(data.expectedPlaces, language)}{" "}

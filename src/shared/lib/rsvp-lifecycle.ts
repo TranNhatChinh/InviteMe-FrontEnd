@@ -12,10 +12,10 @@ export const attendanceLabels: Record<string, string> = {
   DECLINED: "Không đi",
   MAYBE: "Phân vân",
   PENDING: "Chưa phản hồi",
-  NOT_SELECTED: "Không chọn",
+  NOT_SELECTED: "Không được mời cho tiệc này",
 };
 export const identityLockReason =
-  "Nhóm đã có tiệc mở nhận RSVP hoặc đã có phản hồi. Không thể đổi người đại diện hoặc xóa thành viên. Vẫn có thể mời nhóm sang tiệc mới. Việc gỡ lời mời phụ thuộc trạng thái RSVP của từng tiệc.";
+  "Nhóm đã có tiệc mở nhận RSVP hoặc đã có phản hồi. Không thể đổi danh tính chung của nhóm hoặc gỡ tiệc đã mời. Vẫn có thể mời nhóm sang tiệc mới.";
 export function memberEditReason(phase: InvitationPhase): string | null {
   if (phase === "OPEN")
     return "Khách đang tự cập nhật phản hồi. Hãy khóa riêng nhóm hoặc khóa toàn tiệc trước khi chỉnh thay khách. Các tiệc khác vẫn giữ trạng thái hiện tại.";

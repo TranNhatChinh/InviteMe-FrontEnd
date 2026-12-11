@@ -839,6 +839,7 @@ export function CoupleImport({
             previousCheck.current = null;
             submitted.current = null;
           }}
+          onClose={onClose}
           onSubmit={() => void submit()}
           onRetry={() => void check()}
         />

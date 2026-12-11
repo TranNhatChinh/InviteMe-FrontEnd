@@ -5,7 +5,7 @@ export { WeddingAccessProvider } from "./components/wedding-access-provider";
 export { WeddingSetupForm } from "./components/wedding-setup-form";
 export { WeddingOverview } from "./components/wedding-overview";
 export { WeddingNavigation } from "./components/wedding-navigation";
-export { ReceptionManagement } from "./components/reception-management";
+export { ReceptionManagement, FinalizeReceptionModal } from "./components/reception-management";
 export { ReceptionSelectionGate } from "./components/reception-selection-gate";
 export { ReceptionSelector } from "./components/reception-selector";
 export {

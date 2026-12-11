@@ -316,10 +316,15 @@ function DashboardShellFrame({
     routeWeddingId && pathname === `/weddings/${encodeURIComponent(routeWeddingId)}`
       ? `/weddings/${encodeURIComponent(routeWeddingId)}/overview`
       : pathname;
+  const normalizedContextPath = weddingNavigationPath(contextualPathname);
   const activeContextHref = contextualItems
-    .filter(
-      (item) => contextualPathname === item.href || contextualPathname.startsWith(`${item.href}/`),
-    )
+    .filter((item) => {
+      const normalizedItemHref = weddingNavigationPath(item.href);
+      return (
+        normalizedContextPath === normalizedItemHref ||
+        normalizedContextPath.startsWith(`${normalizedItemHref}/`)
+      );
+    })
     .sort((left, right) => right.href.length - left.href.length)[0]?.href;
 
   useEffect(() => {
