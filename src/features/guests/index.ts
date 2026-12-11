@@ -13,7 +13,7 @@ export { InvitationWording } from "./components/invitation-wording";
 export { SeatLookupCounter } from "./components/seat-lookup-counter";
 export { CheckInOverview } from "./components/check-in-overview";
 export { DemoCheckInPanel } from "./components/demo-check-in-panel";
-export { getCheckInSummary } from "./api/check-in-summary.api";
+export { exportCheckInsExcel, getCheckInSummary } from "./api/check-in-summary.api";
 export { CheckInPermissionFallback } from "./components/check-in-permission-fallback";
 
 export { SeatingCanvas } from "./components/seating-canvas";

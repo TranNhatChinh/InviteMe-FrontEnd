@@ -20,8 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
-import { exportGiftsExcel } from "@/features/gifts/api/gifts.api";
-import { exportCheckInsExcel } from "@/features/guests/api/check-in-summary.api";
+import type { ApiClient } from "@/core/api/api-client";
 import {
   getPostReceptionSummary,
   receptionKeys,
@@ -79,9 +78,13 @@ function triggerDownload(blob: Blob, filename: string) {
 export function PostReceptionDashboard({
   weddingId,
   receptionId,
+  exportCheckInsExcel,
+  exportGiftsExcel,
 }: {
   weddingId: string;
   receptionId: string;
+  exportCheckInsExcel: (api: ApiClient, weddingId: string, receptionId: string) => Promise<Blob>;
+  exportGiftsExcel: (api: ApiClient, weddingId: string) => Promise<Blob>;
 }) {
   const { api } = useRuntime();
   const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
