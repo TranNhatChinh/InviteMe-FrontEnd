@@ -47,6 +47,14 @@ type MemberUpdateDraft = {
   email: string;
 };
 
+function normalizePhoneKey(value?: string | null): string {
+  const digits = (value ?? "").replace(/\D/g, "");
+  if (/^0[35789]\d{8}$/.test(digits)) return `+84${digits.slice(1)}`;
+  if (/^84[35789]\d{8}$/.test(digits)) return `+${digits}`;
+  if (/^[35789]\d{8}$/.test(digits)) return `+84${digits}`;
+  return digits;
+}
+
 export function PlanningImportDuplicate({
   row,
   check,
@@ -108,14 +116,14 @@ export function PlanningImportDuplicate({
 
   const sameLeaderConflict = (() => {
     const incomingName = normalizeName(row.values[0] ?? "");
-    const incomingPhone = (row.values[5] ?? "").replace(/\D/g, "");
+    const incomingPhone = normalizePhoneKey(row.values[5]);
     const incomingEmail = (row.values[7] ?? "").trim().toLowerCase();
     for (const { match } of context.candidates) {
       const existing = match.guest;
       if (!existing) continue;
       const sameName =
         incomingName.length > 0 && normalizeName(existing.recipientName) === incomingName;
-      const existingPhone = (existing.phone ?? "").replace(/\D/g, "");
+      const existingPhone = normalizePhoneKey(existing.phone);
       const existingEmail = (existing.email ?? "").trim().toLowerCase();
       const samePhone = incomingPhone.length > 0 && incomingPhone === existingPhone;
       const sameEmail = incomingEmail.length > 0 && incomingEmail === existingEmail;
@@ -255,10 +263,15 @@ export function PlanningImportDuplicate({
 
   const [choice, setChoice] = useState<string | null>(initialChoice);
   const [showAllFields, setShowAllFields] = useState(false);
-  const [selectedFields, setSelectedFields] = useState<string[]>(
-    currentDecision?.selectedFields ?? [],
-  );
   const [draftValues, setDraftValues] = useState<string[]>(() => [...row.values]);
+  const selectedFields: PartyFieldKey[] = guest
+    ? partyFields
+        .filter(
+          ([field, , index]) =>
+            updateValue(field, draftValues[index] ?? "") !== updateValue(field, guest[field]),
+        )
+        .map(([field]) => field)
+    : [];
   const [selectedNewLines, setSelectedNewLines] = useState<number[]>(initialSelectedNewLines);
   const [discardedNewLines, setDiscardedNewLines] = useState<number[]>([]);
   const [selectedExistingIds, setSelectedExistingIds] =
@@ -291,20 +304,6 @@ export function PlanningImportDuplicate({
     ? partyFields
     : partyFields.filter(([field]) => diffFieldSet.has(field));
   const displayPartyFields = visiblePartyFields.length > 0 ? visiblePartyFields : partyFields;
-
-  const differingEditableFields = partyFields
-    .filter(([field]) => diffFieldSet.has(field))
-    .map(([field]) => field);
-
-  const allExcelSelected =
-    differingEditableFields.length > 0 &&
-    differingEditableFields.every((f) => selectedFields.includes(f));
-
-  const toggleField = (field: PartyFieldKey) => {
-    setSelectedFields((prev) =>
-      prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field],
-    );
-  };
 
   // Receptions context
   const targetAllocation = allocations[0];
@@ -485,10 +484,37 @@ export function PlanningImportDuplicate({
       </div>
 
       {conflictingContacts && (
-        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 font-medium text-red-700">
-          SĐT và email khớp hai người khác nhau. Hãy chỉnh dữ liệu trong Preview hoặc bỏ qua dòng
-          này.
-        </p>
+        <div role="alert" className="space-y-1 rounded-lg bg-red-50 px-3 py-2 font-medium text-red-700">
+          {check.contactConflicts && check.contactConflicts.length > 0 ? (
+            check.contactConflicts.map((conflict, idx) => {
+              const formatOwners = (
+                owners: NonNullable<typeof check.contactConflicts>[number]["phoneOwners"],
+              ) =>
+                owners
+                  .map((o) =>
+                    o.fullName.toLowerCase() === o.partyName.toLowerCase()
+                      ? o.fullName
+                      : `${o.fullName} (nhóm ${o.partyName})`,
+                  )
+                  .join(", ");
+              return (
+                <p key={idx}>
+                  {conflict.incomingName ? `${conflict.incomingName}: ` : ""}
+                  SĐT{conflict.phone ? ` (${conflict.phone})` : ""} khớp với{" "}
+                  <strong>{formatOwners(conflict.phoneOwners)}</strong> · Email
+                  {conflict.email ? ` (${conflict.email})` : ""} khớp với{" "}
+                  <strong>{formatOwners(conflict.emailOwners)}</strong>. Sửa liên hệ trong Preview
+                  hoặc bỏ qua nhóm này.
+                </p>
+              );
+            })
+          ) : (
+            <p>
+              SĐT và email khớp hai người khác nhau. Hãy chỉnh dữ liệu trong Preview hoặc bỏ qua
+              dòng này.
+            </p>
+          )}
+        </div>
       )}
 
       {/* Detailed section when "Cùng nhóm" is selected */}
@@ -498,15 +524,6 @@ export function PlanningImportDuplicate({
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-xs font-semibold text-stone-900">Đối chiếu thông tin khách</h4>
-              {differingEditableFields.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedFields(allExcelSelected ? [] : differingEditableFields)}
-                  className="text-xs font-semibold text-[#8f1d3d] hover:underline"
-                >
-                  {allExcelSelected ? "Bỏ chọn thông tin Excel" : "Dùng thông tin Excel"}
-                </button>
-              )}
             </div>
 
             <div className="overflow-x-auto">
@@ -524,11 +541,6 @@ export function PlanningImportDuplicate({
                         Excel <Pencil className="size-3 text-stone-600" aria-hidden="true" />
                       </span>
                     </th>
-                    <th
-                      scope="col"
-                      className="w-8 px-1 py-2 text-center"
-                      aria-label="Chọn cập nhật"
-                    />
                     <th scope="col" className="px-2.5 py-2 font-semibold">
                       <span className="inline-flex items-center gap-1">
                         Sau khi nhập <Lock className="size-3 text-stone-600" aria-hidden="true" />
@@ -539,9 +551,9 @@ export function PlanningImportDuplicate({
                 <tbody className="divide-y divide-stone-100 bg-white">
                   {displayPartyFields.map(([field, label, index]) => {
                     const currentDisplay = updateValue(field, guest[field]);
-                    const isChecked = selectedFields.includes(field);
                     const draftVal = draftValues[index] ?? "";
-                    const afterDisplay = isChecked ? updateValue(field, draftVal) : currentDisplay;
+                    const afterDisplay = updateValue(field, draftVal);
+                    const changed = afterDisplay !== currentDisplay;
                     return (
                       <tr key={field}>
                         <th scope="row" className="px-2.5 py-1.5 font-medium text-stone-900">
@@ -552,11 +564,12 @@ export function PlanningImportDuplicate({
                           {field === "group" ? (
                             <select
                               value={draftVal}
-                              onChange={(e) =>
+                              onChange={(e) => {
+                                const val = e.target.value;
                                 setDraftValues((prev) =>
-                                  prev.map((v, i) => (i === index ? e.target.value : v)),
-                                )
-                              }
+                                  prev.map((v, i) => (i === index ? val : v)),
+                                );
+                              }}
                               className="w-full min-w-28 rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs text-stone-900"
                             >
                               {Object.values(groupLabels).map((gl) => (
@@ -568,11 +581,12 @@ export function PlanningImportDuplicate({
                           ) : field === "side" ? (
                             <select
                               value={draftVal}
-                              onChange={(e) =>
+                              onChange={(e) => {
+                                const val = e.target.value;
                                 setDraftValues((prev) =>
-                                  prev.map((v, i) => (i === index ? e.target.value : v)),
-                                )
-                              }
+                                  prev.map((v, i) => (i === index ? val : v)),
+                                );
+                              }}
                               className="w-full min-w-28 rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs text-stone-900"
                             >
                               {Object.values(sideLabels).map((sl) => (
@@ -585,36 +599,20 @@ export function PlanningImportDuplicate({
                             <input
                               type="text"
                               value={draftVal}
-                              onChange={(e) =>
+                              onChange={(e) => {
+                                const val = e.target.value;
                                 setDraftValues((prev) =>
-                                  prev.map((v, i) => (i === index ? e.target.value : v)),
-                                )
-                              }
+                                  prev.map((v, i) => (i === index ? val : v)),
+                                );
+                              }}
                               className="w-full min-w-32 rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs text-stone-900"
                             />
                           )}
                         </td>
-                        <td className="px-1 py-1.5 text-center">
-                          <button
-                            type="button"
-                            role="checkbox"
-                            aria-checked={isChecked}
-                            aria-label={`Chọn ${label} từ Excel`}
-                            onClick={() => toggleField(field)}
-                            className={cn(
-                              "inline-flex size-4 items-center justify-center rounded-full border transition-colors",
-                              isChecked
-                                ? "border-[#a62b4c] bg-[#a62b4c] text-white"
-                                : "border-stone-400 bg-white hover:border-stone-700",
-                            )}
-                          >
-                            {isChecked && <Check className="size-2.5 stroke-[3]" />}
-                          </button>
-                        </td>
                         <td
                           className={cn(
                             "px-2.5 py-1.5",
-                            isChecked ? "font-semibold text-emerald-800" : "text-stone-700",
+                            changed ? "font-semibold text-emerald-800" : "text-stone-700",
                           )}
                         >
                           {afterDisplay}
@@ -994,13 +992,12 @@ export function PlanningImportDuplicate({
                             <th className="px-2.5 py-1.5 font-semibold">Thông tin</th>
                             <th className="px-2.5 py-1.5 font-semibold">Hiện tại</th>
                             <th className="px-2.5 py-1.5 font-semibold">Excel</th>
-                            <th className="w-8 px-1 py-1.5 text-center" aria-label="Chọn" />
                             <th className="px-2.5 py-1.5 font-semibold">Sau khi nhập</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-stone-100 bg-white">
                           {rowsCfg.map(([key, label, currentVal, draftVal]) => {
-                            const checked = mDraft.selectedFields.includes(key);
+                            const changed = draftVal.trim() !== (currentVal || "").trim();
                             return (
                               <tr key={key}>
                                 <th className="px-2.5 py-1.5 font-medium text-stone-900">
@@ -1013,51 +1010,38 @@ export function PlanningImportDuplicate({
                                   <input
                                     type="text"
                                     value={draftVal}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      const nextDraft = { ...mDraft, [key]: val };
+                                      const nextSelected = (
+                                        ["fullName", "phone", "email"] as const
+                                      ).filter((f) => {
+                                        const cur =
+                                          f === "fullName"
+                                            ? targetMember.fullName
+                                            : f === "phone"
+                                              ? (targetMember.phone ?? "")
+                                              : (targetMember.email ?? "");
+                                        return nextDraft[f].trim() !== cur.trim();
+                                      });
                                       setMemberUpdates((prev) => ({
                                         ...prev,
                                         [targetMember.id]: {
-                                          ...mDraft,
-                                          [key]: e.target.value,
+                                          ...nextDraft,
+                                          selectedFields: nextSelected,
                                         },
-                                      }))
-                                    }
+                                      }));
+                                    }}
                                     className="w-full min-w-28 rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs text-stone-900"
                                   />
-                                </td>
-                                <td className="px-1 py-1.5 text-center">
-                                  <button
-                                    type="button"
-                                    role="checkbox"
-                                    aria-checked={checked}
-                                    onClick={() =>
-                                      setMemberUpdates((prev) => ({
-                                        ...prev,
-                                        [targetMember.id]: {
-                                          ...mDraft,
-                                          selectedFields: checked
-                                            ? mDraft.selectedFields.filter((f) => f !== key)
-                                            : [...mDraft.selectedFields, key],
-                                        },
-                                      }))
-                                    }
-                                    className={cn(
-                                      "inline-flex size-4 items-center justify-center rounded-full border transition-colors",
-                                      checked
-                                        ? "border-[#a62b4c] bg-[#a62b4c] text-white"
-                                        : "border-stone-400 bg-white hover:border-stone-700",
-                                    )}
-                                  >
-                                    {checked && <Check className="size-2.5 stroke-[3]" />}
-                                  </button>
                                 </td>
                                 <td
                                   className={cn(
                                     "px-2.5 py-1.5",
-                                    checked ? "font-semibold text-emerald-800" : "text-stone-700",
+                                    changed ? "font-semibold text-emerald-800" : "text-stone-700",
                                   )}
                                 >
-                                  {(checked ? draftVal : currentVal) || "—"}
+                                  {draftVal || "—"}
                                 </td>
                               </tr>
                             );

@@ -4,6 +4,7 @@ import type { ApiClient } from "@/core/api/api-client";
 export const checkInSummarySchema = z.object({
   expectedPlaces: z.number(),
   checkedIn: z.number(),
+  checkedInExpected: z.number().nullish(),
   checkedInConfirmed: z.number(),
   checkedInWithoutRsvp: z.number(),
   checkedInExceptions: z.number(),

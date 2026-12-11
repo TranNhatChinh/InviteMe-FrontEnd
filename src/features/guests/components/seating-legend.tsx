@@ -1,4 +1,4 @@
-import { SeatingSeatBadge, type SeatBadgeStatus } from "./seating-seat-badge";
+import { SeatingArrivalMark, SeatingSeatBadge, type SeatBadgeStatus } from "./seating-seat-badge";
 import Image from "next/image";
 import { useTranslation } from "react-i18next";
 
@@ -14,6 +14,7 @@ const canvasSeats: { status: SeatBadgeStatus; label: string }[] = [
   { status: "MAYBE", label: "maybe" },
   { status: "DECLINED", label: "declined" },
   { status: "WAITLISTED", label: "waitlisted" },
+  { status: "WALK_IN", label: "walkIn" },
   { status: "EMPTY", label: "empty" },
 ];
 
@@ -45,6 +46,14 @@ export function SeatingLegend({ canvas = false }: { canvas?: boolean }) {
               <span>{t(seat.label)}</span>
             </li>
           ))}
+      {canvas && (
+        <li className="flex items-center gap-1.5">
+          <span className="grid size-5 place-items-center">
+            <SeatingArrivalMark />
+          </span>
+          {t("arrived")}
+        </li>
+      )}
     </ul>
   );
 }

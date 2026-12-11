@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { X, LockKeyhole, UnlockKeyhole, Minus, Plus, Copy, RefreshCw } from "lucide-react";
+import { X, LockKeyhole, UnlockKeyhole, Minus, Plus, Copy, RefreshCw, Trash2, ChevronDown, ChevronUp, User } from "lucide-react";
 import { ApiError } from "@/core/api/api-error";
 import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { useRuntime } from "@/core/config/runtime";
@@ -25,7 +25,6 @@ import {
 import {
   allocationEditReason,
   memberEditReason,
-  identityLockReason,
   phaseLabels,
   phaseTone,
   attendanceLabels,
@@ -36,7 +35,30 @@ import {
   PARTY_RECEPTION_PLACES_LIMIT,
   PARTY_RECEPTION_PLACES_MESSAGE,
 } from "../utils/party-limits";
+
+const partyNameEditBlocked =
+  "Hãy khóa RSVP của nhóm hoặc toàn tiệc ở tất cả các tiệc đang nhận RSVP trước khi sửa tên hoặc xưng hô.";
+
+const partyActionErrors = new Map<string, string>([
+  ["PARTY_IDENTITY_LOCKED", "Thao tác này bị chặn vì danh tính chung của nhóm đã được bảo vệ."],
+  ["PARTY_NAME_RSVP_OPEN", partyNameEditBlocked],
+  ["MEMBER_HAS_SLOTS", "Hãy gỡ thành viên này khỏi tất cả các tiệc trước khi xóa khỏi nhóm."],
+  ["PARTY_LEADER_REQUIRED", "Hãy chọn người đại diện khác trước khi xóa thành viên này."],
+  ["GUEST_ALREADY_CHECKED_IN", "Người này đã check-in. Hãy kiểm tra check-in tại quầy trước."],
+  ["RECEPTION_CLOSED", "Tiệc đã kết thúc hoặc đang được xóa nên không thể chỉnh tại tiệc này."],
+  ["RECEPTION_FINALIZED", "Tiệc đã được chốt nên không thể chỉnh tại tiệc này."],
+  ["INVITATION_NOT_PUBLISHED", "Tiệc chưa mở RSVP. Bạn chỉ có thể phân bổ người vào suất."],
+  ["PARTY_SIZE_LIMIT", PARTY_RECEPTION_PLACES_MESSAGE],
+  ["PEOPLE_CONFLICT", "Không thể giảm suất đang gắn người hoặc đã xếp chỗ."],
+  ["SEATED_PLACE_LOCKED", "Hãy gỡ các chỗ đã xếp trước khi bỏ mời nhóm khỏi tiệc này."],
+  ["SEATED_SIDE_LOCKED", "Hãy gỡ các chỗ đã xếp trước khi đổi phía khách mời."],
+  ["GUEST_CONTACT_IN_USE", "Số điện thoại hoặc email này đã được dùng cho một nhóm khách khác."],
+]);
+
 function profileOf(row: WeddingGuestRow): Omit<PartyUpdate, "expectedVersion"> {
+  const leader =
+    row.members.find((m) => m.key === row.leaderGuestId) ??
+    row.members.find((m) => m.role === "PRIMARY");
   return {
     recipientName: row.recipientName,
     honorific: row.honorific,
@@ -45,7 +67,8 @@ function profileOf(row: WeddingGuestRow): Omit<PartyUpdate, "expectedVersion"> {
     phone: row.phone,
     email: row.email,
     note: row.note,
-    leaderGuestId: row.leaderGuestId ?? row.members.find((m) => m.role === "PRIMARY")?.key ?? null,
+    leaderGuestId: row.leaderGuestId ?? leader?.key ?? null,
+    leaderFullName: leader?.fullName ?? row.recipientName,
   };
 }
 function countsOf(row: WeddingGuestRow) {
@@ -85,18 +108,20 @@ export function PartyManagementDrawer({
   const [selectedReception, setSelectedReception] = useState(
     initialReceptionId ?? receptions[0]?.id ?? "",
   );
+  const [addMemberKey, setAddMemberKey] = useState("");
+  const [addingToReceptionId, setAddingToReceptionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [dialog, setDialog] = useState<GuestRuleNotice | null>(null);
+  const savedProfile = profileOf(base);
+  const hasSeparateInvitationName = savedProfile.recipientName !== savedProfile.leaderFullName;
+  const hasOpenRsvp = base.receptions.some((r) => r.phase === "OPEN");
+  const nameReadOnly = !canEdit || hasOpenRsvp;
   const dirty =
-    JSON.stringify(profile) !== JSON.stringify(profileOf(base)) ||
+    JSON.stringify(profile) !== JSON.stringify(savedProfile) ||
     JSON.stringify(counts) !== JSON.stringify(countsOf(base));
   const info = guest.receptions.find((r) => r.receptionId === selectedReception);
-  const atMemberAllocationLimit =
-    info !== undefined &&
-    info.expectedPeople >= PARTY_RECEPTION_PLACES_LIMIT &&
-    info.unregisteredSlots === 0;
   const rec = receptions.find((r) => r.id === selectedReception);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -144,12 +169,18 @@ export function PartyManagementDrawer({
     } catch (cause) {
       const code = cause instanceof ApiError ? cause.backendCode : undefined;
       const versionConflict =
-        cause instanceof ApiError && cause.status === 409 && code === "GUEST_VERSION_CONFLICT";
-      let message = sharedGuestQuotaError(cause) ?? "Không thể lưu thay đổi. Vui lòng thử lại.";
-      if (versionConflict) message = "Dữ liệu đã thay đổi. Hãy tải lại thông tin trước khi lưu.";
-      if (code === "RECEPTION_CLOSED")
-        message = "Tiệc đã kết thúc hoặc đang được xóa nên không thể đổi số suất.";
-      if (code === "PARTY_SIZE_LIMIT") message = PARTY_RECEPTION_PLACES_MESSAGE;
+        cause instanceof ApiError &&
+        cause.status === 409 &&
+        (code === "GUEST_VERSION_CONFLICT" || code === "CONCURRENCY_CONFLICT");
+      const ruleMessage =
+        code === "RSVP_OPEN_EDIT_BLOCKED"
+          ? memberEditReason("OPEN")
+          : partyActionErrors.get(code ?? "");
+      const message = versionConflict
+        ? "Dữ liệu đã thay đổi. Hãy tải lại thông tin trước khi lưu."
+        : (ruleMessage ??
+          sharedGuestQuotaError(cause) ??
+          "Không thể lưu thay đổi. Vui lòng thử lại.");
       setError(message);
       explain(
         versionConflict ? "Dữ liệu đã thay đổi" : "Không thể thực hiện thao tác",
@@ -296,48 +327,78 @@ export function PartyManagementDrawer({
           >
             <h3 className="font-semibold">Thông tin nhóm</h3>
             <label className="grid gap-1 text-sm">
-              Tên nhóm / người nhận thiệp
+              Tên người đại diện
               <input
                 required
                 maxLength={150}
-                value={profile.recipientName}
-                readOnly={guest.published || !canEdit}
-                onClick={() => {
-                  if (guest.published)
-                    explain("Tên người nhận đã được giữ cố định", identityLockReason);
+                value={profile.leaderFullName ?? ""}
+                readOnly={nameReadOnly}
+                onChange={(e) => {
+                  const name = e.target.value;
+                  setProfile((p) => ({
+                    ...p,
+                    leaderFullName: name,
+                    recipientName: hasSeparateInvitationName ? p.recipientName : name,
+                  }));
                 }}
-                onChange={(e) => setProfile((p) => ({ ...p, recipientName: e.target.value }))}
                 className={fieldClass}
               />
             </label>
-            <label className="grid gap-1 text-sm">
-              Người đại diện
-              {guest.published ? (
-                <button
-                  type="button"
-                  onClick={() => explain("Không thể đổi người đại diện", identityLockReason)}
-                  className={`${fieldClass} flex items-center justify-between text-left`}
-                >
-                  {guest.members.find((m) => m.key === guest.leaderGuestId)?.fullName ?? "Đại diện"}
-                  <LockKeyhole className="size-4" />
-                </button>
-              ) : (
-                <select
-                  value={profile.leaderGuestId ?? ""}
-                  disabled={!canEdit || busy}
-                  onChange={(e) => {
-                    if (editable()) setProfile((p) => ({ ...p, leaderGuestId: e.target.value }));
-                  }}
+            {hasSeparateInvitationName && (
+              <label className="grid gap-1 text-sm">
+                Tên trên thiệp
+                <input
+                  required
+                  maxLength={150}
+                  value={profile.recipientName}
+                  readOnly={nameReadOnly}
+                  onChange={(e) => setProfile((p) => ({ ...p, recipientName: e.target.value }))}
                   className={fieldClass}
+                />
+              </label>
+            )}
+            <label className="grid gap-1 text-sm">
+              Xưng hô
+              <input
+                maxLength={50}
+                value={profile.honorific ?? ""}
+                readOnly={nameReadOnly}
+                onChange={(e) => setProfile((p) => ({ ...p, honorific: e.target.value || null }))}
+                className={fieldClass}
+              />
+            </label>
+            {canEdit && hasOpenRsvp && (
+              <p className="text-xs text-muted-foreground">{partyNameEditBlocked}</p>
+            )}
+            {canEdit && !base.published && base.members.length > 1 && (
+              <details className="text-sm">
+                <summary className="cursor-pointer text-muted-foreground">
+                  Đổi người đại diện
+                </summary>
+                <select
+                  aria-label="Chọn người đại diện"
+                  value={profile.leaderGuestId ?? ""}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const leader = base.members.find((m) => m.key === e.target.value);
+                    if (!leader) return;
+                    setProfile((p) => ({
+                      ...p,
+                      leaderGuestId: leader.key,
+                      leaderFullName: leader.fullName,
+                      recipientName: hasSeparateInvitationName ? p.recipientName : leader.fullName,
+                    }));
+                  }}
+                  className={`${fieldClass} mt-2 w-full`}
                 >
-                  {guest.members.map((m) => (
+                  {base.members.map((m) => (
                     <option key={m.key} value={m.key}>
                       {m.fullName}
                     </option>
                   ))}
                 </select>
-              )}
-            </label>
+              </details>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1 text-sm">
                 Phía khách mời
@@ -416,9 +477,7 @@ export function PartyManagementDrawer({
           </form>
           <section className="space-y-3 border-t pt-5">
             <h3 className="font-semibold">Thành viên ({guest.members.length})</h3>
-            <p className="text-xs text-muted-foreground">
-              Danh sách người dùng chung giữa các tiệc. Thêm tên chưa cấp thêm suất.
-            </p>
+            <p className="text-xs text-muted-foreground">Danh sách chung của đám cưới.</p>
             {guest.members.map((member) => (
               <div
                 key={member.key}
@@ -434,13 +493,11 @@ export function PartyManagementDrawer({
                   type="button"
                   hidden={!canEdit}
                   disabled={busy}
-                  className="text-xs text-muted-foreground underline"
+                  aria-label={`Xóa ${member.fullName}`}
+                  title={`Xóa ${member.fullName} khỏi nhóm`}
+                  className="inline-flex items-center justify-center rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-red-50 hover:text-red-600"
                   onClick={() => {
                     if (!editable()) return;
-                    if (guest.published) {
-                      explain("Không thể xóa thành viên", identityLockReason);
-                      return;
-                    }
                     if (member.key === guest.leaderGuestId || member.role === "PRIMARY") {
                       explain(
                         "Không thể xóa người đại diện",
@@ -448,21 +505,34 @@ export function PartyManagementDrawer({
                       );
                       return;
                     }
-                    if (
-                      Object.values(member.statusByReception).some(
-                        (status) => status !== "NOT_SELECTED",
-                      )
-                    ) {
+                    const assignedReceptionIds = Object.keys(member.statusByReception).filter(
+                      (id) => member.statusByReception[id] !== "NOT_SELECTED",
+                    );
+                    const closedReception = guest.receptions.find(
+                      (r) => r.phase === "CLOSED" && assignedReceptionIds.includes(r.receptionId),
+                    );
+                    if (closedReception) {
+                      const reception = receptions.find(
+                        (r) => r.id === closedReception.receptionId,
+                      );
+                      const label = reception ? receptionLabels[reception.type] : "một tiệc";
+                      explain(
+                        "Không thể xóa thành viên",
+                        `${member.fullName} vẫn có suất ở ${label} đã kết thúc hoặc đang được xóa. Phân bổ của tiệc này được giữ lại.`,
+                      );
+                      return;
+                    }
+                    if (assignedReceptionIds.length > 0) {
                       explain(
                         "Thành viên vẫn đang được chọn vào tiệc",
-                        "Hãy chọn Không chọn cho thành viên này tại từng tiệc trước khi xóa khỏi nhóm.",
+                        "Hãy gỡ thành viên này khỏi tất cả các tiệc trước khi xóa khỏi nhóm.",
                       );
                       return;
                     }
                     setDialog({
                       title: `Xóa ${member.fullName} khỏi nhóm?`,
                       description:
-                        "Chỉ có thể xóa trước khi mở RSVP, khi người này không còn được gắn suất ở bất kỳ tiệc nào. Lịch sử vẫn được giữ.",
+                        "Thành viên này sẽ được lưu trữ khỏi danh sách nhóm. Lịch sử RSVP và dữ liệu các tiệc vẫn được giữ.",
                       actionLabel: "Xóa khỏi nhóm",
                       action: () => {
                         void run(async () => {
@@ -479,7 +549,7 @@ export function PartyManagementDrawer({
                     });
                   }}
                 >
-                  {guest.published ? "🔒 Xóa" : "Xóa"}
+                  <Trash2 className="size-4" aria-hidden="true" />
                 </button>
               </div>
             ))}
@@ -597,153 +667,294 @@ export function PartyManagementDrawer({
               Lưu phân bổ suất
             </Button>
           </section>
-          <section className="space-y-3 border-t pt-5">
-            <h3 className="font-semibold">Thành viên theo tiệc</h3>
-            <label className="grid gap-1 text-sm">
-              Đang quản lý tiệc
-              <select
-                value={selectedReception}
-                onChange={(e) => setSelectedReception(e.target.value)}
-                className={fieldClass}
-              >
-                {receptions.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {receptionLabels[r.type]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {info && (
-              <div className={`rounded-xl border p-4 ${phaseTone(info.phase)}`}>
-                <p className="flex items-center gap-2 text-sm font-semibold">
-                  {info.phase === "OPEN" ? (
-                    <UnlockKeyhole className="size-4" />
-                  ) : (
-                    <LockKeyhole className="size-4" />
+          <section className="divide-y border-t pt-2">
+            {receptions.map((r) => {
+              const isOpen = selectedReception === r.id;
+              const recInfo = guest.receptions.find((item) => item.receptionId === r.id);
+              const recAtLimit =
+                recInfo !== undefined &&
+                recInfo.expectedPeople >= PARTY_RECEPTION_PLACES_LIMIT &&
+                recInfo.unregisteredSlots === 0;
+              const recInvited = guest.members.filter((m) => {
+                const st = m.statusByReception[r.id];
+                return st !== undefined && st !== "NOT_SELECTED";
+              });
+              const recUninvited = guest.members.filter((m) => {
+                const st = m.statusByReception[r.id];
+                return st === undefined || st === "NOT_SELECTED";
+              });
+              const recAddKey = recUninvited.some((m) => m.key === addMemberKey)
+                ? addMemberKey
+                : (recUninvited[0]?.key ?? "");
+
+              return (
+                <div key={r.id} className="py-1">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setSelectedReception(isOpen ? "" : r.id)}
+                    className="flex w-full items-center justify-between gap-3 py-3 text-left font-semibold text-foreground transition-colors hover:text-primary"
+                  >
+                    <span>{receptionLabels[r.type]}</span>
+                    {isOpen ? (
+                      <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
+                    ) : (
+                      <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                    )}
+                  </button>
+
+                  {isOpen && (
+                    <div className="space-y-3 pb-4">
+                      {recInfo && (
+                        <div className={`rounded-xl border p-4 ${phaseTone(recInfo.phase)}`}>
+                          <p className="flex items-center gap-2 text-sm font-semibold">
+                            {recInfo.phase === "OPEN" ? (
+                              <UnlockKeyhole className="size-4" />
+                            ) : (
+                              <LockKeyhole className="size-4" />
+                            )}
+                            {receptionLabels[r.type]} · {phaseLabels[recInfo.phase]}
+                          </p>
+                          <p className="mt-2 text-xs leading-relaxed">
+                            {recInfo.phase === "OPEN"
+                              ? "Khách đang tự cập nhật phản hồi. Khóa riêng nhóm tại tiệc này trước khi chỉnh thay khách. Các tiệc khác không bị ảnh hưởng."
+                              : recInfo.phase === "LOCKED" || recInfo.phase === "EXPIRED"
+                                ? "Bạn có thể chỉnh phản hồi và phân bổ người tại tiệc này. Danh tính chung của nhóm vẫn được bảo vệ."
+                                : recInfo.phase === "NOT_OPEN"
+                                  ? "Tiệc chưa mở nhận RSVP. Bạn có thể chọn người được mời trước khi mở RSVP."
+                                  : recInfo.phase === "NOT_INVITED"
+                                    ? "Nhóm chưa được mời. Cấp suất ở phần trên để bắt đầu."
+                                    : "Tiệc đã kết thúc; chỉ xem thông tin."}
+                          </p>
+                          {recInfo.rsvpDeadline && (
+                            <p className="mt-2 text-xs">
+                              Hạn RSVP: {new Date(recInfo.rsvpDeadline).toLocaleString("vi-VN")}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                      {canEditReception &&
+                        recInfo?.receptionInvitationId &&
+                        recInfo.phase !== "CLOSED" && (
+                          <details className="rounded-xl border p-3">
+                            <summary className="cursor-pointer text-sm">
+                              Tùy chọn riêng cho nhóm
+                            </summary>
+                            <p className="my-2 text-xs text-muted-foreground">
+                              Chỉ áp dụng cho nhóm này. Gỡ khóa riêng không vượt lịch mở, khóa toàn
+                              tiệc hoặc deadline.
+                            </p>
+                            <Button
+                              variant="outline"
+                              disabled={busy}
+                              onClick={() => lock(!recInfo.lockedSeparately)}
+                            >
+                              {recInfo.lockedSeparately
+                                ? "Gỡ khóa riêng nhóm tại tiệc này"
+                                : "Khóa riêng nhóm tại tiệc này"}
+                            </Button>
+                          </details>
+                        )}
+                      {recAtLimit && (
+                        <p className="text-xs text-muted-foreground">
+                          {PARTY_RECEPTION_PLACES_MESSAGE} Hãy bỏ chọn một người để dùng lại suất
+                          hiện có.
+                        </p>
+                      )}
+                      {recInvited.length === 0 && recInfo && recInfo.phase !== "NOT_INVITED" && (
+                        <p className="py-2 text-xs text-muted-foreground">
+                          Chưa có thành viên nào được phân bổ vào tiệc này.
+                        </p>
+                      )}
+                      {recInvited.map((member) => (
+                        <div
+                          key={member.key}
+                          className="grid grid-cols-[1fr_minmax(9rem,auto)] items-center gap-3 border-b py-2.5 last:border-b-0"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#fdf4f6] text-[#a62b4c]/70">
+                              <User className="size-4" aria-hidden="true" />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-medium text-foreground">
+                                {member.fullName}
+                              </p>
+                              {canEditReception && recInfo?.phase !== "CLOSED" && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  aria-label={`Gỡ ${member.fullName} khỏi ${receptionLabels[r.type]}`}
+                                  className="mt-0.5 inline-flex items-center gap-1 text-xs text-[#a62b4c]/80 underline underline-offset-2 transition-colors hover:text-[#a62b4c]"
+                                  onClick={() => {
+                                    const reason = memberEditReason(recInfo?.phase ?? "NOT_INVITED");
+                                    if (reason) {
+                                      blockedMember(reason);
+                                      return;
+                                    }
+                                    void run(() =>
+                                      toggleMemberReception(
+                                        api,
+                                        weddingId,
+                                        guest.id,
+                                        member.key,
+                                        r.id,
+                                        false,
+                                        undefined,
+                                        base.receptions.find((item) => item.receptionId === r.id)
+                                          ?.version,
+                                      ),
+                                    );
+                                  }}
+                                >
+                                  <Trash2 className="size-3" aria-hidden="true" />
+                                  <span>Rời tiệc</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <select
+                            aria-label={`Phản hồi ${member.fullName} tại ${receptionLabels[r.type]}`}
+                            value={member.statusByReception[r.id] ?? "PENDING"}
+                            disabled={busy || !canEditReception}
+                            className={`${fieldClass} w-auto min-w-[9rem]`}
+                            onChange={(e) => {
+                              if (!canEditReception) return;
+                              const reason = memberEditReason(recInfo?.phase ?? "NOT_INVITED");
+                              if (reason) {
+                                blockedMember(reason);
+                                return;
+                              }
+                              const status = e.target.value;
+                              if (recInfo?.phase === "NOT_OPEN" && status !== "PENDING") {
+                                explain(
+                                  "Chưa mở RSVP",
+                                  "Trước khi mở RSVP, bạn chỉ phân bổ người vào suất. Phản hồi sẽ được ghi nhận khi tiệc mở nhận RSVP.",
+                                );
+                                return;
+                              }
+                              void run(() =>
+                                toggleMemberReception(
+                                  api,
+                                  weddingId,
+                                  guest.id,
+                                  member.key,
+                                  r.id,
+                                  true,
+                                  status as "ATTENDING" | "MAYBE" | "DECLINED" | "PENDING",
+                                  base.receptions.find((item) => item.receptionId === r.id)
+                                    ?.version,
+                                ),
+                              );
+                            }}
+                          >
+                            {Object.entries(attendanceLabels)
+                              .filter(([id]) => id !== "NOT_SELECTED")
+                              .map(([id, label]) => (
+                                <option
+                                  key={id}
+                                  value={id}
+                                  disabled={recAtLimit && !member.statusByReception[r.id]}
+                                >
+                                  {label}
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                      ))}
+                      {canEditReception &&
+                        recInfo &&
+                        recInfo.phase !== "NOT_INVITED" &&
+                        recInfo.phase !== "CLOSED" &&
+                        recUninvited.length > 0 && (
+                          <div className="pt-1">
+                            {addingToReceptionId === r.id ? (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <select
+                                  aria-label="Chọn thành viên trong nhóm để thêm vào tiệc"
+                                  value={recAddKey}
+                                  disabled={busy}
+                                  onChange={(e) => setAddMemberKey(e.target.value)}
+                                  className={`${fieldClass} flex-1 min-w-40`}
+                                >
+                                  {recUninvited.map((m) => (
+                                    <option key={m.key} value={m.key}>
+                                      {m.fullName}
+                                    </option>
+                                  ))}
+                                </select>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  disabled={busy || !recAddKey || recAtLimit}
+                                  onClick={() => {
+                                    const reason = memberEditReason(recInfo.phase);
+                                    if (reason) {
+                                      blockedMember(reason);
+                                      return;
+                                    }
+                                    setAddingToReceptionId(null);
+                                    void run(() =>
+                                      toggleMemberReception(
+                                        api,
+                                        weddingId,
+                                        guest.id,
+                                        recAddKey,
+                                        r.id,
+                                        true,
+                                        "PENDING",
+                                        base.receptions.find((item) => item.receptionId === r.id)
+                                          ?.version,
+                                      ),
+                                    );
+                                  }}
+                                >
+                                  Thêm
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={busy}
+                                  onClick={() => setAddingToReceptionId(null)}
+                                >
+                                  Hủy
+                                </Button>
+                              </div>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={busy || recAtLimit}
+                                onClick={() => setAddingToReceptionId(r.id)}
+                              >
+                                <Plus className="mr-1 size-4" />
+                                Thêm người vào tiệc
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      <div className="flex flex-wrap gap-2">
+                        {canViewRsvp && recInfo?.receptionInvitationId && (
+                          <Button variant="outline" asChild>
+                            <Link href={`/weddings/${weddingId}/receptions/${r.id}/rsvp`}>
+                              Xem RSVP và duyệt yêu cầu thêm suất
+                            </Link>
+                          </Button>
+                        )}
+                        {canViewSeating && recInfo?.receptionInvitationId && (
+                          <Button variant="outline" asChild>
+                            <Link href={`/weddings/${weddingId}/receptions/${r.id}/seating`}>
+                              Mở xếp bàn tiệc này
+                            </Link>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
                   )}
-                  {rec ? receptionLabels[rec.type] : "Tiệc"} · {phaseLabels[info.phase]}
-                </p>
-                <p className="mt-2 text-xs leading-relaxed">
-                  {info.phase === "OPEN"
-                    ? "Khách đang tự cập nhật phản hồi. Khóa riêng nhóm tại tiệc này trước khi chỉnh thay khách. Các tiệc khác không bị ảnh hưởng."
-                    : info.phase === "LOCKED" || info.phase === "EXPIRED"
-                      ? "Bạn có thể chỉnh phản hồi và phân bổ người tại tiệc này. Danh tính chung của nhóm vẫn được bảo vệ."
-                      : info.phase === "NOT_OPEN"
-                        ? "Tiệc chưa mở nhận RSVP. Bạn có thể chọn người được mời trước khi mở RSVP."
-                        : info.phase === "NOT_INVITED"
-                          ? "Nhóm chưa được mời. Cấp suất ở phần trên để bắt đầu."
-                          : "Tiệc đã kết thúc; chỉ xem thông tin."}
-                </p>
-                {info.rsvpDeadline && (
-                  <p className="mt-2 text-xs">
-                    Hạn RSVP: {new Date(info.rsvpDeadline).toLocaleString("vi-VN")}
-                  </p>
-                )}
-              </div>
-            )}
-            {canEditReception && info?.receptionInvitationId && info.phase !== "CLOSED" && (
-              <details className="rounded-xl border p-3">
-                <summary className="cursor-pointer text-sm">Tùy chọn riêng cho nhóm</summary>
-                <p className="my-2 text-xs text-muted-foreground">
-                  Chỉ áp dụng cho nhóm này. Gỡ khóa riêng không vượt lịch mở, khóa toàn tiệc hoặc
-                  deadline.
-                </p>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => lock(!info.lockedSeparately)}
-                >
-                  {info.lockedSeparately
-                    ? "Gỡ khóa riêng nhóm tại tiệc này"
-                    : "Khóa riêng nhóm tại tiệc này"}
-                </Button>
-              </details>
-            )}
-            {atMemberAllocationLimit && (
-              <p className="text-xs text-muted-foreground">
-                {PARTY_RECEPTION_PLACES_MESSAGE} Hãy bỏ chọn một người để dùng lại suất hiện có.
-              </p>
-            )}
-            {guest.members.map((member) => (
-              <div
-                key={member.key}
-                className="grid grid-cols-[1fr_minmax(9rem,auto)] items-center gap-3 border-b py-2"
-              >
-                <span className="text-sm">{member.fullName}</span>
-                <select
-                  aria-label={`Phản hồi ${member.fullName} tại ${rec ? receptionLabels[rec.type] : "tiệc"}`}
-                  value={member.statusByReception[selectedReception] ?? "NOT_SELECTED"}
-                  disabled={busy || !canEditReception}
-                  className={fieldClass}
-                  onChange={(e) => {
-                    if (!canEditReception) return;
-                    const reason = memberEditReason(info?.phase ?? "NOT_INVITED");
-                    if (reason) {
-                      blockedMember(reason);
-                      return;
-                    }
-                    const status = e.target.value;
-                    if (
-                      info?.phase === "NOT_OPEN" &&
-                      status !== "NOT_SELECTED" &&
-                      status !== "PENDING"
-                    ) {
-                      explain(
-                        "Chưa mở RSVP",
-                        "Trước khi mở RSVP, bạn chỉ phân bổ người vào suất. Phản hồi sẽ được ghi nhận khi tiệc mở nhận RSVP.",
-                      );
-                      return;
-                    }
-                    void run(() =>
-                      toggleMemberReception(
-                        api,
-                        weddingId,
-                        guest.id,
-                        member.key,
-                        selectedReception,
-                        status !== "NOT_SELECTED",
-                        status === "NOT_SELECTED"
-                          ? undefined
-                          : (status as "ATTENDING" | "MAYBE" | "DECLINED" | "PENDING"),
-                        base.receptions.find((r) => r.receptionId === selectedReception)?.version,
-                      ),
-                    );
-                  }}
-                >
-                  {Object.entries(attendanceLabels).map(([id, label]) => (
-                    <option
-                      key={id}
-                      value={id}
-                      disabled={
-                        id !== "NOT_SELECTED" &&
-                        atMemberAllocationLimit &&
-                        !member.statusByReception[selectedReception]
-                      }
-                    >
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ))}
-            <p className="text-xs text-muted-foreground">
-              Không chọn chỉ gỡ người khỏi suất; số suất và chỗ bàn vẫn giữ nguyên. Không đi là phản
-              hồi từ chối và vẫn giữ liên kết với suất.
-            </p>
-            {canViewRsvp && info?.receptionInvitationId && (
-              <Button variant="outline" asChild>
-                <Link href={`/weddings/${weddingId}/receptions/${selectedReception}/rsvp`}>
-                  Xem RSVP và duyệt yêu cầu thêm suất
-                </Link>
-              </Button>
-            )}
-            {canViewSeating && info?.receptionInvitationId && (
-              <Button variant="outline" asChild>
-                <Link href={`/weddings/${weddingId}/receptions/${selectedReception}/seating`}>
-                  Mở xếp bàn tiệc này
-                </Link>
-              </Button>
-            )}
+                </div>
+              );
+            })}
           </section>
         </div>
         <footer className="flex flex-wrap justify-end gap-2 border-t p-4">

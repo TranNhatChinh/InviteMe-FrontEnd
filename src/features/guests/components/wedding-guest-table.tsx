@@ -310,7 +310,11 @@ export function WeddingGuestTable({
                               key={rec.id}
                               className={`p-3 text-center text-xs ${status === "ATTENDING" ? "text-emerald-700" : status === "DECLINED" ? "text-red-600" : status === "MAYBE" ? "text-amber-700" : "text-muted-foreground"}`}
                             >
-                              {invited ? attendanceLabels[status ?? "NOT_SELECTED"] : "—"}
+                              {invited
+                                ? status && status !== "NOT_SELECTED"
+                                  ? attendanceLabels[status]
+                                  : "Không mời"
+                                : "—"}
                             </td>
                           );
                         })}

@@ -37,6 +37,7 @@ import { ApiError } from "@/core/api/api-error";
 // eslint-disable-next-line architecture/boundaries -- Seating publication follows the shared Wedding plan entitlement.
 import { planEntitlementState, useWeddingPlan } from "@/features/plans";
 import { REALTIME_EVENTS } from "@/core/realtime/realtime-events";
+import { staleForResync } from "@/core/realtime/resync";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
 import { trapDialogFocus } from "@/shared/lib/dialog-focus";
@@ -80,6 +81,7 @@ import {
 import { Modal } from "@/shared/ui/modal";
 import { AddSeatingTableDialog, type TableSlot } from "./add-seating-table-dialog";
 import { SeatingLegend } from "./seating-legend";
+import { SeatingReserveDialog } from "./seating-reserve-dialog";
 import { SeatingQueue } from "./seating-queue";
 import { SeatingTableDrawer } from "./seating-table-drawer";
 import { SeatingDragPreview } from "./seating-drag-preview";
@@ -411,9 +413,13 @@ export function PlanningSeating({
       )
         invalidatePublication();
     });
-    const stopResync = realtime.onResync(() => {
-      invalidate();
-      invalidatePublication();
+    const stopResync = realtime.onResync((since) => {
+      const predicate = staleForResync(since);
+      void cache.invalidateQueries({ queryKey: seatingKey(weddingId, receptionId), predicate });
+      void cache.invalidateQueries({
+        queryKey: seatingPublicationKey(weddingId, receptionId),
+        predicate,
+      });
       setFailure(false);
       setMessage((current) => (current === t("seating.connectionLost") ? "" : current));
     });
@@ -510,32 +516,32 @@ export function PlanningSeating({
       const latest =
         input.action === "MOVE_PLACES"
           ? await collaboration.run(input.placeIds, (token) =>
-              moveSeatingWithRetry(
-                api,
-                weddingId,
-                source,
-                input,
-                token,
-                () =>
-                  receptionId
-                    ? realtime.invokeSeating(
-                        "RenewReceptionSeatingDrag",
-                        weddingId,
-                        receptionId,
-                        token,
-                      )
-                    : realtime.invokeSeating("RenewSeatingDrag", weddingId, token),
-                receptionId,
-              ),
-            )
-          : await changeSeatingPlan(
+            moveSeatingWithRetry(
               api,
               weddingId,
-              expectedVersion ?? source.version,
+              source,
               input,
-              undefined,
+              token,
+              () =>
+                receptionId
+                  ? realtime.invokeSeating(
+                    "RenewReceptionSeatingDrag",
+                    weddingId,
+                    receptionId,
+                    token,
+                  )
+                  : realtime.invokeSeating("RenewSeatingDrag", weddingId, token),
               receptionId,
-            );
+            ),
+          )
+          : await changeSeatingPlan(
+            api,
+            weddingId,
+            expectedVersion ?? source.version,
+            input,
+            undefined,
+            receptionId,
+          );
       onChanged?.(latest);
       cache.setQueryData<SeatingPlan>(key, (current) =>
         current && current.version > latest.version ? current : latest,
@@ -694,6 +700,15 @@ export function PlanningSeating({
       next,
     );
   }
+  const remoteLeases = useMemo(
+    () =>
+      generationDraft
+        ? []
+        : collaboration.leases.filter(
+          (lease) => lease.connectionId !== collaboration.connectionId,
+        ),
+    [generationDraft, collaboration.leases, collaboration.connectionId],
+  );
   if (planQuery.isPending) return <p role="status">{t("seating.loadingPlan")}</p>;
   if (planQuery.isError || !plan)
     return (
@@ -716,9 +731,9 @@ export function PlanningSeating({
       (place.isDeclined ||
         ["DECLINED", "MAYBE", "WAITLISTED"].includes(place.person?.attendanceStatus ?? "")),
   );
-  function locateInsightTable(id: string) {
+  function locateInsightTable(id: string, openDrawer = true) {
     selectView("floor");
-    setTableId(id);
+    if (openDrawer) setTableId(id);
     setPlaceId(null);
     setSeat(null);
     requestAnimationFrame(() =>
@@ -727,9 +742,11 @@ export function PlanningSeating({
         ?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }),
     );
   }
+  const placesById = new Map(plan.places.map((place) => [place.id, place]));
+  const attentionPlaceIds = new Set(seatsNeedingAttention.map((item) => item.id));
   const dragFeedback = seatingDropFeedback(plan, dragIds, dragTarget);
   const placeName = (id: string) => {
-    const p = plan.places.find((x) => x.id === id),
+    const p = placesById.get(id),
       g = p ? guests.get(p.guestId) : undefined;
     return (
       p?.person?.fullName ??
@@ -740,15 +757,7 @@ export function PlanningSeating({
     );
   };
   return (
-    <SeatingDragPresenceContext.Provider
-      value={
-        generationDraft
-          ? []
-          : collaboration.leases.filter(
-              (lease) => lease.connectionId !== collaboration.connectionId,
-            )
-      }
-    >
+    <SeatingDragPresenceContext.Provider value={remoteLeases}>
       <Modal
         open={!!pendingDelete}
         onClose={() => {
@@ -839,11 +848,11 @@ export function PlanningSeating({
           (args.pointerCoordinates
             ? pointerWithin(args)
             : closestCenter({
-                ...args,
-                droppableContainers: args.droppableContainers.filter(
-                  (c) => String(c.id).startsWith("table:") || c.id === "unassigned",
-                ),
-              })
+              ...args,
+              droppableContainers: args.droppableContainers.filter(
+                (c) => String(c.id).startsWith("table:") || c.id === "unassigned",
+              ),
+            })
           ).sort(
             (a, b) =>
               Number(String(b.id).startsWith("seat:")) - Number(String(a.id).startsWith("seat:")),
@@ -866,7 +875,11 @@ export function PlanningSeating({
         }}
         onDragOver={({ over }) => {
           const target = (over?.data.current as DropPosition | undefined) ?? null;
-          setDragTarget(target);
+          setDragTarget((current) =>
+            current?.tableId === target?.tableId && current?.seatNumber === target?.seatNumber
+              ? current
+              : target,
+          );
           if (!generationDraft) collaboration.hover(target);
         }}
         onDragCancel={() => {
@@ -889,7 +902,7 @@ export function PlanningSeating({
           data-reception-saving={saving || publishing || dragIds.length > 0}
           className="fixed inset-0 z-30 flex h-dvh flex-col overflow-auto bg-background lg:overflow-hidden [&>*]:shrink-0"
         >
-          <header className="relative isolate flex min-h-20 flex-wrap items-center gap-x-5 gap-y-3 overflow-hidden border-b border-primary/15 bg-gradient-to-r from-card via-background to-primary/5 px-4 py-3 sm:px-7">
+          <header className="relative isolate flex min-h-16 flex-wrap items-center gap-x-5 gap-y-2 overflow-hidden border-b border-primary/15 bg-gradient-to-r from-card via-background to-primary/5 px-4 py-2 sm:px-7">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-72 bg-[url('/images/hero/botanical-flower.webp')] bg-contain bg-right bg-no-repeat opacity-20"
@@ -915,11 +928,11 @@ export function PlanningSeating({
               </Link>
             </Button>
             <div className="min-w-0 border-l border-primary/15 pl-5">
-              <h1 className="font-display text-xl font-semibold leading-tight sm:text-3xl">
+              <h1 className="font-display text-xl font-semibold leading-tight sm:text-2xl">
                 {t("seating.headerTitle")}
               </h1>
               {receptionType && (
-                <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
                   <UsersRound className="size-3.5" aria-hidden="true" />
                   {t(`seating.reception.${receptionType}`)}
                 </span>
@@ -978,84 +991,120 @@ export function PlanningSeating({
               </fieldset>
             )}
           </header>
-          <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3 text-sm">
-            {publication.isPending ? (
-              <span role="status">{tGuests("seatingPublicationLoading")}</span>
-            ) : publication.isError ? (
+          {(() => {
+            const publicationControls = (
               <>
-                <span role="status">{tGuests("seatingPublicationError")}</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void publication.refetch()}
-                >
-                  {tGuests("retry")}
-                </Button>
+                {publication.isPending ? (
+                  <span role="status" className="text-muted-foreground">
+                    {tGuests("seatingPublicationLoading")}
+                  </span>
+                ) : publication.isError ? (
+                  <>
+                    <span role="status" className="text-muted-foreground">
+                      {tGuests("seatingPublicationError")}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void publication.refetch()}
+                    >
+                      {tGuests("retry")}
+                    </Button>
+                  </>
+                ) : (
+                  <span className="text-muted-foreground">
+                    {t(
+                      publication.data.published
+                        ? "seating.visibleToGuests"
+                        : "seating.notPublished",
+                    )}
+                  </span>
+                )}
+                {editable && canPublishSeating && publication.data && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={
+                      publishing ||
+                      !!generationDraft ||
+                      (!publication.data.published &&
+                        (weddingPlan.isPending || weddingPlan.isError || publicationLocked))
+                    }
+                    onClick={() => void togglePublication()}
+                  >
+                    {publishing
+                      ? t("seating.updating")
+                      : publication.data.published
+                        ? t("seating.unpublish")
+                        : t("seating.publish")}
+                  </Button>
+                )}
+                {editable &&
+                  canPublishSeating &&
+                  !publication.data?.published &&
+                  publicationLocked && (
+                    <span className="text-muted-foreground">
+                      {t("seating.publicationPlanRequired")}{" "}
+                      <Link
+                        className="font-medium text-primary underline"
+                        href={`/weddings/${encodeURIComponent(weddingId)}/plan`}
+                      >
+                        {t("seating.viewPlans")}
+                      </Link>
+                    </span>
+                  )}
+                {editable &&
+                  canPublishSeating &&
+                  !publication.data?.published &&
+                  weddingPlan.isError && (
+                    <button
+                      type="button"
+                      className="text-primary underline"
+                      onClick={() => void weddingPlan.refetch()}
+                    >
+                      {t("seating.retryPublicationPlan")}
+                    </button>
+                  )}
+                {editable && !canPublishSeating && (
+                  <span className="text-muted-foreground">{t("seating.publishPermission")}</span>
+                )}
+                {can("SEATING_VIEW") && !can("SEATING_EDIT") && (
+                  <span role="status" className="text-amber-900">
+                    {t("seating.readOnly")}
+                  </span>
+                )}
+                {publicationError && (
+                  <span role="alert" className="text-red-800">
+                    {publicationError}
+                  </span>
+                )}
               </>
-            ) : (
-              <span>
-                {t(publication.data.published ? "seating.visibleToGuests" : "seating.notPublished")}
-              </span>
-            )}
-            {editable && canPublishSeating && publication.data && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={
-                  publishing ||
-                  !!generationDraft ||
-                  (!publication.data.published &&
-                    (weddingPlan.isPending || weddingPlan.isError || publicationLocked))
-                }
-                onClick={() => void togglePublication()}
-              >
-                {publishing
-                  ? t("seating.updating")
-                  : publication.data.published
-                    ? t("seating.unpublish")
-                    : t("seating.publish")}
-              </Button>
-            )}
-            {editable && canPublishSeating && !publication.data?.published && publicationLocked && (
-              <span className="text-sm text-muted-foreground">
-                {t("seating.publicationPlanRequired")}{" "}
-                <Link
-                  className="font-medium text-primary underline"
-                  href={`/weddings/${encodeURIComponent(weddingId)}/plan`}
-                >
-                  {t("seating.viewPlans")}
-                </Link>
-              </span>
-            )}
-            {editable &&
-              canPublishSeating &&
-              !publication.data?.published &&
-              weddingPlan.isError && (
-                <button
-                  type="button"
-                  className="text-sm text-primary underline"
-                  onClick={() => void weddingPlan.refetch()}
-                >
-                  {t("seating.retryPublicationPlan")}
-                </button>
-              )}
-            {editable && !canPublishSeating && (
-              <span className="text-xs text-muted-foreground">
-                {t("seating.publishPermission")}
-              </span>
-            )}
-            {can("SEATING_VIEW") && !can("SEATING_EDIT") && (
-              <span role="status" className="basis-full text-amber-900">
-                {t("seating.readOnly")}
-              </span>
-            )}
-            {publicationError && (
-              <span role="alert" className="text-red-800">
-                {publicationError}
-              </span>
-            )}
-          </div>
+            );
+
+            if (isWeddingWide("SEATING_VIEW") && isWeddingWide("RSVP_VIEW") && planQuery.data) {
+              return (
+                <SeatingReserveDialog
+                  weddingId={weddingId}
+                  receptionId={receptionId}
+                  receptionLabel={
+                    receptionType ? t(`seating.reception.${receptionType}`) : t("seating.headerTitle")
+                  }
+                  plan={planQuery.data}
+                  hasDraft={Boolean(generationDraft)}
+                  canManageReserve={isWeddingWide("SEATING_EDIT")}
+                  onLocateReserve={(id) => locateInsightTable(id, false)}
+                  publicationControls={publicationControls}
+                />
+              );
+            }
+
+            return (
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-2.5 text-xs">
+                {publicationControls}
+              </div>
+            );
+          })()}
           {status !== "connected" && (
             <p role="status" className="text-sm text-amber-800">
               {t("seating.reconnecting")}
@@ -1482,18 +1531,18 @@ export function PlanningSeating({
                     generationDraft
                       ? undefined
                       : async (layout: CanvasLayout, version: number) => {
-                          const saved = await change(
-                            { action: "UPDATE_CANVAS_LAYOUT", canvasLayout: layout },
-                            undefined,
-                            version,
-                          );
-                          if (saved) {
-                            setObjects(null);
-                            setTablePositions({});
-                            setTableShapes({});
-                          }
-                          return saved;
+                        const saved = await change(
+                          { action: "UPDATE_CANVAS_LAYOUT", canvasLayout: layout },
+                          undefined,
+                          version,
+                        );
+                        if (saved) {
+                          setObjects(null);
+                          setTablePositions({});
+                          setTableShapes({});
                         }
+                        return saved;
+                      }
                   }
                   onRemoveObject={(id) =>
                     setObjects(roomObjects.filter((object) => object.id !== id))
@@ -1609,7 +1658,7 @@ export function PlanningSeating({
                             const n = i + 1;
                             const seatPoint = tableSeatPoint(shape, i, table.capacity);
                             const a = members.find((x) => x.seatNumber === n),
-                              p = plan.places.find((x) => x.id === a?.placeId);
+                              p = a ? placesById.get(a.placeId) : undefined;
                             return (
                               <DropTarget
                                 key={n}
@@ -1623,8 +1672,8 @@ export function PlanningSeating({
                                 className={`absolute h-10 w-9 rounded-lg ${ghostSeats.includes(n) ? "border-2 border-dashed border-primary bg-primary/10" : ""} ${dragTarget?.tableId === table.id && dragFeedback?.valid && dragFeedback.seats.includes(n) ? "bg-primary/20 ring-2 ring-primary" : ""}`}
                                 label={
                                   dragTarget?.tableId === table.id &&
-                                  dragFeedback?.valid &&
-                                  dragFeedback.seats.includes(n)
+                                    dragFeedback?.valid &&
+                                    dragFeedback.seats.includes(n)
                                     ? t("seating.seatDestination", { table: table.name, seat: n })
                                     : undefined
                                 }
@@ -1656,7 +1705,7 @@ export function PlanningSeating({
                                     setSeat(n);
                                     setPlaceId(p?.id ?? null);
                                   }}
-                                  className={`relative size-full rounded focus-visible:outline-2 focus-visible:outline-primary ${p && seatsNeedingAttention.some((item) => item.id === p.id) ? "ring-2 ring-amber-500" : ""}`}
+                                  className={`relative size-full rounded focus-visible:outline-2 focus-visible:outline-primary ${p && attentionPlaceIds.has(p.id) ? "ring-2 ring-amber-500" : ""}`}
                                 >
                                   <SeatingSeatBadge
                                     name={p ? placeName(p.id) : undefined}

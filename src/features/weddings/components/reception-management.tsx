@@ -677,14 +677,16 @@ function ReceptionError({
   );
 }
 
-function FinalizeReceptionModal({
+export function FinalizeReceptionModal({
   weddingId,
   reception,
   onClose,
+  onFinalized,
 }: {
   weddingId: string;
   reception: Reception;
   onClose: () => void;
+  onFinalized?: () => void;
 }) {
   const { api } = useRuntime();
   const client = useQueryClient();
@@ -703,6 +705,7 @@ function FinalizeReceptionModal({
         client.invalidateQueries({ queryKey: receptionKeys.detail(weddingId, reception.id) }),
       ]);
       onClose();
+      onFinalized?.();
     },
   });
 

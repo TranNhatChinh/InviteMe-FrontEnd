@@ -55,6 +55,14 @@ export const rsvpDashboardSchema = z.object({
   }),
   needsAction: z.object({ invitations: count, overLimit: count, changeRequests: count }),
   people: z.object({ expected: count, companions: count, maybe: count }),
+  seats: z.object({
+    invited: count,
+    attending: count,
+    maybe: count,
+    pending: count,
+    declined: count,
+    unassignedAttending: count,
+  }).nullish(),
   lockedGuests: count,
   notes: z.object({
     invitationsWithDietaryNote: count,

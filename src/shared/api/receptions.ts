@@ -28,6 +28,7 @@ export const receptionSchema = z.object({
   maxCapacity: z.number().int().positive().nullable(),
   defaultPartySlots: z.number().int().min(1).max(10).optional(),
   allowExtraSlotRequests: z.boolean().optional(),
+  receptionStartedAt: z.string().nullable().optional(),
   finalizedAt: z.string().nullable().optional(),
   finalizedBy: z.uuid().nullable().optional(),
   finalizedByName: z.string().nullable().optional(),
@@ -271,6 +272,7 @@ export const postReceptionSummarySchema = z.object({
     pendingExtraPlaces: z.number().int().nonnegative(),
   }),
   checkInAndArrival: z.object({
+    arrivalOnlyPeople: z.number().int().nonnegative().optional(),
     officialCheckInsTotal: z.number().int().nonnegative(),
     invitedPrimary: z.number().int().nonnegative(),
     invitedCompanion: z.number().int().nonnegative(),
@@ -288,6 +290,8 @@ export const postReceptionSummarySchema = z.object({
     notAdmittedPeople: z.number().int().nonnegative(),
   }),
   seatingAndCapacity: z.object({
+    reserveTables: z.number().int().nonnegative().optional(),
+    openReserveTables: z.number().int().nonnegative().optional(),
     configuredTables: z.number().int().nonnegative(),
     configuredSeats: z.number().int().nonnegative(),
     allocatedSeats: z.number().int().nonnegative(),
@@ -303,6 +307,9 @@ export const postReceptionSummarySchema = z.object({
         side: z.string().nullable(),
         group: z.string().nullable(),
         capacity: z.number().int().nonnegative(),
+        isReserve: z.boolean().optional(),
+        isOpen: z.boolean().optional(),
+        walkInSeats: z.number().int().nonnegative().optional(),
         allocated: z.number().int().nonnegative(),
         checkedIn: z.number().int().nonnegative(),
       }),
@@ -343,6 +350,12 @@ export function getFinalizationPreview(
   return api.request(`${base(weddingId)}/${encodeURIComponent(receptionId)}/finalization-preview`, {
     signal,
     schema: finalizationPreviewSchema.refine((r) => r.receptionId === receptionId),
+  });
+}
+
+export function startReception(api: ApiClient, weddingId: string, receptionId: string, expectedVersion: number, enableWalkIns: boolean) {
+  return api.request(`/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/start-reception`, {
+    method: "POST", body: { expectedVersion, enableWalkIns }, schema: receptionSchema,
   });
 }
 

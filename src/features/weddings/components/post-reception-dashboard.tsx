@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  ArrowRight,
   ArrowUpDown,
   AlertTriangle,
   Armchair,
@@ -19,8 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
-import { exportGiftsExcel } from "@/features/gifts/api/gifts.api";
-import { exportCheckInsExcel } from "@/features/guests/api/check-in-summary.api";
+import type { ApiClient } from "@/core/api/api-client";
 import {
   getPostReceptionSummary,
   receptionKeys,
@@ -28,6 +28,7 @@ import {
   type PostReceptionSummary,
 } from "@/shared/api/receptions";
 import { ErrorState } from "@/shared/feedback/error-state";
+import { groupKind, groupLabels } from "@/shared/lib/planning-groups";
 import { Button } from "@/shared/ui/button";
 import { receptionPath } from "./reception-selector";
 
@@ -77,9 +78,13 @@ function triggerDownload(blob: Blob, filename: string) {
 export function PostReceptionDashboard({
   weddingId,
   receptionId,
+  exportCheckInsExcel,
+  exportGiftsExcel,
 }: {
   weddingId: string;
   receptionId: string;
+  exportCheckInsExcel: (api: ApiClient, weddingId: string, receptionId: string) => Promise<Blob>;
+  exportGiftsExcel: (api: ApiClient, weddingId: string) => Promise<Blob>;
 }) {
   const { api } = useRuntime();
   const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
@@ -366,7 +371,10 @@ function OverviewTab({
     <div className="space-y-6">
       {/* Top KPI cards */}
       <div className="grid gap-4 md:grid-cols-3">
-        <div className="rounded-2xl border bg-card p-5">
+        <Link
+          href={`/weddings/${weddingId}/receptions/${receptionId}/guests`}
+          className="group block rounded-2xl border bg-card p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:bg-primary/[0.02] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
           <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <Users className="size-4 text-primary" />
@@ -375,13 +383,21 @@ function OverviewTab({
             <MetricTooltip text="Tổng số InvitationSlot đang hoạt động của tiệc (gồm suất có tên và chưa có tên)." />
           </div>
           <p className="mt-2 text-3xl font-bold">{overview.invitedPlaces}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {overview.invitedParties} nhóm khách · {overview.namedInvitedPlaces} có tên ·{" "}
-            {overview.unnamedInvitedPlaces} chưa có tên
-          </p>
-        </div>
+          <div className="mt-1 flex items-end justify-between gap-2 text-xs text-muted-foreground">
+            <span>
+              {overview.invitedParties} nhóm khách · {overview.namedInvitedPlaces} có tên ·{" "}
+              {overview.unnamedInvitedPlaces} chưa có tên
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
+              Chi tiết <ArrowRight className="size-3.5" />
+            </span>
+          </div>
+        </Link>
 
-        <div className="rounded-2xl border bg-card p-5">
+        <Link
+          href={`/weddings/${weddingId}/receptions/${receptionId}/rsvp`}
+          className="group block rounded-2xl border bg-card p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-500/40 hover:bg-emerald-500/[0.02] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
           <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <CheckCircle2 className="size-4 text-emerald-600" />
@@ -390,30 +406,41 @@ function OverviewTab({
             <MetricTooltip text="Tổng số người xác nhận tham dự (ConfirmedPartySize với trạng thái ATTENDING)." />
           </div>
           <p className="mt-2 text-3xl font-bold">{overview.rsvpConfirmedPlaces}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Chiếm {formatPercent(confirmedRatioOfInvited)} số suất đã mời
-          </p>
-        </div>
+          <div className="mt-1 flex items-end justify-between gap-2 text-xs text-muted-foreground">
+            <span>Chiếm {formatPercent(confirmedRatioOfInvited)} số suất đã mời</span>
+            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-emerald-700 opacity-0 transition-opacity group-hover:opacity-100">
+              Chi tiết <ArrowRight className="size-3.5" />
+            </span>
+          </div>
+        </Link>
 
-        <div className="rounded-2xl border bg-card p-5">
+        <Link
+          href={`/weddings/${weddingId}/receptions/${receptionId}/check-in`}
+          className="group block rounded-2xl border bg-card p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-500/40 hover:bg-sky-500/[0.02] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
           <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <QrCode className="size-4 text-sky-600" />
               Khách ghi nhận đã vào
             </span>
-            <MetricTooltip text="Check-in chính thức + khách ngoại lệ đã xác minh vào tiệc (loại trừ lượt ArrivalRecord đã chuyển thành chính thức để không đếm trùng)." />
+            <MetricTooltip text="Tổng check-in chính thức, khách vãng lai đã tiếp nhận và người vào theo ngoại lệ. Mỗi lượt chỉ tính một lần." />
           </div>
           <p className="mt-2 text-3xl font-bold">{overview.actualEnteredTotal}</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {overview.checkedInTotal} check-in + {overview.exceptionAdmittedPeople} ngoại lệ · Chênh lệch so
-            với RSVP:{" "}
-            <strong className={overview.varianceVsConfirmed >= 0 ? "text-emerald-700" : "text-amber-700"}>
-              {overview.varianceVsConfirmed >= 0
-                ? `+${overview.varianceVsConfirmed}`
-                : overview.varianceVsConfirmed}
-            </strong>
-          </p>
-        </div>
+          <div className="mt-1 flex items-end justify-between gap-2 text-xs text-muted-foreground">
+            <span>
+              {overview.checkedInTotal} check-in + {data.checkInAndArrival.arrivalOnlyPeople ?? 0} vãng lai + {overview.exceptionAdmittedPeople} ngoại lệ · Chênh lệch so
+              với RSVP:{" "}
+              <strong className={overview.varianceVsConfirmed >= 0 ? "text-emerald-700" : "text-amber-700"}>
+                {overview.varianceVsConfirmed >= 0
+                  ? `+${overview.varianceVsConfirmed}`
+                  : overview.varianceVsConfirmed}
+              </strong>
+            </span>
+            <span className="inline-flex shrink-0 items-center gap-1 font-medium text-sky-700 opacity-0 transition-opacity group-hover:opacity-100">
+              Chi tiết <ArrowRight className="size-3.5" />
+            </span>
+          </div>
+        </Link>
       </div>
 
       {/* Charts + Variance + Gauges */}
@@ -683,6 +710,7 @@ function ArrivalsTab({ data }: { data: PostReceptionSummary }) {
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
+          { label: "Vãng lai tiếp nhận tại quầy", value: c.arrivalOnlyPeople ?? 0 },
           { label: "Tổng check-in chính thức", value: c.officialCheckInsTotal, sub: `${c.methodNormal} thường · ${c.methodCounterVerified} xác minh quầy` },
           { label: "Khách mời chính", value: c.invitedPrimary, sub: "Có suất mời chính" },
           { label: "Người đi kèm", value: c.invitedCompanion, sub: "Check-in theo nhóm" },
@@ -696,47 +724,40 @@ function ArrivalsTab({ data }: { data: PostReceptionSummary }) {
         ))}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="rounded-2xl border bg-card p-5">
-          <h2 className="mb-3 text-base font-semibold">Chi tiết kiểm soát quầy & Ngoại lệ</h2>
-          <dl className="divide-y divide-border/50 text-sm">
-            <div className="flex justify-between py-2.5">
-              <dt className="text-muted-foreground">Khách ngoài hạn mức được xác minh vào tiệc</dt>
-              <dd className="font-semibold">
-                {c.exceptionEntryPeople} người ({c.exceptionEntryRecords} lượt)
-              </dd>
-            </div>
-            <div className="flex justify-between py-2.5">
-              <dt className="text-muted-foreground">Lượt khách tại quầy chưa xử lý</dt>
-              <dd className="font-semibold text-amber-700">
-                {c.waitingPeople} người ({c.waitingRecords} lượt)
-              </dd>
-            </div>
-            <div className="flex justify-between py-2.5">
-              <dt className="text-muted-foreground">Lượt đến quầy nhưng không tiếp nhận</dt>
-              <dd className="font-semibold">
-                {c.notAdmittedPeople} người ({c.notAdmittedRecords} lượt)
-              </dd>
-            </div>
-            <div className="flex justify-between py-2.5">
-              <dt className="text-muted-foreground">Check-in trên suất chưa gắn tên cụ thể</dt>
-              <dd className="font-semibold">{c.unassignedSlotCheckIns} người</dd>
-            </div>
-          </dl>
-        </div>
-
-        <div className="rounded-2xl border bg-card p-5">
-          <h2 className="mb-3 text-base font-semibold">Nguyên tắc chống đếm trùng (Data Integrity)</h2>
-          <p className="text-sm leading-6 text-muted-foreground">
-            Hệ thống đã tự động loại trừ{" "}
-            <strong className="text-foreground">{c.convertedOfficialArrivalsExcluded}</strong> lượt
-            Arrival Record có trạng thái đã chuyển đổi thành khách chính thức (<code>OFFICIAL</code>) khỏi
-            phần đếm phát sinh để tránh cộng trùng với Check-in Record.
-          </p>
-        </div>
+      <div className="rounded-2xl border bg-card p-5">
+        <h2 className="mb-3 text-base font-semibold">Chi tiết kiểm soát quầy & Ngoại lệ</h2>
+        <dl className="divide-y divide-border/50 text-sm">
+          <div className="flex justify-between py-2.5">
+            <dt className="text-muted-foreground">Khách ngoài hạn mức được xác minh vào tiệc</dt>
+            <dd className="font-semibold">
+              {c.exceptionEntryPeople} người ({c.exceptionEntryRecords} lượt)
+            </dd>
+          </div>
+          <div className="flex justify-between py-2.5">
+            <dt className="text-muted-foreground">Lượt khách tại quầy chưa xử lý</dt>
+            <dd className="font-semibold text-amber-700">
+              {c.waitingPeople} người ({c.waitingRecords} lượt)
+            </dd>
+          </div>
+          <div className="flex justify-between py-2.5">
+            <dt className="text-muted-foreground">Lượt đến quầy nhưng không tiếp nhận</dt>
+            <dd className="font-semibold">
+              {c.notAdmittedPeople} người ({c.notAdmittedRecords} lượt)
+            </dd>
+          </div>
+          <div className="flex justify-between py-2.5">
+            <dt className="text-muted-foreground">Check-in trên suất chưa gắn tên cụ thể</dt>
+            <dd className="font-semibold">{c.unassignedSlotCheckIns} người</dd>
+          </div>
+        </dl>
       </div>
     </div>
   );
+}
+
+function guestGroupLabel(code: string) {
+  const group = groupKind.safeParse(code);
+  return group.success ? groupLabels[group.data] : "Chưa xác định";
 }
 
 function GroupsTab({ data }: { data: PostReceptionSummary }) {
@@ -746,8 +767,8 @@ function GroupsTab({ data }: { data: PostReceptionSummary }) {
   const sorted = useMemo(() => {
     const copy = [...data.guestGroups];
     copy.sort((a, b) => {
-      const av = a[sortKey] ?? -1;
-      const bv = b[sortKey] ?? -1;
+      const av = sortKey === "group" ? guestGroupLabel(a.group) : (a[sortKey] ?? -1);
+      const bv = sortKey === "group" ? guestGroupLabel(b.group) : (b[sortKey] ?? -1);
       if (typeof av === "string" && typeof bv === "string") {
         return asc ? av.localeCompare(bv, "vi") : bv.localeCompare(av, "vi");
       }
@@ -815,7 +836,7 @@ function GroupsTab({ data }: { data: PostReceptionSummary }) {
             <tbody className="divide-y divide-border/50">
               {sorted.map((g) => (
                 <tr key={g.group}>
-                  <td className="py-2.5 px-2 font-medium">{g.group}</td>
+                  <td className="py-2.5 px-2 font-medium">{guestGroupLabel(g.group)}</td>
                   <td className="py-2.5 px-2 text-right">{g.invitedPlaces}</td>
                   <td className="py-2.5 px-2 text-right">{g.confirmedPlaces}</td>
                   <td className="py-2.5 px-2 text-right font-semibold text-emerald-700">
@@ -875,11 +896,11 @@ function SeatingTab({ data }: { data: PostReceptionSummary }) {
           <h2 className="mb-3 text-base font-semibold">Đối chiếu chỗ ngồi & Check-in</h2>
           <dl className="divide-y divide-border/50">
             <div className="flex justify-between py-2.5">
-              <dt className="text-muted-foreground">Check-in đã có ghế xếp trên sơ đồ</dt>
+              <dt className="text-muted-foreground">Khách đã vào và có ghế</dt>
               <dd className="font-semibold text-emerald-700">{s.checkedInWithAssignedSeat}</dd>
             </div>
             <div className="flex justify-between py-2.5">
-              <dt className="text-muted-foreground">Check-in chưa xếp ghế (hoặc walk-in)</dt>
+              <dt className="text-muted-foreground">Khách đã vào và chưa xếp ghế</dt>
               <dd className="font-semibold text-amber-700">{s.checkedInWithoutSeat}</dd>
             </div>
             {s.gapCapacityVsAllocated != null && (
@@ -896,16 +917,15 @@ function SeatingTab({ data }: { data: PostReceptionSummary }) {
         </div>
 
         <div className="rounded-2xl border bg-card p-5">
-          <h2 className="mb-2 text-base font-semibold">Lưu ý về sơ đồ bàn dự kiến</h2>
+          <h2 className="mb-2 text-base font-semibold">Bàn dự phòng đã sử dụng</h2>
           <p className="text-sm leading-6 text-muted-foreground">
-            Số bàn và số chỗ dưới đây phản ánh sơ đồ dự kiến đã cấu hình trên hệ thống, không suy diễn số
-            bàn thực tế đã mở hoặc dọn thêm tại sảnh tiệc.
+            Đã mở {s.openReserveTables ?? 0}/{s.reserveTables ?? 0} bàn dự phòng trên hệ thống.
           </p>
         </div>
       </div>
 
       <div className="rounded-2xl border bg-card p-5">
-        <h2 className="mb-4 text-base font-semibold">Check-in theo từng bàn dự kiến</h2>
+        <h2 className="mb-4 text-base font-semibold">Khách theo bàn</h2>
         {s.tables.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">Chưa cấu hình bàn tiệc nào.</p>
         ) : (
@@ -923,9 +943,12 @@ function SeatingTab({ data }: { data: PostReceptionSummary }) {
               <tbody className="divide-y divide-border/50">
                 {s.tables.map((t) => (
                   <tr key={t.tableId}>
-                    <td className="py-2.5 pr-4 font-medium">{t.name}</td>
+                    <td className="py-2.5 pr-4 font-medium">{t.name}{t.isReserve && <span className="block text-xs text-violet-800">{t.isOpen ? "Dự phòng đã mở" : "Dự phòng chưa mở"} · {t.walkInSeats ?? 0} ghế vãng lai</span>}</td>
                     <td className="py-2.5 px-3 text-muted-foreground">
-                      {[t.side, t.group].filter(Boolean).join(" · ") || "—"}
+                      {[
+                        t.side === "GROOM" || t.side === "BRIDE" ? receptionLabels[t.side] : null,
+                        t.group ? guestGroupLabel(t.group) : null,
+                      ].filter(Boolean).join(" · ") || "—"}
                     </td>
                     <td className="py-2.5 px-3 text-right">{t.capacity}</td>
                     <td className="py-2.5 px-3 text-right">{t.allocated}</td>

@@ -183,6 +183,30 @@ export const importPreviewSchema = z.object({
           ),
         }),
       ),
+      contactConflicts: z
+        .array(
+          z.object({
+            incomingName: z.string().nullable().optional(),
+            phone: z.string().nullable().optional(),
+            phoneOwners: z.array(
+              z.object({
+                guestId: z.string(),
+                fullName: z.string(),
+                partyName: z.string(),
+              }),
+            ),
+            email: z.string().nullable().optional(),
+            emailOwners: z.array(
+              z.object({
+                guestId: z.string(),
+                fullName: z.string(),
+                partyName: z.string(),
+              }),
+            ),
+          }),
+        )
+        .nullable()
+        .optional(),
     }),
   ),
 });
@@ -732,7 +756,7 @@ export function getParty(api: ApiClient, weddingId: string, partyId: string, sig
 export type PartyUpdate = Pick<
   WeddingGuestRow,
   "recipientName" | "honorific" | "side" | "group" | "phone" | "email" | "note" | "leaderGuestId"
-> & { expectedVersion: number };
+> & { expectedVersion: number; leaderFullName?: string };
 export function updateParty(
   api: ApiClient,
   weddingId: string,

@@ -20,6 +20,7 @@ import {
 const labels: Record<Arrival["status"], string> = {
   WAITING: "Chờ tiếp nhận",
   OFFICIAL: "Đã tiếp nhận chính thức",
+  WALK_IN_ADMITTED: "Đã tiếp nhận khách vãng lai",
   NOT_ADMITTED: "Không tiếp nhận / Đã rời đi",
   EXCEPTION_ENTRY: "Đã vào ngoài hạn mức",
 };

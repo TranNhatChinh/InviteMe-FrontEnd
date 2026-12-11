@@ -5,7 +5,7 @@ export { WeddingAccessProvider } from "./components/wedding-access-provider";
 export { WeddingSetupForm } from "./components/wedding-setup-form";
 export { WeddingOverview } from "./components/wedding-overview";
 export { WeddingNavigation } from "./components/wedding-navigation";
-export { ReceptionManagement } from "./components/reception-management";
+export { ReceptionManagement, FinalizeReceptionModal } from "./components/reception-management";
 export { ReceptionSelectionGate } from "./components/reception-selection-gate";
 export { ReceptionSelector } from "./components/reception-selector";
 export {
@@ -60,3 +60,4 @@ export {
 export { getWeddings, getWeddingAccess } from "./api/wedding.api";
 
 export { listReceptions, receptionLabels, type Reception } from "./api/reception.api";
+export { PostReceptionDashboard } from "./components/post-reception-dashboard";

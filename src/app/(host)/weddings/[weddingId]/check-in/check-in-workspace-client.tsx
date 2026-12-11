@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { receptionToolHref } from "@/features/weddings";
+import { FinalizeReceptionModal, receptionToolHref } from "@/features/weddings";
+import { Modal } from "@/shared/ui/modal";
+import { useEffect, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
@@ -10,7 +12,9 @@ import { SharedGuestQuota } from "@/features/plans";
 import { canLeaveReception } from "@/shared/lib/reception-switch";
 import { useLocale } from "@/i18n/language-context";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getReception, receptionKeys, startReception } from "@/shared/api/receptions";
+import { ApiError } from "@/core/api/api-error";
 import { useTranslation } from "react-i18next";
 import { getRsvpSettings, hostRsvpKeys } from "@/features/rsvp";
 import {
@@ -18,6 +22,7 @@ import {
   CheckInPermissionFallback,
   DemoCheckInPanel,
   SeatLookupCounter,
+  WalkInDesk,
 } from "@/features/guests";
 import { PlanEntitlementGate } from "@/features/plans";
 import { usePermission } from "@/shared/components/permission-guard";
@@ -32,27 +37,169 @@ function CheckInDeskWorkspace({
   weddingId: string;
   walkInOnly: boolean;
 }) {
-  const { api } = useRuntime();
+  const { api, realtime } = useRuntime();
+  const router = useRouter();
+  const [startOpen, setStartOpen] = useState(false);
+  const [allowWalkIns, setAllowWalkIns] = useState(true);
+  const [finalizeOpen, setFinalizeOpen] = useState(false);
+  const scope = useReceptionScope();
+  const { isOwner, can } = usePermission();
+  const cache = useQueryClient();
+  const receptionId = scope?.receptionId;
+  const reception = useQuery({
+    queryKey: receptionKeys.detail(weddingId, receptionId ?? ""),
+    queryFn: ({ signal }) => getReception(api, weddingId, receptionId ?? "", signal),
+    enabled: Boolean(receptionId),
+  });
+  useEffect(
+    () =>
+      realtime.onPlanningChange((change) => {
+        if (
+          receptionId &&
+          change.entityId === receptionId &&
+          (change.type === "ReceptionStarted" ||
+            change.type === "ReceptionFinalized" ||
+            change.type === "ReceptionDataChanged")
+        ) {
+          void cache.invalidateQueries({ queryKey: receptionKeys.detail(weddingId, receptionId) });
+        }
+      }),
+    [cache, realtime, receptionId, weddingId],
+  );
+  const start = useMutation({
+    mutationFn: () => {
+      if (!receptionId || !reception.data) throw new Error("Reception is unavailable.");
+      return startReception(api, weddingId, receptionId, reception.data.version, allowWalkIns);
+    },
+    onSuccess: async (result) => {
+      cache.setQueryData(receptionKeys.detail(weddingId, result.id), result);
+      setStartOpen(false);
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["reception-arrivals", weddingId, result.id] }),
+        cache.invalidateQueries({ queryKey: hostRsvpKeys.settings(weddingId) }),
+      ]);
+    },
+  });
   const settings = useQuery({
     queryKey: hostRsvpKeys.settings(weddingId),
     queryFn: ({ signal }) => getRsvpSettings(api, weddingId, signal),
   });
 
   return (
-    <SeatLookupCounter
-      weddingId={weddingId}
-      walkInOnly={walkInOnly}
-      walkInSettings={
-        settings.data
-          ? {
-              rsvpCheckInPolicy: settings.data.rsvpCheckInPolicy,
-              allowWalkIns: settings.data.allowWalkIns,
-            }
-          : null
-      }
-      walkInSettingsLoading={settings.isPending}
-      walkInSettingsFailed={settings.isError}
-    />
+    <div className="space-y-3">
+      {receptionId && reception.data && (
+        <section
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white px-4 py-3"
+          aria-label="Trạng thái đón khách"
+        >
+          <p className="text-sm font-semibold">
+            {reception.data.status === "FINALIZED"
+              ? "Đã kết thúc tiệc"
+              : reception.data.receptionStartedAt
+                ? "Đang đón khách"
+                : "Đang chuẩn bị đón khách"}
+          </p>
+          {isOwner && reception.data.status === "ACTIVE" && !reception.data.receptionStartedAt && (
+            <Button
+              disabled={start.isPending}
+              onClick={() => {
+                start.reset();
+                setStartOpen(true);
+              }}
+            >
+              Bắt đầu đón khách
+            </Button>
+          )}
+          {isOwner && reception.data.receptionStartedAt && reception.data.status === "ACTIVE" && (
+            <Button variant="outline" onClick={() => setFinalizeOpen(true)}>
+              Kết thúc tiệc
+            </Button>
+          )}
+          {reception.data.status === "FINALIZED" && (
+            <Button asChild variant="outline">
+              <Link href={`/weddings/${weddingId}/receptions/${receptionId}/summary`}>
+                Xem tổng kết tiệc
+              </Link>
+            </Button>
+          )}
+        </section>
+      )}
+      {startOpen && (
+        <Modal
+          open
+          onClose={() => {
+            if (!start.isPending) setStartOpen(false);
+          }}
+          title="Bắt đầu đón khách"
+        >
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              RSVP online, cấp suất mời và xếp bàn tự động của tiệc này sẽ đóng. Tất cả bàn dự phòng
+              sẽ mở để tiếp nhận khách vãng lai.
+            </p>
+            {!settings.data?.allowWalkIns && (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={allowWalkIns}
+                  onChange={(event) => setAllowWalkIns(event.target.checked)}
+                />
+                Bật tiếp nhận khách vãng lai tại quầy
+              </label>
+            )}
+            {start.isError && (
+              <p role="alert" className="text-sm text-red-800">
+                {start.error instanceof ApiError
+                  ? start.error.message
+                  : "Chưa bắt đầu được. Hãy tải lại và thử lại."}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                disabled={start.isPending}
+                onClick={() => setStartOpen(false)}
+              >
+                Quay lại
+              </Button>
+              <Button disabled={start.isPending} onClick={() => start.mutate()}>
+                {start.isPending ? "Đang bắt đầu…" : "Xác nhận bắt đầu"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {finalizeOpen && reception.data && (
+        <FinalizeReceptionModal
+          weddingId={weddingId}
+          reception={reception.data}
+          onClose={() => setFinalizeOpen(false)}
+          onFinalized={() =>
+            router.push(`/weddings/${weddingId}/receptions/${receptionId}/summary`)
+          }
+        />
+      )}
+      <SeatLookupCounter
+        weddingId={weddingId}
+        walkInOnly={walkInOnly}
+        arrivalDesk={
+          receptionId && can("CHECKIN_MANAGE") ? (
+            <WalkInDesk weddingId={weddingId} receptionId={receptionId} />
+          ) : undefined
+        }
+        receiving={Boolean(reception.data?.receptionStartedAt)}
+        walkInSettings={
+          settings.data
+            ? {
+                rsvpCheckInPolicy: settings.data.rsvpCheckInPolicy,
+                allowWalkIns: settings.data.allowWalkIns,
+              }
+            : null
+        }
+        walkInSettingsLoading={settings.isPending}
+        walkInSettingsFailed={settings.isError}
+      />
+    </div>
   );
 }
 

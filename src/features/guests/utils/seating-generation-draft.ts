@@ -119,6 +119,8 @@ export function changeGenerationDraft(source: SeatingPlan, change: SeatingChange
         ...(change.groupId ? { groupId: groupKind.parse(change.groupId) } : {}),
       });
     }
+  } else if (change.action === "SET_RESERVE_TABLES") {
+    throw new Error("Lưu sơ đồ chính trước khi tạo bàn dự phòng.");
   } else if (change.action === "UPDATE_LAYOUT") {
     next.brideTablesPerRow = change.brideTablesPerRow;
     next.groomTablesPerRow = change.groomTablesPerRow;
