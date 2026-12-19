@@ -1,16 +1,26 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import type { ApiLocalDuplicateConflict } from "@/core/api/api-error";
 import { FormField } from "@/shared/forms/form-field";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { CalendarDays, Check, ChevronRight, Plus, UserRound, UsersRound } from "lucide-react";
+import {
+  AlertTriangle,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Plus,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
 import { type Reception } from "@/shared/api/receptions";
 import {
   createPlanningGuestCreateSchema,
+  groupLabels,
   type ManualGuestCapacity,
   type ManualGuestInvitations,
   type PlanningGuestCreate,
@@ -21,6 +31,8 @@ export type ManualGuestDraft = {
   profile: PlanningGuestCreate;
   receptionId?: string;
   invitations?: ManualGuestInvitations;
+  companions?: string[];
+  confirmDuplicate?: boolean;
 };
 
 type ReceptionDraft = { companionIds: string[]; unnamedPlaces: number };
@@ -33,6 +45,9 @@ export function PlanningGuestCreateForm({
   capacityError,
   retryCapacity,
   saveError,
+  duplicateConflict,
+  onDismissDuplicate,
+  onOpenDuplicateCandidate,
   receptions,
   defaultReceptionId,
   fixedReceptionId,
@@ -47,6 +62,9 @@ export function PlanningGuestCreateForm({
   capacityError: boolean;
   retryCapacity: () => void;
   saveError: string;
+  duplicateConflict?: ApiLocalDuplicateConflict | null;
+  onDismissDuplicate?: () => void;
+  onOpenDuplicateCandidate?: (candidate: { partyId: string; guestId: string | null }) => void;
   receptions: Reception[];
   defaultReceptionId?: string;
   fixedReceptionId?: string;
@@ -99,6 +117,20 @@ export function PlanningGuestCreateForm({
       : {};
   });
   const recipientName = useWatch({ control: form.control, name: "recipientName" });
+  const watchedPhone = useWatch({ control: form.control, name: "phone" });
+  const watchedEmail = useWatch({ control: form.control, name: "email" });
+  const watchedGroupId = useWatch({ control: form.control, name: "groupId" });
+  const singleScopedMode = !allowMultiple;
+  const lockedReception = fixedReceptionId
+    ? receptions.find((item) => item.id === fixedReceptionId)
+    : undefined;
+  useEffect(() => {
+    if (duplicateConflict && onDismissDuplicate) {
+      onDismissDuplicate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Reset duplicate prompt whenever identity/contact/group fields change.
+  }, [recipientName, watchedPhone, watchedEmail, watchedGroupId]);
+
   const namedCompanions = companions.filter((person) => person.name.trim());
   const orderedReceptions = [...receptions];
   const places = Object.fromEntries(
@@ -106,7 +138,9 @@ export function PlanningGuestCreateForm({
       id,
       1 +
         allocation.unnamedPlaces +
-        namedCompanions.filter((person) => allocation.companionIds.includes(person.id)).length,
+        namedCompanions.filter((person) =>
+          singleScopedMode ? true : allocation.companionIds.includes(person.id),
+        ).length,
     ]),
   );
   const availability = manualGuestAvailability(capacity, places);
@@ -172,7 +206,7 @@ export function PlanningGuestCreateForm({
     );
   }
 
-  function submit(values: PlanningGuestCreate) {
+  function submit(values: PlanningGuestCreate, confirmDuplicate = false) {
     if (cannotSave || companions.length !== namedCompanions.length) return;
     if (!isWeddingWide && !values.groupId) {
       form.setError("groupId", {
@@ -193,7 +227,13 @@ export function PlanningGuestCreateForm({
     const expectedPeople = receptionId ? places[receptionId] : undefined;
     if (!receptionId || !expectedPeople) return;
     if (!allowMultiple) {
-      onSave({ profile: { ...profile, expectedPeople }, receptionId });
+      const cleanedCompanions = namedCompanions.map((person) => person.name.trim());
+      onSave({
+        profile: { ...profile, expectedPeople },
+        receptionId,
+        ...(cleanedCompanions.length > 0 ? { companions: cleanedCompanions } : {}),
+        ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
+      });
       return;
     }
     onSave({
@@ -208,13 +248,14 @@ export function PlanningGuestCreateForm({
           ),
         })),
       },
+      ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
     });
   }
 
   return (
     <form
       className="flex min-h-full flex-col"
-      onSubmit={form.handleSubmit(submit)}
+      onSubmit={form.handleSubmit((values) => submit(values, false))}
       aria-busy={busy}
     >
       <section className="space-y-3 px-4 py-4 sm:px-[1.65rem]">
@@ -312,19 +353,19 @@ export function PlanningGuestCreateForm({
           </FormField>
         </fieldset>
       </section>
-      {allowMultiple && (
+      {(allowMultiple || Boolean(Object.keys(allocations)[0])) && (
         <fieldset disabled={busy} className="space-y-3 border-t px-4 py-4 sm:px-[1.65rem]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <UsersRound size={16} className="text-primary-hover" aria-hidden="true" /> Người đi
-              cùng
+              cùng có tên
             </h3>
             <Button
               type="button"
               size="sm"
               variant="outline"
               className="h-8 px-2.5 text-xs"
-              disabled={companions.length >= 49}
+              disabled={companions.length >= (singleScopedMode ? 11 : 49)}
               onClick={() =>
                 setCompanions((current) => [...current, { id: crypto.randomUUID(), name: "" }])
               }
@@ -382,14 +423,17 @@ export function PlanningGuestCreateForm({
       <fieldset disabled={busy} className="space-y-2.5 border-t px-4 py-4 sm:px-[1.65rem]">
         <div className="flex items-center justify-between gap-3">
           <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <CalendarDays size={16} className="text-primary-hover" aria-hidden="true" /> Tiệc mời
+            <CalendarDays size={16} className="text-primary-hover" aria-hidden="true" />{" "}
+            {lockedReception ? `Suất mời · ${lockedReception.name}` : "Tiệc mời"}
           </h3>
           <span className="text-xs text-muted-foreground">
-            Nhóm {namedCompanions.length + 1} người
+            {namedCompanions.length + 1} người có tên
           </span>
         </div>
         <p className="text-xs text-muted-foreground">
-          Chọn những người được mời tham dự từng tiệc.
+          {lockedReception
+            ? "Tổng suất gồm người đại diện, người đi cùng có tên và suất trống khách tự điền khi RSVP."
+            : "Chọn buổi tiệc và số suất mời cho nhóm khách này."}
         </p>
         {capacityError ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -454,17 +498,21 @@ export function PlanningGuestCreateForm({
               className={`rounded-[0.625rem] border px-2.5 py-2.5 ${allocation ? "border-primary/65" : ""}`}
             >
               <label className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2">
-                <input
-                  type={allowMultiple ? "checkbox" : "radio"}
-                  name={allowMultiple ? undefined : "manual-reception"}
-                  className="mt-0.5"
-                  checked={Boolean(allocation)}
-                  disabled={
-                    (!allocation && (!enabled || canSelect === 0)) ||
-                    (Boolean(fixedReceptionId) && Boolean(allocation) && open)
-                  }
-                  onChange={() => selectReception(reception, canSelect)}
-                />
+                {!lockedReception ? (
+                  <input
+                    type={allowMultiple ? "checkbox" : "radio"}
+                    name={allowMultiple ? undefined : "manual-reception"}
+                    className="mt-0.5"
+                    checked={Boolean(allocation)}
+                    disabled={
+                      (!allocation && (!enabled || canSelect === 0)) ||
+                      (Boolean(fixedReceptionId) && Boolean(allocation) && open)
+                    }
+                    onChange={() => selectReception(reception, canSelect)}
+                  />
+                ) : (
+                  <span aria-hidden="true" className="mt-1 size-2 rounded-full bg-primary" />
+                )}
                 <span>
                   <strong className="block text-[0.8125rem] font-semibold">{reception.name}</strong>
                   {capacity && reception.id in capacity.receptionRemaining && (
@@ -508,23 +556,27 @@ export function PlanningGuestCreateForm({
                     <span className="ml-auto text-xs text-muted-foreground">Đại diện</span>
                   </label>
                   {namedCompanions.map((person) => {
-                    const checked = allocation.companionIds.includes(person.id);
+                    const checked = singleScopedMode || allocation.companionIds.includes(person.id);
                     return (
                       <label key={person.id} className="flex min-h-6 items-center gap-2">
                         <input
                           type="checkbox"
                           className="accent-primary"
                           checked={checked}
-                          disabled={!checked && (!enabled || canAdd === 0)}
-                          onChange={() =>
+                          disabled={singleScopedMode || (!checked && (!enabled || canAdd === 0))}
+                          onChange={() => {
+                            if (singleScopedMode) return;
                             changeAllocation(reception.id, {
                               companionIds: checked
                                 ? allocation.companionIds.filter((id) => id !== person.id)
                                 : [...allocation.companionIds, person.id],
-                            })
-                          }
+                            });
+                          }}
                         />
                         {person.name}
+                        {singleScopedMode && (
+                          <span className="ml-auto text-xs text-muted-foreground">Đi cùng</span>
+                        )}
                       </label>
                     );
                   })}
@@ -621,7 +673,89 @@ export function PlanningGuestCreateForm({
           </div>
         </details>
       </fieldset>
-      {saveError && (
+      {duplicateConflict && (
+        <section
+          role="alert"
+          data-duplicate-warning=""
+          className="mx-4 mb-3 space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 sm:mx-[1.65rem]"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-semibold">
+                Có nhóm trùng tên và thông tin liên hệ trong {duplicateConflict.receptionName}
+              </p>
+              <p className="text-amber-900/90">
+                Kiểm tra hồ sơ hiện có bên dưới để tránh mời trùng, hoặc xác nhận vẫn tạo nhóm khách
+                riêng.
+              </p>
+            </div>
+          </div>
+          {duplicateConflict.candidates.length > 0 && (
+            <ul className="space-y-1.5 rounded-lg border border-amber-200 bg-white/80 p-2.5">
+              {duplicateConflict.candidates.map((candidate) => (
+                <li
+                  key={candidate.partyId}
+                  className="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div>
+                    <p className="font-medium text-foreground">
+                      {candidate.recipientName} ·{" "}
+                      {groupLabels[candidate.group as keyof typeof groupLabels] ?? candidate.group}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {[candidate.phone, candidate.email].filter(Boolean).join(" · ") ||
+                        "Chưa có liên hệ"}
+                      {candidate.conflictingFields.length > 0 &&
+                        " · Liên hệ còn lại khác với thông tin đang nhập"}
+                    </p>
+                  </div>
+                  {onOpenDuplicateCandidate && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() =>
+                        onOpenDuplicateCandidate({
+                          partyId: candidate.partyId,
+                          guestId: candidate.guestId,
+                        })
+                      }
+                    >
+                      Xem hồ sơ
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            {onDismissDuplicate && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                disabled={busy}
+                onClick={onDismissDuplicate}
+              >
+                Quay lại sửa
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 text-xs"
+              disabled={cannotSave}
+              onClick={() => void form.handleSubmit((values) => submit(values, true))()}
+            >
+              Vẫn tạo riêng
+            </Button>
+          </div>
+        </section>
+      )}
+      {saveError && !duplicateConflict && (
         <p role="alert" className="px-4 pb-3 text-sm text-destructive sm:px-[1.65rem]">
           {saveError}
         </p>

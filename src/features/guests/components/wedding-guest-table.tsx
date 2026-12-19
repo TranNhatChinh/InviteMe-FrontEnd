@@ -1,6 +1,14 @@
 "use client";
 import { useContext, useState, Fragment } from "react";
-import { ChevronDown, ChevronRight, Copy, MoreHorizontal, User, Armchair } from "lucide-react";
+import {
+  Archive,
+  Armchair,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  MoreHorizontal,
+  User,
+} from "lucide-react";
 import { I18nContext, useTranslation } from "react-i18next";
 import { createI18nInstance } from "@/i18n/client";
 import type { Reception } from "@/shared/api/receptions";
@@ -99,6 +107,7 @@ export function WeddingGuestTable({
   selectedReceptionId,
   onCopyLink,
   onManage,
+  onSelectInvitation,
   onReceptionSelect,
   search = "",
   statusFilter = "",
@@ -111,6 +120,7 @@ export function WeddingGuestTable({
   selectedReceptionId?: string;
   onCopyLink: (path: string) => void;
   onManage: (guest: WeddingGuestRow, receptionId?: string) => void;
+  onSelectInvitation?: (invitationId: string, receptionId: string) => void;
   onReceptionSelect?: (id: string) => void;
   search?: string;
   statusFilter?: string;
@@ -203,6 +213,11 @@ export function WeddingGuestTable({
                         {sideLabels[party.side as keyof typeof sideLabels] ?? party.side} ·{" "}
                         {groupLabels[party.group]}
                       </p>
+                      {(party.phone || party.email) && (
+                        <p className="mt-0.5 pl-6 text-xs text-muted-foreground">
+                          {[party.phone, party.email].filter(Boolean).join(" · ")}
+                        </p>
+                      )}
                       {statusFilter === "INCOMPLETE_RSVP" && (
                         <p className="mt-1 pl-6 text-xs font-medium text-sky-700">
                           Chưa phản hồi:{" "}
@@ -261,29 +276,51 @@ export function WeddingGuestTable({
                       />
                     </td>
                     <td className="p-3">
-                      <div className="flex gap-1">
-                        <button
-                          type="button"
-                          aria-label={`Quản lý nhóm ${party.recipientName}`}
-                          title="Quản lý nhóm khách"
-                          onClick={() => onManage(party)}
-                          className="rounded-lg p-2 hover:bg-muted"
-                        >
-                          <MoreHorizontal className="size-4" />
-                        </button>
-                        {party.invitationPath && (
-                          <button
-                            type="button"
-                            aria-label={`Sao chép lời mời ${party.recipientName}`}
-                            onClick={() => {
-                              if (party.invitationPath) onCopyLink(party.invitationPath);
-                            }}
-                            className="rounded-lg p-2 hover:bg-muted"
-                          >
-                            <Copy className="size-4" />
-                          </button>
-                        )}
-                      </div>
+                      {(() => {
+                        const targetReceptionInfo = selectedReceptionId
+                          ? party.receptions.find((r) => r.receptionId === selectedReceptionId)
+                          : receptions.length === 1
+                            ? party.receptions.find((r) => r.receptionId === receptions[0]?.id)
+                            : undefined;
+                        const effectiveInvitationPath =
+                          targetReceptionInfo?.invitationPath ?? party.invitationPath ?? null;
+                        const invitationId = targetReceptionInfo?.receptionInvitationId;
+                        const targetRecId = targetReceptionInfo?.receptionId;
+                        return (
+                          <div className="flex gap-1">
+                            <button
+                              type="button"
+                              aria-label={`Quản lý nhóm ${party.recipientName}`}
+                              title="Quản lý nhóm khách"
+                              onClick={() => onManage(party, targetRecId)}
+                              className="rounded-lg p-2 hover:bg-muted"
+                            >
+                              <MoreHorizontal className="size-4" />
+                            </button>
+                            {onSelectInvitation && invitationId && targetRecId && (
+                              <button
+                                type="button"
+                                aria-label={`Chi tiết và lưu trữ ${party.recipientName}`}
+                                title="Chi tiết / Lưu trữ"
+                                onClick={() => onSelectInvitation(invitationId, targetRecId)}
+                                className="rounded-lg p-2 hover:bg-muted"
+                              >
+                                <Archive className="size-4" />
+                              </button>
+                            )}
+                            {effectiveInvitationPath && (
+                              <button
+                                type="button"
+                                aria-label={`Sao chép lời mời ${party.recipientName}`}
+                                onClick={() => onCopyLink(effectiveInvitationPath)}
+                                className="rounded-lg p-2 hover:bg-muted"
+                              >
+                                <Copy className="size-4" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                   </tr>
                   {open &&

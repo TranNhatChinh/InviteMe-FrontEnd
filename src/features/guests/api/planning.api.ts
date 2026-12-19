@@ -506,14 +506,17 @@ export function updatePlanningGuest(
   api: ApiClient,
   id: string,
   guestId: string,
-  input: PlanningGuestUpdate,
+  input: PlanningGuestUpdate & { confirmDuplicate?: boolean },
   receptionId?: string,
 ) {
+  const { confirmDuplicate, ...parsedInput } = input;
   return api.request(`${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}`, {
     method: "PUT",
-    body: (({ groupId, ...rest }) => ({ ...rest, group: groupId ?? "OTHER" }))(
-      planningGuestUpdateSchema.parse(input),
-    ),
+    body: (({ groupId, ...rest }) => ({
+      ...rest,
+      group: groupId ?? "OTHER",
+      ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
+    }))(planningGuestUpdateSchema.parse(parsedInput)),
     schema: planningGuestSchema,
   });
 }
@@ -525,6 +528,7 @@ export function createPlanningGuest(
   key: string,
   receptionId?: string,
   invitations?: ManualGuestInvitations,
+  options?: { companions?: string[]; confirmDuplicate?: boolean },
 ) {
   return api.request(
     receptionId
@@ -536,6 +540,10 @@ export function createPlanningGuest(
         ...rest,
         group: groupId ?? "OTHER",
         ...(invitations ? { invitations } : {}),
+        ...(options?.companions && options.companions.length > 0
+          ? { companions: options.companions }
+          : {}),
+        ...(options?.confirmDuplicate ? { confirmDuplicate: true } : {}),
       }))(planningGuestCreateSchema.parse(input)),
       headers: { "Idempotency-Key": key },
       schema: planningGuestSchema,
@@ -559,8 +567,13 @@ export function archivePlanningGuest(
   );
 }
 
-export async function listPlanningGroups(api: ApiClient, id: string, signal?: AbortSignal) {
-  return api.request(`${path(id)}/groups`, {
+export async function listPlanningGroups(
+  api: ApiClient,
+  id: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(`${path(id, receptionId)}/groups`, {
     signal,
     schema: z.object({ isWeddingWide: z.boolean(), items: z.array(group) }),
   });
@@ -572,14 +585,32 @@ export function restorePlanningGuest(
   guestId: string,
   expectedVersion: number,
   receptionId?: string,
+  confirmDuplicate = false,
 ) {
+  const params = new URLSearchParams({ expectedVersion: String(expectedVersion) });
+  if (confirmDuplicate) params.set("confirmDuplicate", "true");
   return api.request(
-    `${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}/restore?${new URLSearchParams({ expectedVersion: String(expectedVersion) })}`,
+    `${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}/restore?${params}`,
     {
       method: "POST",
       schema: planningGuestSchema,
     },
   );
+}
+
+export function exportPlanningGuestsCsv(
+  api: ApiClient,
+  id: string,
+  receptionId: string,
+  filters: { search?: string; side?: string; groupId?: string; archivedOnly?: boolean } = {},
+) {
+  const params = new URLSearchParams();
+  if (filters.search?.trim()) params.set("search", filters.search.trim());
+  if (filters.side) params.set("side", filters.side);
+  if (filters.groupId) params.set("group", filters.groupId);
+  if (filters.archivedOnly) params.set("archivedOnly", "true");
+  const query = params.toString();
+  return api.download(`${path(id, receptionId)}/guests/export${query ? `?${query}` : ""}`);
 }
 
 export const weddingGuestReceptionStatusSchema = z.object({
@@ -665,6 +696,7 @@ export function listWeddingGuests(
     side?: string;
     groupId?: string;
     receptionId?: string;
+    scopedReceptionId?: string;
     status?: string;
     delivery?: string;
   } = {},
@@ -679,7 +711,7 @@ export function listWeddingGuests(
   if (filters.receptionId) params.set("receptionId", filters.receptionId);
   if (filters.status) params.set("status", filters.status);
   if (filters.delivery) params.set("delivery", filters.delivery);
-  return api.request(`${path(id)}/wedding-guests?${params}`, {
+  return api.request(`${path(id, filters.scopedReceptionId)}/wedding-guests?${params}`, {
     signal,
     schema: weddingGuestListPageSchema,
   });
@@ -692,9 +724,10 @@ export function setWeddingGuestReceptions(
   allocations: PlanningImportReceptionAllocation[],
   expectedVersion?: number,
   receptionVersions?: Record<string, number>,
+  scopedReceptionId?: string,
 ) {
   return api.request(
-    `${path(id)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/receptions`,
+    `${path(id, scopedReceptionId)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/receptions`,
     {
       method: "PUT",
       body: { allocations, expectedVersion, receptionVersions },
@@ -712,9 +745,10 @@ export function toggleMemberReception(
   invited: boolean,
   attendanceStatus?: "ATTENDING" | "MAYBE" | "DECLINED" | "PENDING",
   expectedVersion?: number,
+  scopedReceptionId?: string,
 ) {
   return api.request(
-    `${path(id)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/member-reception`,
+    `${path(id, scopedReceptionId)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/member-reception`,
     {
       method: "PUT",
       body: { memberKey, receptionId, invited, attendanceStatus, expectedVersion },
@@ -723,12 +757,20 @@ export function toggleMemberReception(
   );
 }
 
-export function listImportTasks(api: ApiClient, id: string) {
-  return api.request(`${path(id)}/imports/tasks`, { schema: z.array(importTaskSchema) });
+export function listImportTasks(api: ApiClient, id: string, receptionId?: string) {
+  return api.request(`${path(id, receptionId)}/imports/tasks`, {
+    schema: z.array(importTaskSchema),
+  });
 }
-export function resolveImportTask(api: ApiClient, id: string, taskId: string, resolved: boolean) {
+export function resolveImportTask(
+  api: ApiClient,
+  id: string,
+  taskId: string,
+  resolved: boolean,
+  receptionId?: string,
+) {
   return api.request(
-    `${path(id)}/imports/tasks/${encodeURIComponent(taskId)}?resolved=${resolved}`,
+    `${path(id, receptionId)}/imports/tasks/${encodeURIComponent(taskId)}?resolved=${resolved}`,
     { method: "PUT", schema: z.unknown() },
   );
 }
@@ -739,35 +781,52 @@ export function createPartyMember(
   partyId: string,
   fullName: string,
   requestId: string,
+  receptionId?: string,
 ) {
-  return api.request(`/weddings/${weddingId}/guest-planning/wedding-guests/${partyId}/members`, {
-    method: "POST",
-    body: { fullName, requestId },
-    schema: z.object({ id: z.uuid(), partyId: z.uuid(), fullName: z.string() }),
-  });
+  return api.request(
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}/members`,
+    {
+      method: "POST",
+      body: { fullName, requestId },
+      schema: z.object({ id: z.uuid(), partyId: z.uuid(), fullName: z.string() }),
+    },
+  );
 }
 
-export function getParty(api: ApiClient, weddingId: string, partyId: string, signal?: AbortSignal) {
-  return api.request(`${path(weddingId)}/wedding-guests/${partyId}`, {
-    signal,
-    schema: weddingGuestRowSchema,
-  });
+export function getParty(
+  api: ApiClient,
+  weddingId: string,
+  partyId: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}`,
+    {
+      signal,
+      schema: weddingGuestRowSchema,
+    },
+  );
 }
 export type PartyUpdate = Pick<
   WeddingGuestRow,
   "recipientName" | "honorific" | "side" | "group" | "phone" | "email" | "note" | "leaderGuestId"
-> & { expectedVersion: number; leaderFullName?: string };
+> & { expectedVersion: number; leaderFullName?: string; confirmDuplicate?: boolean };
 export function updateParty(
   api: ApiClient,
   weddingId: string,
   partyId: string,
   input: PartyUpdate,
+  receptionId?: string,
 ) {
-  return api.request(`${path(weddingId)}/wedding-guests/${partyId}`, {
-    method: "PUT",
-    body: input,
-    schema: weddingGuestRowSchema,
-  });
+  return api.request(
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}`,
+    {
+      method: "PUT",
+      body: input,
+      schema: weddingGuestRowSchema,
+    },
+  );
 }
 
 export function removePartyMember(
@@ -776,9 +835,10 @@ export function removePartyMember(
   partyId: string,
   memberId: string,
   expectedVersion: number,
+  receptionId?: string,
 ) {
   return api.request(
-    `${path(weddingId)}/wedding-guests/${partyId}/members/${memberId}?expectedVersion=${expectedVersion}`,
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}/members/${encodeURIComponent(memberId)}?expectedVersion=${expectedVersion}`,
     { method: "DELETE", schema: z.unknown() },
   );
 }

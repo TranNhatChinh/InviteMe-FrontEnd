@@ -90,6 +90,8 @@ export function PartyManagementDrawer({
   guest,
   receptions,
   initialReceptionId,
+  scopedReceptionId,
+  allowedGroups,
   canEdit,
   canEditReception,
   canViewRsvp,
@@ -102,6 +104,8 @@ export function PartyManagementDrawer({
   guest: WeddingGuestRow;
   receptions: Reception[];
   initialReceptionId?: string;
+  scopedReceptionId?: string;
+  allowedGroups?: { id: string; name: string }[];
   canEdit: boolean;
   canEditReception: boolean;
   canViewRsvp: boolean;
@@ -151,7 +155,7 @@ export function PartyManagementDrawer({
     if (canEdit) return true;
     explain(
       "Không có quyền chỉnh sửa",
-      "Bạn cần quyền chỉnh sửa khách mời trên toàn bộ đám cưới để thay đổi nhóm này.",
+      "Bạn không có quyền chỉnh sửa nhóm khách này trong phạm vi được phân công.",
     );
     return false;
   }
@@ -179,6 +183,49 @@ export function PartyManagementDrawer({
       setSaved("Đã lưu thay đổi.");
     } catch (cause) {
       const code = cause instanceof ApiError ? cause.backendCode : undefined;
+      if (
+        cause instanceof ApiError &&
+        cause.status === 409 &&
+        code === "LOCAL_DUPLICATE_CONFIRMATION_REQUIRED" &&
+        section === "profile"
+      ) {
+        const dup = cause.duplicateConflict;
+        const candidateLines = (dup?.candidates ?? [])
+          .map(
+            (c) =>
+              `• ${c.recipientName} (${[c.phone, c.email].filter(Boolean).join(" · ") || "Chưa có liên hệ"})`,
+          )
+          .join("\n");
+        setError(
+          `Có nhóm trùng tên và thông tin liên hệ trong ${dup?.receptionName ?? "tiệc đang chọn"}.`,
+        );
+        setDialog({
+          title: `Trùng tên và liên hệ trong ${dup?.receptionName ?? "tiệc này"}`,
+          description:
+            "Đã có nhóm khách cùng tên và thông tin liên hệ trong buổi tiệc này:\n" +
+            (candidateLines || "• Hồ sơ trùng tên và liên hệ") +
+            "\nBạn có muốn vẫn lưu thông tin này cho nhóm riêng hiện tại không?",
+          actionLabel: "Vẫn lưu riêng",
+          action: () => {
+            void run(
+              () =>
+                updateParty(
+                  api,
+                  weddingId,
+                  guest.id,
+                  {
+                    ...profile,
+                    expectedVersion: base.version,
+                    confirmDuplicate: true,
+                  },
+                  scopedReceptionId,
+                ),
+              "profile",
+            );
+          },
+        });
+        return;
+      }
       const versionConflict =
         cause instanceof ApiError &&
         cause.status === 409 &&
@@ -205,7 +252,7 @@ export function PartyManagementDrawer({
   async function reload() {
     const load = () => {
       void run(async () => {
-        const row = await getParty(api, weddingId, guest.id);
+        const row = await getParty(api, weddingId, guest.id, undefined, scopedReceptionId);
         setProfile(profileOf(row));
         setCounts(countsOf(row));
         return row;
@@ -239,7 +286,7 @@ export function PartyManagementDrawer({
       action: () => {
         void run(async () => {
           await setPartyRsvpLock(api, weddingId, selectedReception, invitationId, locked);
-          return getParty(api, weddingId, guest.id);
+          return getParty(api, weddingId, guest.id, undefined, scopedReceptionId);
         });
       },
     });
@@ -328,10 +375,16 @@ export function PartyManagementDrawer({
               if (editable())
                 void run(
                   () =>
-                    updateParty(api, weddingId, guest.id, {
-                      ...profile,
-                      expectedVersion: base.version,
-                    }),
+                    updateParty(
+                      api,
+                      weddingId,
+                      guest.id,
+                      {
+                        ...profile,
+                        expectedVersion: base.version,
+                      },
+                      scopedReceptionId,
+                    ),
                   "profile",
                 );
             }}
@@ -439,9 +492,17 @@ export function PartyManagementDrawer({
                   }}
                   className={fieldClass}
                 >
-                  {Object.entries(groupLabels).map(([id, label]) => (
+                  {(allowedGroups && allowedGroups.length > 0
+                    ? [
+                        ...(allowedGroups.some((g) => g.id === profile.group)
+                          ? []
+                          : [{ id: profile.group, name: groupLabels[profile.group] }]),
+                        ...allowedGroups,
+                      ]
+                    : Object.entries(groupLabels).map(([id, name]) => ({ id, name }))
+                  ).map(({ id, name }) => (
                     <option key={id} value={id}>
-                      {label}
+                      {name}
                     </option>
                   ))}
                 </select>
@@ -488,7 +549,11 @@ export function PartyManagementDrawer({
           </form>
           <section className="space-y-3 border-t pt-5">
             <h3 className="font-semibold">Thành viên ({guest.members.length})</h3>
-            <p className="text-xs text-muted-foreground">Danh sách chung của đám cưới.</p>
+            <p className="text-xs text-muted-foreground">
+              {scopedReceptionId || receptions.length <= 1
+                ? "Thành viên trong lời mời của buổi tiệc này."
+                : "Danh sách chung của đám cưới."}
+            </p>
             {guest.members.map((member) => (
               <div
                 key={member.key}
@@ -553,8 +618,9 @@ export function PartyManagementDrawer({
                             guest.id,
                             member.key,
                             base.version,
+                            scopedReceptionId,
                           );
-                          return getParty(api, weddingId, guest.id);
+                          return getParty(api, weddingId, guest.id, undefined, scopedReceptionId);
                         });
                       },
                     });
@@ -567,8 +633,21 @@ export function PartyManagementDrawer({
             {canEdit && (
               <PartyMemberForm
                 onAdd={async (name, requestId) => {
-                  await createPartyMember(api, weddingId, guest.id, name, requestId);
-                  const row = await getParty(api, weddingId, guest.id);
+                  await createPartyMember(
+                    api,
+                    weddingId,
+                    guest.id,
+                    name,
+                    requestId,
+                    scopedReceptionId,
+                  );
+                  const row = await getParty(
+                    api,
+                    weddingId,
+                    guest.id,
+                    undefined,
+                    scopedReceptionId,
+                  );
                   setBase(row);
                   onChanged(row);
                 }}
@@ -670,6 +749,7 @@ export function PartyManagementDrawer({
                           })),
                         base.version,
                         Object.fromEntries(base.receptions.map((r) => [r.receptionId, r.version])),
+                        scopedReceptionId,
                       ),
                     "allocations",
                   );
@@ -815,6 +895,7 @@ export function PartyManagementDrawer({
                                         undefined,
                                         base.receptions.find((item) => item.receptionId === r.id)
                                           ?.version,
+                                        scopedReceptionId,
                                       ),
                                     );
                                   }}
@@ -856,6 +937,7 @@ export function PartyManagementDrawer({
                                   status as "ATTENDING" | "MAYBE" | "DECLINED" | "PENDING",
                                   base.receptions.find((item) => item.receptionId === r.id)
                                     ?.version,
+                                  scopedReceptionId,
                                 ),
                               );
                             }}
@@ -917,6 +999,7 @@ export function PartyManagementDrawer({
                                         "PENDING",
                                         base.receptions.find((item) => item.receptionId === r.id)
                                           ?.version,
+                                        scopedReceptionId,
                                       ),
                                     );
                                   }}
@@ -974,15 +1057,15 @@ export function PartyManagementDrawer({
           <Button variant="outline" onClick={close}>
             Đóng
           </Button>
-          {guest.invitationPath && (
-            <Button
-              variant="outline"
-              onClick={() => guest.invitationPath && onCopy(guest.invitationPath)}
-            >
-              <Copy className="mr-2 size-4" />
-              Sao chép link
-            </Button>
-          )}
+          {(() => {
+            const effectivePath = info?.invitationPath ?? guest.invitationPath;
+            return effectivePath ? (
+              <Button variant="outline" onClick={() => onCopy(effectivePath)}>
+                <Copy className="mr-2 size-4" />
+                Sao chép link
+              </Button>
+            ) : null;
+          })()}
         </footer>
       </dialog>
       <GuestRuleDialog notice={dialog} onClose={() => setDialog(null)} />
