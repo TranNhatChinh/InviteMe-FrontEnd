@@ -24,6 +24,7 @@ import type { ApiClient } from "@/core/api/api-client";
 import {
   getPostReceptionSummary,
   receptionKeys,
+  receptionDisplayName,
   receptionLabels,
   type PostReceptionSummary,
 } from "@/shared/api/receptions";
@@ -33,7 +34,13 @@ import { Button } from "@/shared/ui/button";
 import { receptionPath } from "./reception-selector";
 
 type DashboardTab = "overview" | "rsvp" | "arrivals" | "groups" | "seating" | "gifts";
-type GroupSortKey = "group" | "invitedPlaces" | "confirmedPlaces" | "checkedInInvited" | "checkInRate" | "varianceVsConfirmed";
+type GroupSortKey =
+  | "group"
+  | "invitedPlaces"
+  | "confirmedPlaces"
+  | "checkedInInvited"
+  | "checkInRate"
+  | "varianceVsConfirmed";
 
 const tabs: Array<{ id: DashboardTab; label: string }> = [
   { id: "overview", label: "Tổng quan" },
@@ -140,7 +147,7 @@ export function PostReceptionDashboard({
   }
 
   const data = summary.data;
-  const label = receptionLabels[data.reception.type];
+  const label = receptionDisplayName(data.reception);
 
   return (
     <section className="space-y-6">
@@ -186,7 +193,10 @@ export function PostReceptionDashboard({
       </div>
 
       {exportError && (
-        <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2 text-xs text-destructive">
+        <p
+          role="alert"
+          className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-2 text-xs text-destructive"
+        >
           {exportError}
         </p>
       )}
@@ -221,12 +231,15 @@ export function PostReceptionDashboard({
               {data.reception.venueName && (
                 <span className="inline-flex items-center gap-1.5">
                   <MapPin className="size-4 text-primary/80" />
-                  {[data.reception.venueName, data.reception.venueAddress].filter(Boolean).join(" · ")}
+                  {[data.reception.venueName, data.reception.venueAddress]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               )}
               {data.reception.finalizedAt && (
                 <span>
-                  Chốt tiệc lúc {formatDateTime(data.reception.finalizedAt, data.reception.timezone)}
+                  Chốt tiệc lúc{" "}
+                  {formatDateTime(data.reception.finalizedAt, data.reception.timezone)}
                   {data.reception.finalizedByName ? ` bởi ${data.reception.finalizedByName}` : ""}
                 </span>
               )}
@@ -238,7 +251,10 @@ export function PostReceptionDashboard({
         </div>
 
         {/* Navigation tabs */}
-        <nav aria-label="Danh mục báo cáo tổng kết" className="mt-6 flex flex-wrap gap-2 border-t pt-4">
+        <nav
+          aria-label="Danh mục báo cáo tổng kết"
+          className="mt-6 flex flex-wrap gap-2 border-t pt-4"
+        >
           {tabs.map((tab) => {
             const selected = activeTab === tab.id;
             return (
@@ -261,7 +277,9 @@ export function PostReceptionDashboard({
         </nav>
       </header>
 
-      {activeTab === "overview" && <OverviewTab data={data} weddingId={weddingId} receptionId={receptionId} />}
+      {activeTab === "overview" && (
+        <OverviewTab data={data} weddingId={weddingId} receptionId={receptionId} />
+      )}
       {activeTab === "rsvp" && <RsvpTab data={data} />}
       {activeTab === "arrivals" && <ArrivalsTab data={data} />}
       {activeTab === "groups" && <GroupsTab data={data} />}
@@ -273,7 +291,10 @@ export function PostReceptionDashboard({
 
 function MetricTooltip({ text }: { text: string }) {
   return (
-    <span title={text} className="inline-flex cursor-help items-center text-muted-foreground hover:text-foreground">
+    <span
+      title={text}
+      className="inline-flex cursor-help items-center text-muted-foreground hover:text-foreground"
+    >
       <Info className="size-3.5" />
       <span className="sr-only">{text}</span>
     </span>
@@ -355,13 +376,37 @@ function OverviewTab({
     overview.invitedPlaces > 0 ? overview.rsvpConfirmedPlaces / overview.invitedPlaces : null;
 
   const varianceItems = [
-    { label: "Đã xác nhận và check-in", value: rsvpAnalysis.confirmedAndCheckedIn, tone: "bg-emerald-500" },
-    { label: "Đã xác nhận nhưng chưa check-in", value: rsvpAnalysis.confirmedWithoutCheckIn, tone: "bg-amber-400" },
-    { label: "Phân vân (Maybe) nhưng đến", value: rsvpAnalysis.unplannedArrivalsFromMaybe, tone: "bg-sky-500" },
-    { label: "Chưa phản hồi nhưng đến", value: rsvpAnalysis.unplannedArrivalsFromNotResponded, tone: "bg-indigo-500" },
-    { label: "Từ chối nhưng đến", value: rsvpAnalysis.unplannedArrivalsFromDeclined, tone: "bg-rose-400" },
+    {
+      label: "Đã xác nhận và check-in",
+      value: rsvpAnalysis.confirmedAndCheckedIn,
+      tone: "bg-emerald-500",
+    },
+    {
+      label: "Đã xác nhận nhưng chưa check-in",
+      value: rsvpAnalysis.confirmedWithoutCheckIn,
+      tone: "bg-amber-400",
+    },
+    {
+      label: "Phân vân (Maybe) nhưng đến",
+      value: rsvpAnalysis.unplannedArrivalsFromMaybe,
+      tone: "bg-sky-500",
+    },
+    {
+      label: "Chưa phản hồi nhưng đến",
+      value: rsvpAnalysis.unplannedArrivalsFromNotResponded,
+      tone: "bg-indigo-500",
+    },
+    {
+      label: "Từ chối nhưng đến",
+      value: rsvpAnalysis.unplannedArrivalsFromDeclined,
+      tone: "bg-rose-400",
+    },
     { label: "Walk-in chính thức", value: checkInAndArrival.walkIn, tone: "bg-teal-500" },
-    { label: "Ngoại lệ đã xác minh vào tiệc", value: checkInAndArrival.exceptionEntryPeople, tone: "bg-purple-500" },
+    {
+      label: "Ngoại lệ đã xác minh vào tiệc",
+      value: checkInAndArrival.exceptionEntryPeople,
+      tone: "bg-purple-500",
+    },
   ];
 
   const hasPendingOps =
@@ -428,9 +473,13 @@ function OverviewTab({
           <p className="mt-2 text-3xl font-bold">{overview.actualEnteredTotal}</p>
           <div className="mt-1 flex items-end justify-between gap-2 text-xs text-muted-foreground">
             <span>
-              {overview.checkedInTotal} check-in + {data.checkInAndArrival.arrivalOnlyPeople ?? 0} vãng lai + {overview.exceptionAdmittedPeople} ngoại lệ · Chênh lệch so
-              với RSVP:{" "}
-              <strong className={overview.varianceVsConfirmed >= 0 ? "text-emerald-700" : "text-amber-700"}>
+              {overview.checkedInTotal} check-in + {data.checkInAndArrival.arrivalOnlyPeople ?? 0}{" "}
+              vãng lai + {overview.exceptionAdmittedPeople} ngoại lệ · Chênh lệch so với RSVP:{" "}
+              <strong
+                className={
+                  overview.varianceVsConfirmed >= 0 ? "text-emerald-700" : "text-amber-700"
+                }
+              >
                 {overview.varianceVsConfirmed >= 0
                   ? `+${overview.varianceVsConfirmed}`
                   : overview.varianceVsConfirmed}
@@ -449,10 +498,19 @@ function OverviewTab({
           <h2 className="mb-4 text-base font-semibold">Kế hoạch và kết quả thực tế</h2>
           <div className="space-y-4">
             {[
-              { label: "Sức chứa tối đa", val: overview.maxCapacity ?? 0, hint: overview.maxCapacity == null ? "Không giới hạn" : undefined, color: "bg-slate-400" },
+              {
+                label: "Sức chứa tối đa",
+                val: overview.maxCapacity ?? 0,
+                hint: overview.maxCapacity == null ? "Không giới hạn" : undefined,
+                color: "bg-slate-400",
+              },
               { label: "Suất khách đã mời", val: overview.invitedPlaces, color: "bg-rose-400" },
               { label: "Xác nhận tham dự", val: overview.rsvpConfirmedPlaces, color: "bg-sky-500" },
-              { label: "Khách ghi nhận đã vào", val: overview.actualEnteredTotal, color: "bg-emerald-500" },
+              {
+                label: "Khách ghi nhận đã vào",
+                val: overview.actualEnteredTotal,
+                color: "bg-emerald-500",
+              },
             ].map((bar) => (
               <div key={bar.label} className="space-y-1">
                 <div className="flex justify-between text-xs">
@@ -517,7 +575,9 @@ function OverviewTab({
               {rsvpAnalysis.pendingChangeRequests > 0
                 ? `${rsvpAnalysis.pendingChangeRequests} yêu cầu RSVP chờ duyệt`
                 : ""}
-              {rsvpAnalysis.pendingChangeRequests > 0 && checkInAndArrival.waitingRecords > 0 ? " · " : ""}
+              {rsvpAnalysis.pendingChangeRequests > 0 && checkInAndArrival.waitingRecords > 0
+                ? " · "
+                : ""}
               {checkInAndArrival.waitingRecords > 0
                 ? `${checkInAndArrival.waitingRecords} lượt khách tại quầy đang chờ`
                 : ""}
@@ -526,12 +586,18 @@ function OverviewTab({
           </div>
           <div className="flex gap-3 font-medium">
             {rsvpAnalysis.pendingChangeRequests > 0 && (
-              <Link href={`/weddings/${weddingId}/receptions/${receptionId}/rsvp`} className="text-primary underline">
+              <Link
+                href={`/weddings/${weddingId}/receptions/${receptionId}/rsvp`}
+                className="text-primary underline"
+              >
                 Xem RSVP
               </Link>
             )}
             {checkInAndArrival.waitingRecords > 0 && (
-              <Link href={`/weddings/${weddingId}/receptions/${receptionId}/check-in`} className="text-primary underline">
+              <Link
+                href={`/weddings/${weddingId}/receptions/${receptionId}/check-in`}
+                className="text-primary underline"
+              >
                 Xem Check-in
               </Link>
             )}
@@ -550,7 +616,8 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
     rsvpAnalysis.declinedPlaces +
     rsvpAnalysis.notRespondedPlaces;
 
-  const pct = (n: number) => (totalRsvpPlaces > 0 ? `${Math.round((n / totalRsvpPlaces) * 100)}%` : "0%");
+  const pct = (n: number) =>
+    totalRsvpPlaces > 0 ? `${Math.round((n / totalRsvpPlaces) * 100)}%` : "0%";
 
   const crossRows = [
     {
@@ -569,7 +636,10 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
       status: "Từ chối (Declined)",
       places: rsvpAnalysis.declinedPlaces,
       checkedIn: rsvpAnalysis.unplannedArrivalsFromDeclined,
-      notCheckedIn: Math.max(0, rsvpAnalysis.declinedPlaces - rsvpAnalysis.unplannedArrivalsFromDeclined),
+      notCheckedIn: Math.max(
+        0,
+        rsvpAnalysis.declinedPlaces - rsvpAnalysis.unplannedArrivalsFromDeclined,
+      ),
     },
     {
       status: "Chưa phản hồi",
@@ -619,10 +689,30 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
         </div>
         <dl className="divide-y divide-border/50 text-sm">
           {[
-            { label: "Tham dự", places: rsvpAnalysis.attendingPlaces, parties: rsvpAnalysis.attendingParties, dot: "bg-emerald-500" },
-            { label: "Phân vân", places: rsvpAnalysis.maybePlaces, parties: rsvpAnalysis.maybeParties, dot: "bg-amber-400" },
-            { label: "Từ chối", places: rsvpAnalysis.declinedPlaces, parties: rsvpAnalysis.declinedParties, dot: "bg-rose-400" },
-            { label: "Chưa phản hồi", places: rsvpAnalysis.notRespondedPlaces, parties: rsvpAnalysis.notRespondedParties, dot: "bg-slate-300" },
+            {
+              label: "Tham dự",
+              places: rsvpAnalysis.attendingPlaces,
+              parties: rsvpAnalysis.attendingParties,
+              dot: "bg-emerald-500",
+            },
+            {
+              label: "Phân vân",
+              places: rsvpAnalysis.maybePlaces,
+              parties: rsvpAnalysis.maybeParties,
+              dot: "bg-amber-400",
+            },
+            {
+              label: "Từ chối",
+              places: rsvpAnalysis.declinedPlaces,
+              parties: rsvpAnalysis.declinedParties,
+              dot: "bg-rose-400",
+            },
+            {
+              label: "Chưa phản hồi",
+              places: rsvpAnalysis.notRespondedPlaces,
+              parties: rsvpAnalysis.notRespondedParties,
+              dot: "bg-slate-300",
+            },
           ].map((item) => (
             <div key={item.label} className="flex items-center justify-between py-2.5">
               <dt className="flex items-center gap-2 text-muted-foreground">
@@ -640,9 +730,24 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
           <h3 className="mb-3 text-sm font-semibold">Nguồn xác nhận</h3>
           <div className="space-y-2.5 text-xs">
             {[
-              { label: "Khách tự xác nhận online", val: rsvpAnalysis.onlinePlaces, parties: rsvpAnalysis.onlineParties, color: "bg-emerald-500" },
-              { label: "Host cập nhật thủ công", val: rsvpAnalysis.manualPlaces, parties: rsvpAnalysis.manualParties, color: "bg-sky-500" },
-              { label: "Chưa phản hồi", val: rsvpAnalysis.notRespondedSourcePlaces, parties: rsvpAnalysis.notRespondedSourceParties, color: "bg-slate-300" },
+              {
+                label: "Khách tự xác nhận online",
+                val: rsvpAnalysis.onlinePlaces,
+                parties: rsvpAnalysis.onlineParties,
+                color: "bg-emerald-500",
+              },
+              {
+                label: "Host cập nhật thủ công",
+                val: rsvpAnalysis.manualPlaces,
+                parties: rsvpAnalysis.manualParties,
+                color: "bg-sky-500",
+              },
+              {
+                label: "Chưa phản hồi",
+                val: rsvpAnalysis.notRespondedSourcePlaces,
+                parties: rsvpAnalysis.notRespondedSourceParties,
+                color: "bg-slate-300",
+              },
             ].map((s) => (
               <div key={s.label} className="space-y-1">
                 <div className="flex justify-between">
@@ -652,7 +757,10 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
                   </span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                  <div className={`h-full rounded-full ${s.color}`} style={{ width: `${(s.val / sourceTotal) * 100}%` }} />
+                  <div
+                    className={`h-full rounded-full ${s.color}`}
+                    style={{ width: `${(s.val / sourceTotal) * 100}%` }}
+                  />
                 </div>
               </div>
             ))}
@@ -682,7 +790,9 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
                 <tr key={r.status}>
                   <td className="py-2.5 pr-4 font-medium">{r.status}</td>
                   <td className="py-2.5 px-3 text-right">{r.places}</td>
-                  <td className="py-2.5 px-3 text-right font-semibold text-emerald-700">{r.checkedIn}</td>
+                  <td className="py-2.5 px-3 text-right font-semibold text-emerald-700">
+                    {r.checkedIn}
+                  </td>
                   <td className="py-2.5 pl-3 text-right text-muted-foreground">{r.notCheckedIn}</td>
                 </tr>
               ))}
@@ -690,13 +800,16 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
           </table>
         </div>
         <p className="rounded-xl bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
-          Lưu ý: Khách chưa ghi nhận check-in không đồng nghĩa chắc chắn vắng mặt (có thể khách vào tiệc
-          không qua quầy quét mã).
+          Lưu ý: Khách chưa ghi nhận check-in không đồng nghĩa chắc chắn vắng mặt (có thể khách vào
+          tiệc không qua quầy quét mã).
         </p>
         {rsvpAnalysis.pendingChangeRequests > 0 && (
           <div className="rounded-xl border border-amber-300 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
             Có {rsvpAnalysis.pendingChangeRequests} yêu cầu thay đổi RSVP chưa duyệt
-            {rsvpAnalysis.pendingExtraPlaces > 0 ? ` (đề nghị thêm ${rsvpAnalysis.pendingExtraPlaces} suất)` : ""}.
+            {rsvpAnalysis.pendingExtraPlaces > 0
+              ? ` (đề nghị thêm ${rsvpAnalysis.pendingExtraPlaces} suất)`
+              : ""}
+            .
           </div>
         )}
       </div>
@@ -711,7 +824,11 @@ function ArrivalsTab({ data }: { data: PostReceptionSummary }) {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: "Vãng lai tiếp nhận tại quầy", value: c.arrivalOnlyPeople ?? 0 },
-          { label: "Tổng check-in chính thức", value: c.officialCheckInsTotal, sub: `${c.methodNormal} thường · ${c.methodCounterVerified} xác minh quầy` },
+          {
+            label: "Tổng check-in chính thức",
+            value: c.officialCheckInsTotal,
+            sub: `${c.methodNormal} thường · ${c.methodCounterVerified} xác minh quầy`,
+          },
           { label: "Khách mời chính", value: c.invitedPrimary, sub: "Có suất mời chính" },
           { label: "Người đi kèm", value: c.invitedCompanion, sub: "Check-in theo nhóm" },
           { label: "Walk-in chính thức", value: c.walkIn, sub: "Tiếp nhận trực tiếp tại tiệc" },
@@ -804,7 +921,9 @@ function GroupsTab({ data }: { data: PostReceptionSummary }) {
         <span className="text-xs text-muted-foreground">Bấm tiêu đề cột để sắp xếp</span>
       </div>
       {sorted.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">Chưa có dữ liệu nhóm khách.</p>
+        <p className="py-6 text-center text-sm text-muted-foreground">
+          Chưa có dữ liệu nhóm khách.
+        </p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -844,7 +963,9 @@ function GroupsTab({ data }: { data: PostReceptionSummary }) {
                   </td>
                   <td className="py-2.5 px-2 text-right">{formatPercent(g.checkInRate)}</td>
                   <td className="py-2.5 px-2 text-right">
-                    {g.varianceVsConfirmed >= 0 ? `+${g.varianceVsConfirmed}` : g.varianceVsConfirmed}
+                    {g.varianceVsConfirmed >= 0
+                      ? `+${g.varianceVsConfirmed}`
+                      : g.varianceVsConfirmed}
                   </td>
                 </tr>
               ))}
@@ -910,7 +1031,9 @@ function SeatingTab({ data }: { data: PostReceptionSummary }) {
               </div>
             )}
             <div className="flex justify-between py-2.5">
-              <dt className="text-muted-foreground">Chênh lệch chỗ đã xếp so với khách vào thực tế</dt>
+              <dt className="text-muted-foreground">
+                Chênh lệch chỗ đã xếp so với khách vào thực tế
+              </dt>
               <dd className="font-semibold">{s.gapAllocatedVsActualEntered}</dd>
             </div>
           </dl>
@@ -927,7 +1050,9 @@ function SeatingTab({ data }: { data: PostReceptionSummary }) {
       <div className="rounded-2xl border bg-card p-5">
         <h2 className="mb-4 text-base font-semibold">Khách theo bàn</h2>
         {s.tables.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Chưa cấu hình bàn tiệc nào.</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            Chưa cấu hình bàn tiệc nào.
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -943,16 +1068,28 @@ function SeatingTab({ data }: { data: PostReceptionSummary }) {
               <tbody className="divide-y divide-border/50">
                 {s.tables.map((t) => (
                   <tr key={t.tableId}>
-                    <td className="py-2.5 pr-4 font-medium">{t.name}{t.isReserve && <span className="block text-xs text-violet-800">{t.isOpen ? "Dự phòng đã mở" : "Dự phòng chưa mở"} · {t.walkInSeats ?? 0} ghế vãng lai</span>}</td>
+                    <td className="py-2.5 pr-4 font-medium">
+                      {t.name}
+                      {t.isReserve && (
+                        <span className="block text-xs text-violet-800">
+                          {t.isOpen ? "Dự phòng đã mở" : "Dự phòng chưa mở"} · {t.walkInSeats ?? 0}{" "}
+                          ghế vãng lai
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2.5 px-3 text-muted-foreground">
                       {[
                         t.side === "GROOM" || t.side === "BRIDE" ? receptionLabels[t.side] : null,
                         t.group ? guestGroupLabel(t.group) : null,
-                      ].filter(Boolean).join(" · ") || "—"}
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
                     </td>
                     <td className="py-2.5 px-3 text-right">{t.capacity}</td>
                     <td className="py-2.5 px-3 text-right">{t.allocated}</td>
-                    <td className="py-2.5 pl-3 text-right font-semibold text-emerald-700">{t.checkedIn}</td>
+                    <td className="py-2.5 pl-3 text-right font-semibold text-emerald-700">
+                      {t.checkedIn}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -977,7 +1114,9 @@ function GiftsTab({ data, weddingId }: { data: PostReceptionSummary; weddingId: 
           <p className="mt-2 text-3xl font-bold text-primary">
             {vndFormatter.format(g.confirmedAmountVnd)}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">Chỉ tính các giao dịch gắn với tiệc này</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Chỉ tính các giao dịch gắn với tiệc này
+          </p>
         </div>
 
         <div className="rounded-2xl border bg-card p-5">
@@ -1001,9 +1140,10 @@ function GiftsTab({ data, weddingId }: { data: PostReceptionSummary; weddingId: 
         <div className="space-y-1">
           <p className="font-semibold">Giao dịch cấp toàn đám cưới chưa gắn tiệc / người gửi</p>
           <p className="text-xs">
-            Hiện có <strong>{g.weddingLevelUnmatchedCount}</strong> giao dịch ngân hàng chưa đối soát (
-            {vndFormatter.format(g.weddingLevelUnmatchedAmountVnd)}). Các khoản này không tự động cộng
-            vào tiệc này — bạn vẫn có thể tiếp tục đối soát quà mừng ngay cả khi tiệc đã kết thúc.
+            Hiện có <strong>{g.weddingLevelUnmatchedCount}</strong> giao dịch ngân hàng chưa đối
+            soát ({vndFormatter.format(g.weddingLevelUnmatchedAmountVnd)}). Các khoản này không tự
+            động cộng vào tiệc này — bạn vẫn có thể tiếp tục đối soát quà mừng ngay cả khi tiệc đã
+            kết thúc.
           </p>
         </div>
         <Button asChild variant="outline" size="sm">

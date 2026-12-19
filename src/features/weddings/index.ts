@@ -57,7 +57,19 @@ export {
   mediaUrl,
   uploadWeddingMedia,
 } from "./api/website.api";
-export { getWeddings, getWeddingAccess } from "./api/wedding.api";
+export { getWeddings, getWeddingAccess, resolveWeddingWorkspace } from "./api/wedding.api";
+export {
+  useWeddingWorkspace,
+  rememberSelectedWorkspace,
+  useSelectedWorkspaceId,
+} from "./hooks/use-wedding-workspace";
 
-export { listReceptions, receptionLabels, type Reception } from "./api/reception.api";
+export {
+  listReceptions,
+  receptionLabels,
+  resolveReceptionLabel,
+  receptionDisplayName,
+  receptionPublicTitle,
+  type Reception,
+} from "./api/reception.api";
 export { PostReceptionDashboard } from "./components/post-reception-dashboard";

@@ -108,10 +108,7 @@ const eventSchema = z
     venueName: z.string().max(150).nullable().optional(),
     address: z.string().max(300).nullable().optional(),
     mapUrl: httpsUrlSchema.nullable().optional(),
-    receptionType: z
-      .enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED", "MAIN"])
-      .nullable()
-      .optional(),
+    receptionType: z.string().max(150).nullable().optional(),
   })
   .strict();
 const storyItemSchema = z
@@ -352,7 +349,7 @@ const countdownContent = z
     targetDate: z.iso.datetime({ offset: true }).nullish().or(z.literal("")),
     targetEventId: z.string().max(100).optional(),
     targetEventLabel: z.string().max(150).optional(),
-    targetEventType: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED", "MAIN"]).optional(),
+    targetEventType: z.string().max(150).optional(),
     timeZoneId: z.string().max(100).optional(),
     showSeconds: z.boolean().optional(),
     completedMessage: z.string().max(200).optional(),

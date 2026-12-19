@@ -12,7 +12,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useRuntime } from "@/core/config/runtime";
 import { env } from "@/core/config/env";
-import { listReceptions, receptionKeys } from "../api/reception.api";
+import { listReceptions, receptionDisplayName, receptionKeys } from "../api/reception.api";
 import { canLeaveReception } from "@/shared/lib/reception-switch";
 import {
   receptionPath,
@@ -155,7 +155,7 @@ export function ReceptionSelector({
         managementHref={seatingStudio ? undefined : receptionPath(weddingId)}
         options={active.map((row) => ({
           id: row.id,
-          label: t(`receptionTypes.${row.type}`),
+          label: receptionDisplayName(row),
           description: assignedOnly
             ? ""
             : row.status === "DELETING"

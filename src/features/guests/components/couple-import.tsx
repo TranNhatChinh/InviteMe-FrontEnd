@@ -35,7 +35,7 @@ import {
   type PlanningImportReceptionAllocation,
   type PlanningImportResult,
 } from "../api/planning.api";
-import { receptionLabels, type Reception } from "@/shared/api/receptions";
+import { type Reception } from "@/shared/api/receptions";
 import { importActions, importSummary, type ImportActions } from "../utils/planning-import-review";
 import { PlanningImportReview } from "./planning-import-review";
 
@@ -168,7 +168,15 @@ export function CoupleImport({
     for (const row of sourceRows) {
       const list: PlanningImportReceptionAllocation[] = [];
       for (const rec of receptions) {
-        const override = rec.type !== "UNCLASSIFIED" ? row.receptionPeople?.[rec.type] : undefined;
+        const legacyOverrideKey =
+          rec.name === "Tiệc nhà trai"
+            ? "GROOM"
+            : rec.name === "Tiệc nhà gái"
+              ? "BRIDE"
+              : rec.name === "Tiệc chung"
+                ? "JOINT"
+                : undefined;
+        const override = legacyOverrideKey ? row.receptionPeople?.[legacyOverrideKey] : undefined;
         if (override !== undefined) {
           if (override !== null && override > 0)
             list.push({ receptionId: rec.id, expectedPeople: override });
@@ -874,12 +882,7 @@ export function CoupleImport({
           <div className="flex flex-wrap gap-3">
             {receptions.map((rec) => {
               const checked = defaultReceptionIds[0] === rec.id;
-              const label =
-                rec.type === "JOINT"
-                  ? "Tiệc chung"
-                  : rec.type === "UNCLASSIFIED"
-                    ? "Tiệc mặc định"
-                    : `Tiệc ${receptionLabels[rec.type].toLowerCase()}`;
+              const label = rec.name;
               return (
                 <label
                   key={rec.id}
@@ -921,12 +924,7 @@ export function CoupleImport({
             {(() => {
               const selectedRec = receptions.find((r) => r.id === defaultReceptionIds[0]);
               if (!selectedRec) return "Chưa chọn tiệc · Cần chọn 1 tiệc để tiếp tục.";
-              const selectedLabel =
-                selectedRec.type === "JOINT"
-                  ? "Tiệc chung"
-                  : selectedRec.type === "UNCLASSIFIED"
-                    ? "Tiệc mặc định"
-                    : `Tiệc ${receptionLabels[selectedRec.type].toLowerCase()}`;
+              const selectedLabel = selectedRec.name;
               return `Đã chọn ${selectedLabel} · Có thể đổi lại trước khi nhập.`;
             })()}
           </p>

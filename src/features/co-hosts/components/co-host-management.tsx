@@ -201,7 +201,7 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
 
   const receptionOptions = (receptionsQuery.data ?? [])
     .filter((row) => row.status === "ACTIVE")
-    .map((row) => ({ id: row.id, label: t(`receptionTypes.${row.type}`) }));
+    .map((row) => ({ id: row.id, label: row.name }));
   const receptionNames = new Map(receptionOptions.map((row) => [row.id, row.label]));
   const receptionBackendMismatch = receptionOptions.length > 0 && !access?.supportsReceptionGrants;
   const receptionCatalogReady =

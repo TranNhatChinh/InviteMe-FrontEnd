@@ -1,15 +1,14 @@
 import { CalendarHeart, Flower2, HeartHandshake, Wine } from "lucide-react";
-import type { Reception } from "@/shared/api/receptions";
 
 const icons = {
   GROOM: HeartHandshake,
   BRIDE: Flower2,
   JOINT: Wine,
   UNCLASSIFIED: CalendarHeart,
-} satisfies Record<Reception["type"], typeof CalendarHeart>;
+} as const;
 
-export function ReceptionIllustration({ type }: { type: Reception["type"] }) {
-  const Icon = icons[type];
+export function ReceptionIllustration({ type }: { type?: string | null }) {
+  const Icon = type && type in icons ? icons[type as keyof typeof icons] : CalendarHeart;
 
   return (
     <div

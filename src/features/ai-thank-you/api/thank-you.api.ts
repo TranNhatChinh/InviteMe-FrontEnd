@@ -299,8 +299,8 @@ export function listThankYouReceptions(api: ApiClient, weddingId: string, signal
     schema: z.array(
       z.object({
         id: z.string(),
-        type: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED"]),
-        status: z.enum(["ACTIVE", "DELETING"]),
+        name: z.string(),
+        status: z.enum(["ACTIVE", "DELETING", "FINALIZED"]),
       }),
     ),
   });

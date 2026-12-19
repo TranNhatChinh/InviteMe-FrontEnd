@@ -51,9 +51,7 @@ export function GuestDeliveryCell({
         return (
           <div key={rec.id} className="flex flex-wrap items-center gap-1.5 text-xs">
             {showReceptionPrefix && (
-              <span className="font-medium text-muted-foreground">
-                {t(`delivery.receptionShort.${rec.type}`)}:
-              </span>
+              <span className="font-medium text-muted-foreground">{rec.name}:</span>
             )}
             {info.invitationSent && (
               <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800">
@@ -139,7 +137,7 @@ export function WeddingGuestTable({
               <th className="min-w-64 p-4">Nhóm / Thành viên</th>
               {receptions.map((r) => (
                 <th key={r.id} className="min-w-40 p-4 text-center">
-                  {receptionLabels[r.type]}
+                  {r.name}
                   <button
                     type="button"
                     disabled={!onReceptionSelect}

@@ -23,7 +23,7 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
   const reception = receptionSchema.parse({
     id: recId,
     weddingId: recId,
-    type: "GROOM",
+    name: "Tiệc nhà trai",
     status: "ACTIVE",
     startsAt: null,
     endsAt: null,
@@ -154,7 +154,7 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
   const groomReception = receptionSchema.parse({
     id: groomId,
     weddingId,
-    type: "GROOM",
+    name: "Tiệc nhà trai",
     status: "ACTIVE",
     startsAt: null,
     endsAt: null,
@@ -169,7 +169,7 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
   const brideReception = receptionSchema.parse({
     id: brideId,
     weddingId,
-    type: "BRIDE",
+    name: "Tiệc nhà gái",
     status: "ACTIVE",
     startsAt: null,
     endsAt: null,
@@ -271,8 +271,8 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
   );
 
   assert.match(viHtml, /Trạng thái trao thiệp/);
-  assert.match(viHtml, /Nhà trai:/);
-  assert.match(viHtml, /Nhà gái:/);
+  assert.match(viHtml, /Tiệc nhà trai:/);
+  assert.match(viHtml, /Tiệc nhà gái:/);
   assert.match(viHtml, /Chưa gửi/);
   assert.match(viHtml, /Đã gửi online/);
   assert.match(viHtml, /Đã trao thiệp/);

@@ -18,7 +18,7 @@ test("receptionSchema accepts FINALIZED status and finalization metadata", () =>
   const parsed = receptionSchema.parse({
     id: receptionId,
     weddingId,
-    type: "GROOM",
+    name: "Tiệc nhà trai",
     status: "FINALIZED",
     startsAt: "2026-12-06T04:00:00Z",
     endsAt: "2026-12-06T07:30:00Z",
@@ -44,7 +44,7 @@ test("finalization API helpers call expected endpoints and validate payloads", a
       if (path.endsWith("/finalization-preview")) {
         return {
           receptionId,
-          type: "GROOM",
+          name: "Tiệc nhà trai",
           version: 2,
           pendingRsvpChangeRequests: 1,
           pendingRsvpExtraPlaces: 2,
@@ -57,7 +57,7 @@ test("finalization API helpers call expected endpoints and validate payloads", a
         return {
           id: receptionId,
           weddingId,
-          type: "GROOM",
+          name: "Tiệc nhà trai",
           status: "FINALIZED",
           startsAt: null,
           endsAt: null,
@@ -76,7 +76,7 @@ test("finalization API helpers call expected endpoints and validate payloads", a
         reception: {
           id: receptionId,
           weddingId,
-          type: "GROOM",
+          name: "Tiệc nhà trai",
           status: "FINALIZED",
           startsAt: null,
           endsAt: null,
@@ -177,7 +177,12 @@ test("finalization API helpers call expected endpoints and validate payloads", a
 
   const summary = await getPostReceptionSummary(api, weddingId, receptionId);
   assert.equal(postReceptionSummarySchema.parse(summary).overview.actualEnteredTotal, 160);
-  assert.deepEqual(receptionKeys.summary(weddingId, receptionId), ["receptions", weddingId, receptionId, "summary"]);
+  assert.deepEqual(receptionKeys.summary(weddingId, receptionId), [
+    "receptions",
+    weddingId,
+    receptionId,
+    "summary",
+  ]);
   assert.equal(calls.length, 3);
   assert.equal(calls[1]?.method, "POST");
   assert.deepEqual(calls[1]?.body, { expectedVersion: 2 });

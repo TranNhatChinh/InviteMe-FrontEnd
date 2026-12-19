@@ -133,7 +133,6 @@ function ReceptionToolCard({
   scopedSeating,
 }: ToolScope & { reception: Reception; canReadStats: boolean; scopedSeating: boolean }) {
   const { t } = useTranslation("guests", { keyPrefix: "receptionTools" });
-  const { t: tCohost } = useTranslation("cohost");
   const { language } = useLocale();
   const { api, session, realtime } = useRuntime();
   const generation = useSyncExternalStore(
@@ -177,7 +176,7 @@ function ReceptionToolCard({
       offResync();
     };
   }, [realtime, reception.id, refetch, tool]);
-  const title = tCohost(`receptionTypes.${reception.type}`);
+  const title = reception.name;
   const action = t(`sections.${toolKeys[tool]}.open`);
   return (
     <article
@@ -186,7 +185,7 @@ function ReceptionToolCard({
         tool === "seating" && "max-w-sm flex-[1_1_18rem] rounded-3xl shadow-sm",
       )}
     >
-      {tool === "seating" && <ReceptionIllustration type={reception.type} />}
+      {tool === "seating" && <ReceptionIllustration />}
       <div>
         <h2 className="break-words font-display text-xl">{title}</h2>
         {reception.startsAt && (
@@ -392,7 +391,6 @@ export function ReceptionToolDetail({
   children,
 }: ToolScope & { receptionId: string; children: ReactNode }) {
   const { t } = useTranslation("guests", { keyPrefix: "receptionTools" });
-  const { t: tCohost } = useTranslation("cohost");
   const { can, isOwner, isWeddingWide } = usePermission();
   const scope = useReceptionScope();
   const router = useRouter();
@@ -406,7 +404,7 @@ export function ReceptionToolDetail({
   );
   const overviewHref = receptionToolHref(weddingId, tool, undefined, view);
   const title = t(`sections.${toolKeys[tool]}.title`);
-  const receptionName = scope?.type ? tCohost(`receptionTypes.${scope.type}`) : null;
+  const receptionName = scope?.name ?? null;
   const startsAt = scope?.startsAt
     ? formatDate(scope.startsAt, language, {
         dateStyle: "medium",
@@ -455,7 +453,7 @@ export function ReceptionToolDetail({
                   )}
                   {receptions.options.map((row) => (
                     <option key={row.id} value={row.id}>
-                      {tCohost(`receptionTypes.${row.type}`)}
+                      {row.name}
                     </option>
                   ))}
                 </select>

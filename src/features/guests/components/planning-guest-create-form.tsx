@@ -8,7 +8,7 @@ import { FormField } from "@/shared/forms/form-field";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { CalendarDays, Check, ChevronRight, Plus, UserRound, UsersRound } from "lucide-react";
-import { receptionLabels, type Reception } from "@/shared/api/receptions";
+import { type Reception } from "@/shared/api/receptions";
 import {
   createPlanningGuestCreateSchema,
   type ManualGuestCapacity,
@@ -24,7 +24,6 @@ export type ManualGuestDraft = {
 };
 
 type ReceptionDraft = { companionIds: string[]; unnamedPlaces: number };
-const receptionOrder = { GROOM: 0, BRIDE: 1, JOINT: 2, UNCLASSIFIED: 3 };
 
 export function PlanningGuestCreateForm({
   groups,
@@ -101,9 +100,7 @@ export function PlanningGuestCreateForm({
   });
   const recipientName = useWatch({ control: form.control, name: "recipientName" });
   const namedCompanions = companions.filter((person) => person.name.trim());
-  const orderedReceptions = [...receptions].sort(
-    (a, b) => receptionOrder[a.type] - receptionOrder[b.type],
-  );
+  const orderedReceptions = [...receptions];
   const places = Object.fromEntries(
     Object.entries(allocations).map(([id, allocation]) => [
       id,
@@ -469,9 +466,7 @@ export function PlanningGuestCreateForm({
                   onChange={() => selectReception(reception, canSelect)}
                 />
                 <span>
-                  <strong className="block text-[0.8125rem] font-semibold">
-                    {receptionLabels[reception.type]}
-                  </strong>
+                  <strong className="block text-[0.8125rem] font-semibold">{reception.name}</strong>
                   {capacity && reception.id in capacity.receptionRemaining && (
                     <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
                       <span className="block">
@@ -544,7 +539,7 @@ export function PlanningGuestCreateForm({
                         size="sm"
                         variant="outline"
                         className="size-6 rounded-full p-0"
-                        aria-label={`Bớt suất chưa có tên · ${receptionLabels[reception.type]}`}
+                        aria-label={`Bớt suất chưa có tên · ${reception.name}`}
                         disabled={allocation.unnamedPlaces === 0}
                         onClick={() =>
                           changeAllocation(reception.id, {
@@ -562,7 +557,7 @@ export function PlanningGuestCreateForm({
                         size="sm"
                         variant="outline"
                         className="size-6 rounded-full p-0"
-                        aria-label={`Thêm suất chưa có tên · ${receptionLabels[reception.type]}`}
+                        aria-label={`Thêm suất chưa có tên · ${reception.name}`}
                         disabled={!enabled || canAdd === 0}
                         onClick={() =>
                           changeAllocation(reception.id, {

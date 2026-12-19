@@ -240,7 +240,7 @@ export function CheckInWorkspaceClient({
         >
           <p className="text-xs text-muted-foreground">{t("reception.currentReception")}</p>
           <h2 className="mt-1 text-lg font-semibold">
-            {t(`reception.receptionTypes.${scope.type ?? "UNCLASSIFIED"}`)}
+            {scope.name ?? "Tiệc cưới"}
           </h2>
           <p className="mt-1 break-words text-sm text-muted-foreground">
             {scope.startsAt && Number.isFinite(Date.parse(scope.startsAt)) && (

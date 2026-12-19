@@ -12,10 +12,10 @@ import {
 
 const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
 const receptions = [
-  { id: "c0861487-8158-443b-b6e8-9f70a7809952", type: "GROOM", rsvpPhase: "OPEN" },
+  { id: "c0861487-8158-443b-b6e8-9f70a7809952", name: "Tiệc nhà trai", rsvpPhase: "OPEN" },
   {
     id: "c0861487-8158-443b-b6e8-9f70a7809953",
-    type: "BRIDE",
+    name: "Tiệc nhà gái",
     rsvpPhase: "EXPIRED",
     rsvpLocked: true,
   },

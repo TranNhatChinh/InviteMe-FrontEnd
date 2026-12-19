@@ -310,9 +310,7 @@ export function PlanningImportDuplicate({
   const targetReception = targetAllocation
     ? receptions.find((r) => r.id === targetAllocation.receptionId)
     : undefined;
-  const targetReceptionName = targetReception
-    ? receptionTypeLabel(targetReception.type)
-    : "Tiệc đang nhập";
+  const targetReceptionName = targetReception ? targetReception.name : "Tiệc đang nhập";
 
   const existingReceptions = guest?.existingReceptions ?? [];
   const selectedRecIds = new Set(allocations.map((a) => a.receptionId));
@@ -484,7 +482,10 @@ export function PlanningImportDuplicate({
       </div>
 
       {conflictingContacts && (
-        <div role="alert" className="space-y-1 rounded-lg bg-red-50 px-3 py-2 font-medium text-red-700">
+        <div
+          role="alert"
+          className="space-y-1 rounded-lg bg-red-50 px-3 py-2 font-medium text-red-700"
+        >
           {check.contactConflicts && check.contactConflicts.length > 0 ? (
             check.contactConflicts.map((conflict, idx) => {
               const formatOwners = (

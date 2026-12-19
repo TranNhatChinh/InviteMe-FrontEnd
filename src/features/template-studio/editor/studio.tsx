@@ -631,9 +631,7 @@ function Workspace({
       setUnsavedPublishOpen(false);
       setMessage(t("invitations:saved.publishSuccess"));
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : t("invitations:saved.publishFailed"),
-      );
+      setMessage(error instanceof Error ? error.message : t("invitations:saved.publishFailed"));
     } finally {
       setSaving(null);
     }
@@ -681,11 +679,8 @@ function Workspace({
   const backButtonLabel =
     adminLayout?.backLabel ?? (weddingId ? t("header.manageReceptions") : t("header.home"));
   const receptionLabel =
-    weddingId &&
-    receptionScope?.weddingId === weddingId &&
-    receptionScope.type &&
-    receptionScope.type !== "UNCLASSIFIED"
-      ? t(`header.receptionTypes.${receptionScope.type}`)
+    weddingId && receptionScope?.weddingId === weddingId && receptionScope.name
+      ? receptionScope.name
       : null;
 
   const toolbar = (

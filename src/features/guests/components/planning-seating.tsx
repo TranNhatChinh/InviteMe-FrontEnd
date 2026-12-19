@@ -264,7 +264,7 @@ export function PlanningSeating({
   const { t } = useTranslation("guestPlanning");
   const { t: tGuests } = useTranslation("guests", { keyPrefix: "receptionTools" });
   const { api, realtime } = useRuntime();
-  const receptionType = useReceptionScope()?.type;
+  const receptionName = useReceptionScope()?.name;
   const { can, scope, isWeddingWide } = usePermission();
   const editable = can("SEATING_EDIT") && can("SEATING_VIEW");
   const canPublishSeating = isWeddingWide("SEATING_EDIT");
@@ -516,32 +516,32 @@ export function PlanningSeating({
       const latest =
         input.action === "MOVE_PLACES"
           ? await collaboration.run(input.placeIds, (token) =>
-            moveSeatingWithRetry(
+              moveSeatingWithRetry(
+                api,
+                weddingId,
+                source,
+                input,
+                token,
+                () =>
+                  receptionId
+                    ? realtime.invokeSeating(
+                        "RenewReceptionSeatingDrag",
+                        weddingId,
+                        receptionId,
+                        token,
+                      )
+                    : realtime.invokeSeating("RenewSeatingDrag", weddingId, token),
+                receptionId,
+              ),
+            )
+          : await changeSeatingPlan(
               api,
               weddingId,
-              source,
+              expectedVersion ?? source.version,
               input,
-              token,
-              () =>
-                receptionId
-                  ? realtime.invokeSeating(
-                    "RenewReceptionSeatingDrag",
-                    weddingId,
-                    receptionId,
-                    token,
-                  )
-                  : realtime.invokeSeating("RenewSeatingDrag", weddingId, token),
+              undefined,
               receptionId,
-            ),
-          )
-          : await changeSeatingPlan(
-            api,
-            weddingId,
-            expectedVersion ?? source.version,
-            input,
-            undefined,
-            receptionId,
-          );
+            );
       onChanged?.(latest);
       cache.setQueryData<SeatingPlan>(key, (current) =>
         current && current.version > latest.version ? current : latest,
@@ -704,9 +704,7 @@ export function PlanningSeating({
     () =>
       generationDraft
         ? []
-        : collaboration.leases.filter(
-          (lease) => lease.connectionId !== collaboration.connectionId,
-        ),
+        : collaboration.leases.filter((lease) => lease.connectionId !== collaboration.connectionId),
     [generationDraft, collaboration.leases, collaboration.connectionId],
   );
   if (planQuery.isPending) return <p role="status">{t("seating.loadingPlan")}</p>;
@@ -848,11 +846,11 @@ export function PlanningSeating({
           (args.pointerCoordinates
             ? pointerWithin(args)
             : closestCenter({
-              ...args,
-              droppableContainers: args.droppableContainers.filter(
-                (c) => String(c.id).startsWith("table:") || c.id === "unassigned",
-              ),
-            })
+                ...args,
+                droppableContainers: args.droppableContainers.filter(
+                  (c) => String(c.id).startsWith("table:") || c.id === "unassigned",
+                ),
+              })
           ).sort(
             (a, b) =>
               Number(String(b.id).startsWith("seat:")) - Number(String(a.id).startsWith("seat:")),
@@ -931,10 +929,10 @@ export function PlanningSeating({
               <h1 className="font-display text-xl font-semibold leading-tight sm:text-2xl">
                 {t("seating.headerTitle")}
               </h1>
-              {receptionType && (
+              {receptionName && (
                 <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
                   <UsersRound className="size-3.5" aria-hidden="true" />
-                  {t(`seating.reception.${receptionType}`)}
+                  {receptionName}
                 </span>
               )}
             </div>
@@ -1087,9 +1085,7 @@ export function PlanningSeating({
                 <SeatingReserveDialog
                   weddingId={weddingId}
                   receptionId={receptionId}
-                  receptionLabel={
-                    receptionType ? t(`seating.reception.${receptionType}`) : t("seating.headerTitle")
-                  }
+                  receptionLabel={receptionName || t("seating.headerTitle")}
                   plan={planQuery.data}
                   hasDraft={Boolean(generationDraft)}
                   canManageReserve={isWeddingWide("SEATING_EDIT")}
@@ -1531,18 +1527,18 @@ export function PlanningSeating({
                     generationDraft
                       ? undefined
                       : async (layout: CanvasLayout, version: number) => {
-                        const saved = await change(
-                          { action: "UPDATE_CANVAS_LAYOUT", canvasLayout: layout },
-                          undefined,
-                          version,
-                        );
-                        if (saved) {
-                          setObjects(null);
-                          setTablePositions({});
-                          setTableShapes({});
+                          const saved = await change(
+                            { action: "UPDATE_CANVAS_LAYOUT", canvasLayout: layout },
+                            undefined,
+                            version,
+                          );
+                          if (saved) {
+                            setObjects(null);
+                            setTablePositions({});
+                            setTableShapes({});
+                          }
+                          return saved;
                         }
-                        return saved;
-                      }
                   }
                   onRemoveObject={(id) =>
                     setObjects(roomObjects.filter((object) => object.id !== id))
@@ -1672,8 +1668,8 @@ export function PlanningSeating({
                                 className={`absolute h-10 w-9 rounded-lg ${ghostSeats.includes(n) ? "border-2 border-dashed border-primary bg-primary/10" : ""} ${dragTarget?.tableId === table.id && dragFeedback?.valid && dragFeedback.seats.includes(n) ? "bg-primary/20 ring-2 ring-primary" : ""}`}
                                 label={
                                   dragTarget?.tableId === table.id &&
-                                    dragFeedback?.valid &&
-                                    dragFeedback.seats.includes(n)
+                                  dragFeedback?.valid &&
+                                  dragFeedback.seats.includes(n)
                                     ? t("seating.seatDestination", { table: table.name, seat: n })
                                     : undefined
                                 }

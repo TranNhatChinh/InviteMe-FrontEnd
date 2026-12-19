@@ -17,7 +17,7 @@ const mockReceptions: Reception[] = [
   {
     id: "11111111-1111-1111-1111-111111111111",
     weddingId: "00000000-0000-0000-0000-000000000000",
-    type: "GROOM",
+    name: "Tiệc nhà trai",
     status: "ACTIVE",
     startsAt: "2026-01-20T10:30:00Z",
     endsAt: null,
@@ -31,7 +31,7 @@ const mockReceptions: Reception[] = [
   {
     id: "22222222-2222-2222-2222-222222222222",
     weddingId: "00000000-0000-0000-0000-000000000000",
-    type: "BRIDE",
+    name: "Tiệc nhà gái",
     status: "ACTIVE",
     startsAt: "2026-01-21T10:30:00Z",
     endsAt: null,
@@ -45,7 +45,7 @@ const mockReceptions: Reception[] = [
   {
     id: "33333333-3333-3333-3333-333333333333",
     weddingId: "00000000-0000-0000-0000-000000000000",
-    type: "JOINT",
+    name: "Tiệc chung",
     status: "ACTIVE",
     startsAt: null,
     endsAt: null,

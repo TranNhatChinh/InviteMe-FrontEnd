@@ -71,7 +71,6 @@ function DemoGiftPanelOwner({
   receptionId?: string;
   compact: boolean;
 }) {
-  const { t } = useTranslation("gifts");
   const { api } = useRuntime();
   const scope = useReceptionScope();
   const [manualReceptionId, setManualReceptionId] = useState("");
@@ -101,14 +100,14 @@ function DemoGiftPanelOwner({
   const receptionOptions = useMemo<DemoReceptionOption[] | undefined>(() => {
     if (explicitReceptionId || activeReceptions.length <= 1) return undefined;
     return activeReceptions.map((reception) => {
-      const baseLabel = t(`demoGifts.receptionTypes.${reception.type}`);
+      const baseLabel = reception.name;
       const venue = reception.venueName?.trim();
       return {
         id: reception.id,
         label: venue ? `${baseLabel} · ${venue}` : baseLabel,
       };
     });
-  }, [activeReceptions, explicitReceptionId, t]);
+  }, [activeReceptions, explicitReceptionId]);
 
   if (hasMismatchedScope || !selectedReceptionId) return null;
 

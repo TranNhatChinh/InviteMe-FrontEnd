@@ -9,7 +9,7 @@ import { RuntimeContext, useRuntime } from "@/core/config/runtime";
 import { env } from "@/core/config/env";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { ReceptionScopeContext } from "@/shared/layout/reception-scope-context";
-import { getReception, receptionKeys } from "../api/reception.api";
+import { getReception, receptionDisplayName, receptionKeys } from "../api/reception.api";
 import { getWeddingAccess } from "../api/wedding.api";
 import { receptionApi, receptionQueryClient } from "../lib/reception-workspace";
 import { receptionPath, receptionToolSection } from "../lib/reception-navigation";
@@ -96,11 +96,17 @@ export function ReceptionWorkspaceProvider({
             reception.data
               ? {
                   ...workspace.scope,
-                  type: reception.data.type,
+                  name: reception.data.name,
+                  invitationTitle: reception.data.invitationTitle,
+                  welcomeAt: reception.data.welcomeAt,
                   startsAt: reception.data.startsAt,
                   timezone: reception.data.timezone,
                   venueName: reception.data.venueName,
                   venueAddress: reception.data.venueAddress,
+                  mapUrl: reception.data.mapUrl,
+                  maxCapacity: reception.data.maxCapacity,
+                  readyForGuests: reception.data.readyForGuests,
+                  readyForPublish: reception.data.readyForPublish,
                 }
               : workspace.scope
           }
@@ -113,7 +119,7 @@ export function ReceptionWorkspaceProvider({
             !pathname.endsWith("/summary") && (
               <p className="mb-3 inline-flex rounded-full bg-[#f9edf0] px-3 py-1.5 text-xs font-medium text-[#754953]">
                 {t("workspace.currentReception", {
-                  reception: t(`receptionTypes.${reception.data.type}`),
+                  reception: receptionDisplayName(reception.data),
                 })}
               </p>
             )}
@@ -126,8 +132,8 @@ export function ReceptionWorkspaceProvider({
                 className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-800"
               >
                 <span>
-                  Tiệc {t(`receptionTypes.${reception.data.type}`)} đã kết thúc — dữ liệu vận hành
-                  đang ở chế độ chỉ xem.
+                  Tiệc {receptionDisplayName(reception.data)} đã kết thúc — dữ liệu vận hành đang ở
+                  chế độ chỉ xem.
                 </span>
                 <Link
                   href={`/weddings/${weddingId}/receptions/${receptionId}/summary`}

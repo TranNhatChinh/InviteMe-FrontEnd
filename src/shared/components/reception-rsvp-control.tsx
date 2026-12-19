@@ -8,8 +8,8 @@ import { ApiError } from "@/core/api/api-error";
 import { Button } from "@/shared/ui/button";
 import { trapDialogFocus } from "@/shared/lib/dialog-focus";
 import {
+  receptionDisplayName,
   receptionKeys,
-  receptionLabels,
   setReceptionRsvp,
   type Reception,
   type ReceptionRsvpWindow,
@@ -81,7 +81,7 @@ export function ReceptionRsvpControl({
       await cache.invalidateQueries({ queryKey: ["host-rsvp", weddingId] });
       onChanged?.();
       setSaved(
-        `Đã cập nhật ${receptionLabels[row.type]}.${result.rsvpLocked ? " RSVP vẫn đang khóa." : ""}`,
+        `Đã cập nhật ${receptionDisplayName(row)}.${result.rsvpLocked ? " RSVP vẫn đang khóa." : ""}`,
       );
       return result;
     } finally {
@@ -117,7 +117,7 @@ export function ReceptionRsvpControl({
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3"
           >
             <div className="min-w-0">
-              <h3 className="font-semibold text-foreground">{receptionLabels[row.type]}</h3>
+              <h3 className="font-semibold text-foreground">{receptionDisplayName(row)}</h3>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Hạn phản hồi: {dateLabel(row.rsvpDeadline, row.timezone)}
               </p>
@@ -283,7 +283,7 @@ export function RsvpWindowDialog({
             <h2 id="rsvp-window-title" className="text-xl font-semibold">
               Cài đặt RSVP
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">{receptionLabels[row.type]}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{receptionDisplayName(row)}</p>
           </div>
           <Button variant="ghost" aria-label="Đóng cài đặt RSVP" onClick={close}>
             <X className="size-4" />

@@ -71,12 +71,19 @@ export type RenderedPrintedCardPage = {
   data: Uint8Array;
 };
 
-export const RECEPTION_TYPE_LABELS: Record<PrintedCardReceptionType, { vi: string; en: string }> = {
+export const RECEPTION_TYPE_LABELS: Record<string, { vi: string; en: string }> = {
   GROOM: { vi: "Tiệc nhà trai", en: "Groom's reception" },
   BRIDE: { vi: "Tiệc nhà gái", en: "Bride's reception" },
   JOINT: { vi: "Tiệc chung", en: "Wedding reception" },
   UNCLASSIFIED: { vi: "Tiệc cưới", en: "Wedding reception" },
 };
+
+function resolvePrintedReceptionLabel(raw: string, language: "vi" | "en"): string {
+  const known = RECEPTION_TYPE_LABELS[raw];
+  if (known) return known[language];
+  const trimmed = raw.trim();
+  return trimmed || (language === "vi" ? "Tiệc cưới" : "Wedding reception");
+}
 
 function resolveCanvasFontStack(fontFamily: StudioFontFamily | "Be Vietnam Pro"): string {
   if (fontFamily === "EB Garamond") return GARAMOND_FONT;
@@ -154,7 +161,7 @@ export function formatPrintedCardModel(
 ): PrintedCardDisplayModel {
   const weddingTitle =
     batch.weddingTitle.trim() || (language === "vi" ? "Lễ cưới" : "Wedding Celebration");
-  const receptionLabel = RECEPTION_TYPE_LABELS[batch.receptionType][language];
+  const receptionLabel = resolvePrintedReceptionLabel(batch.receptionType, language);
   const invitationHeading = language === "vi" ? "TRÂN TRỌNG KÍNH MỜI" : "CORDIALLY INVITED";
   const guestDisplayName = formatGuestDisplayName(card.honorific, card.recipientName, language);
   const expectedPeopleLabel = formatExpectedPeopleLabel(card.expectedPeople, language);
@@ -1122,7 +1129,7 @@ async function drawTemplateGuestQrFooter(
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
 
-  const receptionLabel = RECEPTION_TYPE_LABELS[batch.receptionType][language];
+  const receptionLabel = resolvePrintedReceptionLabel(batch.receptionType, language);
   ctx.font = `600 16px ${SANS_FONT}`;
   const pillText = wrapCanvasText(ctx, receptionLabel, 260, 1)[0] ?? receptionLabel;
   const pillW = Math.min(280, ctx.measureText(pillText).width + 32);

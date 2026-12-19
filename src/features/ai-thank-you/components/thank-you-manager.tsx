@@ -28,6 +28,7 @@ import { useRuntime } from "@/core/config/runtime";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
 import { EmptyState } from "@/shared/feedback/empty-state";
+import { resolveReceptionLabel } from "@/shared/api/receptions";
 import { MAX_MESSAGE_RECIPIENTS, missingRecipientContacts } from "@/shared/lib/message-recipients";
 import {
   approveThankYouTemplate,
@@ -1332,7 +1333,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                         <span>
                           ·{" "}
                           {t("batchReception", {
-                            reception: t(`receptionTypes.${data.receptionTypeSnapshot}`),
+                            reception: resolveReceptionLabel(data.receptionTypeSnapshot),
                           })}
                         </span>
                       )}

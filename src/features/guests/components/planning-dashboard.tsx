@@ -37,7 +37,6 @@ import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control
 import { PartyManagementDrawer } from "./party-management-drawer";
 import { WeddingGuestTable } from "./wedding-guest-table";
 import { GuestSummaryCards } from "./guest-summary-cards";
-import { receptionLabels } from "@/shared/api/receptions";
 import { useWorkspaceContext } from "@/shared/layout/workspace-context";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { Copy, ExternalLink, Pencil } from "lucide-react";
@@ -235,7 +234,7 @@ export function PlanningDashboard({
             : usage?.feature === "weddingCapacity"
               ? "sức chứa toàn đám cưới"
               : reception
-                ? `sức chứa riêng của tiệc ${receptionLabels[reception.type]}`
+                ? `sức chứa riêng của ${reception.name}`
                 : "sức chứa riêng của tiệc";
         const details =
           usage?.limit != null
@@ -513,10 +512,10 @@ export function PlanningDashboard({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-serif text-3xl">{t("title")}</h1>
-          {receptionScope?.type && (
+          {receptionScope?.name && (
             <p className="mt-1 text-sm text-muted-foreground">
               {tCohost("workspace.currentReception", {
-                reception: tCohost(`receptionTypes.${receptionScope.type}`),
+                reception: receptionScope.name,
               })}
             </p>
           )}
@@ -656,7 +655,7 @@ export function PlanningDashboard({
                 <option value="">Tất cả tiệc</option>
                 {viewableReceptions.map((reception) => (
                   <option key={reception.id} value={reception.id}>
-                    {receptionLabels[reception.type]}
+                    {reception.name}
                   </option>
                 ))}
               </select>
@@ -781,7 +780,7 @@ export function PlanningDashboard({
                   <option value="">{language === "vi" ? "Chọn tiệc" : "Select a reception"}</option>
                   {activeReceptions.map((reception) => (
                     <option key={reception.id} value={reception.id}>
-                      {receptionLabels[reception.type]}
+                      {reception.name}
                     </option>
                   ))}
                 </select>

@@ -352,7 +352,7 @@ test("listDemoActiveReceptions fetches /weddings/{w}/receptions and returns only
   const rows = [
     {
       id: "r-groom",
-      type: "GROOM",
+      name: "Tiệc nhà trai",
       venueName: "Grand Hall",
       startsAt: "2026-10-10T11:00:00Z",
       timezone: "Asia/Ho_Chi_Minh",
@@ -360,7 +360,7 @@ test("listDemoActiveReceptions fetches /weddings/{w}/receptions and returns only
     },
     {
       id: "r-deleting",
-      type: "BRIDE",
+      name: "Tiệc nhà gái",
       venueName: null,
       startsAt: null,
       timezone: "Asia/Ho_Chi_Minh",
@@ -368,7 +368,7 @@ test("listDemoActiveReceptions fetches /weddings/{w}/receptions and returns only
     },
     {
       id: "r-archived",
-      type: "JOINT",
+      name: "Tiệc chung",
       venueName: "Garden",
       startsAt: null,
       timezone: null,

@@ -21,7 +21,12 @@ import type { WeddingAccess } from "@/core/auth/auth.types";
 import { useRuntime } from "@/core/config/runtime";
 import { defaultLanguage, isLanguage, type Language } from "@/i18n/config";
 import { setInvitationHandDelivery } from "@/shared/api/invitation-hand-delivery";
-import { getReception, listReceptions, receptionKeys } from "@/shared/api/receptions";
+import {
+  getReception,
+  listReceptions,
+  receptionKeys,
+  resolveReceptionLabel,
+} from "@/shared/api/receptions";
 import { usePermission } from "@/shared/components/permission-guard";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { useWorkspaceContext } from "@/shared/layout/workspace-context";
@@ -90,7 +95,8 @@ const ORDERED_GROUP_IDS: ReadonlyArray<GuestGroupId> = [
 
 type ReceptionSummary = {
   id: string;
-  type: "GROOM" | "BRIDE" | "JOINT" | "UNCLASSIFIED";
+  name: string;
+  invitationTitle?: string | null;
   startsAt: string | null;
   endsAt: string | null;
   timezone: string;
@@ -604,10 +610,11 @@ export function PrintedQrCardsPanel({
 
   const scopedReceptionFromContext = useMemo<ReceptionSummary | null>(
     () =>
-      scope && scope.type
+      scope && scope.name
         ? {
             id: scope.receptionId,
-            type: scope.type,
+            name: scope.name,
+            invitationTitle: scope.invitationTitle ?? null,
             startsAt: scope.startsAt ?? null,
             endsAt: null,
             timezone: scope.timezone ?? "Asia/Ho_Chi_Minh",
@@ -621,7 +628,7 @@ export function PrintedQrCardsPanel({
   const scopedReceptionQuery = useQuery({
     queryKey: receptionKeys.detail(weddingId, scope?.receptionId ?? ""),
     queryFn: ({ signal }) => getReception(api, weddingId, scope?.receptionId ?? "", signal),
-    enabled: Boolean(canViewGuests && scope?.receptionId && !scope.type),
+    enabled: Boolean(canViewGuests && scope?.receptionId && !scope.name),
   });
 
   const receptionsQuery = useQuery({
@@ -802,7 +809,7 @@ export function PrintedQrCardsPanel({
     const weddingTitle = wedding?.id === weddingId ? wedding.name : "";
     return {
       weddingTitle,
-      receptionType: selectedReception.type,
+      receptionType: selectedReception.invitationTitle?.trim() || selectedReception.name,
       startsAt: selectedReception.startsAt,
       endsAt: selectedReception.endsAt,
       timezone: selectedReception.timezone || "Asia/Ho_Chi_Minh",
@@ -999,7 +1006,7 @@ export function PrintedQrCardsPanel({
         }
       }
 
-      const receptionLabel = t(`printedCards.receptionTypes.${batch.receptionType}`);
+      const receptionLabel = resolveReceptionLabel(batch.receptionType);
       const folderName = sanitizeArchiveSegment(`Thiep-moi-QR-${receptionLabel}`);
       const zipBytes = buildFolderZip(folderName, renderedFiles);
       triggerZipDownload(folderName, zipBytes);
@@ -1132,7 +1139,7 @@ export function PrintedQrCardsPanel({
                           : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                       }`}
                     >
-                      {t(`printedCards.receptionTypes.${reception.type}`)}
+                      {reception.name}
                     </button>
                   );
                 })}
@@ -1140,9 +1147,7 @@ export function PrintedQrCardsPanel({
             )}
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border bg-muted/25 px-4 py-3 text-xs text-muted-foreground sm:text-sm">
-              <span className="font-semibold text-foreground">
-                {t(`printedCards.receptionTypes.${selectedReception.type}`)}
-              </span>
+              <span className="font-semibold text-foreground">{selectedReception.name}</span>
               <span className="inline-flex items-center gap-1.5">
                 <CalendarClock className="size-4 shrink-0" aria-hidden="true" />
                 {formatScheduleSummary(

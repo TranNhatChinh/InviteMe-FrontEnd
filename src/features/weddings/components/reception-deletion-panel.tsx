@@ -10,7 +10,7 @@ import { Modal } from "@/shared/ui/modal";
 import { ErrorState } from "@/shared/feedback/error-state";
 import {
   listReceptions,
-  receptionLabels,
+  receptionDisplayName,
   receptionKeys,
   receptionDeletionPreview,
   receptionDeletionOperation,
@@ -56,7 +56,7 @@ export function ReceptionDeletionPanel({
         !preview.data ||
         !reception ||
         !acknowledged ||
-        confirmation !== receptionLabels[reception.type]
+        confirmation.trim() !== receptionDisplayName(reception)
       )
         throw new Error("Review the deletion impact first.");
       key.current ??= crypto.randomUUID();
@@ -166,7 +166,7 @@ export function ReceptionDeletionPanel({
         onClose={() => {
           if (!remove.isPending) setOpen(false);
         }}
-        title={`Xóa ${receptionLabels[reception.type]}`}
+        title={`Xóa ${receptionDisplayName(reception)}`}
       >
         {preview.isPending && <p role="status">Đang tính ảnh hưởng…</p>}
         {preview.isError && (
@@ -195,7 +195,7 @@ export function ReceptionDeletionPanel({
               <p role="alert">Dữ liệu đã thay đổi. Kiểm tra ảnh hưởng mới và xác nhận lại.</p>
             )}
             <label className="block text-sm">
-              Nhập “{receptionLabels[reception.type]}” để xác nhận
+              Nhập “{receptionDisplayName(reception)}” để xác nhận
               <input
                 className="mt-1 w-full rounded-lg border bg-background p-2"
                 value={confirmation}
@@ -227,7 +227,7 @@ export function ReceptionDeletionPanel({
               disabled={
                 !preview.data.admissionEnabled ||
                 !acknowledged ||
-                confirmation !== receptionLabels[reception.type] ||
+                confirmation.trim() !== receptionDisplayName(reception) ||
                 remove.isPending
               }
               onClick={() => remove.mutate()}

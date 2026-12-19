@@ -1,14 +1,25 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { X, LockKeyhole, UnlockKeyhole, Minus, Plus, Copy, RefreshCw, Trash2, ChevronDown, ChevronUp, User } from "lucide-react";
+import {
+  X,
+  LockKeyhole,
+  UnlockKeyhole,
+  Minus,
+  Plus,
+  Copy,
+  RefreshCw,
+  Trash2,
+  ChevronDown,
+  ChevronUp,
+  User,
+} from "lucide-react";
 import { ApiError } from "@/core/api/api-error";
 import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { useRuntime } from "@/core/config/runtime";
 import { Button } from "@/shared/ui/button";
 import { trapDialogFocus } from "@/shared/lib/dialog-focus";
 import type { Reception } from "@/shared/api/receptions";
-import { receptionLabels } from "@/shared/api/receptions";
 import {
   createPartyMember,
   getParty,
@@ -220,7 +231,7 @@ export function PartyManagementDrawer({
       return;
     }
     setDialog({
-      title: `${locked ? "Khóa" : "Mở lại"} RSVP ${rec ? receptionLabels[rec.type] : "tiệc này"}?`,
+      title: `${locked ? "Khóa" : "Mở lại"} RSVP ${rec ? rec.name : "tiệc này"}?`,
       description: locked
         ? "Chỉ nhóm này bị khóa tại tiệc đang chọn. Khách sẽ không thể tự áp dụng thay đổi RSVP; phản hồi tiếp theo được gửi thành yêu cầu để bạn xử lý. Các tiệc khác vẫn giữ trạng thái hiện tại."
         : "Gỡ khóa riêng không vượt khóa toàn tiệc, lịch mở hoặc deadline. Khách chỉ tự cập nhật khi tiệc đang nhận RSVP.",
@@ -515,7 +526,7 @@ export function PartyManagementDrawer({
                       const reception = receptions.find(
                         (r) => r.id === closedReception.receptionId,
                       );
-                      const label = reception ? receptionLabels[reception.type] : "một tiệc";
+                      const label = reception ? reception.name : "một tiệc";
                       explain(
                         "Không thể xóa thành viên",
                         `${member.fullName} vẫn có suất ở ${label} đã kết thúc hoặc đang được xóa. Phân bổ của tiệc này được giữ lại.`,
@@ -578,7 +589,7 @@ export function PartyManagementDrawer({
                   className="flex items-center justify-between gap-3 rounded-xl border p-3"
                 >
                   <div>
-                    <p className="text-sm font-medium">{receptionLabels[reception.type]}</p>
+                    <p className="text-sm font-medium">{reception.name}</p>
                     <p
                       className={`mt-1 text-xs ${current?.phase === "OPEN" ? "text-emerald-700" : "text-muted-foreground"}`}
                     >
@@ -594,7 +605,7 @@ export function PartyManagementDrawer({
                     <Button
                       variant="ghost"
                       disabled={busy || !canEdit}
-                      aria-label={`Giảm suất ${receptionLabels[reception.type]}`}
+                      aria-label={`Giảm suất ${reception.name}`}
                       onClick={() => countChanged(reception.id, value - 1)}
                     >
                       <Minus className="size-4" />
@@ -603,7 +614,7 @@ export function PartyManagementDrawer({
                       type="number"
                       min={0}
                       max={max}
-                      aria-label={`Số suất ${receptionLabels[reception.type]}`}
+                      aria-label={`Số suất ${reception.name}`}
                       value={value}
                       readOnly={!canEdit || busy}
                       onChange={(e) => countChanged(reception.id, Number(e.target.value))}
@@ -612,7 +623,7 @@ export function PartyManagementDrawer({
                     <Button
                       variant="ghost"
                       disabled={busy || !canEdit || value >= max}
-                      aria-label={`Tăng suất ${receptionLabels[reception.type]}`}
+                      aria-label={`Tăng suất ${reception.name}`}
                       onClick={() =>
                         countChanged(
                           reception.id,
@@ -695,7 +706,7 @@ export function PartyManagementDrawer({
                     onClick={() => setSelectedReception(isOpen ? "" : r.id)}
                     className="flex w-full items-center justify-between gap-3 py-3 text-left font-semibold text-foreground transition-colors hover:text-primary"
                   >
-                    <span>{receptionLabels[r.type]}</span>
+                    <span>{r.name}</span>
                     {isOpen ? (
                       <ChevronUp className="size-4 shrink-0 text-muted-foreground" />
                     ) : (
@@ -713,7 +724,7 @@ export function PartyManagementDrawer({
                             ) : (
                               <LockKeyhole className="size-4" />
                             )}
-                            {receptionLabels[r.type]} · {phaseLabels[recInfo.phase]}
+                            {r.name} · {phaseLabels[recInfo.phase]}
                           </p>
                           <p className="mt-2 text-xs leading-relaxed">
                             {recInfo.phase === "OPEN"
@@ -783,10 +794,12 @@ export function PartyManagementDrawer({
                                 <button
                                   type="button"
                                   disabled={busy}
-                                  aria-label={`Gỡ ${member.fullName} khỏi ${receptionLabels[r.type]}`}
+                                  aria-label={`Gỡ ${member.fullName} khỏi ${r.name}`}
                                   className="mt-0.5 inline-flex items-center gap-1 text-xs text-[#a62b4c]/80 underline underline-offset-2 transition-colors hover:text-[#a62b4c]"
                                   onClick={() => {
-                                    const reason = memberEditReason(recInfo?.phase ?? "NOT_INVITED");
+                                    const reason = memberEditReason(
+                                      recInfo?.phase ?? "NOT_INVITED",
+                                    );
                                     if (reason) {
                                       blockedMember(reason);
                                       return;
@@ -813,7 +826,7 @@ export function PartyManagementDrawer({
                             </div>
                           </div>
                           <select
-                            aria-label={`Phản hồi ${member.fullName} tại ${receptionLabels[r.type]}`}
+                            aria-label={`Phản hồi ${member.fullName} tại ${r.name}`}
                             value={member.statusByReception[r.id] ?? "PENDING"}
                             disabled={busy || !canEditReception}
                             className={`${fieldClass} w-auto min-w-[9rem]`}

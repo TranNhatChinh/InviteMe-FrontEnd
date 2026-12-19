@@ -16,7 +16,7 @@ import type {
   PlanningImportPreview,
   PlanningImportReceptionAllocation,
 } from "../api/planning.api";
-import { receptionLabels, type Reception } from "@/shared/api/receptions";
+import { type Reception } from "@/shared/api/receptions";
 import {
   coupleHeaders,
   validateCoupleRows,
@@ -180,10 +180,7 @@ function ReceptionAllocationEditor({
         {receptions.map((rec) => {
           const alloc = allocations.find((a) => a.receptionId === rec.id);
           const checkedRec = !!alloc;
-          const label =
-            rec.type !== "UNCLASSIFIED"
-              ? `Tiệc ${receptionLabels[rec.type].toLocaleLowerCase("vi")}`
-              : "Tiệc";
+          const label = rec.name;
           return (
             <div key={rec.id} className="flex items-center justify-between gap-3 py-0.5 text-xs">
               <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-stone-800">
@@ -792,8 +789,7 @@ export function PlanningImportReview({
           );
           const pendingCrossReception = crossReceptionRows.filter(
             (item) =>
-              actions[item.row.line] !== "ALLOCATE_EXISTING" &&
-              actions[item.row.line] !== "SKIP",
+              actions[item.row.line] !== "ALLOCATE_EXISTING" && actions[item.row.line] !== "SKIP",
           );
           const canBatchAllocate =
             pendingCrossReception.length > 0 &&
@@ -904,9 +900,7 @@ export function PlanningImportReview({
                           variant="outline"
                           size="sm"
                           disabled={resolvingDecision || checking || saving}
-                          onClick={() =>
-                            pendingCrossReception.forEach((item) => onSkip(item.row))
-                          }
+                          onClick={() => pendingCrossReception.forEach((item) => onSkip(item.row))}
                         >
                           Bỏ qua
                         </Button>
@@ -1218,10 +1212,7 @@ export function PlanningImportReview({
                                   .map((rec) => {
                                     const alloc = rowAllocs.find((a) => a.receptionId === rec.id);
                                     if (!alloc) return null;
-                                    const label =
-                                      rec.type !== "UNCLASSIFIED"
-                                        ? `Tiệc ${receptionLabels[rec.type].toLocaleLowerCase("vi")}`
-                                        : "Tiệc";
+                                    const label = rec.name;
                                     return (
                                       <span
                                         key={rec.id}
@@ -1283,7 +1274,7 @@ export function PlanningImportReview({
                                             <div className="mt-1 inline-flex items-center gap-2">
                                               <button
                                                 type="button"
-                                                aria-label={`Giảm số suất ${receptionLabels[reception.type]}`}
+                                                aria-label={`Giảm số suất ${reception.name}`}
                                                 disabled={allocation.expectedPeople <= 1}
                                                 onClick={() =>
                                                   onChangeRowAllocation(
@@ -1301,7 +1292,7 @@ export function PlanningImportReview({
                                               </strong>
                                               <button
                                                 type="button"
-                                                aria-label={`Tăng số suất ${receptionLabels[reception.type]}`}
+                                                aria-label={`Tăng số suất ${reception.name}`}
                                                 disabled={allocation.expectedPeople >= 12}
                                                 onClick={() =>
                                                   onChangeRowAllocation(
@@ -1321,7 +1312,7 @@ export function PlanningImportReview({
                                         <div className="overflow-hidden rounded-xl border border-stone-200">
                                           <div className="flex items-center justify-between bg-rose-50/70 px-3 py-2 font-medium text-stone-800">
                                             <span>Thành viên</span>
-                                            <span>{receptionLabels[reception.type]}</span>
+                                            <span>{reception.name}</span>
                                           </div>
                                           <div className="divide-y divide-stone-100">
                                             {members.map((person) => {
@@ -1531,8 +1522,7 @@ export function PlanningImportReview({
                           .filter((reception) => (plan.receptionDeltas?.[reception.id] ?? 0) > 0)
                           .map((reception) => (
                             <p key={reception.id}>
-                              {receptionLabels[reception.type]} · Thêm{" "}
-                              {plan.receptionDeltas?.[reception.id]} suất
+                              {reception.name} · Thêm {plan.receptionDeltas?.[reception.id]} suất
                             </p>
                           ))}
                         {plan.warnings.map((warning, index) => (

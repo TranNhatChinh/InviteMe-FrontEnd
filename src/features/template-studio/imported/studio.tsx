@@ -283,11 +283,9 @@ export function ImportedStudio({
   const iconButton =
     "grid size-8 shrink-0 place-items-center rounded-lg border bg-white disabled:opacity-40";
   const visibleDocument = resolveInvitationDocument(document);
-  const receptionLabel =
-    scope?.weddingId === weddingId && scope.type && scope.type !== "UNCLASSIFIED"
-      ? t(`receptionTypes.${scope.type}`)
-      : null;
-  const resolvedBackHref = props.backHref ?? `/weddings/${encodeURIComponent(weddingId)}/receptions`;
+  const receptionLabel = scope?.weddingId === weddingId && scope.name ? scope.name : null;
+  const resolvedBackHref =
+    props.backHref ?? `/weddings/${encodeURIComponent(weddingId)}/receptions`;
   const toolbar = (
     <header className="flex min-h-[50px] shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-white px-3 py-2">
       <div className="flex items-center gap-3">
@@ -428,11 +426,7 @@ export function ImportedStudio({
                 {t("invitations:saved.publishSavedOnly")}
               </Button>
             )}
-            <Button
-              type="button"
-              disabled={busy}
-              onClick={() => void persist(true, true)}
-            >
+            <Button type="button" disabled={busy} onClick={() => void persist(true, true)}>
               {busy ? t("processing") : t("invitations:saved.saveAndPublish")}
             </Button>
           </div>

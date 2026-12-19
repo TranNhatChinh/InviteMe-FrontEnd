@@ -438,7 +438,7 @@ test("DemoRsvpPanel renders delay setting and Start + Reset buttons with zero gi
       weddingId,
       isOwner: true,
       runtime,
-      scope: { weddingId, receptionId: groomId, type: "GROOM" },
+      scope: { weddingId, receptionId: groomId, name: "Tiệc nhà trai" },
     });
 
     const html = renderToStaticMarkup(tree);
@@ -471,7 +471,7 @@ test("DemoGiftPanel renders unscoped reception selector pills, switches receptio
       return Response.json([
         {
           id: groomId,
-          type: "GROOM",
+          name: "Tiệc nhà trai",
           venueName: null,
           startsAt: null,
           timezone: "Asia/Ho_Chi_Minh",
@@ -479,7 +479,7 @@ test("DemoGiftPanel renders unscoped reception selector pills, switches receptio
         },
         {
           id: brideId,
-          type: "BRIDE",
+          name: "Tiệc nhà gái",
           venueName: null,
           startsAt: null,
           timezone: "Asia/Ho_Chi_Minh",
@@ -752,7 +752,7 @@ test("DemoCheckInPanel calls POST/DELETE /demo-check-in, shows checkedInPlaces &
     weddingId,
     isOwner: true,
     runtime,
-    scope: { weddingId, receptionId, type: "GROOM" },
+    scope: { weddingId, receptionId, name: "Tiệc nhà trai" },
   });
 
   const view = await mountInteractive(tree);
@@ -833,7 +833,7 @@ test("CoupleGiftManager and GiftDesk mount DemoGiftPanel and mask [DEMO_GIFT_V1]
     runtime.queryClient.setQueryData(demoActiveReceptionsKey(weddingId), [
       {
         id: groomId,
-        type: "GROOM",
+        name: "Tiệc nhà trai",
         venueName: null,
         startsAt: null,
         timezone: "Asia/Ho_Chi_Minh",
@@ -970,7 +970,7 @@ test("CoupleGiftManager and GiftDesk mount DemoGiftPanel and mask [DEMO_GIFT_V1]
           weddingId,
           isOwner: true,
           runtime,
-          scope: { weddingId, receptionId: groomId, type: "GROOM" },
+          scope: { weddingId, receptionId: groomId, name: "Tiệc nhà trai" },
         },
       ).tree,
     );
@@ -1057,7 +1057,7 @@ test("CheckInWorkspaceClient renders full DemoCheckInPanel on overview tab and c
       bySide: [],
     });
 
-    const scope: ReceptionScope = { weddingId, receptionId: groomId, type: "GROOM" };
+    const scope: ReceptionScope = { weddingId, receptionId: groomId, name: "Tiệc nhà trai" };
 
     const overviewHtml = renderToStaticMarkup(
       createElement(

@@ -1,23 +1,57 @@
 import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
 
-export const receptionTypes = ["GROOM", "BRIDE", "JOINT"] as const;
 export const receptionLabels = {
-  GROOM: "Nhà trai",
-  BRIDE: "Nhà gái",
+  GROOM: "Tiệc nhà trai",
+  BRIDE: "Tiệc nhà gái",
   JOINT: "Tiệc chung",
-  UNCLASSIFIED: "Chưa phân loại",
+  UNCLASSIFIED: "Tiệc cưới",
 } as const;
+
+export function resolveReceptionLabel(
+  raw: string | null | undefined,
+  fallback = "Tiệc cưới",
+): string {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return fallback;
+  if (trimmed in receptionLabels) {
+    return receptionLabels[trimmed as keyof typeof receptionLabels];
+  }
+  return trimmed;
+}
+
+export function receptionDisplayName(
+  reception: { name?: string | null; invitationTitle?: string | null } | null | undefined,
+  fallback = "Tiệc cưới",
+): string {
+  return resolveReceptionLabel(reception?.name, fallback);
+}
+
+export function receptionPublicTitle(
+  reception: { name?: string | null; invitationTitle?: string | null } | null | undefined,
+  fallback = "Tiệc cưới",
+): string {
+  const title = reception?.invitationTitle?.trim();
+  if (title) return title;
+  return receptionDisplayName(reception, fallback);
+}
+
 export const receptionSchema = z.object({
   id: z.uuid(),
   weddingId: z.uuid(),
-  type: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED"]),
+  name: z.string().trim().min(1).max(120),
+  invitationTitle: z.string().max(150).nullable().optional(),
+  usesNameAsInvitationTitle: z.boolean().optional(),
+  readyForGuests: z.boolean().optional(),
+  readyForPublish: z.boolean().optional(),
   status: z.enum(["ACTIVE", "DELETING", "FINALIZED"]),
+  welcomeAt: z.string().nullable().optional(),
   startsAt: z.string().nullable(),
   endsAt: z.string().nullable(),
   timezone: z.string(),
   venueName: z.string().nullable(),
   venueAddress: z.string().nullable(),
+  mapUrl: z.string().max(2048).nullable().optional(),
   rsvpDeadline: z.string().nullable(),
   rsvpDeadlineOverride: z.string().nullable().optional(),
   weddingRsvpDeadline: z.string().nullable().optional(),
@@ -35,10 +69,39 @@ export const receptionSchema = z.object({
   version: z.number().int().positive(),
 });
 export type Reception = z.infer<typeof receptionSchema>;
+export type CreateReceptionInput = {
+  name: string;
+  invitationTitle?: string | null;
+  welcomeAt?: string | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  timezone?: string;
+  venueName?: string | null;
+  venueAddress?: string | null;
+  mapUrl?: string | null;
+  rsvpDeadline?: string | null;
+  maxCapacity?: number | null;
+  defaultPartySlots?: number;
+  allowExtraSlotRequests?: boolean;
+};
 export type ReceptionInformation = Pick<
   Reception,
-  "startsAt" | "endsAt" | "timezone" | "venueName" | "venueAddress" | "rsvpDeadline" | "maxCapacity"
-> & { expectedVersion: number; defaultPartySlots?: number; allowExtraSlotRequests?: boolean };
+  | "name"
+  | "startsAt"
+  | "endsAt"
+  | "timezone"
+  | "venueName"
+  | "venueAddress"
+  | "rsvpDeadline"
+  | "maxCapacity"
+> & {
+  expectedVersion: number;
+  invitationTitle?: string | null;
+  welcomeAt?: string | null;
+  mapUrl?: string | null;
+  defaultPartySlots?: number;
+  allowExtraSlotRequests?: boolean;
+};
 export const receptionKeys = {
   list: (weddingId: string) => ["receptions", weddingId] as const,
   detail: (weddingId: string, receptionId: string) =>
@@ -66,16 +129,15 @@ export function getReception(
     schema: receptionSchema.refine((row) => row.weddingId === weddingId && row.id === receptionId),
   });
 }
-export function createReception(
-  api: ApiClient,
-  weddingId: string,
-  type: (typeof receptionTypes)[number],
-  information?: Omit<ReceptionInformation, "expectedVersion">,
-) {
+export function createReception(api: ApiClient, weddingId: string, input: CreateReceptionInput) {
   return api.request(base(weddingId), {
     method: "POST",
-    body: { type, ...information },
-    schema: receptionSchema.refine((row) => row.weddingId === weddingId && row.type === type),
+    body: {
+      timezone: "Asia/Ho_Chi_Minh",
+      ...input,
+      name: input.name.trim(),
+    },
+    schema: receptionSchema.refine((row) => row.weddingId === weddingId),
   });
 }
 export function updateReception(
@@ -86,7 +148,10 @@ export function updateReception(
 ) {
   return api.request(`${base(weddingId)}/${encodeURIComponent(receptionId)}`, {
     method: "PUT",
-    body: input,
+    body: {
+      ...input,
+      name: input.name.trim(),
+    },
     schema: receptionSchema.refine((row) => row.weddingId === weddingId && row.id === receptionId),
   });
 }
@@ -207,7 +272,8 @@ export function setReceptionRsvp(
 
 export const finalizationPreviewSchema = z.object({
   receptionId: z.uuid(),
-  type: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED"]),
+  name: z.string(),
+  invitationTitle: z.string().nullable().optional(),
   version: z.number().int().positive(),
   pendingRsvpChangeRequests: z.number().int().nonnegative(),
   pendingRsvpExtraPlaces: z.number().int().nonnegative(),
@@ -221,7 +287,10 @@ export const postReceptionSummarySchema = z.object({
   reception: z.object({
     id: z.uuid(),
     weddingId: z.uuid(),
-    type: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED"]),
+    name: z.string(),
+    invitationTitle: z.string().nullable().optional(),
+    welcomeAt: z.string().nullable().optional(),
+    mapUrl: z.string().nullable().optional(),
     status: z.enum(["ACTIVE", "DELETING", "FINALIZED"]),
     startsAt: z.string().nullable(),
     endsAt: z.string().nullable(),
@@ -353,10 +422,21 @@ export function getFinalizationPreview(
   });
 }
 
-export function startReception(api: ApiClient, weddingId: string, receptionId: string, expectedVersion: number, enableWalkIns: boolean) {
-  return api.request(`/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/start-reception`, {
-    method: "POST", body: { expectedVersion, enableWalkIns }, schema: receptionSchema,
-  });
+export function startReception(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  expectedVersion: number,
+  enableWalkIns: boolean,
+) {
+  return api.request(
+    `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/start-reception`,
+    {
+      method: "POST",
+      body: { expectedVersion, enableWalkIns },
+      schema: receptionSchema,
+    },
+  );
 }
 
 export function finalizeReception(
