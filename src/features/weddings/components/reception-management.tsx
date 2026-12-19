@@ -44,12 +44,14 @@ import {
   getFinalizationPreview,
   getReception,
   listReceptions,
+  previewReceptionUpdateImpact,
   receptionDisplayName,
   receptionKeys,
   receptionPublicTitle,
   updateReception,
   type Reception,
   type ReceptionInformation,
+  type ReceptionUpdateImpact,
 } from "../api/reception.api";
 import { isoToLocalDateTime, localDateTimeToIso } from "../schemas/wedding.schema";
 import { receptionPath } from "./reception-selector";
@@ -629,6 +631,10 @@ function ReceptionForm({
   const [allowExtraRequests, setAllowExtraRequests] = useState(row?.allowExtraSlotRequests ?? true);
   const [formError, setFormError] = useState<string | null>(null);
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
+  const [impactConfirmation, setImpactConfirmation] = useState<{
+    input: ReceptionInformation;
+    impact: ReceptionUpdateImpact;
+  } | null>(null);
   const timezone = row?.timezone ?? "Asia/Ho_Chi_Minh";
 
   const trimmedName = nameValue.trim();
@@ -637,7 +643,7 @@ function ReceptionForm({
   const usesInternalNameForPublic = trimmedPublicTitle.length === 0 && trimmedName.length > 0;
 
   const save = useMutation({
-    mutationFn: async (input: ReceptionInformation) => {
+    mutationFn: async (input: ReceptionInformation): Promise<Reception | null> => {
       if (row) {
         const capacity = await api.request(
           `/weddings/${weddingId}/receptions/${row.id}/guest-planning/capacity`,
@@ -656,6 +662,14 @@ function ReceptionForm({
           );
         if (allocated > 0 && input.maxCapacity == null && row.maxCapacity != null)
           throw new Error("Không thể để trống sức chứa khi tiệc đã có khách được phân bổ.");
+
+        if (!input.confirmInvitationImpact) {
+          const impact = await previewReceptionUpdateImpact(api, weddingId, row.id, input);
+          if (impact.requiresConfirmation) {
+            setImpactConfirmation({ input, impact });
+            return null;
+          }
+        }
         return updateReception(api, weddingId, row.id, input);
       }
       const { expectedVersion: _unusedVersion, ...createInput } = input;
@@ -663,9 +677,13 @@ function ReceptionForm({
       return createReception(api, weddingId, createInput);
     },
     onSuccess: (saved) => {
+      if (!saved) return;
+      setImpactConfirmation(null);
       setDirty(false);
       client.setQueryData(receptionKeys.detail(weddingId, saved.id), saved);
       void client.invalidateQueries({ queryKey: receptionKeys.list(weddingId) });
+      void client.invalidateQueries({ queryKey: ["invitation-design"] });
+      void client.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
       void client.invalidateQueries({ queryKey: ["guest-planning"] });
       void client.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
       void client.invalidateQueries({ queryKey: ["host-rsvp", weddingId] });
@@ -1042,6 +1060,98 @@ function ReceptionForm({
         <Button asChild className="mt-4">
           <Link href={`/weddings/${weddingId}/plan`}>Xem gói nâng cấp</Link>
         </Button>
+      </Modal>
+      <Modal
+        open={impactConfirmation !== null}
+        onClose={() => {
+          if (!save.isPending) setImpactConfirmation(null);
+        }}
+        title="Xác nhận tác động khi cập nhật thông tin buổi tiệc"
+      >
+        {impactConfirmation && (
+          <div className="space-y-4 text-sm" data-testid="reception-impact-modal">
+            <p className="text-muted-foreground">
+              Bạn đang thay đổi thông tin hiển thị của buổi tiệc{" "}
+              <strong>{row?.name ?? impactConfirmation.input.name}</strong>:
+            </p>
+            <div className="space-y-2 rounded-xl border bg-muted/25 p-3">
+              {impactConfirmation.impact.changes.map((c) => (
+                <div key={c.field} className="grid gap-1 border-b pb-2 last:border-0 last:pb-0">
+                  <div className="text-xs font-semibold text-foreground">{c.label}</div>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="rounded bg-rose-50/80 px-2 py-1 text-rose-900">
+                      <span className="font-medium">Trước:</span> {c.before ?? "Chưa đặt"}
+                    </div>
+                    <div className="rounded bg-emerald-50/80 px-2 py-1 text-emerald-900">
+                      <span className="font-medium">Sau:</span> {c.after ?? "Chưa đặt"}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <ul className="space-y-1.5 rounded-xl border p-3 text-xs text-muted-foreground">
+              <li>
+                •{" "}
+                <strong className="text-foreground">
+                  {impactConfirmation.impact.activeElectronicInvitationsCount} đường dẫn thiệp điện
+                  tử
+                </strong>{" "}
+                đang hoạt động sẽ giữ nguyên link và tự cập nhật các trường dữ liệu động.
+              </li>
+              <li>
+                •{" "}
+                <strong className="text-foreground">
+                  {impactConfirmation.impact.sentOnlineMessagesCount} lượt Email/SMS đã gửi
+                </strong>{" "}
+                và{" "}
+                <strong className="text-foreground">
+                  {impactConfirmation.impact.handDeliveredOrPrintedCount} thiệp giấy/QR đã in hoặc
+                  đã phát
+                </strong>{" "}
+                không tự thay đổi nội dung cũ.
+              </li>
+              {impactConfirmation.impact.queuedJobsCount > 0 && (
+                <li>
+                  •{" "}
+                  <strong className="text-foreground">
+                    {impactConfirmation.impact.queuedJobsCount} lượt gửi đang xếp hàng
+                  </strong>{" "}
+                  — {impactConfirmation.impact.queuedJobsNotice}
+                </li>
+              )}
+            </ul>
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-950">
+              {impactConfirmation.impact.staticTextWarning}
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={save.isPending}
+                data-testid="cancel-reception-impact"
+                onClick={() => setImpactConfirmation(null)}
+              >
+                Hủy thay đổi
+              </Button>
+              <Button
+                type="button"
+                disabled={save.isPending}
+                data-testid="confirm-reception-impact"
+                onClick={() =>
+                  save.mutate({
+                    ...impactConfirmation.input,
+                    confirmInvitationImpact: true,
+                  })
+                }
+              >
+                {save.isPending ? "Đang cập nhật…" : "Xác nhận cập nhật"}
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </form>
   );

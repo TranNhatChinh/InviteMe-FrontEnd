@@ -89,7 +89,7 @@ export type PlannedTextItem = {
   renderedHeight: number;
   rotation: number;
   text: string;
-  textBinding?: "invitationWording";
+  textBinding?: string;
   logicalFontSize: number;
   renderedFontSize: number;
   fontFamily: StudioFontFamily;

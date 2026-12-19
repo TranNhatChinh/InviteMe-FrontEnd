@@ -12,6 +12,8 @@ import { InvitationCover } from "./invitation-cover";
 import { WordingPreviewContext } from "./wording-preview";
 import { StudioReveal, RevealPausedContext } from "./reveal";
 import { InvitationGuestContext } from "./invitation-guest-context";
+import { type InvitationBindingContext } from "../utils/invitation-bindings";
+import { InvitationBindingReactContext } from "./invitation-binding-context";
 import type { InvitationMusic } from "@/shared/api/music.api";
 import { FallingParticles } from "./falling-particles";
 import { resolveParticles } from "./particle-settings";
@@ -25,6 +27,7 @@ export function InvitationRenderer({
   token,
   music,
   brandingBadge = false,
+  bindingContext = null,
 }: {
   document: z.infer<typeof studioDocumentSchema>;
   content: string;
@@ -32,6 +35,7 @@ export function InvitationRenderer({
   token: string;
   music?: InvitationMusic | null;
   brandingBadge?: boolean;
+  bindingContext?: InvitationBindingContext | null;
 }) {
   const { t } = useTranslation("public");
   const [opened, setOpened] = useState(false);
@@ -62,48 +66,50 @@ export function InvitationRenderer({
         <ImportedPages pages={document.pages ?? []} widgets={document.widgets} token={token} />
       ) : (
         <InvitationGuestContext value={token}>
-          <WordingPreviewContext value={content}>
-            <Editor
-              enabled={false}
-              onRender={StudioReveal}
-              resolver={{
-                StudioFrame,
-                StudioText,
-                StudioImage,
-                StudioCalendar,
-                StudioCountdown,
-                StudioAlbum,
-                StudioMap,
-                StudioAction,
-                StudioWishes,
-                StudioInterview,
-                StudioTimeline,
-              }}
-            >
-              <RevealPausedContext value={showingCover}>
-                <div
-                  style={{
-                    display: showingCover ? "none" : undefined,
-                    zoom: Math.min(1, width / (root.props.width ?? 480)),
-                    width: root.props.width ?? 480,
-                    marginInline: "auto",
-                  }}
-                >
-                  <Frame data={JSON.stringify(document.nodes)} />
-                </div>
-              </RevealPausedContext>
-            </Editor>
-            {showingCover && cover && (
-              <InvitationCover
-                recipientLabel={recipientLabel}
-                config={cover}
-                onOpen={() => {
-                  setOpened(true);
-                  host.current?.scrollTo(0, 0);
+          <InvitationBindingReactContext value={bindingContext}>
+            <WordingPreviewContext value={content}>
+              <Editor
+                enabled={false}
+                onRender={StudioReveal}
+                resolver={{
+                  StudioFrame,
+                  StudioText,
+                  StudioImage,
+                  StudioCalendar,
+                  StudioCountdown,
+                  StudioAlbum,
+                  StudioMap,
+                  StudioAction,
+                  StudioWishes,
+                  StudioInterview,
+                  StudioTimeline,
                 }}
-              />
-            )}
-          </WordingPreviewContext>
+              >
+                <RevealPausedContext value={showingCover}>
+                  <div
+                    style={{
+                      display: showingCover ? "none" : undefined,
+                      zoom: Math.min(1, width / (root.props.width ?? 480)),
+                      width: root.props.width ?? 480,
+                      marginInline: "auto",
+                    }}
+                  >
+                    <Frame data={JSON.stringify(document.nodes)} />
+                  </div>
+                </RevealPausedContext>
+              </Editor>
+              {showingCover && cover && (
+                <InvitationCover
+                  recipientLabel={recipientLabel}
+                  config={cover}
+                  onOpen={() => {
+                    setOpened(true);
+                    host.current?.scrollTo(0, 0);
+                  }}
+                />
+              )}
+            </WordingPreviewContext>
+          </InvitationBindingReactContext>
         </InvitationGuestContext>
       )}
       {brandingBadge && (document.kind === "IMPORTED" || !showingCover) && (

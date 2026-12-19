@@ -57,6 +57,7 @@ export function GuestInvitation({ token }: { token: string }) {
       token={token}
       music={invitation.data.music}
       brandingBadge={invitation.data.brandingBadge}
+      bindingContext={invitation.data.bindingContext ?? null}
     />
   );
 }

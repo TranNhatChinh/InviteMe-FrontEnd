@@ -61,6 +61,7 @@ export type PrintedCardGuestMeta = {
   expectedPeople: number;
   wordingContent?: string;
   recipientLabel?: string;
+  invitationUrl?: string;
 };
 
 export type RenderedPrintedCardPage = {
@@ -764,7 +765,15 @@ function drawPlannedTextItem(
   const rawResolved =
     item.textBinding === "invitationWording"
       ? card.wordingContent?.trim() || resolveDefaultWordingFallback(card, language)
-      : item.text;
+      : item.textBinding === "guest.honorific"
+        ? (card.honorific?.trim() ?? "")
+        : item.textBinding === "guest.recipientName"
+          ? card.recipientName.trim()
+          : item.textBinding === "guest.recipientLabel"
+            ? card.recipientLabel?.trim() || card.recipientName.trim()
+            : item.textBinding === "guest.rsvpUrl"
+              ? (card.invitationUrl?.trim() ?? "")
+              : item.text;
   const transformedText = item.uppercase ? rawResolved.toUpperCase() : rawResolved;
 
   if (transformedText.trim().length > 0) {

@@ -101,7 +101,29 @@ export type ReceptionInformation = Pick<
   mapUrl?: string | null;
   defaultPartySlots?: number;
   allowExtraSlotRequests?: boolean;
+  confirmInvitationImpact?: boolean | null;
 };
+
+export const receptionFieldChangeSchema = z.object({
+  field: z.string(),
+  label: z.string(),
+  before: z.string().nullish(),
+  after: z.string().nullish(),
+});
+
+export const receptionUpdateImpactSchema = z.object({
+  requiresConfirmation: z.boolean(),
+  changes: z.array(receptionFieldChangeSchema),
+  invitationDesignPublished: z.boolean(),
+  activeElectronicInvitationsCount: z.number().int().nonnegative(),
+  sentOnlineMessagesCount: z.number().int().nonnegative(),
+  handDeliveredOrPrintedCount: z.number().int().nonnegative(),
+  queuedJobsCount: z.number().int().nonnegative(),
+  staticTextWarning: z.string(),
+  sentArtifactNotice: z.string(),
+  queuedJobsNotice: z.string(),
+});
+export type ReceptionUpdateImpact = z.infer<typeof receptionUpdateImpactSchema>;
 export const receptionKeys = {
   list: (weddingId: string) => ["receptions", weddingId] as const,
   detail: (weddingId: string, receptionId: string) =>
@@ -154,6 +176,22 @@ export function updateReception(
       name: input.name.trim(),
     },
     schema: receptionSchema.refine((row) => row.weddingId === weddingId && row.id === receptionId),
+  });
+}
+
+export function previewReceptionUpdateImpact(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  input: ReceptionInformation,
+) {
+  return api.request(`${base(weddingId)}/${encodeURIComponent(receptionId)}/impact-preview`, {
+    method: "POST",
+    body: {
+      ...input,
+      name: input.name.trim(),
+    },
+    schema: receptionUpdateImpactSchema,
   });
 }
 
