@@ -965,3 +965,27 @@ export function copyGuestsFromReception(
     schema: copyGuestsResultSchema,
   });
 }
+
+const revokeGuestInvitationTokenResultSchema = z.object({
+  guestId: z.string().uuid(),
+  version: z.number().int().positive(),
+  invitationPath: z.string().min(1),
+  revokedAt: z.string(),
+});
+export type RevokeGuestInvitationTokenResult = z.infer<
+  typeof revokeGuestInvitationTokenResultSchema
+>;
+
+export function revokePlanningGuestToken(
+  api: ApiClient,
+  weddingId: string,
+  guestId: string,
+  expectedVersion: number,
+  receptionId?: string,
+) {
+  return api.request(`${path(weddingId, receptionId)}/guests/${guestId}/revoke-token`, {
+    method: "POST",
+    body: { expectedVersion },
+    schema: revokeGuestInvitationTokenResultSchema,
+  });
+}

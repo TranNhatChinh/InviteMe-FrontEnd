@@ -75,6 +75,8 @@ function apiErrorMessage(
   if (error.backendCode === "CAPACITY_EXCEEDED" || error.backendCode === "WALK_IN_OVER_CAPACITY")
     return t("reception.errors.capacityExceeded");
   if (error.backendCode === "PLACE_NOT_IN_INVITATION") return t("reception.errors.placeChanged");
+  if (error.backendCode === "WRONG_RECEPTION")
+    return "Mã QR này không thuộc buổi tiệc đang mở. Vui lòng kiểm tra và chuyển đúng buổi tiệc để đón khách.";
   if (error.backendCode === "IDEMPOTENCY_KEY_REUSED")
     return t("reception.errors.idempotencyConflict");
   if (error.status === 400) {
@@ -1068,7 +1070,9 @@ export function SeatLookupCounter({
                           }
                         >
                           <UserPlus aria-hidden="true" />
-                          {arrivalDesk ? "Ghi nhận người đi cùng phát sinh" : t("reception.addCompanion")}
+                          {arrivalDesk
+                            ? "Ghi nhận người đi cùng phát sinh"
+                            : t("reception.addCompanion")}
                         </Button>
                       </div>
                     </li>
@@ -1100,7 +1104,9 @@ export function SeatLookupCounter({
         )}
 
         {mode === "WALK_IN" && arrivalDesk && (
-          <div role="tabpanel" aria-labelledby="check-in-tab-walk_in">{arrivalDesk}</div>
+          <div role="tabpanel" aria-labelledby="check-in-tab-walk_in">
+            {arrivalDesk}
+          </div>
         )}
         {mode === "WALK_IN" && !arrivalDesk && (
           <form

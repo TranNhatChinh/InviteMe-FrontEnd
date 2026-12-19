@@ -20,6 +20,7 @@ import {
   createPlanningGuest,
   exportPlanningGuestsCsv,
   restorePlanningGuest,
+  revokePlanningGuestToken,
   checkImportGuests,
   importGuests,
   listPlanningGuests,
@@ -432,6 +433,20 @@ function PlanningDashboardContent({
               ? t("errors.archiveOutOfScope")
               : t("errors.archiveFailed"),
       );
+    },
+  });
+  const revokeGuestToken = useMutation({
+    mutationFn: ({ guestId, expectedVersion }: { guestId: string; expectedVersion: number }) =>
+      revokePlanningGuestToken(api, weddingId, guestId, expectedVersion, archiveReceptionId),
+    onSuccess: async () => {
+      setNotice("Đã thu hồi link cũ và cấp đường dẫn thiệp mới cho buổi tiệc này.");
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
+      ]);
+    },
+    onError: () => {
+      setNotice("Không thể cấp lại đường dẫn thiệp lúc này. Vui lòng tải lại và thử lại.");
     },
   });
   const restoreGuest = useMutation({
@@ -1438,7 +1453,18 @@ function PlanningDashboardContent({
       )}
       <GuestDetailDrawer
         open={Boolean(selected)}
-        guest={detail.data}
+        guest={
+          detail.data
+            ? {
+                ...detail.data,
+                invitationPath:
+                  detail.data.invitationPath ??
+                  (can("INVITATION_SEND")
+                    ? (list.data?.items.find((i) => i.id === selected)?.invitationPath ?? null)
+                    : null),
+              }
+            : undefined
+        }
         loading={detail.isPending && Boolean(selected)}
         error={detail.error}
         editing={editingGuest}
@@ -1456,6 +1482,7 @@ function PlanningDashboardContent({
         busy={updateGuest.isPending}
         archiving={archiveGuest.isPending}
         restoring={restoreGuest.isPending}
+        revokingInvitation={revokeGuestToken.isPending}
         notice={notice}
         onClose={() => {
           setSelected(null);
@@ -1486,6 +1513,17 @@ function PlanningDashboardContent({
             });
         }}
         onCopyInvitation={(path) => void copyInvitation(path)}
+        onRevokeInvitation={
+          receptionId && can("INVITATION_SEND")
+            ? () => {
+                if (detail.data)
+                  revokeGuestToken.mutate({
+                    guestId: detail.data.id,
+                    expectedVersion: detail.data.version,
+                  });
+              }
+            : undefined
+        }
       />
     </section>
   );

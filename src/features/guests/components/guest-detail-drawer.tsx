@@ -21,7 +21,8 @@ import { trapDialogFocus } from "@/shared/lib/dialog-focus";
 import type { PlanningDetail, PlanningGuestUpdate } from "../api/planning.api";
 import { PlanningGuestEditForm } from "./planning-guest-edit-form";
 
-type Confirmation = "archive" | "restore" | "discard-close" | "discard-edit" | null;
+type Confirmation =
+  "archive" | "restore" | "revoke-token" | "discard-close" | "discard-edit" | null;
 
 type GuestDetailDrawerProps = {
   open: boolean;
@@ -37,6 +38,7 @@ type GuestDetailDrawerProps = {
   busy: boolean;
   archiving: boolean;
   restoring: boolean;
+  revokingInvitation?: boolean;
   notice: string;
   onClose: () => void;
   onRetry: () => void;
@@ -47,6 +49,7 @@ type GuestDetailDrawerProps = {
   onArchive: () => void;
   onRestore: () => void;
   onCopyInvitation: (path: string) => void;
+  onRevokeInvitation?: () => void;
 };
 
 function rsvpTone(status: string) {
@@ -70,6 +73,7 @@ export function GuestDetailDrawer({
   busy,
   archiving,
   restoring,
+  revokingInvitation = false,
   notice,
   onClose,
   onRetry,
@@ -80,6 +84,7 @@ export function GuestDetailDrawer({
   onArchive,
   onRestore,
   onCopyInvitation,
+  onRevokeInvitation,
 }: GuestDetailDrawerProps) {
   const { t } = useTranslation("guestPlanning");
   const { language } = useLocale();
@@ -221,14 +226,18 @@ export function GuestDetailDrawer({
                 ? t("archiveTitle")
                 : confirmation === "restore"
                   ? t("restoreTitle")
-                  : t("discardChangesTitle")}
+                  : confirmation === "revoke-token"
+                    ? "Thu hồi và cấp lại link thiệp của buổi tiệc này?"
+                    : t("discardChangesTitle")}
             </h3>
             <p className="mt-2 text-sm">
               {confirmation === "archive"
                 ? t("archiveDescription")
                 : confirmation === "restore"
                   ? t("restoreDescription")
-                  : t("discardChangesDescription")}
+                  : confirmation === "revoke-token"
+                    ? "Đường dẫn thiệp và mã QR cũ của lời mời tại buổi tiệc này sẽ bị vô hiệu hóa ngay lập tức. Các buổi tiệc khác không bị ảnh hưởng."
+                    : t("discardChangesDescription")}
             </p>
             <div className="mt-4 flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setConfirmation(null)}>
@@ -258,6 +267,20 @@ export function GuestDetailDrawer({
                 >
                   <RotateCcw className="size-4" aria-hidden="true" />
                   {restoring ? t("restoring") : t("restore")}
+                </Button>
+              ) : confirmation === "revoke-token" ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={revokingInvitation}
+                  data-testid="confirm-revoke-guest-token"
+                  onClick={() => {
+                    setConfirmation(null);
+                    onRevokeInvitation?.();
+                  }}
+                >
+                  <RotateCcw className="size-4" aria-hidden="true" />
+                  {revokingInvitation ? "Đang cấp lại…" : "Xác nhận thu hồi & cấp mới"}
                 </Button>
               ) : (
                 <Button type="button" variant="destructive" onClick={confirmDiscard}>
@@ -354,6 +377,18 @@ export function GuestDetailDrawer({
                     >
                       <Copy className="size-4" aria-hidden="true" />
                     </Button>
+                    {onRevokeInvitation && !guest.archivedAt && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={revokingInvitation}
+                        data-testid="revoke-guest-token-btn"
+                        onClick={() => setConfirmation("revoke-token")}
+                      >
+                        <RotateCcw className="size-4" aria-hidden="true" />
+                        Cấp lại link
+                      </Button>
+                    )}
                   </>
                 )}
                 {canEdit && !guest.archivedAt && (

@@ -211,6 +211,27 @@ export function InvitationWorkspaceView(props: Props) {
   );
   const emailReadyCount = selectedRecipients.filter((guest) => Boolean(guest.email?.trim())).length;
   const smsReadyCount = selectedRecipients.filter((guest) => Boolean(guest.phone?.trim())).length;
+  const hasIntraBatchSharedContacts = useMemo(() => {
+    const wantsEmail = props.channels.includes("EMAIL");
+    const wantsSms = props.channels.includes("SMS");
+    const seenEmails = new Set<string>();
+    const seenPhones = new Set<string>();
+    for (const guest of selectedRecipients) {
+      if (wantsEmail && guest.email?.trim()) {
+        const key = guest.email.trim().toLowerCase();
+        if (seenEmails.has(key)) return true;
+        seenEmails.add(key);
+      }
+      if (wantsSms && guest.phone?.trim()) {
+        const digits = guest.phone.replace(/\D/g, "");
+        if (digits.length >= 7) {
+          if (seenPhones.has(digits)) return true;
+          seenPhones.add(digits);
+        }
+      }
+    }
+    return false;
+  }, [props.channels, selectedRecipients]);
   const smsEstimate = countSmsSegments(props.smsContent);
   const smsTemplateMode = hasSmsTemplateTokens(props.smsContent);
   const smsTemplateValues: SmsTemplateValues | undefined = props.preview?.smsTemplateValues
@@ -1176,6 +1197,16 @@ export function InvitationWorkspaceView(props: Props) {
               <p className="mt-0.5 font-semibold">{formatNumber(smsReadyCount, language)}</p>
             </div>
           </div>
+          {hasIntraBatchSharedContacts && (
+            <p
+              role="status"
+              data-testid="intra-batch-shared-contact-warning"
+              className="mt-2 rounded-lg border border-amber-200 bg-amber-50/90 p-2.5 text-xs leading-relaxed text-amber-950"
+            >
+              Có người nhận trùng SĐT hoặc email trong đợt gửi này — mỗi lời mời đã chọn vẫn được
+              gửi riêng với link thiệp độc lập của từng khách.
+            </p>
+          )}
           {props.routing.needsSplitBatches && (
             <p
               role="status"
