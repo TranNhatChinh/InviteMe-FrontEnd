@@ -107,6 +107,7 @@ const importGuide = [
 export function CoupleImport({
   receptions = [],
   initialReceptionId,
+  fixedReceptionId,
   onClose,
   onImport,
   onCheck,
@@ -117,6 +118,7 @@ export function CoupleImport({
 }: {
   receptions?: Reception[];
   initialReceptionId?: string;
+  fixedReceptionId?: string;
   onClose: () => void;
   onImport?: (input: PlanningImportCommit) => Promise<PlanningImportResult>;
   onCheck?: (
@@ -156,13 +158,18 @@ export function CoupleImport({
   const [failedCheck, setFailedCheck] = useState<string | null>(null);
   const [actions, setActions] = useState<ImportActions>({});
   const [updates, setUpdates] = useState<Record<number, PlanningImportDecision>>({});
+  const singleReceptionMode = Boolean(fixedReceptionId);
   const initialTarget =
-    receptions.find((reception) => reception.id === initialReceptionId) ??
+    receptions.find((reception) => reception.id === (fixedReceptionId ?? initialReceptionId)) ??
     (receptions.length === 1 ? receptions[0] : undefined);
   const [defaultReceptionIds, setDefaultReceptionIds] = useState<string[]>(() =>
-    initialTarget ? [initialTarget.id] : [],
+    fixedReceptionId ? [fixedReceptionId] : initialTarget ? [initialTarget.id] : [],
   );
-  const needsReception = receptions.length > 0 && defaultReceptionIds.length === 0;
+  const lockedReception = fixedReceptionId
+    ? receptions.find((reception) => reception.id === fixedReceptionId)
+    : undefined;
+  const needsReception =
+    !fixedReceptionId && receptions.length > 0 && defaultReceptionIds.length === 0;
   const buildRowAllocations = (sourceRows: CoupleRow[], defaults: string[]) => {
     const next: Record<number, PlanningImportReceptionAllocation[]> = {};
     for (const row of sourceRows) {
@@ -197,7 +204,7 @@ export function CoupleImport({
   const [rowAllocations, setRowAllocations] = useState<
     Record<number, PlanningImportReceptionAllocation[]>
   >(() => (initialRows ? buildRowAllocations(initialRows, defaultReceptionIds) : {}));
-  const [completed] = useState<PlanningImportResult | null>(null);
+  const [completed, setCompleted] = useState<PlanningImportResult | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const submitted = useRef<PlanningImportCommit | null>(null);
   const activeRows = (rows?.filter((row) => !excluded.has(row.line)) ?? []).map((row) => {
@@ -274,7 +281,7 @@ export function CoupleImport({
         defaultReceptionIds,
       );
       if (latestSignature.current !== source) return;
-      const next = importActions(value);
+      const next = importActions(value, { singleReceptionMode });
       // Preserve decisions only for rows whose candidates/diffs have not changed.
       const rowValues = Object.fromEntries(
         checkRows.map((row) => [row.line, JSON.stringify([row.values, row.people])]),
@@ -366,9 +373,13 @@ export function CoupleImport({
     setError("");
     setServerErrors({});
     try {
-      await onImport(submitted.current);
+      const importResult = await onImport(submitted.current);
       setUncertain(false);
-      onClose();
+      if (singleReceptionMode) {
+        setCompleted(importResult);
+      } else {
+        onClose();
+      }
     } catch (e) {
       const issues: Record<number, string[]> = {};
       if (e instanceof ApiError)
@@ -435,12 +446,17 @@ export function CoupleImport({
     }
     setBusy(true);
     try {
-      const data = await readCoupleFile(file);
+      const data = await readCoupleFile(file, { singleReceptionOnly: singleReceptionMode });
       if (id !== request.current) return;
       setRows(data);
       setRowAllocations(buildRowAllocations(data, defaultReceptionIds));
-    } catch {
-      if (id === request.current) setError(t("errors.readFile"));
+    } catch (readError) {
+      if (id === request.current)
+        setError(
+          readError instanceof Error && readError.message
+            ? readError.message
+            : t("errors.readFile"),
+        );
     } finally {
       if (id === request.current) setBusy(false);
     }
@@ -490,12 +506,13 @@ export function CoupleImport({
         aria-label="Kết quả import"
         className="space-y-4 rounded-xl border p-6"
       >
-        <h2 className="text-xl font-semibold">Import hoàn tất</h2>
+        <h2 className="text-xl font-semibold">
+          {lockedReception ? `Import hoàn tất · ${lockedReception.name}` : "Import hoàn tất"}
+        </h2>
         <p>
-          Đã tạo {completed.createdGuestCount} lời mời / {completed.createdPlaceCount} suất; bỏ qua{" "}
-          {completed.skippedCount + excluded.size} dòng; cập nhật {completed.updatedGuestCount ?? 0}{" "}
-          khách; không thay đổi {completed.noChangeCount ?? 0} dòng;{" "}
-          {(completed.tasks ?? []).length} việc cần xử lý.
+          {singleReceptionMode
+            ? `Đã tạo ${completed.createdGuestCount} nhóm khách (${completed.createdPlaceCount} suất); bỏ qua ${completed.skippedCount + excluded.size} nhóm.`
+            : `Đã tạo ${completed.createdGuestCount} lời mời / ${completed.createdPlaceCount} suất; bỏ qua ${completed.skippedCount + excluded.size} dòng; cập nhật ${completed.updatedGuestCount ?? 0} khách; không thay đổi ${completed.noChangeCount ?? 0} dòng; ${(completed.tasks ?? []).length} việc cần xử lý.`}
         </p>
         <ul>
           {completed.items.map((item) => (
@@ -755,6 +772,8 @@ export function CoupleImport({
           error={error}
           weddingTitle={weddingTitle}
           isMock={isMock}
+          singleReceptionMode={singleReceptionMode}
+          targetReceptionName={lockedReception?.name}
           onEdit={(line, values) => {
             const old = rows.find((row) => row.line === line);
             if (old && JSON.stringify(old.values) === JSON.stringify(values)) return;
@@ -865,9 +884,20 @@ export function CoupleImport({
         <ArrowLeft /> {t("headerBack")}
       </Button>
       <header className="space-y-3">
-        <h1 className="font-serif text-3xl sm:text-4xl">Nhập khách mời</h1>
+        <h1 className="font-serif text-3xl sm:text-4xl">
+          {lockedReception ? `Nhập khách mời · ${lockedReception.name}` : "Nhập khách mời"}
+        </h1>
+        {lockedReception && (
+          <p className="inline-flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2 text-sm font-medium text-primary">
+            <CalendarHeart className="size-4 shrink-0" aria-hidden="true" />
+            <span>
+              Tiệc đích: <strong>{lockedReception.name}</strong> (mặc định{" "}
+              {lockedReception.defaultPartySlots ?? 1} suất/nhóm khi để trống)
+            </span>
+          </p>
+        )}
       </header>
-      {receptions.length > 0 && (
+      {!singleReceptionMode && receptions.length > 0 && (
         <section
           className={`space-y-3 rounded-2xl border p-5 sm:p-6 ${
             needsReception && error ? "border-red-300 bg-red-50/40" : "bg-card"

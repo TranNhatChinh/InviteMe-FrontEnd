@@ -66,7 +66,10 @@ const optionalReceptionHeaders: Record<string, ReceptionAllocationType> = {
 };
 
 // Strict CSV reader: quoted commas, escaped quotes and multiline cells are preserved.
-export function parseCoupleCsv(source: string): CoupleRow[] {
+export function parseCoupleCsv(
+  source: string,
+  options?: { singleReceptionOnly?: boolean },
+): CoupleRow[] {
   const text = source.replace(/^\uFEFF/, "");
   const records: { line: number; cells: string[] }[] = [];
   let cells: string[] = [],
@@ -115,30 +118,43 @@ export function parseCoupleCsv(source: string): CoupleRow[] {
   }
   if (quoted) throw new Error("Có ô chưa đóng dấu ngoặc kép. Hãy kiểm tra và lưu lại file CSV.");
   if (cell || cells.length || closed) record();
-  return parseCoupleRecords(records);
+  return parseCoupleRecords(records, options);
 }
 
 // XLSX row indexes must not be shifted by multiline cells converted through CSV.
-export function parseCoupleSheet(data: string[][]): CoupleRow[] {
+export function parseCoupleSheet(
+  data: string[][],
+  options?: { singleReceptionOnly?: boolean },
+): CoupleRow[] {
   return parseCoupleRecords(
     data
       .map((cells, index) => ({ line: index + 1, cells }))
       .filter(({ cells }) => cells.some((value) => value.trim())),
+    options,
   );
 }
 
-function parseCoupleRecords(records: { line: number; cells: string[] }[]): CoupleRow[] {
+function parseCoupleRecords(
+  records: { line: number; cells: string[] }[],
+  options?: { singleReceptionOnly?: boolean },
+): CoupleRow[] {
   const header = records.shift()?.cells.map((value) => value.trim());
-  const receptionCols: { index: number; type: ReceptionAllocationType }[] = [];
+  const receptionCols: { index: number; type: ReceptionAllocationType; label: string }[] = [];
   let baseHeaderLength = header?.length ?? 0;
   if (header) {
     while (baseHeaderLength > 0) {
-      const candidate = header[baseHeaderLength - 1]?.toLowerCase() ?? "";
+      const rawName = header[baseHeaderLength - 1] ?? "";
+      const candidate = rawName.toLowerCase();
       const mapped = optionalReceptionHeaders[candidate];
       if (!mapped) break;
-      receptionCols.unshift({ index: baseHeaderLength - 1, type: mapped });
+      receptionCols.unshift({ index: baseHeaderLength - 1, type: mapped, label: rawName });
       baseHeaderLength--;
     }
+  }
+  if (options?.singleReceptionOnly && receptionCols.length > 0) {
+    throw new Error(
+      `File đang dùng cột phân bổ nhiều tiệc cũ (${receptionCols.map((c) => c.label).join(", ")}). Mỗi lần nhập Excel chỉ áp dụng cho một buổi tiệc đang chọn — vui lòng tải file mẫu mới (dùng một cột Số suất mời) để không bị sai lệch số người.`,
+    );
   }
   const baseHeader = header?.slice(0, baseHeaderLength);
   if (

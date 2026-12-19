@@ -396,8 +396,14 @@ export function importBody(
 }
 const path = (id: string, receptionId?: string) =>
   `/weddings/${encodeURIComponent(id)}${receptionId ? `/receptions/${encodeURIComponent(receptionId)}` : ""}/guest-planning`;
-export function importGuests(api: ApiClient, id: string, body: PlanningImportCommit, key: string) {
-  return api.request(`${path(id)}/imports`, {
+export function importGuests(
+  api: ApiClient,
+  id: string,
+  body: PlanningImportCommit,
+  key: string,
+  receptionId?: string,
+) {
+  return api.request(`${path(id, receptionId)}/imports`, {
     method: "POST",
     body,
     headers: { "Idempotency-Key": key },
@@ -411,8 +417,9 @@ export function checkImportGuests(
   decisions?: PlanningImportDecision[],
   rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
   defaultReceptionIds?: string[],
+  receptionId?: string,
 ) {
-  return api.request(`${path(id)}/imports/check`, {
+  return api.request(`${path(id, receptionId)}/imports/check`, {
     method: "POST",
     body: { ...importBody(rows, rowAllocations, defaultReceptionIds), decisions },
     schema: importPreviewSchema,
@@ -853,5 +860,108 @@ export function setPartyRsvpLock(
     method: "PUT",
     body: { locked, guestIds: [invitationId] },
     schema: z.unknown(),
+  });
+}
+
+const copyDuplicateCandidateSchema = z.object({
+  partyId: z.string(),
+  guestId: z.string().nullable().optional(),
+  recipientName: z.string(),
+  phone: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  group: groupKind,
+  matchedFields: z.array(z.string()),
+  conflictingFields: z.array(z.string()),
+});
+
+const copyGuestPreviewRowSchema = z.object({
+  sourcePartyId: z.string(),
+  sourceInvitationId: z.string(),
+  recipientName: z.string(),
+  honorific: z.string().nullable().optional(),
+  side: z.string(),
+  sourceGroup: groupKind,
+  effectiveTargetGroup: groupKind,
+  phone: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  sourceExpectedPeople: z.number().int(),
+  targetExpectedPeople: z.number().int(),
+  copiedMembers: z.array(z.string()),
+  status: z.enum(["NEW", "WARNING", "NEED_DECISION", "ERROR"]),
+  reasons: z.array(z.string()),
+  targetDuplicates: z.array(copyDuplicateCandidateSchema),
+  errorCode: z.string().nullable().optional(),
+  errorMessage: z.string().nullable().optional(),
+});
+
+const copyGuestsPreviewSchema = z.object({
+  sourceReceptionId: z.string(),
+  sourceReceptionName: z.string(),
+  targetReceptionId: z.string(),
+  targetReceptionName: z.string(),
+  totalParties: z.number().int(),
+  proposedPlaces: z.number().int(),
+  quotaRemaining: z.number().int().nullable(),
+  targetCapacityRemaining: z.number().int().nullable(),
+  weddingCapacityRemaining: z.number().int().nullable(),
+  rows: z.array(copyGuestPreviewRowSchema),
+});
+
+const copyGuestsResultSchema = z.object({
+  copyBatchId: z.string(),
+  sourceReceptionId: z.string(),
+  targetReceptionId: z.string(),
+  createdPartyCount: z.number().int(),
+  createdPlaceCount: z.number().int(),
+  skippedCount: z.number().int(),
+  createdInvitationIds: z.array(z.string()),
+});
+
+export type CopyGuestDecision = {
+  sourcePartyId: string;
+  action: "CREATE_SEPARATE" | "SKIP";
+};
+
+export type CopyGuestsRequest = {
+  sourceReceptionId: string;
+  partyIds?: string[];
+  copyContacts?: boolean;
+  copyMembers?: boolean;
+  keepExpectedPeople?: boolean;
+  targetGroupOverride?: z.infer<typeof groupKind> | null;
+  decisions?: CopyGuestDecision[];
+};
+
+export type CopyGuestPreviewRow = z.infer<typeof copyGuestPreviewRowSchema>;
+export type CopyGuestsPreview = z.infer<typeof copyGuestsPreviewSchema>;
+export type CopyGuestsResult = z.infer<typeof copyGuestsResultSchema>;
+
+export function previewCopyGuests(
+  api: ApiClient,
+  weddingId: string,
+  targetReceptionId: string,
+  body: CopyGuestsRequest,
+  signal?: AbortSignal,
+) {
+  return api.request(`${path(weddingId, targetReceptionId)}/copy/preview`, {
+    method: "POST",
+    body,
+    signal,
+    schema: copyGuestsPreviewSchema,
+  });
+}
+
+export function copyGuestsFromReception(
+  api: ApiClient,
+  weddingId: string,
+  targetReceptionId: string,
+  body: CopyGuestsRequest,
+  idempotencyKey: string,
+) {
+  return api.request(`${path(weddingId, targetReceptionId)}/copy`, {
+    method: "POST",
+    body,
+    headers: { "Idempotency-Key": idempotencyKey },
+    schema: copyGuestsResultSchema,
   });
 }

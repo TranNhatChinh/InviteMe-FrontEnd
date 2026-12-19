@@ -14,6 +14,7 @@ export function importDuplicateContext(
   check: PlanningImportPreview["rows"][number],
   row: CoupleRow,
   targetReceptionIds: readonly string[] = [],
+  singleReceptionMode = false,
 ) {
   const candidates = check.matches.map((match) => {
     const contacts = (
@@ -29,16 +30,18 @@ export function importDuplicateContext(
       .map(([, , label]) => label);
     const existingReceptions = match.guest?.existingReceptions;
     const isInAnotherReception =
+      !singleReceptionMode &&
       Boolean(match.guestId) &&
       !!existingReceptions?.length &&
       targetReceptionIds.some((id) => !existingReceptions.some((r) => r.receptionId === id));
     const isUnallocatedInTarget =
+      !singleReceptionMode &&
       Boolean(match.guestId) &&
       existingReceptions != null &&
       existingReceptions.length === 0 &&
       targetReceptionIds.length > 0;
     const source = match.guestId
-      ? `${match.recipientName} trong hệ thống`
+      ? `${match.recipientName} trong ${singleReceptionMode ? "tiệc này" : "hệ thống"}`
       : `dòng ${match.sourceRowNumber}: ${match.recipientName} trong file Excel`;
     return {
       match,
@@ -49,7 +52,7 @@ export function importDuplicateContext(
         : isUnallocatedInTarget
           ? `${match.recipientName} đã có trong hệ thống nhưng chưa được mời tiệc này. Chọn Cùng nhóm nếu đây là cùng khách và muốn mời vào tiệc.`
           : contacts.length
-            ? `${contacts.join(" và ")} trùng với ${source}.`
+            ? `${contacts.join(" và ")} trùng với ${source}.${singleReceptionMode ? " Chọn Bỏ qua hoặc Vẫn tạo riêng." : ""}`
             : `Cùng tên với ${source}; cần xác minh có phải cùng khách.`,
     };
   });
@@ -152,11 +155,22 @@ export function importReviewTotals(statuses: ImportRowStatus[]) {
     pending: statuses.filter((status) => status === "PENDING").length,
   };
 }
-export function importActions(preview: PlanningImportPreview): ImportActions {
+export function importActions(
+  preview: PlanningImportPreview,
+  options?: { singleReceptionMode?: boolean },
+): ImportActions {
   return Object.fromEntries(
-    preview.rows
-      .filter((row) => row.status !== "NEED_DECISION")
-      .map((row) => [row.rowNumber, "CREATE_SEPARATE"]),
+    preview.rows.flatMap((row): [number, PlanningImportDecision["action"]][] => {
+      if (row.status !== "NEED_DECISION") return [[row.rowNumber, "CREATE_SEPARATE"]];
+      if (
+        options?.singleReceptionMode &&
+        row.matches.length > 0 &&
+        row.matches.every((m) => !m.guestId && m.sourceRowNumber != null)
+      ) {
+        return [[row.rowNumber, "SKIP"]];
+      }
+      return [];
+    }),
   );
 }
 export function importSummary(
@@ -212,5 +226,7 @@ export const importReasonLabels: Record<string, string> = {
   CONFLICTING_IMPORT_CONTACTS: "SĐT và email khớp hai người khác nhau",
   DEFAULTED_SIDE: "Chưa chọn phía: dùng Chưa xác định.",
   DEFAULTED_GROUP: "Chưa chọn nhóm: dùng Khác.",
-  DEFAULTED_COUNT: "Chưa nhập số suất: dùng 1 suất.",
+  DEFAULTED_COUNT: "Chưa nhập số suất: dùng mặc định của tiệc.",
+  GROUP_OUT_OF_SCOPE: "Nhóm khách nằm ngoài phạm vi được phân quyền.",
+  EXPECTED_PEOPLE_BELOW_MEMBERS: "Số suất mời thấp hơn số thành viên có tên.",
 };

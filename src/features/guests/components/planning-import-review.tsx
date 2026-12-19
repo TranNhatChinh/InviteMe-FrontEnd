@@ -373,6 +373,8 @@ export function PlanningImportReview({
   onChangeMembers,
   onEditGroup,
   onRepairGroupCode,
+  singleReceptionMode = false,
+  targetReceptionName,
 }: {
   rows: CoupleRow[];
   filename: string;
@@ -413,6 +415,8 @@ export function PlanningImportReview({
   onChangeMembers?: (line: number, receptionId: string, members: number[]) => void;
   onEditGroup?: (line: number, people: ImportPerson[]) => void;
   onRepairGroupCode?: (line: number, code?: number) => void;
+  singleReceptionMode?: boolean;
+  targetReceptionName?: string;
 }) {
   const [filter, setFilter] = useState<ImportReviewFilter>("ALL");
   const [updating, setUpdating] = useState<CoupleRow | null>(null);
@@ -588,7 +592,9 @@ export function PlanningImportReview({
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
-            Kiểm tra file khách mời
+            {singleReceptionMode && targetReceptionName
+              ? `Kiểm tra file khách mời · ${targetReceptionName}`
+              : "Kiểm tra file khách mời"}
           </h1>
           <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-stone-500">
             <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-stone-700">
@@ -657,8 +663,10 @@ export function PlanningImportReview({
         ))}
       </div>
       <p className="text-xs text-stone-500">
-        Đã bỏ qua: {totals.skipped} dòng{pending > 0 ? ` · Đang kiểm tra: ${pending} dòng` : ""}.
-        Sẵn sàng nhập gồm tạo mới và cập nhật đã qua kiểm tra.
+        Đã bỏ qua: {totals.skipped} dòng{pending > 0 ? ` · Đang kiểm tra: ${pending} dòng` : ""}.{" "}
+        {singleReceptionMode
+          ? "Sẵn sàng nhập gồm các nhóm mới sẽ được tạo cho buổi tiệc đang chọn."
+          : "Sẵn sàng nhập gồm tạo mới và cập nhật đã qua kiểm tra."}
       </p>
 
       {/* Quota Progress & Skip-All-Exact Button */}
@@ -747,7 +755,7 @@ export function PlanningImportReview({
             const status = states.get(row.line) ?? "PENDING";
             if (!check) continue;
             const targetIds = (rowAllocations[row.line] ?? []).map((a) => a.receptionId);
-            const ctx = importDuplicateContext(check, row, targetIds);
+            const ctx = importDuplicateContext(check, row, targetIds, singleReceptionMode);
             const singleCandidate =
               ctx.candidates.length === 1 ? ctx.candidates[0]?.match : undefined;
             const isConfident =
@@ -1021,7 +1029,9 @@ export function PlanningImportReview({
           const skipped = status === "SKIPPED";
           const duplicate = checked?.status === "NEED_DECISION";
           const targetIds = (rowAllocations[row.line] ?? []).map((a) => a.receptionId);
-          const context = checked ? importDuplicateContext(checked, row, targetIds) : null;
+          const context = checked
+            ? importDuplicateContext(checked, row, targetIds, singleReceptionMode)
+            : null;
 
           const errors = [
             ...row.errors,
@@ -1197,7 +1207,8 @@ export function PlanningImportReview({
                     </div>
 
                     {/* Flat Mời dự row (no outer box-in-box) */}
-                    {receptions.length > 0 &&
+                    {!singleReceptionMode &&
+                      receptions.length > 0 &&
                       !skipped &&
                       actions[row.line] !== "UPDATE" &&
                       onChangeRowAllocation &&
@@ -1418,6 +1429,23 @@ export function PlanningImportReview({
 
                   {/* Action buttons: same height (h-8), same font size (text-xs), Bỏ qua = ghost */}
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {singleReceptionMode && duplicate && status !== "ERROR" && (
+                      <Button
+                        size="sm"
+                        variant={actions[row.line] === "CREATE_SEPARATE" ? "default" : "outline"}
+                        disabled={resolvingDecision || checking || saving}
+                        onClick={() =>
+                          void resolveDecision({
+                            rowNumber: row.line,
+                            action: "CREATE_SEPARATE",
+                            allowSharedContact: true,
+                          })
+                        }
+                        className="h-8 rounded-lg px-3 text-xs font-medium focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
+                      >
+                        Vẫn tạo riêng<span className="sr-only"> dòng {row.line}</span>
+                      </Button>
+                    )}
                     {!skipped &&
                       (duplicate && status !== "ERROR" ? (
                         <Button
@@ -1427,7 +1455,9 @@ export function PlanningImportReview({
                           onClick={() => setResolving(resolving === row.line ? null : row.line)}
                           className="h-8 rounded-lg px-3 text-xs font-medium focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
                         >
-                          {context?.isCrossReceptionInvite ? "Mời thêm tiệc này" : "Xử lý trùng"}
+                          {!singleReceptionMode && context?.isCrossReceptionInvite
+                            ? "Mời thêm tiệc này"
+                            : "Xử lý trùng"}
                           <span className="sr-only"> dòng {row.line}</span>
                         </Button>
                       ) : (
@@ -1610,32 +1640,36 @@ export function PlanningImportReview({
                         allocationError?.row === row.line ? allocationError.message : undefined
                       }
                       busy={resolvingDecision}
-                      onAllocate={(
-                        targetId,
-                        addMissingMembers,
-                        targetMemberId,
-                        addMissingMemberRowNumbers,
-                        includeExistingMemberIds,
-                        selectedFields,
-                        updateValues,
-                        memberUpdates,
-                        memberAllocation,
-                      ) =>
-                        void resolveDecision(
-                          {
-                            rowNumber: row.line,
-                            action: "ALLOCATE_EXISTING",
-                            targetGuestId: targetId,
-                            addMissingMembers,
-                            addMissingMemberRowNumbers,
-                            includeExistingMemberIds,
-                            selectedFields,
-                            updateValues,
-                            memberUpdates,
-                            targetMemberId,
-                          },
-                          memberAllocation,
-                        )
+                      singleReceptionMode={singleReceptionMode}
+                      onAllocate={
+                        singleReceptionMode
+                          ? undefined
+                          : (
+                              targetId,
+                              addMissingMembers,
+                              targetMemberId,
+                              addMissingMemberRowNumbers,
+                              includeExistingMemberIds,
+                              selectedFields,
+                              updateValues,
+                              memberUpdates,
+                              memberAllocation,
+                            ) =>
+                              void resolveDecision(
+                                {
+                                  rowNumber: row.line,
+                                  action: "ALLOCATE_EXISTING",
+                                  targetGuestId: targetId,
+                                  addMissingMembers,
+                                  addMissingMemberRowNumbers,
+                                  includeExistingMemberIds,
+                                  selectedFields,
+                                  updateValues,
+                                  memberUpdates,
+                                  targetMemberId,
+                                },
+                                memberAllocation,
+                              )
                       }
                       onCreate={() =>
                         void resolveDecision({
@@ -1696,13 +1730,17 @@ export function PlanningImportReview({
                 : pending || checking || (!preview && active.length > 0)
                   ? "Đang kiểm tra danh sách…"
                   : totals.ready === 0 && totals.skipped === rows.length
-                    ? "Không có khách nào được tạo hoặc cập nhật"
-                    : `Sẵn sàng tạo ${summary?.created ?? 0} lời mời${createdWithWarnings ? `, gồm ${createdWithWarnings} dòng cần lưu ý` : ""} · cập nhật ${summary?.updated ?? 0} khách · thay đổi ${places} suất`}
+                    ? "Không có khách nào được tạo"
+                    : singleReceptionMode
+                      ? `Sẵn sàng tạo ${summary?.created ?? 0} nhóm mới${createdWithWarnings ? `, gồm ${createdWithWarnings} dòng cần lưu ý` : ""} · ${places} suất`
+                      : `Sẵn sàng tạo ${summary?.created ?? 0} lời mời${createdWithWarnings ? `, gồm ${createdWithWarnings} dòng cần lưu ý` : ""} · cập nhật ${summary?.updated ?? 0} khách · thay đổi ${places} suất`}
           </p>
           <p className={cn("mt-0.5 text-xs", overQuota ? "text-red-700" : "text-stone-500")}>
             {overQuota
               ? "Số suất import vượt quota còn lại. Bỏ qua một số dòng trước khi xác nhận."
-              : `Tạo mới ${summary?.created ?? 0} · Cập nhật ${summary?.updated ?? 0} · Giữ nguyên ${summary?.unchanged ?? 0} · Bỏ qua ${count("SKIPPED")}. Chưa lưu thay đổi.`}
+              : singleReceptionMode
+                ? `Tạo mới ${summary?.created ?? 0} nhóm (${places} suất) · Bỏ qua ${count("SKIPPED")} nhóm. Chưa lưu thay đổi.`
+                : `Tạo mới ${summary?.created ?? 0} · Cập nhật ${summary?.updated ?? 0} · Giữ nguyên ${summary?.unchanged ?? 0} · Bỏ qua ${count("SKIPPED")}. Chưa lưu thay đổi.`}
           </p>
         </div>
 
@@ -1753,15 +1791,29 @@ export function PlanningImportReview({
           onClose={() => setConfirming(false)}
         >
           <div className="space-y-4 text-sm">
-            <p>
-              Tạo mới <strong>{summary?.created ?? 0}</strong> lời mời · Cập nhật{" "}
-              <strong>{summary?.updated ?? 0}</strong> khách · Bỏ qua{" "}
-              <strong>{count("SKIPPED")}</strong> dòng.
-            </p>
-            <p>
-              Chỉ cập nhật các trường đã chọn. Số suất được thay thế bằng tổng mới, không cộng thêm
-              vào lời mời cũ.
-            </p>
+            {singleReceptionMode ? (
+              <>
+                <p>
+                  Tạo mới <strong>{summary?.created ?? 0}</strong> nhóm khách (
+                  <strong>{places}</strong> suất) · Bỏ qua <strong>{count("SKIPPED")}</strong> nhóm.
+                </p>
+                <p>
+                  Mọi hồ sơ khách đã có trong tiệc được giữ nguyên, không bị ghi đè hay gộp tự động.
+                </p>
+              </>
+            ) : (
+              <>
+                <p>
+                  Tạo mới <strong>{summary?.created ?? 0}</strong> lời mời · Cập nhật{" "}
+                  <strong>{summary?.updated ?? 0}</strong> khách · Bỏ qua{" "}
+                  <strong>{count("SKIPPED")}</strong> dòng.
+                </p>
+                <p>
+                  Chỉ cập nhật các trường đã chọn. Số suất được thay thế bằng tổng mới, không cộng
+                  thêm vào lời mời cũ.
+                </p>
+              </>
+            )}
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setConfirming(false)}>
                 Quay lại kiểm tra
@@ -1822,10 +1874,10 @@ export function PlanningImportReview({
           row={editing}
           onClose={() => setEditing(null)}
           onSave={(values) => onEdit(editing.line, values)}
-          receptions={receptions}
+          receptions={singleReceptionMode ? [] : receptions}
           allocations={rowAllocations[editing.line] ?? []}
           onChangeAllocation={
-            onChangeRowAllocation
+            !singleReceptionMode && onChangeRowAllocation
               ? (receptionId, expectedPeople) =>
                   onChangeRowAllocation(editing.line, receptionId, expectedPeople)
               : undefined

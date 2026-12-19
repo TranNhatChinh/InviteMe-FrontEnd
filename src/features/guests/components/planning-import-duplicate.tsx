@@ -73,6 +73,7 @@ export function PlanningImportDuplicate({
   onCreate,
   onSkip,
   busy = false,
+  singleReceptionMode = false,
 }: {
   row: CoupleRow;
   check: PlanningImportPreview["rows"][number];
@@ -105,12 +106,14 @@ export function PlanningImportDuplicate({
   onCreate: () => void;
   onSkip: () => void;
   busy?: boolean;
+  singleReceptionMode?: boolean;
 }) {
   const conflictingContacts = check.reasons.includes("CONFLICTING_IMPORT_CONTACTS");
   const context = importDuplicateContext(
     check,
     row,
     allocations.map((a) => a.receptionId),
+    singleReceptionMode,
   );
   const guest = context.target?.guest;
 
@@ -138,7 +141,7 @@ export function PlanningImportDuplicate({
   })();
 
   const allocateCandidates =
-    onAllocate && !conflictingContacts
+    !singleReceptionMode && onAllocate && !conflictingContacts
       ? context.candidates.flatMap(({ match }) =>
           match.guestId ? [{ match, targetId: match.guestId }] : [],
         )
@@ -156,8 +159,8 @@ export function PlanningImportDuplicate({
     {
       value: "create",
       kind: "create" as const,
-      title: "Nhóm khác",
-      disabled: conflictingContacts || Boolean(sameLeaderConflict),
+      title: singleReceptionMode ? "Vẫn tạo riêng" : "Nhóm khác",
+      disabled: singleReceptionMode ? false : conflictingContacts || Boolean(sameLeaderConflict),
     },
     {
       value: "skip",
@@ -213,8 +216,10 @@ export function PlanningImportDuplicate({
       );
       if (byGuest) return byGuest.value;
     }
-    if (currentAction === "CREATE_SEPARATE" && !sameLeaderConflict) return "create";
+    if (currentAction === "CREATE_SEPARATE" && (singleReceptionMode || !sameLeaderConflict))
+      return "create";
     if (currentAction === "SKIP") return "skip";
+    if (singleReceptionMode) return "skip";
     return allocateCandidates.length === 1 ? (options[0]?.value ?? null) : null;
   })();
 
@@ -472,11 +477,19 @@ export function PlanningImportDuplicate({
             );
           })}
         </div>
-        {sameLeaderConflict && (
+        {!singleReceptionMode && sameLeaderConflict && (
           <p className="text-xs font-medium text-amber-800">
             Cùng leader đã tồn tại trong hệ thống — <strong>{sameLeaderConflict.name}</strong> với{" "}
             {sameLeaderConflict.contacts.join(", ")}. Không thể tạo nhóm độc lập; hãy chọn{" "}
             <strong>Cùng nhóm</strong> hoặc <strong>Bỏ qua</strong>.
+          </p>
+        )}
+        {singleReceptionMode && sameLeaderConflict && (
+          <p className="text-xs font-medium text-amber-800">
+            Trùng thông tin người đại diện với hồ sơ <strong>{sameLeaderConflict.name}</strong> (
+            {sameLeaderConflict.contacts.join(", ")}) trong tiệc đang chọn. Bạn có thể chọn{" "}
+            <strong>Bỏ qua</strong> để giữ nguyên hoặc <strong>Vẫn tạo riêng</strong> nếu đây là lời
+            mời độc lập.
           </p>
         )}
       </div>
@@ -1604,7 +1617,7 @@ export function PlanningImportDuplicate({
             !selectedOption ||
             missingReceptionsForAllocate ||
             overLimit ||
-            (selectedOption.kind === "create" && conflictingContacts)
+            (selectedOption.kind === "create" && !singleReceptionMode && conflictingContacts)
           }
           onClick={() => {
             if (!selectedOption) return;

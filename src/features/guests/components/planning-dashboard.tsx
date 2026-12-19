@@ -14,6 +14,7 @@ import { Download, Search, X } from "lucide-react";
 import { useWeddingPlan } from "@/features/plans";
 import { PlanningImportTasks } from "./planning-import-tasks";
 import { CoupleImport } from "./couple-import";
+import { CopyGuestsModal } from "./copy-guests-modal";
 import {
   archivePlanningGuest,
   createPlanningGuest,
@@ -99,8 +100,10 @@ function PlanningDashboardContent({
       (access?.receptionIds == null && isWeddingWide("GUEST_EDIT") && isWeddingWide("GUEST_VIEW")));
   const canManageLocalParty = receptionId ? can("GUEST_EDIT") : canEditParty;
   const canEditReception = receptionId ? can("GUEST_EDIT") : isWeddingWide("GUEST_EDIT");
+  const canImportReception = receptionId ? can("GUEST_EDIT") : canEditParty;
   const cache = useQueryClient();
   const [importing, setImporting] = useState(false);
+  const [copyingGuests, setCopyingGuests] = useState(false);
   const [showReceptionRequired, setShowReceptionRequired] = useState(false);
   const [creatingGuest, setCreatingGuest] = useState(false);
   const [createError, setCreateError] = useState("");
@@ -144,6 +147,9 @@ function PlanningDashboardContent({
   const weddingPlan = useWeddingPlan(weddingId, !archivedOnly);
   const viewableReceptions = (receptionsQuery.data ?? []).filter(
     (r) => r.status !== "DELETING" && (!receptionId || r.id === receptionId),
+  );
+  const copySourceReceptions = (receptionsQuery.data ?? []).filter(
+    (r) => r.status !== "DELETING" && r.id !== receptionId,
   );
   const activeReceptions = viewableReceptions.filter((r) => r.status === "ACTIVE");
   const selectedReception = receptionFilter
@@ -561,17 +567,20 @@ function PlanningDashboardContent({
     const serialized = JSON.stringify(body);
     if (attempt.current?.serialized !== serialized)
       attempt.current = { serialized, key: crypto.randomUUID() };
-    const result = await importGuests(api, weddingId, body, attempt.current.key);
+    const result = await importGuests(api, weddingId, body, attempt.current.key, receptionId);
     void cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
     void cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
     void cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] });
     void cache.invalidateQueries({ queryKey: ["guest-import-tasks", weddingId] });
     await cache.prefetchQuery({
       queryKey: [...weddingGuestsKey, 1, "", "", "", "", "", ""],
-      queryFn: ({ signal }) => listWeddingGuests(api, weddingId, 1, "", signal),
+      queryFn: ({ signal }) =>
+        listWeddingGuests(api, weddingId, 1, "", signal, { scopedReceptionId: receptionId }),
     });
     setNotice(
-      `${t("imported", { guests: formatNumber(result.createdGuestCount, language), people: formatNumber(result.createdPlaceCount, language) })} · Cập nhật ${result.updatedGuestCount} khách · Không thay đổi ${result.noChangeCount} dòng · Bỏ qua ${result.skippedCount} dòng · ${result.tasks.length} việc cần xử lý.`,
+      receptionId
+        ? `${t("imported", { guests: formatNumber(result.createdGuestCount, language), people: formatNumber(result.createdPlaceCount, language) })} · Bỏ qua ${result.skippedCount} nhóm.`
+        : `${t("imported", { guests: formatNumber(result.createdGuestCount, language), people: formatNumber(result.createdPlaceCount, language) })} · Cập nhật ${result.updatedGuestCount} khách · Không thay đổi ${result.noChangeCount} dòng · Bỏ qua ${result.skippedCount} dòng · ${result.tasks.length} việc cần xử lý.`,
     );
     setPage(1);
     setSearch("");
@@ -634,16 +643,25 @@ function PlanningDashboardContent({
 
     return coversPermission("GUEST_EDIT") || coversPermission("INVITATION_SEND");
   }
-  if (importing && canEditParty)
+  if (importing && canImportReception)
     return (
       <CoupleImport
         receptions={activeReceptions}
         initialReceptionId={receptionFilter}
+        fixedReceptionId={receptionId}
         weddingTitle={wedding?.id === weddingId ? wedding.name : undefined}
         onClose={() => setImporting(false)}
         onImport={save}
         onCheck={(rows, decisions, rowAllocations, defaultReceptionIds) =>
-          checkImportGuests(api, weddingId, rows, decisions, rowAllocations, defaultReceptionIds)
+          checkImportGuests(
+            api,
+            weddingId,
+            rows,
+            decisions,
+            receptionId ? undefined : rowAllocations,
+            receptionId ? undefined : defaultReceptionIds,
+            receptionId,
+          )
         }
       />
     );
@@ -681,6 +699,19 @@ function PlanningDashboardContent({
           )}
           {can("GUEST_EDIT") && !archivedOnly && (
             <>
+              {receptionId && copySourceReceptions.length > 0 && activeReceptions.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setNotice("");
+                    setCopyingGuests(true);
+                  }}
+                >
+                  <Copy className="mr-1.5 size-4" aria-hidden="true" />
+                  Sao chép khách
+                </Button>
+              )}
               <Button
                 variant="outline"
                 onClick={() => {
@@ -693,7 +724,7 @@ function PlanningDashboardContent({
               >
                 {t("addGuest")}
               </Button>
-              {canEditParty && (
+              {canImportReception && (
                 <Button
                   disabled={receptionsQuery.isPending || receptionsQuery.isError}
                   onClick={() => {
@@ -741,6 +772,31 @@ function PlanningDashboardContent({
           {notice}
         </p>
       )}
+      {copyingGuests &&
+        receptionId &&
+        selectedCreateReception &&
+        copySourceReceptions.length > 0 && (
+          <CopyGuestsModal
+            api={api}
+            weddingId={weddingId}
+            targetReception={selectedCreateReception}
+            sourceReceptions={copySourceReceptions}
+            allowedTargetGroups={(groups.data?.items ?? []).map((g) => g.id)}
+            isTargetWeddingWide={groups.data?.isWeddingWide ?? isWeddingWide("GUEST_EDIT")}
+            language={language}
+            onClose={() => setCopyingGuests(false)}
+            onCopied={async (copyResult) => {
+              setCopyingGuests(false);
+              setNotice(
+                `Đã sao chép ${copyResult.createdPartyCount} nhóm khách (${copyResult.createdPlaceCount} suất) sang ${selectedCreateReception.name}.`,
+              );
+              await Promise.all([
+                cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
+                cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
+              ]);
+            }}
+          />
+        )}
       {creatingGuest && can("GUEST_EDIT") && (
         <Modal
           open
