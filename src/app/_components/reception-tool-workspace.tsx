@@ -34,7 +34,7 @@ import {
   type ReceptionToolSection,
 } from "@/features/weddings";
 
-type Tool = Exclude<ReceptionToolSection, "rsvp">;
+type Tool = Exclude<ReceptionToolSection, "rsvp" | "invitations">;
 type ToolWithMetrics = Exclude<Tool, "guests">;
 type ToolScope = {
   weddingId: string;
@@ -284,7 +284,7 @@ export function ReceptionToolOverview({
   const router = useRouter();
   const { access, can, isOwner, isWeddingWide } = usePermission();
   const policy = receptionToolAccess[tool];
-  const enabled = env.multiReception && (tool !== "guests" || access?.receptionIds != null);
+  const enabled = env.multiReception;
   const receptions = useReceptionPermissionOptions(weddingId, policy.permissions, {
     enabled,
     wideOnly: policy.wideOnly,

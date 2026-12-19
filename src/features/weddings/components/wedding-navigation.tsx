@@ -15,36 +15,37 @@ import { Button } from "@/shared/ui/button";
 import type { WeddingPermission } from "@/core/auth/auth.types";
 import { useRuntime } from "@/core/config/runtime";
 import { env } from "@/core/config/env";
-import { getWeddingSetup } from "../api/wedding.api";
+import { getWeddingSetup, getWeddingAccess } from "../api/wedding.api";
 import { weddingKeys } from "../api/wedding.keys";
 import { getWebsite } from "../api/website.api";
+import { listReceptions, receptionKeys } from "../api/reception.api";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate } from "@/i18n/format";
-import { ReceptionSelector, useSelectedReception } from "./reception-selector";
+import { ReceptionSelector, receptionPath, useSelectedReception } from "./reception-selector";
 import { receptionToolHref } from "../lib/reception-navigation";
 // eslint-disable-next-line architecture/boundaries -- The sidebar mirrors full plan-based feature availability from the shared plan contract.
 import { planEntitlementState, useWeddingPlan, type PlanEntitlement } from "@/features/plans";
 
-type WeddingSection = {
+type SharedSection = {
   slug: string;
   label: string;
   permission: WeddingPermission;
-  group: string;
+  group: "Không gian cưới" | "Quản lý";
   icon: WorkspaceNavigationIcon;
-  anyPermissions?: WeddingPermission[];
   ownerOnly?: boolean;
-  wideOnly?: boolean;
   planEntitlement?: PlanEntitlement;
 };
 
-const navigationGroups: { label: string }[] = [
-  { label: "Không gian cưới" },
-  { label: "Khách mời & RSVP" },
-  { label: "Tiệc cưới" },
-  { label: "Quản lý" },
-];
+type ReceptionNavSection = {
+  key: "info" | "guests" | "invitations" | "rsvp" | "seating" | "checkin" | "add";
+  label: string;
+  icon: WorkspaceNavigationIcon;
+  permissions: WeddingPermission[];
+  ownerOnly?: boolean;
+  planEntitlement?: PlanEntitlement;
+};
 
-const sections: WeddingSection[] = [
+const sharedSections: SharedSection[] = [
   {
     slug: "overview",
     label: "Tổng quan",
@@ -54,101 +55,43 @@ const sections: WeddingSection[] = [
   },
   {
     slug: "website",
-    label: "Website đám cưới",
+    label: "Website cưới",
     permission: "WEDDING_EDIT",
     group: "Không gian cưới",
     icon: "website",
     ownerOnly: true,
   },
   {
-    slug: "receptions",
-    label: "Quản lý tiệc cưới",
-    permission: "WEDDING_VIEW",
-    group: "Không gian cưới",
-    icon: "overview",
-  },
-  {
-    slug: "guests",
-    label: "Khách mời",
-    permission: "GUEST_VIEW",
-    group: "Khách mời & RSVP",
-    icon: "users",
-  },
-  {
     slug: "invitations",
-    label: "Thiệp mời",
-    permission: "INVITATION_SEND",
-    group: "Khách mời & RSVP",
-    icon: "invitations",
-  },
-  {
-    slug: "rsvp",
-    label: "RSVP",
-    permission: "RSVP_VIEW",
-    group: "Khách mời & RSVP",
-    icon: "rsvp",
-  },
-  {
-    slug: "rsvp/reminders",
-    label: "Nhắc RSVP",
-    permission: "RSVP_VIEW",
-    group: "Khách mời & RSVP",
-    icon: "reminders",
-    wideOnly: true,
-    planEntitlement: "reminderRounds",
-  },
-  {
-    slug: "waitlist",
-    label: "Yêu cầu RSVP",
-    permission: "RSVP_VIEW",
-    group: "Khách mời & RSVP",
-    icon: "waitlist",
-  },
-  {
-    slug: "seating",
-    label: "Sơ đồ bàn",
-    permission: "SEATING_VIEW",
-    group: "Tiệc cưới",
-    icon: "seating",
-  },
-  {
-    slug: "check-in",
-    label: "Check-in",
-    permission: "CHECKIN_MANAGE",
-    anyPermissions: ["CHECKIN_MANAGE", "WALK_IN_MANAGE", "RSVP_VIEW"],
-    group: "Tiệc cưới",
-    icon: "checkin",
+    label: "Mẫu thiệp",
+    permission: "WEDDING_EDIT",
+    group: "Không gian cưới",
+    icon: "templates",
+    ownerOnly: true,
   },
   {
     slug: "gifts",
     label: "Quà mừng & lời chúc",
     permission: "GIFT_VIEW",
-    group: "Tiệc cưới",
+    group: "Không gian cưới",
     icon: "gifts",
     planEntitlement: "giftQr",
-  },
-  {
-    slug: "gift-desk",
-    label: "Quầy ghi quà",
-    permission: "GIFT_RECORD",
-    group: "Tiệc cưới",
-    icon: "gifts",
   },
   {
     slug: "thank-you",
     label: "Thư cảm ơn",
     permission: "GUEST_VIEW",
-    group: "Quản lý",
+    group: "Không gian cưới",
     icon: "thank-you",
     ownerOnly: true,
     planEntitlement: "aiThankYouRuns",
   },
   {
-    slug: "audit-logs",
-    label: "Nhật ký hoạt động",
-    permission: "WEDDING_VIEW",
+    slug: "co-hosts",
+    label: "Thành viên & phân quyền",
+    permission: "WEDDING_EDIT",
     group: "Quản lý",
-    icon: "audit",
+    icon: "co-hosts",
     ownerOnly: true,
   },
   {
@@ -160,19 +103,65 @@ const sections: WeddingSection[] = [
     ownerOnly: true,
   },
   {
+    slug: "audit-logs",
+    label: "Nhật ký hoạt động",
+    permission: "WEDDING_VIEW",
+    group: "Quản lý",
+    icon: "audit",
+    ownerOnly: true,
+  },
+  {
     slug: "settings",
-    label: "Cài đặt đám cưới",
+    label: "Cài đặt",
     permission: "WEDDING_EDIT",
     group: "Quản lý",
     icon: "settings",
     ownerOnly: true,
   },
+];
+
+const receptionSections: ReceptionNavSection[] = [
   {
-    slug: "co-hosts",
-    label: "Co-host",
-    permission: "WEDDING_EDIT",
-    group: "Quản lý",
-    icon: "co-hosts",
+    key: "info",
+    label: "Thông tin tiệc",
+    icon: "calendar",
+    permissions: ["WEDDING_VIEW"],
+  },
+  {
+    key: "guests",
+    label: "Khách mời",
+    icon: "users",
+    permissions: ["GUEST_VIEW"],
+  },
+  {
+    key: "invitations",
+    label: "Thiệp mời & Gửi thiệp",
+    icon: "invitations",
+    permissions: ["INVITATION_SEND"],
+  },
+  {
+    key: "rsvp",
+    label: "RSVP",
+    icon: "rsvp",
+    permissions: ["RSVP_VIEW"],
+  },
+  {
+    key: "seating",
+    label: "Sơ đồ bàn",
+    icon: "seating",
+    permissions: ["SEATING_VIEW"],
+  },
+  {
+    key: "checkin",
+    label: "Đón khách",
+    icon: "checkin",
+    permissions: ["CHECKIN_MANAGE", "WALK_IN_MANAGE", "RSVP_VIEW", "GIFT_RECORD"],
+  },
+  {
+    key: "add",
+    label: "+ Thêm tiệc",
+    icon: "calendar",
+    permissions: ["WEDDING_EDIT"],
     ownerOnly: true,
   },
 ];
@@ -201,10 +190,12 @@ function formatEventDate(value: string | null, timeZone: string, language: "vi" 
 function haveSameSidebarGroups(
   left: {
     label: string;
+    scopeKey?: string;
     items: { href: string; label: string; icon: string; locked?: boolean }[];
   }[],
   right: {
     label: string;
+    scopeKey?: string;
     items: { href: string; label: string; icon: string; locked?: boolean }[];
   }[],
 ) {
@@ -213,6 +204,7 @@ function haveSameSidebarGroups(
     left.every(
       (group, groupIndex) =>
         group.label === right[groupIndex]?.label &&
+        group.scopeKey === right[groupIndex]?.scopeKey &&
         group.items.length === right[groupIndex]?.items.length &&
         group.items.every(
           (item, itemIndex) =>
@@ -229,7 +221,7 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
   const { t } = useTranslation("navigation");
   const { language } = useLocale();
   const { api } = useRuntime();
-  const { access, can, isOwner, isWeddingWide } = usePermission();
+  const { access, can, isOwner } = usePermission();
   const selectedReceptionId = useSelectedReception(weddingId);
   const plan = useWeddingPlan(weddingId, isOwner || can("CHECKIN_MANAGE"));
   const { setWedding, setWeddingNavigation } = useWorkspaceContext();
@@ -243,59 +235,151 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
     queryFn: ({ signal }) => getWebsite(api, weddingId, signal),
     enabled: isOwner,
   });
-  const available = useMemo(
+  const receptionsQuery = useQuery({
+    queryKey: receptionKeys.list(weddingId),
+    queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
+    enabled: env.multiReception,
+  });
+  const receptionIds = access?.receptionIds;
+  const viewableReceptions = useMemo(
     () =>
-      sections.filter(
-        (section) =>
-          (section.slug !== "receptions" || env.multiReception) &&
-          (section.anyPermissions?.some(can) ?? can(section.permission)) &&
-          (!section.ownerOnly || isOwner) &&
-          (!section.wideOnly || isWeddingWide(section.permission)),
+      (receptionsQuery.data ?? []).filter(
+        (row) => row.status !== "DELETING" && (!receptionIds || receptionIds.includes(row.id)),
       ),
-    [can, isOwner, isWeddingWide],
+    [receptionIds, receptionsQuery.data],
   );
-  const sidebarGroups = useMemo(
+  const activeReceptionId = useMemo(() => {
+    if (selectedReceptionId && viewableReceptions.some((r) => r.id === selectedReceptionId))
+      return selectedReceptionId;
+    return viewableReceptions[0]?.id ?? null;
+  }, [selectedReceptionId, viewableReceptions]);
+
+  const scopedReceptionAccess = useQuery({
+    queryKey: ["weddings", "access", weddingId, "nav-reception", activeReceptionId ?? ""],
+    queryFn: ({ signal }) => getWeddingAccess(api, weddingId, signal, activeReceptionId ?? ""),
+    enabled: Boolean(access?.receptionIds && activeReceptionId),
+  });
+
+  const availableShared = useMemo(
     () =>
-      navigationGroups
-        .map((group) => ({
-          label:
-            group.label === "Tiệc đang chọn" && access?.receptionIds
-              ? "Tiệc được giao"
-              : group.label,
-          content:
-            group.label === "Tiệc đang chọn" ? (
-              <ReceptionSelector weddingId={weddingId} />
-            ) : undefined,
-          items: available
-            .filter((section) => section.group === group.label)
-            .map((section) => ({
-              href:
-                section.slug === "guests" &&
-                selectedReceptionId &&
-                access?.receptionIds?.includes(selectedReceptionId)
-                  ? receptionToolHref(weddingId, "guests", selectedReceptionId)
-                  : `${weddingPath}/${section.slug}`,
-              label: section.label,
-              icon: section.icon,
-              locked: Boolean(
-                section.planEntitlement &&
-                !plan.isError &&
-                plan.data &&
-                planEntitlementState(plan.data, section.planEntitlement).locked,
-              ),
-            })),
-        }))
-        .filter((group) => group.items.length > 0 || group.content),
-    [
-      access?.receptionIds,
-      available,
-      plan.data,
-      plan.isError,
-      weddingPath,
-      weddingId,
-      selectedReceptionId,
-    ],
+      sharedSections.filter(
+        (section) => can(section.permission) && (!section.ownerOnly || isOwner),
+      ),
+    [can, isOwner],
   );
+
+  const scopedPermissions = scopedReceptionAccess.data?.permissions;
+
+  const sidebarGroups = useMemo(() => {
+    const canReceptionPerm = (perm: WeddingPermission) => {
+      if (isOwner) return true;
+      if (!receptionIds) return can(perm);
+      if (perm === "WEDDING_VIEW") return true;
+      return Boolean(scopedPermissions?.includes(perm));
+    };
+
+    const lockedFlag = (entitlement?: PlanEntitlement) =>
+      Boolean(
+        entitlement &&
+        !plan.isError &&
+        plan.data &&
+        planEntitlementState(plan.data, entitlement).locked,
+      );
+
+    const weddingGroup = {
+      label: "Không gian cưới",
+      items: availableShared
+        .filter((s) => s.group === "Không gian cưới")
+        .map((s) => ({
+          href: `${weddingPath}/${s.slug}`,
+          label: s.label,
+          icon: s.icon,
+          locked: lockedFlag(s.planEntitlement),
+        })),
+    };
+
+    const receptionItems = activeReceptionId
+      ? receptionSections
+          .filter(
+            (s) => (!s.ownerOnly || isOwner) && s.permissions.some((p) => canReceptionPerm(p)),
+          )
+          .map((s) => {
+            if (s.key === "info") {
+              return {
+                href: receptionPath(weddingId, activeReceptionId),
+                label: s.label,
+                icon: s.icon,
+              };
+            }
+            if (s.key === "add") {
+              return {
+                href: `${receptionPath(weddingId)}?create=1`,
+                label: s.label,
+                icon: s.icon,
+              };
+            }
+            if (s.key === "checkin") {
+              const hasCheckInOrRsvp = (
+                ["CHECKIN_MANAGE", "WALK_IN_MANAGE", "RSVP_VIEW"] as WeddingPermission[]
+              ).some((p) => canReceptionPerm(p));
+              const targetSection = hasCheckInOrRsvp ? "check-in" : "gift-desk";
+              return {
+                href: receptionToolHref(weddingId, targetSection, activeReceptionId),
+                label: s.label,
+                icon: s.icon,
+              };
+            }
+            return {
+              href: receptionToolHref(weddingId, s.key, activeReceptionId),
+              label: s.label,
+              icon: s.icon,
+              locked: lockedFlag(s.planEntitlement),
+            };
+          })
+      : [];
+
+    const receptionGroup = {
+      label: "Tiệc cưới",
+      scopeKey: `${isOwner ? "owner" : "cohost"}:${activeReceptionId ?? "none"}:${viewableReceptions.length}`,
+      content: env.multiReception ? (
+        <ReceptionSelector
+          weddingId={weddingId}
+          isOwner={isOwner}
+          assignedReceptionIds={receptionIds ?? null}
+        />
+      ) : undefined,
+      items: receptionItems,
+    };
+
+    const manageGroup = {
+      label: "Quản lý",
+      items: availableShared
+        .filter((s) => s.group === "Quản lý")
+        .map((s) => ({
+          href: `${weddingPath}/${s.slug}`,
+          label: s.label,
+          icon: s.icon,
+          locked: lockedFlag(s.planEntitlement),
+        })),
+    };
+
+    return [weddingGroup, receptionGroup, manageGroup].filter(
+      (g) => g.items.length > 0 || ("content" in g && Boolean(g.content)),
+    );
+  }, [
+    activeReceptionId,
+    availableShared,
+    can,
+    isOwner,
+    plan.data,
+    plan.isError,
+    receptionIds,
+    scopedPermissions,
+    viewableReceptions.length,
+    weddingId,
+    weddingPath,
+  ]);
+
   const status = wedding.data
     ? statusPresentation(website.data?.status ?? wedding.data.status, website.data !== undefined, t)
     : null;
@@ -326,8 +410,12 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
   useEffect(() => {
     if (wedding.data) {
       const landingSection =
-        available.find((section) => section.slug === "overview") ?? available[0];
-      const href = landingSection ? `${weddingPath}/${landingSection.slug}` : undefined;
+        availableShared.find((section) => section.slug === "overview") ?? availableShared[0];
+      const href = landingSection
+        ? `${weddingPath}/${landingSection.slug}`
+        : activeReceptionId
+          ? receptionPath(weddingId, activeReceptionId)
+          : undefined;
       setWedding((current) => {
         if (
           current?.id === wedding.data.id &&
@@ -347,7 +435,7 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
       return;
     }
     setWedding((current) => (current?.id === weddingId ? null : current));
-  }, [available, setWedding, wedding.data, weddingId, weddingPath]);
+  }, [activeReceptionId, availableShared, setWedding, wedding.data, weddingId, weddingPath]);
 
   return (
     <section aria-label={t("weddingInformation")} className="mb-6">
@@ -358,7 +446,7 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
           </span>
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              {t("manageWedding")}
+              {t("weddingSpace")}
             </p>
             <h1 className="mt-1 truncate font-display text-xl tracking-tight text-foreground sm:text-2xl">
               {wedding.data?.name ?? (wedding.isError ? t("weddingFallback") : t("loadingWedding"))}

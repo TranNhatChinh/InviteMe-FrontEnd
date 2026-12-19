@@ -86,7 +86,7 @@ export function GuestSummaryCards({
           <>
             {" · "}
             <span className="font-medium text-foreground">
-              {summary.totalConfirmed} lượt sẽ đi ({summary.uniqueAttendingGuests} cá nhân duy nhất)
+              {summary.totalConfirmed} lượt xác nhận tham dự
             </span>
           </>
         )}

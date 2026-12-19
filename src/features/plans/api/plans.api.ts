@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
 
 export const planLimitsSchema = z.object({
+  receptions: z.number().nullable().optional(),
   guestPlaces: z.number().nullable().default(0),
   mediaImages: z.number().nullable().default(0),
   emailInvites: z.number().nullable().default(0),

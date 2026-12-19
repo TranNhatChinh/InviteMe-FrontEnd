@@ -115,7 +115,8 @@ test("summary cards render slot stats, progress bar, distinct incomplete RSVP an
     ),
   );
   assert.match(html, /6 nhóm khách · 12 khách có tên · 16 suất đã cấp/);
-  assert.match(html, /7 lượt sẽ đi \(5 cá nhân duy nhất\)/);
+  assert.match(html, /7 lượt xác nhận tham dự/);
+  assert.doesNotMatch(html, /cá nhân duy nhất/);
   assert.match(html, /7 \/ 16/);
   assert.match(html, /44% suất đã xác nhận đi/);
   assert.match(html, /2 nhóm/);

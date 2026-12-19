@@ -1,6 +1,5 @@
 "use client";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
-import { env } from "@/core/config/env";
 import { invitationWorkspaceBase, invitationStorageScope } from "@/shared/lib/invitation-scope";
 import { ApiError } from "@/core/api/api-error";
 import { GiftSettingsPanel, GiftPreviewPanel } from "@/features/gifts";
@@ -64,9 +63,9 @@ export function WeddingTemplateStudio({
             initialPreview={preview}
             initialWording={wording}
             backHref={
-              env.multiReception
-                ? `/weddings/${encodeURIComponent(weddingId)}/receptions`
-                : `${invitationWorkspaceBase(weddingId, scope)}/invitations`
+              scope
+                ? `${invitationWorkspaceBase(weddingId, scope)}/invitations`
+                : `/weddings/${encodeURIComponent(weddingId)}/invitations`
             }
             wordingPanel={({ onPreview }) => (
               <PermissionGuard
@@ -222,12 +221,7 @@ function StudioSession({
   async function publishSavedDesign() {
     let published;
     try {
-      published = await publishInvitationDesign(
-        api,
-        weddingId,
-        version,
-        snapshot.wordingVersion,
-      );
+      published = await publishInvitationDesign(api, weddingId, version, snapshot.wordingVersion);
     } catch {
       throw new Error(t("studioDraftSavedPublishFailed"));
     }
@@ -241,7 +235,8 @@ function StudioSession({
     try {
       unpublished = await unpublishInvitationDesign(api, weddingId, version);
     } catch (error) {
-      if (error instanceof ApiError) throw new Error(error.message || t("studioDraftSavedPublishFailed"));
+      if (error instanceof ApiError)
+        throw new Error(error.message || t("studioDraftSavedPublishFailed"));
       throw new Error(t("studioDraftSavedPublishFailed"));
     }
     acceptDesign(unpublished);

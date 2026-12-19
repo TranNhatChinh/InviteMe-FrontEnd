@@ -110,6 +110,7 @@ export const receptionKeys = {
     ["receptions", weddingId, receptionId, "finalization-preview"] as const,
   summary: (weddingId: string, receptionId: string) =>
     ["receptions", weddingId, receptionId, "summary"] as const,
+  overviewMetrics: (weddingId: string) => ["receptions", weddingId, "overview-metrics"] as const,
 };
 const base = (weddingId: string) => `/weddings/${encodeURIComponent(weddingId)}/receptions`;
 export function listReceptions(api: ApiClient, weddingId: string, signal?: AbortSignal) {
@@ -463,5 +464,119 @@ export function getPostReceptionSummary(
     schema: postReceptionSummarySchema.refine(
       (s) => s.reception.id === receptionId && s.reception.weddingId === weddingId,
     ),
+  });
+}
+
+export type DisambiguatedReceptionOption = {
+  id: string;
+  label: string;
+  description: string;
+  selectLabel: string;
+};
+
+export function disambiguateReceptions<
+  T extends Pick<Reception, "id" | "name" | "startsAt" | "timezone" | "venueName">,
+>(
+  rows: readonly T[],
+  formatDateLabel: (startsAt: string | null, timezone: string) => string,
+): DisambiguatedReceptionOption[] {
+  const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLocaleLowerCase("vi");
+  const nameCounts = new Map<string, number>();
+  for (const row of rows) {
+    const key = normalize(row.name);
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+  }
+
+  const drafts = rows.map((row) => {
+    const datePart = formatDateLabel(row.startsAt, row.timezone);
+    const venuePart = row.venueName?.trim() ?? "";
+    const description = [datePart, venuePart].filter(Boolean).join(" · ");
+    const duplicateName = (nameCounts.get(normalize(row.name)) ?? 0) > 1;
+    return { row, datePart, venuePart, description, duplicateName };
+  });
+
+  const compositeCounts = new Map<string, number>();
+  for (const item of drafts) {
+    if (!item.duplicateName) continue;
+    const compKey = `${normalize(item.row.name)}|${normalize(item.description)}`;
+    compositeCounts.set(compKey, (compositeCounts.get(compKey) ?? 0) + 1);
+  }
+
+  return drafts.map((item) => {
+    const compKey = `${normalize(item.row.name)}|${normalize(item.description)}`;
+    const needsShortCode = item.duplicateName && (compositeCounts.get(compKey) ?? 0) > 1;
+    const shortCode = `#${item.row.id.slice(0, 4).toUpperCase()}`;
+    const label = needsShortCode ? `${item.row.name} (${shortCode})` : item.row.name;
+    const selectSuffix = item.duplicateName
+      ? [item.description, needsShortCode ? shortCode : ""].filter(Boolean).join(" · ")
+      : item.description;
+    return {
+      id: item.row.id,
+      label,
+      description: item.description,
+      selectLabel: selectSuffix ? `${item.row.name} — ${selectSuffix}` : label,
+    };
+  });
+}
+
+export const receptionOperationalMetricsSchema = z.object({
+  receptionId: z.uuid(),
+  name: z.string().min(1),
+  invitationTitle: z.string().nullable().optional().default(null),
+  status: z.enum(["ACTIVE", "DELETING", "FINALIZED"]),
+  startsAt: z.string().nullable(),
+  welcomeAt: z.string().nullable().optional().default(null),
+  endsAt: z.string().nullable(),
+  timezone: z.string().min(1),
+  venueName: z.string().nullable(),
+  venueAddress: z.string().nullable(),
+  maxCapacity: z.number().int().nullable(),
+  readyForGuests: z.boolean().optional().default(false),
+  readyForPublish: z.boolean().optional().default(false),
+  canViewGuests: z.boolean(),
+  canViewRsvp: z.boolean(),
+  canViewCheckIn: z.boolean(),
+  invitedParties: z.number().int().nullable(),
+  invitedPlaces: z.number().int().nullable(),
+  namedGuests: z.number().int().nullable(),
+  attendingRegistrations: z.number().int().nullable(),
+  maybeRegistrations: z.number().int().nullable(),
+  declinedRegistrations: z.number().int().nullable(),
+  unrespondedParties: z.number().int().nullable(),
+  unrespondedPlaces: z.number().int().nullable(),
+  checkedInCount: z.number().int().nullable(),
+});
+
+export const legacyUnscopedMetricsSchema = z.object({
+  unscopedInvitations: z.number().int(),
+  unscopedPlaces: z.number().int(),
+  unallocatedParties: z.number().int(),
+});
+
+export const weddingOperationalOverviewSchema = z.object({
+  receptions: z.array(receptionOperationalMetricsSchema),
+  totalInvitedPartiesAcrossReceptions: z.number().int(),
+  totalInvitedPlacesAcrossReceptions: z.number().int(),
+  totalNamedRegistrationsAcrossReceptions: z.number().int(),
+  totalAttendingRegistrations: z.number().int(),
+  totalMaybeRegistrations: z.number().int(),
+  totalDeclinedRegistrations: z.number().int(),
+  totalUnrespondedParties: z.number().int(),
+  totalUnrespondedPlaces: z.number().int(),
+  totalCheckedInRegistrations: z.number().int(),
+  legacyUnscoped: legacyUnscopedMetricsSchema.nullable().optional().default(null),
+});
+
+export type ReceptionOperationalMetrics = z.infer<typeof receptionOperationalMetricsSchema>;
+export type WeddingOperationalOverview = z.infer<typeof weddingOperationalOverviewSchema>;
+
+export function getWeddingOperationalOverview(
+  api: ApiClient,
+  weddingId: string,
+  signal?: AbortSignal,
+) {
+  return api.request(`${base(weddingId)}/overview-metrics`, {
+    signal,
+    schema: weddingOperationalOverviewSchema,
   });
 }

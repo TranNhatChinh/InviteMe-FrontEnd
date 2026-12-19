@@ -2,6 +2,7 @@ import type { WeddingPermission } from "@/core/auth/auth.types";
 
 export const receptionToolAccess = {
   guests: { permissions: ["GUEST_VIEW"], wideOnly: false },
+  invitations: { permissions: ["INVITATION_SEND"], wideOnly: false },
   rsvp: { permissions: ["RSVP_VIEW"], wideOnly: false },
   "rsvp/reminders": { permissions: ["RSVP_VIEW"], wideOnly: true },
   waitlist: { permissions: ["RSVP_VIEW"], wideOnly: true },
@@ -17,6 +18,7 @@ export type ReceptionToolSection = keyof typeof receptionToolAccess;
 
 export const receptionSections = [
   "guests",
+  "invitations",
   "rsvp",
   "waitlist",
   "studio",

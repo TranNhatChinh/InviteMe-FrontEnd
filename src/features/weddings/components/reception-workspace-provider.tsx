@@ -8,7 +8,11 @@ import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { RuntimeContext, useRuntime } from "@/core/config/runtime";
 import { env } from "@/core/config/env";
 import { ErrorState } from "@/shared/feedback/error-state";
+import { CalendarHeart } from "lucide-react";
 import { ReceptionScopeContext } from "@/shared/layout/reception-scope-context";
+import { useLocale } from "@/i18n/language-context";
+import { formatDate } from "@/i18n/format";
+import { useUiStore } from "@/shared/stores/ui.store";
 import { getReception, receptionDisplayName, receptionKeys } from "../api/reception.api";
 import { getWeddingAccess } from "../api/wedding.api";
 import { receptionApi, receptionQueryClient } from "../lib/reception-workspace";
@@ -25,6 +29,8 @@ export function ReceptionWorkspaceProvider({
 }) {
   const parent = useRuntime();
   const { t } = useTranslation("cohost");
+  const { language } = useLocale();
+  const setSidebarOpen = useUiStore((state) => state.setSidebarOpen);
   const pathname = usePathname();
   const generation = useSyncExternalStore(
     (listener) => parent.session.subscribe(listener),
@@ -111,13 +117,50 @@ export function ReceptionWorkspaceProvider({
               : workspace.scope
           }
         >
+          {reception.data && !isSeating && (
+            <div
+              data-mobile-reception-banner
+              className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs md:hidden"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <CalendarHeart className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-foreground">
+                    {receptionDisplayName(reception.data)}
+                  </p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {[
+                      reception.data.startsAt
+                        ? formatDate(reception.data.startsAt, language, {
+                            day: "2-digit",
+                            month: "2-digit",
+                            year: "numeric",
+                            timeZone: reception.data.timezone,
+                          })
+                        : "Chưa đặt ngày",
+                      reception.data.venueName ?? "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="shrink-0 rounded-lg border border-primary/25 bg-card px-2.5 py-1 font-medium text-primary hover:bg-primary/10"
+              >
+                Đổi tiệc
+              </button>
+            </div>
+          )}
           {reception.data &&
             pathname !== receptionPath(weddingId, receptionId) &&
             !isSeating &&
             !receptionToolSection(pathname, weddingId) &&
             !pathname.endsWith("/invitations") &&
             !pathname.endsWith("/summary") && (
-              <p className="mb-3 inline-flex rounded-full bg-[#f9edf0] px-3 py-1.5 text-xs font-medium text-[#754953]">
+              <p className="mb-3 hidden rounded-full bg-[#f9edf0] px-3 py-1.5 text-xs font-medium text-[#754953] md:inline-flex">
                 {t("workspace.currentReception", {
                   reception: receptionDisplayName(reception.data),
                 })}

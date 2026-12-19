@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ApiClient } from "@/core/api/api-client";
 import {
+  disambiguateReceptions,
   getReception,
+  getWeddingOperationalOverview,
   listReceptions,
   receptionKeys,
   receptionPublicTitle,
@@ -159,4 +161,90 @@ test("resolveWeddingWorkspace posts preferredWeddingId and parses auto-created w
     method: "POST",
     body: { preferredWeddingId: weddingId },
   });
+});
+
+test("disambiguateReceptions differentiates duplicate reception names by date/venue and short code when identical", () => {
+  const options = disambiguateReceptions(
+    [
+      {
+        id: "aaaa1111-1111-4111-8111-111111111111",
+        name: "Tiệc bạn bè",
+        startsAt: "2027-06-18T11:00:00Z",
+        timezone: "Asia/Ho_Chi_Minh",
+        venueName: "White Palace",
+      },
+      {
+        id: "bbbb2222-2222-4222-8222-222222222222",
+        name: "Tiệc bạn bè",
+        startsAt: "2027-06-20T11:00:00Z",
+        timezone: "Asia/Ho_Chi_Minh",
+        venueName: "GEM Center",
+      },
+      {
+        id: "cccc3333-3333-4333-8333-333333333333",
+        name: "Tiệc bạn bè",
+        startsAt: "2027-06-20T11:00:00Z",
+        timezone: "Asia/Ho_Chi_Minh",
+        venueName: "GEM Center",
+      },
+    ],
+    (startsAt) => (startsAt ? startsAt.slice(0, 10) : "Chưa đặt ngày"),
+  );
+  assert.equal(options[0]?.label, "Tiệc bạn bè");
+  assert.equal(options[0]?.description, "2027-06-18 · White Palace");
+  assert.equal(options[1]?.label, "Tiệc bạn bè (#BBBB)");
+  assert.equal(options[2]?.label, "Tiệc bạn bè (#CCCC)");
+  assert.notEqual(options[1]?.selectLabel, options[2]?.selectLabel);
+});
+
+test("getWeddingOperationalOverview validates unit-accurate per-reception metrics without unique-person claims", async () => {
+  const api = {
+    request: async (path: string, options: { schema: { parse: (v: unknown) => unknown } }) => {
+      assert.equal(path, `/weddings/${weddingId}/receptions/overview-metrics`);
+      return options.schema.parse({
+        receptions: [
+          {
+            receptionId,
+            name: "Tiệc ở quê",
+            invitationTitle: "Lễ Vu Quy",
+            status: "ACTIVE",
+            startsAt: "2027-06-18T04:00:00Z",
+            welcomeAt: null,
+            endsAt: null,
+            timezone: "Asia/Ho_Chi_Minh",
+            venueName: "Đà Nẵng",
+            venueAddress: null,
+            maxCapacity: 250,
+            readyForGuests: true,
+            readyForPublish: true,
+            canViewGuests: true,
+            canViewRsvp: true,
+            canViewCheckIn: true,
+            invitedParties: 20,
+            invitedPlaces: 200,
+            namedGuests: 45,
+            attendingRegistrations: 30,
+            maybeRegistrations: 5,
+            declinedRegistrations: 3,
+            unrespondedParties: 10,
+            unrespondedPlaces: 100,
+            checkedInCount: 0,
+          },
+        ],
+        totalInvitedPartiesAcrossReceptions: 50,
+        totalInvitedPlacesAcrossReceptions: 500,
+        totalNamedRegistrationsAcrossReceptions: 110,
+        totalAttendingRegistrations: 30,
+        totalMaybeRegistrations: 5,
+        totalDeclinedRegistrations: 3,
+        totalUnrespondedParties: 40,
+        totalUnrespondedPlaces: 400,
+        totalCheckedInRegistrations: 0,
+        legacyUnscoped: null,
+      });
+    },
+  } as unknown as ApiClient;
+  const result = await getWeddingOperationalOverview(api, weddingId);
+  assert.equal(result.totalInvitedPlacesAcrossReceptions, 500);
+  assert.equal(result.receptions[0]?.invitedPlaces, 200);
 });

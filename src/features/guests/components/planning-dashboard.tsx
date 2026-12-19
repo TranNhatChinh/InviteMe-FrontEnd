@@ -76,7 +76,7 @@ export function PlanningDashboard({
   const receptionId = receptionScope?.receptionId;
   const { access, can, isOwner, isWeddingWide } = usePermission();
   const canEditParty =
-    !receptionId &&
+    (!receptionId || env.multiReception) &&
     (isOwner ||
       (access?.receptionIds == null && isWeddingWide("GUEST_EDIT") && isWeddingWide("GUEST_VIEW")));
   const canEditReception = isWeddingWide("GUEST_EDIT");
