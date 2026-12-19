@@ -27,6 +27,8 @@ export type ThankYouRecipientItem = {
   id: string;
   recipientName: string;
   groupName?: string | null;
+  receptionId?: string | null;
+  receptionName?: string | null;
   email?: string | null;
   phone?: string | null;
   thankYouSendStatus?: string | null;
@@ -77,6 +79,9 @@ export function ThankYouRecipientPanel({
   smsIssueNames,
   smsChecking,
   onOpenConfirm,
+  receptions,
+  receptionFilter = "ALL",
+  onReceptionFilterChange,
 }: {
   recipients: ThankYouRecipientItem[];
   selectedIds: string[];
@@ -98,6 +103,9 @@ export function ThankYouRecipientPanel({
   smsIssueNames: string[];
   smsChecking: boolean;
   onOpenConfirm: () => void;
+  receptions?: Array<{ id: string; name: string; status: string }>;
+  receptionFilter?: string;
+  onReceptionFilterChange?: (value: string) => void;
 }) {
   const { t } = useTranslation("thankYou");
   const [search, setSearch] = useState("");
@@ -331,6 +339,28 @@ export function ThankYouRecipientPanel({
               </button>
             )}
           </label>
+          {receptions && receptions.length > 0 && onReceptionFilterChange && (
+            <select
+              data-testid="thank-you-reception-filter"
+              aria-label="Lọc ứng viên theo buổi tiệc"
+              value={receptionFilter}
+              disabled={loading || failed}
+              onChange={(event) => {
+                onReceptionFilterChange(event.target.value);
+                setPage(1);
+              }}
+              className="h-10 rounded-xl border border-input bg-background px-3 text-xs font-medium text-foreground outline-none transition focus-visible:ring-2 focus-visible:ring-ring sm:max-w-[175px]"
+            >
+              <option value="ALL">Tất cả tiệc</option>
+              {receptions
+                .filter((r) => r.status !== "DELETING")
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+            </select>
+          )}
           {groups.length > 0 && (
             <select
               aria-label={t("recipientPanel.groupFilterLabel")}
@@ -507,6 +537,11 @@ export function ThankYouRecipientPanel({
                               <span className="truncate text-sm font-medium text-foreground">
                                 {guest.recipientName}
                               </span>
+                              {guest.receptionName && (
+                                <span className="shrink-0 rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary-hover">
+                                  {guest.receptionName}
+                                </span>
+                              )}
                               {guest.groupName && (
                                 <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                                   {guest.groupName}

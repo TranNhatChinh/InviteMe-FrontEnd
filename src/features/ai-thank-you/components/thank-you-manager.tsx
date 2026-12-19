@@ -38,6 +38,7 @@ import {
   previewThankYouSms,
   getThankYouBatch,
   listAllThankYouGuests,
+  listThankYouReceptions,
   listThankYouTemplates,
   previewThankYouTemplate,
   queueThankYouTemplateMessages,
@@ -53,7 +54,20 @@ type SendAttempt = {
   key: string;
   smsContent?: string;
   confirmReceptionsEnded: boolean;
+  allowSeparateDuplicates?: boolean;
 };
+
+function normalizeDuplicatePersonName(value: string): string {
+  return value
+    .trim()
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
 type Preview = {
   templateId: string;
   version: number;
@@ -240,11 +254,30 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const [uncertainSend, setUncertainSend] = useState<SendAttempt | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [preparingSend, setPreparingSend] = useState(false);
+  const [receptionFilter, setReceptionFilter] = useState("ALL");
+  const [duplicateStrategy, setDuplicateStrategy] = useState<"SINGLE" | "SEPARATE">("SINGLE");
+  const [duplicateSourceChoice, setDuplicateSourceChoice] = useState<Record<string, string>>({});
   const templateKey = ["thank-you-templates", weddingId] as const;
 
+  const receptionsQuery = useQuery({
+    queryKey: ["thank-you-receptions", weddingId],
+    queryFn: ({ signal }) => listThankYouReceptions(api, weddingId, signal),
+    staleTime: 60_000,
+  });
+  const receptionNameById = useMemo(
+    () => new Map((receptionsQuery.data ?? []).map((r) => [r.id, r.name])),
+    [receptionsQuery.data],
+  );
+
   const guests = useQuery({
-    queryKey: ["thank-you-guests", weddingId, "all-receptions"],
-    queryFn: ({ signal }) => listAllThankYouGuests(api, weddingId, signal),
+    queryKey: ["thank-you-guests", weddingId, receptionFilter],
+    queryFn: ({ signal }) =>
+      listAllThankYouGuests(
+        api,
+        weddingId,
+        signal,
+        receptionFilter === "ALL" ? undefined : receptionFilter,
+      ),
     staleTime: 60_000,
   });
   const recipients = useMemo(
@@ -252,8 +285,11 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
       (guests.data ?? []).map((guest) => ({
         ...guest,
         groupName: guest.group?.name ?? null,
+        receptionName: guest.receptionId
+          ? (receptionNameById.get(guest.receptionId) ?? null)
+          : null,
       })),
-    [guests.data],
+    [guests.data, receptionNameById],
   );
   const blockedRecipientIds = useMemo(
     () => new Set(recipients.filter((guest) => guest.thankYouSendStatus).map((guest) => guest.id)),
@@ -268,6 +304,64 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     () => recipients.filter((guest) => selected.has(guest.id)),
     [recipients, selected],
   );
+  const duplicateContactGroups = useMemo(() => {
+    const parent = new Map<string, string>();
+    const find = (id: string): string => {
+      const p = parent.get(id) ?? id;
+      if (p === id) return id;
+      const root = find(p);
+      parent.set(id, root);
+      return root;
+    };
+    const union = (a: string, b: string) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent.set(rb, ra);
+    };
+    const byKey = new Map<string, string>();
+    for (const guest of selectedGuests) {
+      parent.set(guest.id, guest.id);
+      const nameKey = normalizeDuplicatePersonName(guest.recipientName);
+      const email = guest.email?.trim().toLowerCase() ?? "";
+      const phone = (guest.phone ?? "").replace(/\D/g, "");
+      const keys: string[] = [];
+      if (email) keys.push(`EMAIL|${email}`);
+      if (phone.length >= 7) keys.push(`PHONE|${phone}`);
+      if (nameKey && email) keys.push(`NAME_EMAIL|${nameKey}|${email}`);
+      if (nameKey && phone.length >= 7) keys.push(`NAME_PHONE|${nameKey}|${phone}`);
+      for (const k of keys) {
+        const prev = byKey.get(k);
+        if (prev) union(prev, guest.id);
+        else byKey.set(k, guest.id);
+      }
+    }
+    const grouped = new Map<string, typeof selectedGuests>();
+    for (const guest of selectedGuests) {
+      const root = find(guest.id);
+      const arr = grouped.get(root) ?? [];
+      arr.push(guest);
+      grouped.set(root, arr);
+    }
+    return [...grouped.entries()]
+      .filter(([, members]) => members.length > 1)
+      .map(([key, members]) => ({ key, members }));
+  }, [selectedGuests]);
+
+  const effectiveSendGuestIds = useMemo(() => {
+    if (duplicateContactGroups.length === 0 || duplicateStrategy === "SEPARATE") {
+      return [...selectedGuestIds];
+    }
+    const dropped = new Set<string>();
+    for (const group of duplicateContactGroups) {
+      const chosen =
+        group.members.find((m) => m.id === duplicateSourceChoice[group.key])?.id ??
+        group.members[0]?.id;
+      for (const member of group.members) {
+        if (member.id !== chosen) dropped.add(member.id);
+      }
+    }
+    return selectedGuestIds.filter((id) => !dropped.has(id));
+  }, [duplicateContactGroups, duplicateSourceChoice, duplicateStrategy, selectedGuestIds]);
   const templates = useQuery({
     queryKey: templateKey,
     queryFn: ({ signal }) => listThankYouTemplates(api, weddingId, signal),
@@ -398,6 +492,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
         attempt.smsContent,
         undefined,
         attempt.confirmReceptionsEnded,
+        Boolean(attempt.allowSeparateDuplicates),
       ),
     onSuccess: async (result) => {
       setError("");
@@ -481,13 +576,15 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   }
   async function confirmAndSend() {
     if (!canSend || !activeTemplate || !confirmedReceptionsEnded) return;
-    const attempt = {
+    const allowSeparate = duplicateContactGroups.length > 0 && duplicateStrategy === "SEPARATE";
+    const attempt: SendAttempt = {
       templateId: activeTemplate.id,
-      guestIds: [...selectedGuestIds],
+      guestIds: [...effectiveSendGuestIds],
       channels: [...sendChannels],
       key: crypto.randomUUID(),
       smsContent: sendChannels.includes("SMS") ? smsContent : undefined,
       confirmReceptionsEnded: confirmedReceptionsEnded,
+      allowSeparateDuplicates: allowSeparate,
     };
     setPreparingSend(true);
     setError("");
@@ -1158,6 +1255,9 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
             retryingUncertainSend={send.isPending}
             smsIssueNames={smsIssueNames}
             smsChecking={smsPreview.isFetching}
+            receptions={receptionsQuery.data}
+            receptionFilter={receptionFilter}
+            onReceptionFilterChange={setReceptionFilter}
             onOpenConfirm={() => {
               setConfirmedReceptionsEnded(false);
               setConfirmOpen(true);
@@ -1178,7 +1278,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
             <div>
               <p className="text-xs text-muted-foreground">{t("flow.confirmRecipientsLabel")}</p>
               <p className="mt-0.5 font-semibold text-foreground">
-                {t("audienceCount", { count: selectedGuestIds.length })}
+                {t("audienceCount", { count: effectiveSendGuestIds.length })}
               </p>
             </div>
             <div>
@@ -1186,6 +1286,87 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
               <p className="mt-0.5 font-semibold text-foreground">{sendChannels.join(" + ")}</p>
             </div>
           </div>
+          {duplicateContactGroups.length > 0 && (
+            <div
+              data-testid="thank-you-duplicate-decision"
+              className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/90 p-3.5 text-xs text-amber-950"
+            >
+              <p className="font-semibold">
+                Phát hiện {duplicateContactGroups.length} nhóm người nhận trùng liên hệ trong đợt
+                gửi này
+              </p>
+              <p className="leading-relaxed">
+                Chọn cách gửi cho đợt này (không gộp hồ sơ khách vĩnh viễn và không âm thầm bỏ người
+                nhận):
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label
+                  className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 ${duplicateStrategy === "SINGLE" ? "border-primary bg-white font-medium" : "border-amber-200 bg-white/60"}`}
+                >
+                  <input
+                    type="radio"
+                    name="thank-you-duplicate-strategy"
+                    checked={duplicateStrategy === "SINGLE"}
+                    onChange={() => setDuplicateStrategy("SINGLE")}
+                    className="mt-0.5 accent-primary-hover"
+                  />
+                  <span>Gửi một thư (chọn nguồn thông tin)</span>
+                </label>
+                <label
+                  className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2.5 ${duplicateStrategy === "SEPARATE" ? "border-primary bg-white font-medium" : "border-amber-200 bg-white/60"}`}
+                >
+                  <input
+                    type="radio"
+                    name="thank-you-duplicate-strategy"
+                    checked={duplicateStrategy === "SEPARATE"}
+                    onChange={() => setDuplicateStrategy("SEPARATE")}
+                    className="mt-0.5 accent-primary-hover"
+                  />
+                  <span>Gửi riêng từng lời mời</span>
+                </label>
+              </div>
+              {duplicateStrategy === "SINGLE" && (
+                <div className="space-y-2 pt-1">
+                  {duplicateContactGroups.map((group) => {
+                    const chosenId =
+                      group.members.find((m) => m.id === duplicateSourceChoice[group.key])?.id ??
+                      group.members[0]?.id ??
+                      "";
+                    return (
+                      <div
+                        key={group.key}
+                        className="rounded-lg border border-amber-200 bg-white p-2.5 space-y-1.5"
+                      >
+                        <p className="font-medium text-foreground">
+                          Chọn nguồn gửi cho:{" "}
+                          {group.members.map((m) => m.recipientName).join(" / ")}
+                        </p>
+                        <select
+                          aria-label="Chọn nguồn thông tin gửi thư cảm ơn"
+                          value={chosenId}
+                          onChange={(event) =>
+                            setDuplicateSourceChoice((prev) => ({
+                              ...prev,
+                              [group.key]: event.target.value,
+                            }))
+                          }
+                          className="h-9 w-full rounded-md border bg-background px-2.5 text-xs text-foreground"
+                        >
+                          {group.members.map((member) => (
+                            <option key={member.id} value={member.id}>
+                              {member.recipientName}
+                              {member.receptionName ? ` — ${member.receptionName}` : ""}
+                              {member.email ? ` (${member.email})` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
           <p className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950">
             {t("flow.confirmOnceWarning")}
           </p>

@@ -213,11 +213,20 @@ export function queueThankYouTemplateMessages(
   smsContent?: string,
   receptionId?: string,
   confirmReceptionsEnded = false,
+  allowSeparateDuplicates = false,
 ) {
   return api.request(`${messageBase(weddingId)}/send`, {
     method: "POST",
     headers: { "Idempotency-Key": key },
-    body: { templateId, guestIds, channels, smsContent, receptionId, confirmReceptionsEnded },
+    body: {
+      templateId,
+      guestIds,
+      channels,
+      smsContent,
+      receptionId,
+      confirmReceptionsEnded,
+      ...(allowSeparateDuplicates ? { allowSeparateDuplicates: true } : {}),
+    },
     schema: z.object({ id: z.string(), replayed: z.boolean() }),
   });
 }

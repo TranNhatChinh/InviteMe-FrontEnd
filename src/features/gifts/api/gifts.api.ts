@@ -102,6 +102,8 @@ export const giftLedgerSchema = z.object({
       paidAt: z.string().nullable(),
       itemName: z.string().nullish(),
       itemQuantity: z.number().nullish(),
+      receptionId: z.string().nullish(),
+      receptionName: z.string().nullish(),
     }),
   ),
   page: z.number(),
@@ -175,11 +177,33 @@ export function getGiftLedger(
   search = "",
   signal?: AbortSignal,
   pageSize = 25,
+  filter?: { receptionId?: string; unassignedOnly?: boolean; method?: string },
 ) {
-  return api.request(
-    `${host(weddingId)}?${new URLSearchParams({ page: String(page), pageSize: String(pageSize), search })}`,
-    { signal, schema: giftLedgerSchema },
-  );
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+    search,
+  });
+  if (filter?.receptionId) params.set("receptionId", filter.receptionId);
+  if (filter?.unassignedOnly) params.set("unassignedOnly", "true");
+  if (filter?.method) params.set("method", filter.method);
+  return api.request(`${host(weddingId)}?${params.toString()}`, {
+    signal,
+    schema: giftLedgerSchema,
+  });
+}
+
+export function listGiftReceptions(api: ApiClient, weddingId: string, signal?: AbortSignal) {
+  return api.request(`/weddings/${encodeURIComponent(weddingId)}/receptions`, {
+    signal,
+    schema: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        status: z.enum(["ACTIVE", "DELETING", "FINALIZED"]),
+      }),
+    ),
+  });
 }
 export function confirmGift(api: ApiClient, weddingId: string, giftId: string, amount?: number) {
   return api.request(`${host(weddingId)}/${encodeURIComponent(giftId)}/confirm`, {
@@ -307,13 +331,22 @@ export function searchDeskGuests(
 export function exportGiftsExcel(
   api: ApiClient,
   weddingId: string,
-  filter?: { status?: string; method?: string; search?: string; guestId?: string },
+  filter?: {
+    status?: string;
+    method?: string;
+    search?: string;
+    guestId?: string;
+    receptionId?: string;
+    unassignedOnly?: boolean;
+  },
 ) {
   const query = new URLSearchParams();
   if (filter?.status) query.set("status", filter.status);
   if (filter?.method) query.set("method", filter.method);
   if (filter?.search?.trim()) query.set("search", filter.search.trim());
   if (filter?.guestId) query.set("guestId", filter.guestId);
+  if (filter?.receptionId) query.set("receptionId", filter.receptionId);
+  if (filter?.unassignedOnly) query.set("unassignedOnly", "true");
   const qs = query.toString();
   return api.download(`${host(weddingId)}/export.xlsx${qs ? `?${qs}` : ""}`);
 }

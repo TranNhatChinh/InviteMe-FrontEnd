@@ -222,6 +222,59 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
               "runs",
             )}
           </div>
+
+          {currentPlan.receptionBreakdown && currentPlan.receptionBreakdown.length > 0 && (
+            <div
+              data-testid="plan-reception-breakdown"
+              className="mt-4 rounded-2xl border border-border/80 bg-muted/20 p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-foreground">
+                  Phân bổ hạn mức suất khách &amp; bàn tiệc theo từng buổi tiệc
+                </span>
+                <span className="text-muted-foreground">
+                  Tổng đám cưới:{" "}
+                  <strong className="text-foreground">
+                    {usage.guestPlaces}
+                    {limits.guestPlaces !== null && limits.guestPlaces !== undefined
+                      ? ` / ${limits.guestPlaces}`
+                      : ""}{" "}
+                    suất
+                  </strong>
+                </span>
+              </div>
+              <div className="overflow-x-auto rounded-xl border bg-card">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-muted/60 text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">Buổi tiệc</th>
+                      <th className="px-3 py-2 font-medium">Trạng thái</th>
+                      <th className="px-3 py-2 font-medium text-right">Suất khách đã cấp</th>
+                      <th className="px-3 py-2 font-medium text-right">Bàn tiệc</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {currentPlan.receptionBreakdown.map((item) => (
+                      <tr key={item.receptionId} className="border-t">
+                        <td className="px-3 py-2 font-medium text-foreground">{item.name}</td>
+                        <td className="px-3 py-2 text-muted-foreground">
+                          {item.status === "FINALIZED"
+                            ? "Đã kết thúc"
+                            : item.status === "DELETING"
+                              ? "Đang xóa"
+                              : "Đang hoạt động"}
+                        </td>
+                        <td className="px-3 py-2 text-right font-medium tabular-nums">
+                          {item.guestPlaces}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">{item.seatingTables}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Feature Pills */}
