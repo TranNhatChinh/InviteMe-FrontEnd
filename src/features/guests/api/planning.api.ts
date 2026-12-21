@@ -684,6 +684,7 @@ export const weddingGuestMemberSchema = z.object({
   statusByReception: z.record(z.string(), z.string()),
 });
 export const weddingGuestRowSchema = z.object({
+  partyName: z.string().nullish(),
   id: z.string(),
   version: z.number(),
   recipientName: z.string(),
@@ -860,6 +861,20 @@ export type PartyUpdate = Pick<
   WeddingGuestRow,
   "recipientName" | "honorific" | "side" | "group" | "phone" | "email" | "note"
 > & { expectedVersion: number; memberId?: string; confirmDuplicate?: boolean };
+export function renameParty(
+  api: ApiClient,
+  weddingId: string,
+  partyId: string,
+  expectedVersion: number,
+  name: string | null,
+  receptionId?: string,
+) {
+  return api.request(
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}/name`,
+    { method: "PUT", body: { expectedVersion, name }, schema: weddingGuestRowSchema },
+  );
+}
+
 export function updateParty(
   api: ApiClient,
   weddingId: string,

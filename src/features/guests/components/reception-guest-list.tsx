@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Copy, Minus, Plus } from "lucide-react";
 import { ApiError } from "@/core/api/api-error";
 import { groupLabels, sideLabels, type WeddingGuestRow } from "../api/planning.api";
-import { attendanceLabels } from "../utils/party-lifecycle";
+import { attendanceLabels, defaultPartyName } from "../utils/party-lifecycle";
 import {
   PARTY_RECEPTION_PLACES_LIMIT,
   PARTY_RECEPTION_PLACES_MESSAGE,
@@ -225,10 +225,11 @@ export function ReceptionGuestList({
         const { party, info, members, extra, available } = row;
         const path = info?.invitationPath ?? party.invitationPath;
         const inv = info?.receptionInvitationId;
+        const label = party.partyName ?? defaultPartyName(party, receptionId);
         return (
           <article
             key={party.id}
-            aria-label={"Nhóm " + party.recipientName}
+            aria-label={label}
             className="overflow-hidden rounded-xl border border-border bg-card"
           >
             <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b bg-rose-50/55 px-4 py-2 text-sm dark:bg-muted/30">
@@ -236,11 +237,15 @@ export function ReceptionGuestList({
                 <button
                   type="button"
                   title="Quản lý nhóm"
-                  aria-label={"Quản lý nhóm " + party.recipientName}
-                  className="rounded-md px-1.5 py-1 font-semibold hover:bg-rose-100 focus-visible:ring-2"
+                  aria-label={"Quản lý nhóm " + label}
+                  className="rounded-md px-1.5 py-1 text-left font-semibold [overflow-wrap:anywhere] hover:bg-rose-100 focus-visible:ring-2"
                   onClick={() => onManage(party, receptionId)}
                 >
-                  {inv ? "Mời " + info.expectedPeople + " người" : "Chưa mời"}
+                  {label}
+                  <span className="font-normal text-muted-foreground">
+                    {" "}
+                    · {inv ? info.expectedPeople + " người" : "Chưa mời"}
+                  </span>
                 </button>
                 {info?.lockedSeparately && <span className="text-xs">Đã khóa RSVP</span>}
               </div>
@@ -253,7 +258,7 @@ export function ReceptionGuestList({
                         type="button"
                         className={compact + " border bg-card"}
                         disabled={busy || extra <= 0 || !info || info.expectedPeople <= 1}
-                        aria-label={"Giảm chỗ đi cùng của " + party.recipientName}
+                        aria-label={"Giảm chỗ đi cùng của " + label}
                         onClick={() => void update([row], extra - 1)}
                       >
                         <Minus size={14} />
@@ -269,7 +274,7 @@ export function ReceptionGuestList({
                         disabled={
                           busy || !info || info.expectedPeople >= PARTY_RECEPTION_PLACES_LIMIT
                         }
-                        aria-label={"Thêm chỗ đi cùng của " + party.recipientName}
+                        aria-label={"Thêm chỗ đi cùng của " + label}
                         onClick={() => void update([row], extra + 1)}
                       >
                         <Plus size={14} />
@@ -281,7 +286,7 @@ export function ReceptionGuestList({
                   <button
                     type="button"
                     className={compact}
-                    aria-label={"Sao chép lời mời " + party.recipientName}
+                    aria-label={"Sao chép lời mời " + label}
                     title="Sao chép lời mời"
                     onClick={() => onCopyLink(path)}
                   >

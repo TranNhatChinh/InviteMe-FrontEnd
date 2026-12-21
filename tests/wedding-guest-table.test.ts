@@ -144,6 +144,13 @@ test("RSVP filter shows just matching guests, preserves the unfiltered party and
   const full = render("", "a");
   for (const name of names) assert.ok(full.includes(name));
   assert.match(full, /Quản lý nhóm/);
+  assert.match(full, /Nhóm GuestAlpha/);
+  assert.match(render("", "b"), /Nhóm OtherReception/);
+  party.partyName = "Gia đình anh An";
+  assert.match(render("", "a"), /Gia đình anh An/);
+  assert.doesNotMatch(render("ATTENDING", "a"), /Gia đình anh An/);
+  party.partyName = null;
+  assert.match(render("", "a"), /Nhóm GuestAlpha/);
 });
 
 test("summary shows guest responses separately from reserved places and preserves status selection", () => {

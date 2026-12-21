@@ -7,7 +7,12 @@ import { createI18nInstance } from "@/i18n/client";
 import type { Reception } from "@/shared/api/receptions";
 import { receptionLabels } from "@/shared/api/receptions";
 import { groupLabels, sideLabels, type WeddingGuestRow } from "../api/planning.api";
-import { attendanceLabels, phaseLabels, phaseTone } from "../utils/party-lifecycle";
+import {
+  attendanceLabels,
+  defaultPartyName,
+  phaseLabels,
+  phaseTone,
+} from "../utils/party-lifecycle";
 
 const fallbackGuestPlanningI18n = createI18nInstance("vi");
 
@@ -228,6 +233,7 @@ export function WeddingGuestTable({
           </thead>
           <tbody>
             {items.map((party) => {
+              const label = party.partyName ?? defaultPartyName(party, selectedReceptionId);
               const open = expanded.has(party.id) || Boolean(search.trim());
               const members = selectedReceptionId
                 ? party.members.filter((member) =>
@@ -262,7 +268,7 @@ export function WeddingGuestTable({
                         ) : (
                           <ChevronRight className="size-4" />
                         )}
-                        {party.honorific} {party.recipientName}
+                        {label}
                       </button>
                       <p className="mt-1 pl-6 text-xs text-muted-foreground">
                         {members.length} thành viên ·{" "}
@@ -345,7 +351,7 @@ export function WeddingGuestTable({
                           <div className="flex gap-1">
                             <button
                               type="button"
-                              aria-label={`Quản lý nhóm ${party.recipientName}`}
+                              aria-label={`Quản lý nhóm ${label}`}
                               title="Quản lý nhóm khách"
                               onClick={() => onManage(party, targetRecId)}
                               className="rounded-lg p-2 hover:bg-muted"
@@ -355,7 +361,7 @@ export function WeddingGuestTable({
                             {effectiveInvitationPath && (
                               <button
                                 type="button"
-                                aria-label={`Sao chép lời mời ${party.recipientName}`}
+                                aria-label={`Sao chép lời mời ${label}`}
                                 onClick={() => onCopyLink(effectiveInvitationPath)}
                                 className="rounded-lg p-2 hover:bg-muted"
                               >
