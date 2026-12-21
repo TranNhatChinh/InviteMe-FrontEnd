@@ -58,17 +58,17 @@ test("S0.3 RSVP freeze: single-reception token preserves 2-step wizard roster an
       id: "slot-a1",
       guestId: "guest-minh",
       fullName: "Nguyễn Văn Minh",
-      role: "PRIMARY",
+      role: "MEMBER",
       attendanceStatus: "PENDING",
     },
   ]);
 
-  const initial = buildInitialWizardState([recA], "Nguyễn Văn Minh", "guest-minh", [
+  const initial = buildInitialWizardState([recA], [
     { guestId: "guest-lan", fullName: "Trần Thị Lan", sourceReceptionType: "" },
   ]);
 
   assert.equal(initial.members.length, 2);
-  assert.equal(initial.members[0]?.isPrimary, true);
+  assert.equal(initial.members[0]?.guestId, "guest-minh");
   assert.equal(initial.members[0]?.isPersisted, true);
   assert.equal(initial.members[1]?.fullName, "Trần Thị Lan");
   assert.equal(initial.members[1]?.isPersisted, true);
@@ -101,7 +101,7 @@ test("S0.3 RSVP freeze: legacy multi-reception hub keeps independent decisions p
       id: "slot-a1",
       guestId: "guest-minh",
       fullName: "Nguyễn Văn Minh",
-      role: "PRIMARY",
+      role: "MEMBER",
       attendanceStatus: "ATTENDING",
     },
     {
@@ -117,7 +117,7 @@ test("S0.3 RSVP freeze: legacy multi-reception hub keeps independent decisions p
       id: "slot-b1",
       guestId: "guest-minh",
       fullName: "Nguyễn Văn Minh",
-      role: "PRIMARY",
+      role: "MEMBER",
       attendanceStatus: "PENDING",
     },
     {
@@ -129,7 +129,7 @@ test("S0.3 RSVP freeze: legacy multi-reception hub keeps independent decisions p
     },
   ]);
 
-  const state = buildInitialWizardState([recA, recB], "Nguyễn Văn Minh", "guest-minh");
+  const state = buildInitialWizardState([recA, recB]);
   assert.equal(state.members.length, 3);
   assert.deepEqual(state.decisions["inv-a"], ["ATTENDING", "ATTENDING", "NOT_REGISTERED"]);
   assert.deepEqual(state.decisions["inv-b"], ["PENDING", "NOT_REGISTERED", "PENDING"]);

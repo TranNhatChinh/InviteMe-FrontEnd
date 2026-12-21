@@ -22,12 +22,13 @@ import { usePermission } from "@/shared/components/permission-guard";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
+import { ReceptionPreference } from "@/shared/components/reception-preference";
 import { ReceptionDesignCopy } from "./reception-design-copy";
 
 export function InvitationManagement({ weddingId }: { weddingId: string }) {
   const { api } = useRuntime();
   const { user } = useCurrentUser();
-  const { can } = usePermission();
+  const { can, isOwner } = usePermission();
   const scope = useReceptionScope();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [selectedGuestId, setSelectedGuestId] = useState("");
@@ -44,8 +45,11 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
   const receptions = useQuery({
     queryKey: receptionKeys.list(weddingId),
     queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
-    enabled: !scope,
+    enabled: !scope || isOwner,
   });
+  const currentReception = receptions.data?.find(
+    (r) => r.id === scope?.receptionId && r.status === "ACTIVE",
+  );
 
   const canViewGuests = can("GUEST_VIEW");
   const receptionGuests = useQuery({
@@ -228,6 +232,13 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
         </div>
       </section>
 
+      {isOwner && currentReception && (
+        <ReceptionPreference
+          key={currentReception.id + ":" + currentReception.version}
+          row={currentReception}
+          field="invitationTitle"
+        />
+      )}
       <SavedInvitation weddingId={weddingId} />
 
       <InvitationMessaging

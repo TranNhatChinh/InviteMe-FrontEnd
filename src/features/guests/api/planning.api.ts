@@ -130,7 +130,6 @@ const updateGuestSnapshot = z.object({
       z.object({
         id: z.string(),
         fullName: z.string(),
-        isLeader: z.boolean(),
         invitedReceptionIds: z.array(z.string()),
         phone: z.string().nullable().optional(),
         email: z.string().nullable().optional(),
@@ -347,9 +346,9 @@ export function importBody(
   return {
     ...(defaultReceptionIds ? { defaultReceptionIds } : {}),
     rows: rows.map((r) => {
-      const representative = r.people?.find((person) => person.representative)?.line ?? r.line;
+      const firstLine = r.people?.[0]?.line ?? r.line;
       const payloadLine = (line: number) =>
-        line === representative ? r.line : line === r.line ? representative : line;
+        line === firstLine ? r.line : line === r.line ? firstLine : line;
       const allocations = rowAllocations?.[r.line];
       return {
         rowNumber: r.line,
@@ -371,10 +370,26 @@ export function importBody(
         ...(r.people
           ? {
               members: r.people
-                .filter((person) => !person.representative)
+                .filter((person) => person.line !== firstLine)
                 .map((person) => ({
                   rowNumber: payloadLine(person.line),
                   fullName: person.values[0] ?? "",
+                  honorific: person.values[1] || null,
+                  side:
+                    (
+                      { "Nhà gái": "BRIDE", "Nhà trai": "GROOM", Chung: "MUTUAL" } as Record<
+                        string,
+                        string
+                      >
+                    )[person.values[3] ?? ""] ?? "UNSPECIFIED",
+                  group: person.values[4]
+                    ? groupKind.parse(
+                        Object.entries(groupLabels).find(
+                          ([, label]) => label === person.values[4],
+                        )?.[0],
+                      )
+                    : "OTHER",
+                  note: person.values[6] || null,
                   phone: person.values[5] || null,
                   email: person.values[7] || null,
                 })),
@@ -535,7 +550,19 @@ export function createPlanningGuest(
   key: string,
   receptionId?: string,
   invitations?: ManualGuestInvitations,
-  options?: { companions?: string[]; confirmDuplicate?: boolean },
+  options?: {
+    companions?: string[];
+    memberDetails?: {
+      fullName: string;
+      side?: string;
+      group?: string;
+      note?: string;
+      phone?: string;
+      email?: string;
+      honorific?: string;
+    }[];
+    confirmDuplicate?: boolean;
+  },
 ) {
   return api.request(
     receptionId
@@ -547,6 +574,7 @@ export function createPlanningGuest(
         ...rest,
         group: groupId ?? "OTHER",
         ...(invitations ? { invitations } : {}),
+        ...(options?.memberDetails?.length ? { memberDetails: options.memberDetails } : {}),
         ...(options?.companions && options.companions.length > 0
           ? { companions: options.companions }
           : {}),
@@ -647,6 +675,12 @@ export const weddingGuestMemberSchema = z.object({
   key: z.string(),
   fullName: z.string(),
   role: z.string(),
+  phone: z.string().nullish(),
+  email: z.string().nullish(),
+  honorific: z.string().nullish(),
+  side: z.string().nullish(),
+  group: groupKind.nullish(),
+  note: z.string().nullish(),
   statusByReception: z.record(z.string(), z.string()),
 });
 export const weddingGuestRowSchema = z.object({
@@ -662,7 +696,6 @@ export const weddingGuestRowSchema = z.object({
   totalSlots: z.number(),
   totalConfirmed: z.number(),
   published: z.boolean().default(false),
-  leaderGuestId: z.string().nullable().optional(),
   receptions: z.array(weddingGuestReceptionStatusSchema),
   members: z.array(weddingGuestMemberSchema),
   invitationPath: z.string().nullable().optional(),
@@ -789,12 +822,20 @@ export function createPartyMember(
   fullName: string,
   requestId: string,
   receptionId?: string,
+  details?: {
+    honorific?: string;
+    side?: string;
+    group?: string;
+    note?: string;
+    phone?: string;
+    email?: string;
+  },
 ) {
   return api.request(
     `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}/members`,
     {
       method: "POST",
-      body: { fullName, requestId },
+      body: { fullName, requestId, ...details },
       schema: z.object({ id: z.uuid(), partyId: z.uuid(), fullName: z.string() }),
     },
   );
@@ -817,8 +858,8 @@ export function getParty(
 }
 export type PartyUpdate = Pick<
   WeddingGuestRow,
-  "recipientName" | "honorific" | "side" | "group" | "phone" | "email" | "note" | "leaderGuestId"
-> & { expectedVersion: number; leaderFullName?: string; confirmDuplicate?: boolean };
+  "recipientName" | "honorific" | "side" | "group" | "phone" | "email" | "note"
+> & { expectedVersion: number; memberId?: string; confirmDuplicate?: boolean };
 export function updateParty(
   api: ApiClient,
   weddingId: string,

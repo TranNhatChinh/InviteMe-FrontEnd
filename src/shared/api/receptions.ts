@@ -53,9 +53,6 @@ export const receptionSchema = z.object({
   venueAddress: z.string().nullable(),
   mapUrl: z.string().max(2048).nullable().optional(),
   rsvpDeadline: z.string().nullable(),
-  rsvpDeadlineOverride: z.string().nullable().optional(),
-  weddingRsvpDeadline: z.string().nullable().optional(),
-  usesWeddingRsvpDeadline: z.boolean().optional(),
   rsvpOpensAt: z.string().nullable().optional(),
   rsvpLocked: z.boolean().optional(),
   rsvpPhase: z.enum(["NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"]).optional(),
@@ -295,6 +292,7 @@ export type ReceptionRsvpWindow = {
   opensAt: string | null;
   deadline: string | null;
   locked: boolean;
+  allowExtraSlotRequests?: boolean;
 };
 export function setReceptionRsvp(
   api: ApiClient,
@@ -585,12 +583,6 @@ export const receptionOperationalMetricsSchema = z.object({
   checkedInCount: z.number().int().nullable(),
 });
 
-export const legacyUnscopedMetricsSchema = z.object({
-  unscopedInvitations: z.number().int(),
-  unscopedPlaces: z.number().int(),
-  unallocatedParties: z.number().int(),
-});
-
 export const weddingOperationalOverviewSchema = z.object({
   receptions: z.array(receptionOperationalMetricsSchema),
   totalInvitedPartiesAcrossReceptions: z.number().int(),
@@ -602,7 +594,6 @@ export const weddingOperationalOverviewSchema = z.object({
   totalUnrespondedParties: z.number().int(),
   totalUnrespondedPlaces: z.number().int(),
   totalCheckedInRegistrations: z.number().int(),
-  legacyUnscoped: legacyUnscopedMetricsSchema.nullable().optional().default(null),
 });
 
 export type ReceptionOperationalMetrics = z.infer<typeof receptionOperationalMetricsSchema>;

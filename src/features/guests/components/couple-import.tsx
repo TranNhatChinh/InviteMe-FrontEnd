@@ -18,6 +18,7 @@ import { Button } from "@/shared/ui/button";
 import {
   coupleHeaders,
   groupImportRow,
+  importPeopleCount,
   validateCoupleRows,
   type CoupleRow,
   type ImportPerson,
@@ -52,56 +53,18 @@ const rowMessageKeys: Record<string, string> = {
   "Dòng cần đủ 8 ô, kể cả ô để trống.": "rowCells",
 };
 const importGuide = [
+  ["Họ và tên", "Mỗi dòng một người. Đây là cột bắt buộc.", "Nguyễn Văn An"],
+  ["Danh xưng", "Xưng hô riêng của từng người.", "Anh"],
+  ["SĐT", "Giữ số 0 đầu bằng cách nhập dạng văn bản.", "0900000001"],
+  ["Email", "Có thể để trống nếu chưa biết.", "an@example.com"],
   [
-    "Họ và tên",
-    "Bắt buộc cho mọi dòng. Mỗi dòng là một người; điền cùng Mã nhóm nếu họ nhận chung một lời mời.",
-    "Nguyễn Văn An",
+    "Mã nhóm nhận chung thiệp",
+    "Điền cùng số nguyên dương cho những người chung thiệp. Khách riêng để trống.",
+    "101",
   ],
-  [
-    "Danh xưng",
-    "Chỉ áp dụng cho người đại diện / khách riêng lẻ (tối đa 50 ký tự). Thành viên đi cùng bỏ trống.",
-    "Bác, Cô, Anh, Chị",
-  ],
-  [
-    "Số suất mời",
-    "Chỉ áp dụng cho người đại diện / khách riêng lẻ (từ 1 đến 12). Thành viên đi cùng bỏ trống; nếu nhập sẽ bị bỏ qua.",
-    "Gia đình 4 người nhập 4",
-  ],
-  [
-    "Phía khách mời",
-    "Chỉ áp dụng cho người đại diện / khách riêng lẻ: Nhà gái, Nhà trai hoặc Chung. Thành viên đi cùng bỏ trống.",
-    "Nhà gái",
-  ],
-  [
-    "Nhóm khách",
-    "Chỉ áp dụng cho người đại diện / khách riêng lẻ: Gia đình, VIP, Họ hàng, Bạn bè, Đồng nghiệp, Đối tác, Hàng xóm hoặc Khác.",
-    "Họ hàng",
-  ],
-  [
-    "SĐT",
-    "Không bắt buộc (áp dụng cho cả người đại diện và thành viên đi cùng). Có 7–15 chữ số; nên để ô dạng văn bản để giữ số 0 đầu.",
-    "0912 345 678 hoặc +84912345678",
-  ],
-  [
-    "Email",
-    "Không bắt buộc (áp dụng cho cả người đại diện và thành viên đi cùng); đúng định dạng, tối đa 254 ký tự.",
-    "an@example.com",
-  ],
-  [
-    "Ghi chú",
-    "Chỉ áp dụng cho người đại diện / khách riêng lẻ (tối đa 2.000 ký tự). Thành viên đi cùng bỏ trống.",
-    "Gia đình có trẻ nhỏ",
-  ],
-  [
-    "Mã nhóm",
-    "Để trống nếu là khách riêng lẻ. Điền cùng số nguyên dương (1, 2...) để gom thành một nhóm; nhóm chỉ có 1 người mặc định là người đại diện.",
-    "1",
-  ],
-  [
-    "Người đại diện",
-    'Nhóm nhiều người: điền "Có" ở 1 người đại diện, để trống ở thành viên đi cùng (chỉ dùng Họ và tên, SĐT, Email, Mã nhóm).',
-    "Có (hoặc để trống)",
-  ],
+  ["Phía khách mời", "Chọn Nhà gái, Nhà trai hoặc Chung.", "Nhà gái"],
+  ["Mối quan hệ", "Chọn một giá trị trong danh sách Excel.", "Bạn bè"],
+  ["Ghi chú", "Ghi chú nội bộ của nhóm.", "Bạn đại học"],
 ];
 
 export function CoupleImport({
@@ -190,9 +153,7 @@ export function CoupleImport({
         } else if (defaults.includes(rec.id)) {
           list.push({
             receptionId: rec.id,
-            expectedPeople: row.defaulted
-              ? Math.max(rec.defaultPartySlots ?? 1, row.people?.length ?? 1)
-              : Number(row.values[2]) || 1,
+            expectedPeople: importPeopleCount(row, rec.defaultPartySlots ?? 1),
             ...(row.people ? { memberRowNumbers: row.people.map((person) => person.line) } : {}),
           });
         }
@@ -201,9 +162,12 @@ export function CoupleImport({
     }
     return next;
   };
-  const [rowAllocations, setRowAllocations] = useState<
+  const [editableAllocations, setRowAllocations] = useState<
     Record<number, PlanningImportReceptionAllocation[]>
   >(() => (initialRows ? buildRowAllocations(initialRows, defaultReceptionIds) : {}));
+  // In a single reception, edits must use the same count as the import request.
+  const rowAllocations =
+    lockedReception && rows ? buildRowAllocations(rows, [lockedReception.id]) : editableAllocations;
   const [completed, setCompleted] = useState<PlanningImportResult | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const submitted = useRef<PlanningImportCommit | null>(null);
@@ -507,34 +471,37 @@ export function CoupleImport({
         className="space-y-4 rounded-xl border p-6"
       >
         <h2 className="text-xl font-semibold">
-          {lockedReception ? `Import hoàn tất · ${lockedReception.name}` : "Import hoàn tất"}
+          {lockedReception ? `Đã nhập khách · ${lockedReception.name}` : "Đã nhập khách"}
         </h2>
         <p>
           {singleReceptionMode
-            ? `Đã tạo ${completed.createdGuestCount} nhóm khách (${completed.createdPlaceCount} suất); bỏ qua ${completed.skippedCount + excluded.size} nhóm.`
+            ? `Đã tạo ${completed.createdGuestCount} nhóm, mời ${completed.createdPlaceCount} người.${completed.skippedCount + excluded.size ? ` Đã bỏ qua ${completed.skippedCount + excluded.size} nhóm.` : ""}`
             : `Đã tạo ${completed.createdGuestCount} lời mời / ${completed.createdPlaceCount} suất; bỏ qua ${completed.skippedCount + excluded.size} dòng; cập nhật ${completed.updatedGuestCount ?? 0} khách; không thay đổi ${completed.noChangeCount ?? 0} dòng; ${(completed.tasks ?? []).length} việc cần xử lý.`}
         </p>
-        <ul>
-          {completed.items.map((item) => (
-            <li key={item.rowNumber}>
-              Dòng {item.rowNumber}: đã tạo lời mời — {item.expectedPeople} suất
-            </li>
-          ))}
-          {(completed.updated ?? []).map((item) => (
-            <li key={item.rowNumber}>
-              Dòng {item.rowNumber}: đã cập nhật khách — {item.expectedPeople} suất
-            </li>
-          ))}
-          {(completed.noChange ?? []).map((item) => (
-            <li key={item.rowNumber}>Dòng {item.rowNumber}: không thay đổi</li>
-          ))}
-          {completed.skipped.map((item) => (
-            <li key={item.rowNumber}>Dòng {item.rowNumber}: đã bỏ qua, guest cũ không đổi</li>
-          ))}
-          {[...excluded].map((line) => (
-            <li key={line}>Dòng {line}: đã bỏ qua</li>
-          ))}
-        </ul>
+        <details>
+          <summary className="cursor-pointer text-sm font-medium">Xem kết quả từng dòng</summary>
+          <ul className="mt-3 space-y-1 text-sm">
+            {completed.items.map((item) => (
+              <li key={item.rowNumber}>
+                Dòng {item.rowNumber} · Mời {item.expectedPeople} người
+              </li>
+            ))}
+            {(completed.updated ?? []).map((item) => (
+              <li key={item.rowNumber}>
+                Dòng {item.rowNumber}: đã cập nhật khách — {item.expectedPeople} suất
+              </li>
+            ))}
+            {(completed.noChange ?? []).map((item) => (
+              <li key={item.rowNumber}>Dòng {item.rowNumber}: không thay đổi</li>
+            ))}
+            {completed.skipped.map((item) => (
+              <li key={item.rowNumber}>Dòng {item.rowNumber} · Bỏ qua, giữ nguyên khách đã có</li>
+            ))}
+            {[...excluded].map((line) => (
+              <li key={line}>Dòng {line}: đã bỏ qua</li>
+            ))}
+          </ul>
+        </details>
         {(completed.tasks ?? []).length > 0 && (
           <div className="space-y-2">
             <h3 className="font-semibold">Việc cần xử lý sau Import</h3>
@@ -616,10 +583,8 @@ export function CoupleImport({
           onEditGroup={(line, people: ImportPerson[]) => {
             const current = rows.find((row) => row.line === line);
             if (!current) return;
-            const sourceErrors = current.sourceErrors?.filter(
-              (message) =>
-                !message.includes("Người đại diện") &&
-                people.some((person) => message.startsWith(`Dòng ${person.line}:`)),
+            const sourceErrors = current.sourceErrors?.filter((message) =>
+              people.some((person) => message.startsWith(`Dòng ${person.line}:`)),
             );
             const revised = groupImportRow(line, current.groupCode, people, sourceErrors);
             setRows(rows.map((row) => (row.line === line ? revised : row)));
@@ -655,7 +620,7 @@ export function CoupleImport({
             const remaining = [
               ...(target?.sourceErrors ?? []),
               ...(row.sourceErrors ?? []).filter(
-                (issue) => !issue.includes("Mã nhóm") && !issue.includes("Người đại diện"),
+                (issue) => !issue.includes("Mã nhóm nhận chung thiệp"),
               ),
             ];
             const revised = groupImportRow(target?.line ?? line, code, members, remaining);
@@ -780,15 +745,15 @@ export function CoupleImport({
             setRows(
               rows.map((row) => {
                 if (row.line !== line) return row;
-                if (row.people)
+                if (row.namedOnly) {
+                  const people = row.people ?? (row.sourcePerson ? [row.sourcePerson] : []);
                   return groupImportRow(
                     line,
                     row.groupCode,
-                    row.people.map((person) =>
-                      person.representative ? { ...person, values } : person,
-                    ),
+                    people.map((person, i) => (i === 0 ? { ...person, values } : person)),
                     row.sourceErrors,
                   );
+                }
                 return { ...row, ...validateCoupleRows([{ line, values }])[0] };
               }),
             );
@@ -883,19 +848,13 @@ export function CoupleImport({
       <Button variant="ghost" onClick={onClose}>
         <ArrowLeft /> {t("headerBack")}
       </Button>
-      <header className="space-y-3">
-        <h1 className="font-serif text-3xl sm:text-4xl">
+      <header className="space-y-2">
+        <h1 className="font-serif text-2xl sm:text-3xl">
           {lockedReception ? `Nhập khách mời · ${lockedReception.name}` : "Nhập khách mời"}
         </h1>
-        {lockedReception && (
-          <p className="inline-flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2 text-sm font-medium text-primary">
-            <CalendarHeart className="size-4 shrink-0" aria-hidden="true" />
-            <span>
-              Tiệc đích: <strong>{lockedReception.name}</strong> (mặc định{" "}
-              {lockedReception.defaultPartySlots ?? 1} suất/nhóm khi để trống)
-            </span>
-          </p>
-        )}
+        <p className="text-sm text-stone-600">
+          Bạn có thể kiểm tra và sửa danh sách trước khi lưu.
+        </p>
       </header>
       {!singleReceptionMode && receptions.length > 0 && (
         <section
@@ -960,75 +919,83 @@ export function CoupleImport({
           </p>
         </section>
       )}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section
-          className="space-y-5 rounded-2xl border bg-card p-6 sm:p-8"
-          aria-labelledby="sample-title"
-        >
-          <FileSpreadsheet className="size-8 text-primary" />
-          <h2 id="sample-title" className="font-serif text-2xl">
-            Mẫu danh sách khách
-          </h2>
-          <Button asChild>
-            <a href="/templates/khach-moi.xlsx" download>
-              <Download /> Tải mẫu Excel
+      <div className="overflow-hidden rounded-2xl border bg-card">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4 sm:px-6">
+          <div className="flex items-start gap-3">
+            <FileSpreadsheet
+              className="mt-0.5 size-5 shrink-0 text-emerald-700"
+              aria-hidden="true"
+            />
+            <div>
+              <h2 className="text-base font-semibold">Mẫu danh sách khách</h2>
+              <p className="mt-1 text-sm text-stone-600">
+                Mỗi dòng một người. Điền cùng mã nhóm nếu nhận chung thiệp.
+              </p>
+            </div>
+          </div>
+          <Button asChild variant="outline" size="sm" className="text-[#932442]">
+            <a href="/templates/khach-moi.xlsx?v=4" download>
+              <Download />
+              Tải mẫu Excel
             </a>
           </Button>
-        </section>
-        <section
-          aria-labelledby="upload-title"
-          className={`flex flex-col justify-center rounded-2xl border-2 border-dashed p-6 text-center sm:p-8 ${dragging ? "border-primary bg-primary/5" : "border-border bg-card"}`}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+        </div>
+        <div className="p-4 sm:p-6">
+          <section
+            aria-labelledby="upload-title"
+            className={`flex flex-col items-center rounded-xl border-2 border-dashed px-4 py-8 text-center sm:py-10 ${dragging ? "border-[#a62b4c] bg-rose-50" : "border-stone-300 bg-stone-50/60"}`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                setDragging(false);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
               setDragging(false);
-          }}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            if (event.dataTransfer.files.length !== 1) setError(t("errors.oneFile"));
-            else void choose(event.dataTransfer.files[0]);
-          }}
-        >
-          <Upload className="mx-auto mb-4 size-8 text-primary" />
-          <h2 id="upload-title" className="font-serif text-2xl">
-            {t("previewTitle")}
-          </h2>
-          <p className="mb-5 mt-2 text-sm text-muted-foreground">
-            {t("dropFile")}
-            <br />
-            {t("fileLimits")}
-          </p>
-          <Button
-            variant="outline"
-            className="mx-auto"
-            disabled={busy}
-            onClick={() => {
-              if (needsReception) {
-                setError("Vui lòng chọn tiệc mời khách trước khi import.");
-                return;
-              }
-              input.current?.click();
+              if (event.dataTransfer.files.length !== 1) setError(t("errors.oneFile"));
+              else void choose(event.dataTransfer.files[0]);
             }}
           >
-            {busy ? t("readingFile") : t("chooseFile")}
-          </Button>
-          <input
-            ref={input}
-            type="file"
-            disabled={busy}
-            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            className="sr-only"
-            aria-label={t("chooseFileAria")}
-            onChange={(event) => {
-              void choose(event.target.files?.[0]);
-              event.target.value = "";
-            }}
-          />
-        </section>
+            <Upload className="mb-3 size-7 text-[#a62b4c]" aria-hidden="true" />
+            <h2 id="upload-title" className="text-lg font-semibold">
+              Kéo thả file vào đây
+            </h2>
+            <p className="mb-5 mt-1 text-sm text-stone-600">{t("fileLimits")}</p>
+            <Button
+              className="rounded-xl bg-[#a62b4c] px-5 text-white hover:bg-[#8f2441]"
+              disabled={busy}
+              onClick={() => {
+                if (needsReception) {
+                  setError("Vui lòng chọn tiệc mời khách trước khi import.");
+                  return;
+                }
+                input.current?.click();
+              }}
+            >
+              {busy ? t("readingFile") : t("chooseFile")}
+            </Button>
+            <input
+              ref={input}
+              type="file"
+              disabled={busy}
+              accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              className="sr-only"
+              aria-label={t("chooseFileAria")}
+              onChange={(event) => {
+                void choose(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </section>
+        </div>
+        {lockedReception && (
+          <p className="px-5 pb-5 text-sm text-stone-600 sm:px-6">
+            Sau khi nhập, bạn có thể thêm chỗ cho người đi cùng trong Danh sách khách.
+          </p>
+        )}
       </div>
       <details className="group rounded-xl border bg-card">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 font-medium">
@@ -1040,8 +1007,8 @@ export function CoupleImport({
         </summary>
         <div className="space-y-4 border-t p-4">
           <p className="text-sm text-muted-foreground">
-            Giữ nguyên tên và thứ tự 10 cột trong mẫu. Chỉ cần họ và tên. File CSV/XLSX tối đa 5 MB
-            và 500 dòng khách.
+            Mỗi người có phía khách mời, mối quan hệ và ghi chú riêng. Mã nhóm chỉ dùng để nhận
+            chung thiệp.
           </p>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[600px] text-left text-sm">
@@ -1062,30 +1029,9 @@ export function CoupleImport({
                     <td className="p-2">{example}</td>
                   </tr>
                 ))}
-                <tr className="border-t align-top">
-                  <th scope="row" className="p-2 font-medium">
-                    Mã nhóm
-                  </th>
-                  <td className="p-2">
-                    Số nguyên dương. Người cùng mã nhận chung một lời mời. Để trống nếu mời riêng.
-                  </td>
-                  <td className="p-2">1</td>
-                </tr>
-                <tr className="border-t align-top">
-                  <th scope="row" className="p-2 font-medium">
-                    Người đại diện
-                  </th>
-                  <td className="p-2">Chọn Có ở đúng một người của mỗi nhóm có mã.</td>
-                  <td className="p-2">Có</td>
-                </tr>
               </tbody>
             </table>
           </div>
-          <p className="text-sm text-muted-foreground">
-            Sau khi chọn file, hệ thống tự kiểm tra và hiển thị dòng lỗi hoặc nghi trùng. Bạn có thể
-            sửa, loại dòng, chọn bỏ qua hoặc tạo lời mời riêng. Chỉ khi bấm Xác nhận import thì dữ
-            liệu mới được lưu; khách đã có không bị sửa.
-          </p>
         </div>
       </details>
       {error && (

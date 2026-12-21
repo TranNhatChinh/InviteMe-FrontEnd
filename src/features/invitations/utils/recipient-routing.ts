@@ -64,6 +64,7 @@ export function partitionInvitationRecipients(
     };
   }
 
+  const sent = new Set<string>();
   const byId = new Map(recipients.map((guest) => [guest.id, guest]));
   const wantsEmail = channels.includes("EMAIL");
   const wantsSms = channels.includes("SMS");
@@ -81,8 +82,16 @@ export function partitionInvitationRecipients(
       missingIds.push(id);
       continue;
     }
-    const canEmail = wantsEmail && hasRecipientEmail(guest);
-    const canSms = wantsSms && hasRecipientPhone(guest);
+    const emailKey = (guest.partyId ?? guest.id) + ":email:" + guest.email?.trim().toLowerCase();
+    const phoneKey =
+      (guest.partyId ?? guest.id) + ":sms:" + guest.phone?.replace(/\D/g, "").replace(/^84/, "0");
+    const hasEmail = wantsEmail && hasRecipientEmail(guest);
+    const hasSms = wantsSms && hasRecipientPhone(guest);
+    const canEmail = hasEmail && !sent.has(emailKey);
+    const canSms = hasSms && !sent.has(phoneKey);
+    if (canEmail) sent.add(emailKey);
+    if (canSms) sent.add(phoneKey);
+    if (!canEmail && !canSms && (hasEmail || hasSms)) continue;
 
     if (!canEmail && !canSms) {
       missingIds.push(id);
@@ -125,7 +134,7 @@ export function buildInvitationSendBodies(params: {
   groupId: string;
   isCompleteSingleGroupSelection: boolean;
 }): InvitationSendBody[] {
-  const { routing, selectedIds, channels, groupId, isCompleteSingleGroupSelection } = params;
+  const { routing, channels, groupId, isCompleteSingleGroupSelection } = params;
   const wantsEmail = channels.includes("EMAIL");
   const wantsSms = channels.includes("SMS");
   const canUseGroupId = isCompleteSingleGroupSelection && routing.missingIds.length === 0;
@@ -136,7 +145,7 @@ export function buildInvitationSendBodies(params: {
         return [
           canUseGroupId
             ? { groupId, channels: ["EMAIL", "SMS"] }
-            : { guestIds: [...selectedIds], channels: ["EMAIL", "SMS"] },
+            : { guestIds: [...routing.emailIds], channels: ["EMAIL", "SMS"] },
         ];
       }
       return [

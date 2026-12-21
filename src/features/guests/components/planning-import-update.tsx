@@ -16,9 +16,9 @@ import { importDuplicateContext } from "../utils/planning-import-review";
 export const updateFields = [
   ["recipientName", "Tên người nhận", 0],
   ["honorific", "Danh xưng", 1],
-  ["expectedPeople", "Tổng người dự kiến", 2],
+  ["expectedPeople", "Tổng số người được mời", 2],
   ["side", "Phía khách mời", 3],
-  ["group", "Nhóm khách", 4],
+  ["group", "Mối quan hệ", 4],
   ["phone", "SĐT", 5],
   ["note", "Ghi chú", 6],
   ["email", "Email", 7],

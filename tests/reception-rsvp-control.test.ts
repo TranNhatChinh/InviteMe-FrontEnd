@@ -71,13 +71,12 @@ test("the reception management view keeps one settings card and clearly names it
   assert.doesNotMatch(html, /Gia hạn không tự gỡ khóa/);
 });
 
-test("an already opened reception has editable lock controls and displays the inherited deadline", () => {
+test("an already opened reception has editable lock controls and displays its own deadline", () => {
   const row = receptionSchema.parse({
     ...receptions[0],
     rsvpOpensAt: "2020-01-01T00:00:00Z",
-    usesWeddingRsvpDeadline: true,
-    weddingRsvpDeadline: "2027-06-15T16:59:00Z",
-    rsvpDeadlineOverride: null,
+    rsvpDeadline: "2027-06-15T16:59:00Z",
+    allowExtraSlotRequests: false,
   });
   const html = renderToStaticMarkup(
     createElement(RsvpWindowDialog, {
@@ -92,6 +91,7 @@ test("an already opened reception has editable lock controls and displays the in
   assert.match(html, /Mở nhận phản hồi/);
   assert.match(html, /Khóa — chỉ nhận yêu cầu chờ duyệt/);
   assert.match(html, /Hạn xác nhận tham dự/);
+  assert.match(html, /Cho phép khách xin thêm người đi cùng/);
   assert.match(html, /2027-06-15T23:59/);
   assert.doesNotMatch(html, /Dùng hạn chung của đám cưới|Hạn riêng cho tiệc này/);
   assert.doesNotMatch(html, /\sdisabled(?:=""|(?=>|\s))|mm\/dd\/yyyy/);

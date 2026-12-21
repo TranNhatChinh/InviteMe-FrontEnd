@@ -34,6 +34,23 @@ const guestNeither = {
   phone: " ",
 };
 const guests = [guestBoth, guestEmailOnly, guestPhoneOnly, guestNeither];
+test("deduplicate contacts within a shared invitation by channel, preserving separate invitations", () => {
+  const listed = [
+    { ...guestBoth, partyId: "a" },
+    { ...guestBoth, id: "mai", email: "AN@example.test", phone: "+84 901 111 111", partyId: "a" },
+    { ...guestBoth, id: "other", partyId: "b" },
+    { ...guestEmailOnly, partyId: "a" },
+  ];
+  const routing = partitionInvitationRecipients(
+    listed,
+    listed.map((g) => g.id),
+    ["EMAIL", "SMS"],
+  );
+  assert.deepEqual(routing.emailIds, ["both", "other", "email-only"]);
+  assert.deepEqual(routing.smsIds, ["both", "other"]);
+  assert.deepEqual(routing.missingIds, []);
+  assert.deepEqual(partitionInvitationRecipients(listed, ["mai"], ["EMAIL"]).emailIds, ["mai"]);
+});
 
 test("eligibility checks follow selected channels strictly", () => {
   assert.equal(isRecipientEligibleForChannels(guestBoth, ["EMAIL"]), true);

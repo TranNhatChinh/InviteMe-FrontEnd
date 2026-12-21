@@ -6,7 +6,6 @@ import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import {
-  AlertTriangle,
   ArrowUpRight,
   Armchair,
   BadgeDollarSign,
@@ -514,27 +513,6 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
               ))}
             </div>
           </>
-        )}
-
-        {metricsData?.legacyUnscoped && (
-          <div
-            data-legacy-unscoped-notice
-            className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50/70 p-4 text-xs text-amber-950"
-          >
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
-              <div>
-                <p className="font-semibold">Dữ liệu lịch sử chưa gắn buổi tiệc cụ thể</p>
-                <p className="mt-0.5 leading-relaxed">
-                  Có {formatNumber(metricsData.legacyUnscoped.unscopedInvitations, language)} lời
-                  mời cũ ({formatNumber(metricsData.legacyUnscoped.unscopedPlaces, language)} suất)
-                  và {formatNumber(metricsData.legacyUnscoped.unallocatedParties, language)} nhóm
-                  khách chưa phân bổ tiệc từ phiên bản trước, được tách riêng để không làm sai số
-                  liệu từng buổi tiệc.
-                </p>
-              </div>
-            </div>
-          </div>
         )}
       </section>
 

@@ -16,6 +16,7 @@ import { PlanningImportTasks } from "./planning-import-tasks";
 import { CoupleImport } from "./couple-import";
 import { CopyGuestsModal } from "./copy-guests-modal";
 import {
+  setWeddingGuestReceptions,
   archivePlanningGuest,
   createPlanningGuest,
   exportPlanningGuestsCsv,
@@ -36,9 +37,10 @@ import {
   type PlanningGuestUpdate,
   type PlanningImportCommit,
 } from "../api/planning.api";
+import { ReceptionPreference } from "@/shared/components/reception-preference";
 import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control";
 import { PartyManagementDrawer } from "./party-management-drawer";
-import { WeddingGuestTable } from "./wedding-guest-table";
+import { WeddingGuestTable, rsvpGuestsOnPage } from "./wedding-guest-table";
 import { GuestSummaryCards } from "./guest-summary-cards";
 import { useWorkspaceContext } from "@/shared/layout/workspace-context";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
@@ -88,7 +90,7 @@ function PlanningDashboardContent({
   initialReceptionId?: string;
 }) {
   const { t } = useTranslation("guestPlanning");
-  const { t: tCohost } = useTranslation("cohost");
+
   const { language } = useLocale();
   const { api } = useRuntime();
   const { wedding } = useWorkspaceContext();
@@ -125,6 +127,7 @@ function PlanningDashboardContent({
   const receptionFilter = receptionId ?? selectedReceptionFilter;
   const [statusFilter, setStatusFilter] = useState("");
   const [deliveryFilter, setDeliveryFilter] = useState("");
+  const [editingMemberId, setEditingMemberId] = useState<string>();
   const [managing, setManaging] = useState<WeddingGuestRow | null>(null);
   const [managingReceptionId, setManagingReceptionId] = useState<string | undefined>();
   const [selected, setSelected] = useState<string | null>(null);
@@ -153,6 +156,7 @@ function PlanningDashboardContent({
     (r) => r.status !== "DELETING" && r.id !== receptionId,
   );
   const activeReceptions = viewableReceptions.filter((r) => r.status === "ACTIVE");
+  const singleActiveReception = activeReceptions.length === 1 ? activeReceptions[0] : undefined;
   const selectedReception = receptionFilter
     ? viewableReceptions.find((r) => r.id === receptionFilter)
     : undefined;
@@ -246,10 +250,12 @@ function PlanningDashboardContent({
       receptionId: draftRecId,
       invitations,
       companions,
+      memberDetails,
       confirmDuplicate,
     }: ManualGuestDraft & { key: string }) =>
       createPlanningGuest(api, weddingId, profile, key, draftRecId, invitations, {
         companions,
+        memberDetails,
         confirmDuplicate,
       }),
     onSuccess: async (guest, variables) => {
@@ -406,16 +412,33 @@ function PlanningDashboardContent({
     },
   });
   const archiveGuest = useMutation({
-    mutationFn: ({ guestId, expectedVersion }: { guestId: string; expectedVersion: number }) =>
-      archivePlanningGuest(api, weddingId, guestId, expectedVersion, archiveReceptionId),
+    mutationFn: ({
+      guestId,
+      expectedVersion,
+      targetReceptionId,
+    }: {
+      guestId: string;
+      expectedVersion: number;
+      targetReceptionId?: string;
+    }) =>
+      archivePlanningGuest(
+        api,
+        weddingId,
+        guestId,
+        expectedVersion,
+        targetReceptionId ?? archiveReceptionId,
+      ),
     onSuccess: async () => {
       setSelected(null);
+      setManaging(null);
+      setEditingMemberId(undefined);
       setEditingGuest(false);
       setNotice(t("archivedSuccessfully"));
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] }),
       ]);
     },
     onError: async (error) => {
@@ -436,13 +459,28 @@ function PlanningDashboardContent({
     },
   });
   const revokeGuestToken = useMutation({
-    mutationFn: ({ guestId, expectedVersion }: { guestId: string; expectedVersion: number }) =>
-      revokePlanningGuestToken(api, weddingId, guestId, expectedVersion, archiveReceptionId),
+    mutationFn: ({
+      guestId,
+      expectedVersion,
+      targetReceptionId,
+    }: {
+      guestId: string;
+      expectedVersion: number;
+      targetReceptionId?: string;
+    }) =>
+      revokePlanningGuestToken(
+        api,
+        weddingId,
+        guestId,
+        expectedVersion,
+        targetReceptionId ?? archiveReceptionId,
+      ),
     onSuccess: async () => {
       setNotice("Đã thu hồi link cũ và cấp đường dẫn thiệp mới cho buổi tiệc này.");
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] }),
       ]);
     },
     onError: () => {
@@ -594,7 +632,7 @@ function PlanningDashboardContent({
     });
     setNotice(
       receptionId
-        ? `${t("imported", { guests: formatNumber(result.createdGuestCount, language), people: formatNumber(result.createdPlaceCount, language) })} · Bỏ qua ${result.skippedCount} nhóm.`
+        ? `${t("imported", { guests: formatNumber(result.createdGuestCount, language), people: formatNumber(result.createdPlaceCount, language) })}${result.skippedCount ? ` Bỏ qua ${result.skippedCount} nhóm.` : ""}`
         : `${t("imported", { guests: formatNumber(result.createdGuestCount, language), people: formatNumber(result.createdPlaceCount, language) })} · Cập nhật ${result.updatedGuestCount} khách · Không thay đổi ${result.noChangeCount} dòng · Bỏ qua ${result.skippedCount} dòng · ${result.tasks.length} việc cần xử lý.`,
     );
     setPage(1);
@@ -680,6 +718,86 @@ function PlanningDashboardContent({
         }
       />
     );
+  const filteredGuestCount = rsvpGuestsOnPage(
+    weddingList.data?.items ?? [],
+    statusFilter,
+    receptionFilter,
+  )?.length;
+  const guestControls = (
+    <>
+      {!archivedOnly && !receptionId && isOwner && singleActiveReception && (
+        <ReceptionPreference
+          key={singleActiveReception.id + ":" + singleActiveReception.version}
+          row={singleActiveReception}
+          field="defaultPartySlots"
+        />
+      )}
+      {!archivedOnly && activeReceptions.length > 0 && (
+        <details className="rounded-xl border bg-card text-sm">
+          <summary className="cursor-pointer px-4 py-2.5 font-medium">Cài đặt RSVP</summary>
+          <div className="border-t p-4">
+            <ReceptionRsvpControl
+              weddingId={weddingId}
+              receptions={viewableReceptions}
+              editable={isOwner}
+              onChanged={() => {
+                void cache.invalidateQueries({ queryKey: ["guest-planning"] });
+                void cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
+              }}
+            />
+          </div>
+        </details>
+      )}
+      {!receptionId && !archivedOnly && (viewableReceptions.length > 0 || weddingList.data) && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-semibold">Thống kê khách mời</h2>
+          {!receptionId && viewableReceptions.length > 0 && (
+            <label className="flex items-center gap-2 text-sm">
+              Phạm vi xem
+              <select
+                value={receptionFilter}
+                onChange={(event) => {
+                  setReceptionFilter(event.target.value);
+                  setPage(1);
+                }}
+                className="rounded-xl border bg-card px-3 py-2"
+              >
+                <option value="">Tất cả tiệc</option>
+                {viewableReceptions.map((reception) => (
+                  <option key={reception.id} value={reception.id}>
+                    {reception.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+      {!archivedOnly && weddingList.data && (
+        <>
+          <GuestSummaryCards
+            summary={weddingList.data.summary}
+            receptionFilter={receptionFilter}
+            statusFilter={statusFilter}
+            quotaUsed={
+              receptionFilter
+                ? weddingList.data.summary.totalSlots
+                : (weddingPlan.data?.usage.guestPlaces ?? weddingList.data.summary.totalSlots)
+            }
+            quotaLimit={
+              receptionFilter
+                ? (selectedReception?.maxCapacity ?? null)
+                : (weddingPlan.data?.limits.guestPlaces ?? null)
+            }
+            onToggleStatus={(nextStatus) => {
+              setStatusFilter(nextStatus);
+              setPage(1);
+            }}
+          />
+        </>
+      )}
+    </>
+  );
   return (
     <section data-guest-dashboard="" className="space-y-5">
       {canEditParty && <PlanningImportTasks weddingId={weddingId} />}
@@ -692,13 +810,6 @@ function PlanningDashboardContent({
                 ? `Khách mời · ${selectedReception.name}`
                 : t("title")}
           </h1>
-          {receptionScope?.name && (
-            <p className="mt-1 text-sm text-muted-foreground">
-              {tCohost("workspace.currentReception", {
-                reception: receptionScope.name,
-              })}
-            </p>
-          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {can("GUEST_VIEW") && archiveReceptionId && (
@@ -871,65 +982,7 @@ function PlanningDashboardContent({
           )}
         </Modal>
       )}
-      {!archivedOnly && activeReceptions.length > 0 && (
-        <ReceptionRsvpControl
-          weddingId={weddingId}
-          receptions={viewableReceptions}
-          editable={isOwner}
-          onChanged={() => {
-            void cache.invalidateQueries({ queryKey: ["guest-planning"] });
-            void cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
-          }}
-        />
-      )}
-      {!archivedOnly && (viewableReceptions.length > 0 || weddingList.data) && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold">Thống kê khách mời</h2>
-          {!receptionId && viewableReceptions.length > 0 && (
-            <label className="flex items-center gap-2 text-sm">
-              Phạm vi xem
-              <select
-                value={receptionFilter}
-                onChange={(event) => {
-                  setReceptionFilter(event.target.value);
-                  setPage(1);
-                }}
-                className="rounded-xl border bg-card px-3 py-2"
-              >
-                <option value="">Tất cả tiệc</option>
-                {viewableReceptions.map((reception) => (
-                  <option key={reception.id} value={reception.id}>
-                    {reception.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-      )}
-      {!archivedOnly && weddingList.data && (
-        <>
-          <GuestSummaryCards
-            summary={weddingList.data.summary}
-            receptionFilter={receptionFilter}
-            statusFilter={statusFilter}
-            quotaUsed={
-              selectedReception
-                ? weddingList.data.summary.totalSlots
-                : (weddingPlan.data?.usage.guestPlaces ?? weddingList.data.summary.totalSlots)
-            }
-            quotaLimit={
-              selectedReception
-                ? selectedReception.maxCapacity
-                : (weddingPlan.data?.limits.guestPlaces ?? null)
-            }
-            onToggleStatus={(nextStatus) => {
-              setStatusFilter(nextStatus);
-              setPage(1);
-            }}
-          />
-        </>
-      )}
+      {guestControls}
       {pendingDuplicateAction && (
         <Modal
           open
@@ -970,6 +1023,7 @@ function PlanningDashboardContent({
       {managing && (
         <PartyManagementDrawer
           key={managing.id}
+          initialMemberId={editingMemberId}
           weddingId={weddingId}
           guest={partyDetail.data ?? managing}
           initialReceptionId={managingReceptionId ?? (receptionFilter || undefined)}
@@ -980,10 +1034,36 @@ function PlanningDashboardContent({
           canEditReception={canEditReception}
           canViewRsvp={can("RSVP_VIEW")}
           canViewSeating={can("SEATING_VIEW")}
-          onClose={() => setManaging(null)}
+          onClose={() => {
+            setManaging(null);
+            setEditingMemberId(undefined);
+          }}
           onCopy={(path) => void copyInvitation(path)}
+          archiving={archiveGuest.isPending}
+          revokingInvitation={revokeGuestToken.isPending}
+          onArchive={
+            can("GUEST_EDIT")
+              ? (invitationId, expectedVersion, targetReceptionId) =>
+                  archiveGuest.mutate({
+                    guestId: invitationId,
+                    expectedVersion,
+                    targetReceptionId,
+                  })
+              : undefined
+          }
+          onRevokeInvitation={
+            receptionId && can("INVITATION_SEND")
+              ? (invitationId, expectedVersion, targetReceptionId) =>
+                  revokeGuestToken.mutate({
+                    guestId: invitationId,
+                    expectedVersion,
+                    targetReceptionId,
+                  })
+              : undefined
+          }
           onChanged={(row) => {
             setManaging(row);
+            void cache.invalidateQueries({ queryKey: ["invitation-messaging", weddingId] });
             cache.setQueryData(
               ["guest-planning-party", weddingId, receptionId ?? "all", row.id],
               row,
@@ -1131,11 +1211,11 @@ function PlanningDashboardContent({
                     }}
                   >
                     <option value="">Tất cả trạng thái</option>
-                    <option value="ATTENDING">Xác nhận tham dự</option>
-                    <option value="INCOMPLETE_RSVP">Chưa hoàn tất RSVP</option>
+                    <option value="ATTENDING">Sẽ tham dự</option>
+                    {!receptionId && <option value="INCOMPLETE_RSVP">Chưa hoàn tất RSVP</option>}
                     <option value="MAYBE">Phân vân</option>
                     <option value="DECLINED">Không tham dự</option>
-                    <option value="PENDING">Chờ phản hồi</option>
+                    <option value="PENDING">Chưa phản hồi</option>
                     <option value="UNALLOCATED">Chưa mời tiệc nào</option>
                   </select>
                   <select
@@ -1160,12 +1240,24 @@ function PlanningDashboardContent({
               {!archivedOnly
                 ? weddingList.data && (
                     <p>
-                      Hiển thị{" "}
-                      <span className="font-medium text-foreground">
-                        {formatNumber(weddingList.data.totalItems, language)}/
-                        {formatNumber(weddingList.data.summary.totalGuests, language)} nhóm
-                      </span>{" "}
-                      · {formatNumber(weddingList.data.summary.filteredSlots, language)} suất
+                      {filteredGuestCount !== undefined ? (
+                        <>
+                          {weddingList.data.totalItems > weddingList.data.pageSize
+                            ? "Trang này"
+                            : "Hiển thị"}{" "}
+                          <span className="font-medium text-foreground">
+                            {formatNumber(filteredGuestCount, language)} khách
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          Hiển thị{" "}
+                          <span className="font-medium text-foreground">
+                            {formatNumber(weddingList.data.totalItems, language)}/
+                            {formatNumber(weddingList.data.summary.totalGuests, language)} nhóm
+                          </span>
+                        </>
+                      )}
                     </p>
                   )
                 : list.data && (
@@ -1216,6 +1308,33 @@ function PlanningDashboardContent({
                   ) : (
                     <WeddingGuestTable
                       items={weddingList.data.items}
+                      scopedReceptionId={receptionId}
+                      savePlaces={
+                        canManageLocalParty && receptionId
+                          ? (party, total) =>
+                              setWeddingGuestReceptions(
+                                api,
+                                weddingId,
+                                party.id,
+                                [{ receptionId, expectedPeople: total }],
+                                party.version,
+                                Object.fromEntries(
+                                  party.receptions.map((r) => [r.receptionId, r.version]),
+                                ),
+                                receptionId,
+                              )
+                          : undefined
+                      }
+                      refreshPlaces={async () => {
+                        await Promise.all(
+                          [
+                            "guest-planning",
+                            "guest-planning-detail",
+                            "guest-planning-party",
+                            "wedding-plan",
+                          ].map((k) => cache.invalidateQueries({ queryKey: [k, weddingId] })),
+                        );
+                      }}
                       selectedReceptionId={receptionFilter}
                       receptions={viewableReceptions.filter(
                         (r) => !receptionFilter || r.id === receptionFilter,
@@ -1230,14 +1349,10 @@ function PlanningDashboardContent({
                       }
                       search={search}
                       statusFilter={statusFilter}
-                      onManage={(party, targetRecId) => {
+                      onManage={(party, targetRecId, memberId) => {
+                        setEditingMemberId(memberId);
                         setManagingReceptionId(targetRecId);
                         setManaging(party);
-                      }}
-                      onSelectInvitation={(invitationId, targetRecId) => {
-                        if (!receptionId && targetRecId) setReceptionFilter(targetRecId);
-                        setEditingGuest(false);
-                        setSelected(invitationId);
                       }}
                       onCopyLink={(path) => void copyInvitation(path)}
                       canToggleHandDelivery={canToggleHandDelivery}

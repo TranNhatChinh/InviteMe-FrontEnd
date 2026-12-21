@@ -4,13 +4,16 @@ import { readFileSync } from "node:fs";
 import {
   coupleExamples,
   coupleHeaders,
-  guestImportHeaders,
+  groupImportRow,
+  importPeopleCount,
+  previousGuestHeaders as guestImportHeaders,
+  guestImportHeaders as namedHeaders,
   coupleCsv,
   parseCoupleCsv,
   validateCoupleRows,
 } from "../src/features/guests/utils/couple-import";
 const header = coupleHeaders.join(",");
-test("the grouped template keeps the selected representative and rejects invalid group codes", () => {
+test("the grouped template preserves file order and rejects invalid group codes", () => {
   const [group, separate, invalid] = parseCoupleCsv(
     coupleCsv([
       guestImportHeaders,
@@ -20,12 +23,12 @@ test("the grouped template keeps the selected representative and rejects invalid
       ["Linh", "", "", "", "", "", "", "", "G02", ""],
     ]),
   );
-  assert.equal(group?.values[0], "An");
+  assert.equal(group?.values[0], "Nhi");
   assert.equal(group?.expected, 3);
   assert.equal(group?.people?.length, 2);
   assert.equal(group?.errors.length, 0);
   assert.equal(separate?.errors.length, 0);
-  assert.match(invalid?.errors.join() ?? "", /Mã nhóm phải là số nguyên dương/);
+  assert.match(invalid?.errors.join() ?? "", /Mã nhóm nhận chung thiệp phải là số nguyên dương/);
 });
 test("optional contacts allow blanks, preserve phone zero and validate provided values", () => {
   for (const [phone, email] of [
@@ -156,70 +159,150 @@ test("a non-catalog group remains invalid instead of silently becoming OTHER", (
   assert.equal(row?.values[2], "4");
   assert.equal(row?.values[3], "");
   assert.equal(row?.values[4], "Họ ngoại");
-  assert.ok(row?.warnings.length);
+  assert.deepEqual(row?.warnings, []);
   assert.ok(row?.errors.length);
 });
 
-test("companion rows warn once per member when leader-only columns are filled without blocking import", () => {
-  const [singleWithCode, grouped] = parseCoupleCsv(
+test("old markers have no authority, contacts stay with their owners even on reorder", () => {
+  for (const flag of ["Có", ""]) {
+    const [group] = parseCoupleCsv(
+      coupleCsv([
+        guestImportHeaders,
+        ["An", "Anh", 3, "Nhà trai", "", "", "an@example.com", "", 1, flag],
+        ["Mai", "Chị", "", "", "", "", "mai@example.com", "", 1, flag],
+      ]),
+    );
+    assert.ok(group?.people);
+    assert.deepEqual(group.errors, []);
+    const reversed = groupImportRow(group.line, 1, [...group.people].reverse());
+    assert.equal(reversed.values[0], "Mai");
+    assert.equal(reversed.values[1], "Chị");
+    assert.equal(reversed.values[7], "mai@example.com");
+    assert.equal(reversed.expected, 3);
+    assert.equal(reversed.values[3], "");
+    assert.equal(reversed.people?.[1]?.values[7], "an@example.com");
+  }
+});
+test("shared conflicts in previous templates cannot silently discard data", () => {
+  const [group] = parseCoupleCsv(
     coupleCsv([
       guestImportHeaders,
-      [
-        "Hùng",
-        "Anh",
-        1,
-        "Nhà trai",
-        "Bạn bè",
-        "0900111222",
-        "hung@example.com",
-        "Ghi chú riêng",
-        1,
-        "",
-      ],
-      ["An", "Bác", 4, "Nhà trai", "Họ hàng", "0900000001", "an@example.com", "Bàn đầu", 2, "Có"],
-      ["Nhi", "Chị", 2, "Nhà gái", "Bạn bè", "0900000002", "nhi@example.com", "Ăn chay", 2, ""],
-      ["Linh", "", "", "", "", "0900000003", "", "", 2, ""],
+      ["An", "Anh", 3, "Nhà trai", "", "", "", "", 1, "Có"],
+      ["Mai", "Chị", 2, "Nhà gái", "", "", "", "", 1, ""],
     ]),
   );
-
-  // Single person with a group code defaults to Leader and keeps all 10 columns without warning.
-  assert.deepEqual(singleWithCode?.errors, []);
-  assert.equal(singleWithCode?.people?.[0]?.representative, true);
-  assert.equal(
-    singleWithCode?.warnings.some((w) => w.includes("bỏ qua")),
-    false,
+  assert.doesNotMatch(group?.errors.join(" ") ?? "", /Phía khách mời/);
+  assert.match(group?.errors.join(" ") ?? "", /Tổng số/);
+});
+test("blank optional fields are quiet and the count covers everyone named", () => {
+  const [solo, family] = parseCoupleCsv(
+    coupleCsv([
+      guestImportHeaders,
+      ["An"],
+      ["Minh", "", "", "", "", "", "", "", 1, "Có"],
+      ["Lan", "", "", "", "", "", "", "", 1, ""],
+      ["Nam", "", "", "", "", "", "", "", 1, ""],
+    ]),
   );
-
-  // Multi-person group: Companion (line 4) gets one grouped warning naming all 5 ignored columns;
-  // Party info comes solely from Leader An (expected=4, side=Nhà trai, group=Họ hàng, note=Bàn đầu).
-  assert.deepEqual(grouped?.errors, []);
-  assert.equal(grouped?.expected, 4);
-  assert.equal(grouped?.values[1], "Bác");
-  assert.equal(grouped?.values[3], "Nhà trai");
-  assert.equal(grouped?.values[4], "Họ hàng");
-  assert.equal(grouped?.values[6], "Bàn đầu");
-  const companionWarnings = grouped?.warnings.filter((w) => w.startsWith("Dòng 4:")) ?? [];
-  assert.equal(companionWarnings.length, 1);
-  assert.match(
-    companionWarnings[0] ?? "",
-    /Danh xưng, Số suất mời, Phía khách mời, Nhóm khách, Ghi chú/,
-  );
-  assert.equal(
-    grouped?.warnings.some((w) => w.startsWith("Dòng 5:")),
-    false,
-  );
+  assert.ok(solo && family);
+  for (const row of [solo, family]) {
+    assert.deepEqual(row.errors, []);
+    assert.deepEqual(row.warnings, []);
+    assert.equal(row.defaulted, true);
+  }
+  assert.equal(importPeopleCount(solo, 2), 2);
+  assert.equal(importPeopleCount(family, 2), 3);
+  assert.equal(importPeopleCount(family, 4), 4);
+  for (const count of [1, 11, 12, 13]) {
+    const [row] = parseCoupleCsv(coupleCsv([guestImportHeaders, ["An", "", count]]));
+    assert.ok(row);
+    assert.equal(row.errors.length === 0, count <= 12);
+    if (count <= 12) assert.equal(importPeopleCount(row, 2), count);
+  }
 });
 
-test("multi-person group requires exactly one representative when missing or duplicated", () => {
-  const [missingLeader, duplicateLeader] = parseCoupleCsv(
+test("the previous template requires ten headers in their original order", () => {
+  assert.deepEqual(guestImportHeaders, [
+    "Họ và tên",
+    "Danh xưng",
+    "Tổng số người được mời",
+    "Phía khách mời",
+    "Mối quan hệ",
+    "SĐT",
+    "Email",
+    "Ghi chú",
+    "Mã nhóm nhận chung thiệp",
+    "Người nhận thiệp",
+  ]);
+  for (const headers of [guestImportHeaders.slice(0, 9), [...guestImportHeaders].reverse()]) {
+    assert.throws(() => parseCoupleCsv(coupleCsv([headers, ["An"]])));
+  }
+});
+
+test("named import uses named guests only and preserves individual fields after sorting", () => {
+  const a = ["Mai", "Chị", "", "mai@example.test", "101", "", "Bạn bè", ""];
+  const b = ["An", "Anh", "0900001234", "an@example.test", "101", "Nhà trai", "Bạn bè", "Gần cửa"];
+  for (const pair of [
+    [a, b],
+    [b, a],
+  ]) {
+    const [row, solo] = parseCoupleCsv(coupleCsv([namedHeaders, ...pair, ["Khoa"]]));
+    assert.ok(row && solo);
+    assert.deepEqual(row.errors, []);
+    assert.deepEqual(row.warnings, []);
+    assert.equal(importPeopleCount(row, 5), 2);
+    assert.equal(importPeopleCount(solo, 5), 1);
+    assert.deepEqual(
+      row.people?.find((p) => p.values[0] === "An")?.values.filter((_, i) => [3, 4, 6].includes(i)),
+      ["Nhà trai", "Bạn bè", "Gần cửa"],
+    );
+    assert.equal(row.people?.find((p) => p.values[0] === "An")?.values[5], "0900001234");
+    assert.ok(row.people?.every((p) => !("representative" in p)));
+    assert.equal(row.people?.find((p) => p.values[0] === "Mai")?.values[1], "Chị");
+  }
+});
+test("different sides and relationships within one invitation are valid", () => {
+  const rows = parseCoupleCsv(
     coupleCsv([
-      guestImportHeaders,
-      ["An", "", 2, "Nhà trai", "", "", "", "", 1, ""],
-      ["Nhi", "", "", "", "", "", "", "", 1, ""],
-      ["Bình", "", 2, "Nhà gái", "", "", "", "", 2, "Có"],
-      ["Mai", "", "", "", "", "", "", "", 2, "Có"],
+      namedHeaders,
+      ["Mai", "", "", "", "5", "Nhà gái", "Đồng nghiệp", "Vegan"],
+      ["An", "", "", "", "5", "Nhà trai"],
     ]),
   );
-  assert.match(missingLeader?.errors.join(" ") ?? "", /đại diện/i);
-  assert.match(duplicateLeader?.errors.join(" ") ?? "", /nhiều người.*đại diện.*dòng 4.*dòng 5/i);
+  assert.deepEqual(rows[0]?.errors, []);
+  assert.equal(rows[0]?.people?.[0]?.values[6], "Vegan");
+  assert.equal(rows[0]?.people?.[1]?.values[6], "");
+});
+
+test("duplicate members with same name and phone/email inside one group are rejected", () => {
+  const dupPhone = parseCoupleCsv(
+    coupleCsv([
+      namedHeaders,
+      ["Nguyễn Văn An", "Anh", "0901234567", "an@example.com", "10", "Nhà trai", "Bạn bè", ""],
+      ["Nguyễn Văn An", "Anh", "+84901234567", "", "10", "Nhà trai", "Bạn bè", ""],
+    ]),
+  );
+  assert.equal(dupPhone.length, 1);
+  assert.ok(dupPhone[0]?.errors.some((e) => e.includes("Dòng 3") && e.includes("dòng 2")));
+  assert.equal(dupPhone[0]?.expected, null);
+
+  const dupEmail = parseCoupleCsv(
+    coupleCsv([
+      namedHeaders,
+      ["Nguyễn Văn An", "Anh", "", "AN@example.com", "11", "Nhà trai", "Bạn bè", ""],
+      ["Nguyễn Văn An", "Anh", "", "an@example.com", "11", "Nhà trai", "Bạn bè", ""],
+    ]),
+  );
+  assert.ok(dupEmail[0]?.errors.some((e) => e.includes("Dòng 3") && e.includes("dòng 2")));
+});
+
+test("different members sharing a phone or email inside one group are still allowed", () => {
+  const rows = parseCoupleCsv(
+    coupleCsv([
+      namedHeaders,
+      ["Nguyễn Văn An", "Anh", "0901234567", "house@example.com", "12", "Nhà trai", "Bạn bè", ""],
+      ["Trần Thị Mai", "Chị", "0901234567", "house@example.com", "12", "Nhà trai", "Bạn bè", ""],
+    ]),
+  );
+  assert.deepEqual(rows[0]?.errors, []);
 });

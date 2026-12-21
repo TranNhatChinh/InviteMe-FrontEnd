@@ -32,6 +32,15 @@ export type ManualGuestDraft = {
   receptionId?: string;
   invitations?: ManualGuestInvitations;
   companions?: string[];
+  memberDetails?: {
+    fullName: string;
+    side?: string;
+    group?: string;
+    note?: string;
+    phone?: string;
+    email?: string;
+    honorific?: string;
+  }[];
   confirmDuplicate?: boolean;
 };
 
@@ -104,7 +113,18 @@ export function PlanningGuestCreateForm({
     },
   });
 
-  const [companions, setCompanions] = useState<{ id: string; name: string }[]>([]);
+  const [companions, setCompanions] = useState<
+    {
+      id: string;
+      name: string;
+      side?: string;
+      group?: string;
+      note?: string;
+      phone?: string;
+      email?: string;
+      honorific?: string;
+    }[]
+  >([]);
   const [allocations, setAllocations] = useState<Record<string, ReceptionDraft>>(() => {
     const reception = receptions.find((item) => item.id === defaultReceptionId);
     return reception && isOpen(reception)
@@ -231,7 +251,20 @@ export function PlanningGuestCreateForm({
       onSave({
         profile: { ...profile, expectedPeople },
         receptionId,
-        ...(cleanedCompanions.length > 0 ? { companions: cleanedCompanions } : {}),
+        ...(cleanedCompanions.length
+          ? {
+              companions: cleanedCompanions,
+              memberDetails: namedCompanions.map((p) => ({
+                fullName: p.name.trim(),
+                phone: p.phone?.trim(),
+                email: p.email?.trim(),
+                honorific: p.honorific?.trim(),
+                side: p.side ?? "UNSPECIFIED",
+                group: p.group || (!isWeddingWide ? groups[0]?.id : "OTHER"),
+                note: p.note?.trim(),
+              })),
+            }
+          : {}),
         ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
       });
       return;
@@ -260,7 +293,8 @@ export function PlanningGuestCreateForm({
     >
       <section className="space-y-3 px-4 py-4 sm:px-[1.65rem]">
         <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <UserRound size={16} className="text-primary-hover" aria-hidden="true" /> Người đại diện
+          <UserRound size={16} className="text-primary-hover" aria-hidden="true" /> Thông tin khách
+          mời
         </h3>
         <fieldset disabled={busy} className="grid grid-cols-2 gap-3">
           <div className="col-span-2 grid grid-cols-[minmax(5.75rem,1fr)_minmax(0,3fr)] gap-3">
@@ -352,13 +386,32 @@ export function PlanningGuestCreateForm({
             )}
           </FormField>
         </fieldset>
+        <details className="group pt-0.5 text-xs text-muted-foreground">
+          <summary className="flex cursor-pointer list-none items-center gap-1 rounded focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <ChevronRight size={14} aria-hidden="true" className="group-open:rotate-90" /> Ghi chú
+            nội bộ
+          </summary>
+          <div className="mt-2">
+            <FormField control={form.control} name="note" label={t("planning.note")}>
+              {(field) => (
+                <textarea
+                  {...field}
+                  value={String(field.value ?? "")}
+                  maxLength={2000}
+                  rows={2}
+                  placeholder="Ví dụ cần chỗ ngồi gần lối đi"
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                />
+              )}
+            </FormField>
+          </div>
+        </details>
       </section>
       {(allowMultiple || Boolean(Object.keys(allocations)[0])) && (
         <fieldset disabled={busy} className="space-y-3 border-t px-4 py-4 sm:px-[1.65rem]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold">
-              <UsersRound size={16} className="text-primary-hover" aria-hidden="true" /> Người đi
-              cùng có tên
+              <UsersRound size={16} className="text-primary-hover" /> Nhận chung thiệp
             </h3>
             <Button
               type="button"
@@ -375,7 +428,7 @@ export function PlanningGuestCreateForm({
           </div>
           {companions.map((person, index) => (
             <div key={person.id} className="space-y-1">
-              <p className="text-xs font-medium">Họ và tên người đi cùng</p>
+              <p className="text-xs font-medium">Thành viên {index + 2}</p>
               <div className="flex items-center gap-2">
                 <Input
                   aria-label={`Họ và tên người đi cùng ${index + 1}`}
@@ -416,6 +469,78 @@ export function PlanningGuestCreateForm({
                   Xóa
                 </Button>
               </div>
+              {singleScopedMode && (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {(["honorific", "phone", "email"] as const).map((key, i) => (
+                    <Input
+                      key={key}
+                      className="h-9"
+                      type={key === "email" ? "email" : key === "phone" ? "tel" : "text"}
+                      placeholder={["Danh xưng", "Số điện thoại", "Email"][i]}
+                      aria-label={
+                        ["Danh xưng", "Số điện thoại", "Email"][i] + " thành viên " + (index + 2)
+                      }
+                      value={person[key] ?? ""}
+                      maxLength={[50, 30, 254][i]}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setCompanions((old) =>
+                          old.map((item) =>
+                            item.id === person.id ? { ...item, [key]: value } : item,
+                          ),
+                        );
+                      }}
+                    />
+                  ))}
+                  {(["side", "group"] as const).map((k) => (
+                    <select
+                      key={k}
+                      aria-label={
+                        (k === "side" ? "Phía khách mời" : "Mối quan hệ") +
+                        " thành viên " +
+                        (index + 2)
+                      }
+                      className="h-9 rounded-lg border border-input bg-background px-2 text-sm"
+                      value={
+                        person[k] ??
+                        (k === "side" ? "UNSPECIFIED" : isWeddingWide ? "OTHER" : groups[0]?.id)
+                      }
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setCompanions((old) =>
+                          old.map((item) =>
+                            item.id === person.id ? { ...item, [k]: value } : item,
+                          ),
+                        );
+                      }}
+                    >
+                      {k === "side"
+                        ? (["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"] as const).map((v) => (
+                            <option key={v} value={v}>
+                              {t(`planning.sideValues.${v}`)}
+                            </option>
+                          ))
+                        : groups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.name}
+                            </option>
+                          ))}
+                    </select>
+                  ))}
+                  <Input
+                    aria-label={"Ghi chú thành viên " + (index + 2)}
+                    placeholder="Ghi chú nội bộ"
+                    maxLength={2000}
+                    value={person.note ?? ""}
+                    onChange={(e) => {
+                      const note = e.target.value;
+                      setCompanions((old) =>
+                        old.map((item) => (item.id === person.id ? { ...item, note } : item)),
+                      );
+                    }}
+                  />
+                </div>
+              )}
             </div>
           ))}
         </fieldset>
@@ -432,7 +557,7 @@ export function PlanningGuestCreateForm({
         </div>
         <p className="text-xs text-muted-foreground">
           {lockedReception
-            ? "Tổng suất gồm người đại diện, người đi cùng có tên và suất trống khách tự điền khi RSVP."
+            ? "Tổng số người gồm khách có tên và chỗ đi cùng."
             : "Chọn buổi tiệc và số suất mời cho nhóm khách này."}
         </p>
         {capacityError ? (
@@ -551,9 +676,7 @@ export function PlanningGuestCreateForm({
               {allocation && (
                 <div className="mt-2.5 space-y-1.5 border-t pt-2.5 text-[0.8125rem]">
                   <label className="flex min-h-6 items-center gap-2">
-                    <input type="checkbox" checked disabled />{" "}
-                    {recipientName.trim() || "Người đại diện"}
-                    <span className="ml-auto text-xs text-muted-foreground">Đại diện</span>
+                    <input type="checkbox" checked disabled /> {recipientName.trim() || "Khách mời"}
                   </label>
                   {namedCompanions.map((person) => {
                     const checked = singleScopedMode || allocation.companionIds.includes(person.id);
@@ -652,26 +775,6 @@ export function PlanningGuestCreateForm({
             Đặt lại
           </Button>
         </div>
-        <details className="group pt-0.5 text-xs text-muted-foreground">
-          <summary className="flex cursor-pointer list-none items-center gap-1 rounded focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-            <ChevronRight size={14} aria-hidden="true" className="group-open:rotate-90" /> Thêm ghi
-            chú
-          </summary>
-          <div className="mt-2">
-            <FormField control={form.control} name="note" label={t("planning.note")}>
-              {(field) => (
-                <textarea
-                  {...field}
-                  value={String(field.value ?? "")}
-                  maxLength={2000}
-                  rows={2}
-                  placeholder="Ví dụ cần chỗ ngồi gần lối đi"
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-                />
-              )}
-            </FormField>
-          </div>
-        </details>
       </fieldset>
       {duplicateConflict && (
         <section

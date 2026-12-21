@@ -240,7 +240,6 @@ test("getWeddingOperationalOverview validates unit-accurate per-reception metric
         totalUnrespondedParties: 40,
         totalUnrespondedPlaces: 400,
         totalCheckedInRegistrations: 0,
-        legacyUnscoped: null,
       });
     },
   } as unknown as ApiClient;

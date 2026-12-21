@@ -44,7 +44,7 @@ export function CopyGuestsModal({
 }) {
   const [sourceReceptionId, setSourceReceptionId] = useState<string>(sourceReceptions[0]?.id ?? "");
   const [copyContacts, setCopyContacts] = useState(true);
-  const [copyMembers, setCopyMembers] = useState(false);
+  const copyMembers = true;
   const [keepExpectedPeople, setKeepExpectedPeople] = useState(false);
   const [targetGroupOverride, setTargetGroupOverride] = useState<GuestGroupKind | "">(
     !isTargetWeddingWide && allowedTargetGroups.length === 1 ? (allowedTargetGroups[0] ?? "") : "",
@@ -270,15 +270,7 @@ export function CopyGuestsModal({
               />
               <span>Sao chép liên hệ (SĐT, Email)</span>
             </label>
-            <label className="flex cursor-pointer items-start gap-2">
-              <input
-                type="checkbox"
-                checked={copyMembers}
-                onChange={(e) => setCopyMembers(e.target.checked)}
-                className="mt-0.5 size-4 rounded border-stone-300 accent-[#a62b4c]"
-              />
-              <span>Sao chép thành viên có tên</span>
-            </label>
+            <span>Sao chép tất cả thành viên được mời.</span>
             <label className="flex cursor-pointer items-start gap-2">
               <input
                 type="checkbox"

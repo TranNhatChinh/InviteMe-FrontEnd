@@ -1,14 +1,7 @@
 "use client";
+import { GuestMemberButton, ReceptionGuestList } from "./reception-guest-list";
 import { useContext, useState, Fragment } from "react";
-import {
-  Archive,
-  Armchair,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  MoreHorizontal,
-  User,
-} from "lucide-react";
+import { Armchair, ChevronDown, ChevronRight, Copy, MoreHorizontal, User } from "lucide-react";
 import { I18nContext, useTranslation } from "react-i18next";
 import { createI18nInstance } from "@/i18n/client";
 import type { Reception } from "@/shared/api/receptions";
@@ -101,13 +94,28 @@ export function GuestDeliveryCell({
   );
 }
 
+// The API pages whole invitations. Only project matching guests for display so
+// opening an editor always receives the complete party.
+export function rsvpGuestsOnPage(items: WeddingGuestRow[], status: string, receptionId?: string) {
+  if (!["ATTENDING", "PENDING", "MAYBE", "DECLINED"].includes(status)) return null;
+  return items.flatMap((party) =>
+    party.members.flatMap((member) =>
+      Object.entries(member.statusByReception)
+        .filter(([id, value]) => (!receptionId || id === receptionId) && value === status)
+        .map(([id]) => ({ party, member, receptionId: id })),
+    ),
+  );
+}
+
 export function WeddingGuestTable({
+  scopedReceptionId,
+  savePlaces,
+  refreshPlaces,
   items,
   receptions,
   selectedReceptionId,
   onCopyLink,
   onManage,
-  onSelectInvitation,
   onReceptionSelect,
   search = "",
   statusFilter = "",
@@ -115,12 +123,14 @@ export function WeddingGuestTable({
   onToggleHandDelivery,
   pendingHandDeliveryId = null,
 }: {
+  scopedReceptionId?: string;
+  savePlaces?: (party: WeddingGuestRow, total: number) => Promise<unknown>;
+  refreshPlaces?: () => Promise<void>;
   items: WeddingGuestRow[];
   receptions: Reception[];
   selectedReceptionId?: string;
   onCopyLink: (path: string) => void;
-  onManage: (guest: WeddingGuestRow, receptionId?: string) => void;
-  onSelectInvitation?: (invitationId: string, receptionId: string) => void;
+  onManage: (guest: WeddingGuestRow, receptionId?: string, memberId?: string) => void;
   onReceptionSelect?: (id: string) => void;
   search?: string;
   statusFilter?: string;
@@ -137,6 +147,52 @@ export function WeddingGuestTable({
     i18n: i18nCtx?.i18n ?? fallbackGuestPlanningI18n,
   });
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const scope = scopedReceptionId || selectedReceptionId;
+  const matches = rsvpGuestsOnPage(items, statusFilter, scope);
+  if (matches) {
+    if (!matches.length) return <p>{t("noMatches")}</p>;
+    return (
+      <div
+        className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card"
+        role="list"
+        aria-label="Khách theo trạng thái RSVP"
+      >
+        {matches.map(({ party, member, receptionId }) => (
+          <div role="listitem" key={party.id + ":" + receptionId + ":" + member.key}>
+            <GuestMemberButton
+              member={member}
+              party={party}
+              receptionId={receptionId}
+              receptionName={scope ? undefined : receptions.find((r) => r.id === receptionId)?.name}
+              onManage={onManage}
+            />
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (scopedReceptionId && refreshPlaces)
+    return (
+      <ReceptionGuestList
+        key={scopedReceptionId + ":" + items.map((p) => p.id).join(",")}
+        items={items}
+        receptionId={scopedReceptionId}
+        onManage={onManage}
+        onCopyLink={onCopyLink}
+        onSave={savePlaces}
+        refresh={refreshPlaces}
+        delivery={(party) => (
+          <GuestDeliveryCell
+            party={party}
+            receptions={receptions}
+            t={t}
+            canToggleHandDelivery={canToggleHandDelivery}
+            onToggleHandDelivery={onToggleHandDelivery}
+            pendingHandDeliveryId={pendingHandDeliveryId}
+          />
+        )}
+      />
+    );
 
   return (
     <>
@@ -284,7 +340,6 @@ export function WeddingGuestTable({
                             : undefined;
                         const effectiveInvitationPath =
                           targetReceptionInfo?.invitationPath ?? party.invitationPath ?? null;
-                        const invitationId = targetReceptionInfo?.receptionInvitationId;
                         const targetRecId = targetReceptionInfo?.receptionId;
                         return (
                           <div className="flex gap-1">
@@ -297,17 +352,6 @@ export function WeddingGuestTable({
                             >
                               <MoreHorizontal className="size-4" />
                             </button>
-                            {onSelectInvitation && invitationId && targetRecId && (
-                              <button
-                                type="button"
-                                aria-label={`Chi tiết và lưu trữ ${party.recipientName}`}
-                                title="Chi tiết / Lưu trữ"
-                                onClick={() => onSelectInvitation(invitationId, targetRecId)}
-                                className="rounded-lg p-2 hover:bg-muted"
-                              >
-                                <Archive className="size-4" />
-                              </button>
-                            )}
                             {effectiveInvitationPath && (
                               <button
                                 type="button"
@@ -327,13 +371,14 @@ export function WeddingGuestTable({
                     members.map((member) => (
                       <tr key={member.key} className="border-t border-border/60">
                         <td className="py-3 pl-10 pr-4">
-                          <span className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            className="flex items-center gap-2 hover:underline"
+                            onClick={() => onManage(party, selectedReceptionId, member.key)}
+                          >
                             <User className="size-3.5 text-muted-foreground" />
                             {member.fullName}
-                          </span>
-                          {member.role === "PRIMARY" && (
-                            <p className="mt-1 pl-5 text-xs text-muted-foreground">Đại diện</p>
-                          )}
+                          </button>
                         </td>
                         {receptions.map((rec) => {
                           const invited = party.receptions.some(

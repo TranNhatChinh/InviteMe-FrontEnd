@@ -153,10 +153,10 @@ test("BR06 unknown group stays visible and is never silently changed to OTHER", 
   assert.equal(rows[0]?.values[4], "Họ ngoại");
   assert.ok(rows[0]?.errors.length);
 });
-test("BR05 defaults are visible and side errors survive a second validation", () => {
+test("BR05 optional defaults do not warn and side errors survive a second validation", () => {
   const values = ["An", "", "", "", "", "", "", ""];
   const rows = validateCoupleRows([{ line: 17, values }]);
-  assert.ok(rows[0]!.warnings.length >= 3);
+  assert.deepEqual(rows[0]!.warnings, []);
   assert.equal(importBody(rows).rows[0]?.group, null);
   const invalid = row();
   invalid.values[3] = "Sai phía";

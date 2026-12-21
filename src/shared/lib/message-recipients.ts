@@ -1,6 +1,7 @@
 export const MAX_MESSAGE_RECIPIENTS = 5000;
 
 export type MessageRecipient = {
+  partyId?: string | null;
   id: string;
   recipientName: string;
   groupId?: string | null;

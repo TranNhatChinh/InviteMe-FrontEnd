@@ -79,6 +79,8 @@ export function ReceptionRsvpControl({
       await cache.invalidateQueries({ queryKey: ["guest-planning"] });
       await cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
       await cache.invalidateQueries({ queryKey: ["host-rsvp", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["invitation-design", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["reception-resolved-preview", weddingId] });
       onChanged?.();
       setSaved(
         `Đã cập nhật ${receptionDisplayName(row)}.${result.rsvpLocked ? " RSVP vẫn đang khóa." : ""}`,
@@ -183,6 +185,7 @@ export function RsvpWindowDialog({
     Boolean(row.rsvpOpensAt && new Date(row.rsvpOpensAt).getTime() <= Date.now()),
   );
   const [isOpen, setIsOpen] = useState(() => started && !row.rsvpLocked);
+  const [allowExtra, setAllowExtra] = useState(row.allowExtraSlotRequests ?? true);
   const [deadline, setDeadline] = useState(isoToLocalDateTime(row.rsvpDeadline, row.timezone));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -202,6 +205,7 @@ export function RsvpWindowDialog({
   })();
   const countdown = countdownParts(deadlineIso, nowMs);
   const dirty =
+    allowExtra !== (row.allowExtraSlotRequests ?? true) ||
     isOpen !== (started && !row.rsvpLocked) ||
     deadline !== isoToLocalDateTime(row.rsvpDeadline, row.timezone);
   const closed = row.rsvpPhase === "CLOSED";
@@ -231,25 +235,23 @@ export function RsvpWindowDialog({
     setError("");
     setBusy(true);
     try {
-      const opensAt = started
-        ? (row.rsvpOpensAt ?? null)
-        : isOpen
-          ? new Date().toISOString()
-          : null;
+      const opensAt = !started && isOpen ? new Date().toISOString() : (row.rsvpOpensAt ?? null);
       const unchanged = deadline === isoToLocalDateTime(row.rsvpDeadline, row.timezone);
       const due = unchanged
-        ? (row.rsvpDeadlineOverride ?? null)
+        ? row.rsvpDeadline
         : deadline
           ? localDateTimeToIso(deadline, row.timezone)
           : null;
-      const effectiveDue = unchanged ? row.rsvpDeadline : (due ?? row.weddingRsvpDeadline);
-      if (opensAt && effectiveDue && new Date(opensAt) >= new Date(effectiveDue))
+      if (due && row.startsAt && Date.parse(due) > Date.parse(row.startsAt))
+        throw new Error("Hạn phản hồi phải trước hoặc đúng giờ khai tiệc.");
+      if (opensAt && due && Date.parse(opensAt) >= Date.parse(due))
         throw new Error("Hạn phản hồi phải sau thời điểm mở.");
       await onSave({
         expectedVersion: row.version,
         opensAt,
         deadline: due,
-        locked: started ? !isOpen : false,
+        locked: started ? !isOpen : Boolean(row.rsvpLocked && !isOpen),
+        allowExtraSlotRequests: allowExtra,
       });
       onClose();
     } catch (cause) {
@@ -335,18 +337,11 @@ export function RsvpWindowDialog({
               <span>
                 <span className="font-medium">Khóa — chỉ nhận yêu cầu chờ duyệt</span>
                 <small className="mt-1 block text-muted-foreground">
-                  Khách vẫn gửi được yêu cầu; RSVP và số người đi chỉ đổi sau khi Couple duyệt.
+                  Thay đổi chỉ có hiệu lực khi bạn duyệt.
                 </small>
               </span>
             </label>
           </fieldset>
-          {isOpen && (
-            <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
-              Lưu ý: Khi đang mở RSVP, chúng tôi khuyên bạn không nên chỉnh sửa thông tin khách mời
-              hoặc phân bổ suất để tránh xung đột dữ liệu. Hãy chuyển sang <strong>Khóa</strong>{" "}
-              trước khi điều chỉnh.
-            </p>
-          )}
           {started && (
             <p className="text-xs text-muted-foreground">
               RSVP đã mở từ {dateLabel(row.rsvpOpensAt, row.timezone)}. Dùng khóa toàn tiệc để tạm
@@ -357,7 +352,9 @@ export function RsvpWindowDialog({
             disabled={!editable || closed || busy}
             className="space-y-3 rounded-2xl border border-rose-100 bg-white p-4"
           >
-            <span className="block text-sm font-semibold text-stone-900">Hạn phản hồi</span>
+            <span className="block text-sm font-semibold text-stone-900">
+              Hạn phản hồi (tùy chọn)
+            </span>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <input
                 type="datetime-local"
@@ -424,10 +421,16 @@ export function RsvpWindowDialog({
               </span>
             </div>
           </fieldset>
-          <p className="text-xs text-muted-foreground">
-            Múi giờ: {row.timezone}. Sau hạn, thay đổi của khách được gửi thành yêu cầu để Couple xử
-            lý.
-          </p>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={allowExtra}
+              disabled={!editable || closed || busy}
+              onChange={(event) => setAllowExtra(event.target.checked)}
+            />
+            Cho phép khách xin thêm người đi cùng, chờ bạn duyệt
+          </label>
+
           {started && !isOpen && (
             <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
               Gia hạn không tự gỡ khóa. Nếu muốn nhận RSVP trở lại, chọn Mở nhận phản hồi và lưu.

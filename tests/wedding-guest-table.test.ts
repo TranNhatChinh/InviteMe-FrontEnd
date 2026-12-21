@@ -85,7 +85,68 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
   assert.doesNotMatch(html, /<select/);
 });
 
-test("summary cards render slot stats, progress bar, distinct incomplete RSVP and active filter state", () => {
+test("RSVP filter shows just matching guests, preserves the unfiltered party and respects reception scope", () => {
+  const statuses = ["ATTENDING", "DECLINED", "PENDING", "MAYBE"];
+  const names = ["GuestAlpha", "GuestBeta", "GuestGamma", "GuestDelta"];
+  const party = weddingGuestRowSchema.parse({
+    id: "mixed",
+    version: 1,
+    recipientName: "SharedInvitation",
+    side: "GROOM",
+    group: "FRIENDS",
+    honorific: null,
+    phone: null,
+    email: null,
+    note: null,
+    published: true,
+    totalSlots: 5,
+    totalConfirmed: 1,
+    receptions: [],
+    members: [
+      ...statuses.map((status, i) => ({
+        key: String(i),
+        fullName: names[i],
+        role: "MEMBER",
+        statusByReception: { a: status },
+      })),
+      {
+        key: "other",
+        fullName: "OtherReception",
+        role: "MEMBER",
+        statusByReception: { b: "ATTENDING" },
+      },
+      { key: "none", fullName: "Uninvited", role: "MEMBER", statusByReception: {} },
+    ],
+  });
+  function render(statusFilter: string, scopedReceptionId?: string, selectedReceptionId?: string) {
+    return renderToStaticMarkup(
+      createElement(WeddingGuestTable, {
+        items: [party],
+        receptions: [],
+        statusFilter,
+        scopedReceptionId,
+        selectedReceptionId,
+        onManage() {},
+        onCopyLink() {},
+        async refreshPlaces() {},
+      }),
+    );
+  }
+  statuses.forEach((status, i) => {
+    const html = render(status, "a");
+    names.forEach((name, j) => assert.equal(html.includes(name), i === j));
+    assert.doesNotMatch(html, /OtherReception|Uninvited|SharedInvitation|Chỗ đi cùng/);
+    assert.equal((html.match(/role="listitem"/g) ?? []).length, 1);
+  });
+  assert.doesNotMatch(render("ATTENDING", undefined, "a"), /OtherReception/);
+  assert.match(render("ATTENDING"), /OtherReception/);
+  assert.doesNotMatch(render("ATTENDING", "c"), /GuestAlpha|GuestBeta|OtherReception/);
+  const full = render("", "a");
+  for (const name of names) assert.ok(full.includes(name));
+  assert.match(full, /Quản lý nhóm/);
+});
+
+test("summary shows guest responses separately from reserved places and preserves status selection", () => {
   const summary = weddingGuestListSummarySchema.parse({
     namedGuests: 12,
     totalGuests: 6,
@@ -114,19 +175,34 @@ test("summary cards render slot stats, progress bar, distinct incomplete RSVP an
       }),
     ),
   );
-  assert.match(html, /6 nhóm khách · 12 khách có tên · 16 suất đã cấp/);
-  assert.match(html, /7 lượt xác nhận tham dự/);
-  assert.doesNotMatch(html, /cá nhân duy nhất/);
-  assert.match(html, /7 \/ 16/);
-  assert.match(html, /44% suất đã xác nhận đi/);
-  assert.match(html, /2 nhóm/);
-  assert.match(html, /8 suất thuộc các tiệc chưa phản hồi/);
-  assert.match(html, /1 người/);
-  assert.match(html, /2 người/);
+  assert.match(html, /12 khách mời/);
+  assert.match(html, /6 nhóm/);
+  assert.match(html, /Chưa phản hồi/);
   assert.match(html, /aria-pressed="true"/);
-  assert.match(html, /Suất mời/);
-  assert.match(html, /17 \/ 20/);
+  assert.match(html, /Hạn mức gói/);
+  assert.match(html, /17 \/ 20 chỗ/);
   assert.match(html, /width:85%/);
+  assert.doesNotMatch(html, /suất đã|chỗ đi cùng chưa có tên/);
+  const scoped = renderToStaticMarkup(
+    createElement(
+      I18nextProvider,
+      { i18n: createI18nInstance("vi") },
+      createElement(GuestSummaryCards, {
+        summary: { ...summary, totalConfirmed: 8, incompleteRsvpParties: 1 },
+        receptionFilter: "rec",
+        statusFilter: "PENDING",
+        quotaUsed: 16,
+        quotaLimit: 20,
+        onToggleStatus() {},
+      }),
+    ),
+  );
+  const plain = scoped.replace(/<[^>]*>/g, "");
+  assert.match(plain, /4 chỗ đi cùng chưa có tên/);
+  assert.match(plain, /Sẽ tham dự7 người/);
+  assert.match(plain, /Chưa phản hồi2 người/);
+  assert.match(plain, /16 \/ 20 chỗ/);
+  assert.match(plain, /Còn 4 chỗ/);
 });
 
 type ButtonElementProps = {

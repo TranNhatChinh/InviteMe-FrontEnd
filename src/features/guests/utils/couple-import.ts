@@ -14,17 +14,32 @@ export const coupleHeaders = [
 export const guestImportHeaders = [
   "Họ và tên",
   "Danh xưng",
-  "Số suất mời",
+  "SĐT",
+  "Email",
+  "Mã nhóm nhận chung thiệp",
   "Phía khách mời",
-  "Nhóm khách",
+  "Mối quan hệ",
+  "Ghi chú",
+] as const;
+
+export const previousGuestHeaders = [
+  "Họ và tên",
+  "Danh xưng",
+  "Tổng số người được mời",
+  "Phía khách mời",
+  "Mối quan hệ",
   "SĐT",
   "Email",
   "Ghi chú",
-  "Mã nhóm",
-  "Người đại diện",
+  "Mã nhóm nhận chung thiệp",
+  "Người nhận thiệp",
 ] as const;
 
-export type ImportPerson = { line: number; values: string[]; representative: boolean };
+export type ImportPerson = {
+  line: number;
+  values: string[];
+  namedOnly?: boolean;
+};
 
 export const coupleExamples = [
   ["Nguyễn Văn An", "Bác", "4", "Nhà gái", "Họ hàng", "", "Gia đình có hai trẻ nhỏ cần ghế"],
@@ -48,6 +63,7 @@ export type CoupleRow = {
   people?: ImportPerson[];
   sourceErrors?: string[];
   sourcePerson?: ImportPerson;
+  namedOnly?: boolean;
 };
 
 const optionalReceptionHeaders: Record<string, ReceptionAllocationType> = {
@@ -153,41 +169,50 @@ function parseCoupleRecords(
   }
   if (options?.singleReceptionOnly && receptionCols.length > 0) {
     throw new Error(
-      `File đang dùng cột phân bổ nhiều tiệc cũ (${receptionCols.map((c) => c.label).join(", ")}). Mỗi lần nhập Excel chỉ áp dụng cho một buổi tiệc đang chọn — vui lòng tải file mẫu mới (dùng một cột Số suất mời) để không bị sai lệch số người.`,
+      `File đang dùng cột phân bổ nhiều tiệc cũ (${receptionCols.map((c) => c.label).join(", ")}). Mỗi lần nhập Excel chỉ áp dụng cho một buổi tiệc đang chọn — vui lòng tải file mẫu mới để không bị sai lệch số người.`,
     );
   }
   const baseHeader = header?.slice(0, baseHeaderLength);
-  if (
+  const namedOnly =
     baseHeader?.length === guestImportHeaders.length &&
-    guestImportHeaders.every((name, index) => name === baseHeader[index])
+    guestImportHeaders.every((name, i) => name === baseHeader[i]);
+  if (
+    namedOnly ||
+    (baseHeader?.length === previousGuestHeaders.length &&
+      previousGuestHeaders.every((name, i) => name === baseHeader[i]))
   ) {
-    if (header?.length !== guestImportHeaders.length)
-      throw new Error("Mẫu mới chỉ có 10 cột. Chọn tiệc và số suất trong màn xem trước.");
+    const width = namedOnly ? guestImportHeaders.length : previousGuestHeaders.length;
+    if (header?.length !== width) throw new Error("Hãy dùng đúng các cột trong mẫu Excel.");
     if (!records.length || records.length > 500)
       throw new Error("File cần từ 1 đến 500 dòng khách.");
     const groups = new Map<number | string, ImportPerson[]>();
     const invalid = new Map<number, string[]>();
     for (const { line, cells } of records) {
-      const values = Array.from({ length: 10 }, (_, index) => (cells[index] ?? "").trim());
+      const raw = Array.from({ length: width }, (_, i) => (cells[i] ?? "").trim());
+      // Adapt the sheet to the existing planning API, without taking a headcount from Excel.
+      const values = namedOnly
+        ? [raw[0], raw[1], "", raw[5], raw[6], raw[2], raw[3], raw[7], raw[4], ""].map(
+            (v) => v ?? "",
+          )
+        : raw;
       const code = values[8] ?? "";
-      const leader = (values[9] ?? "").toLocaleLowerCase("vi");
       const group =
         /^\d+$/.test(code) && Number.isSafeInteger(Number(code)) && Number(code) > 0
           ? Number(code)
           : null;
       const errors = [];
       if (code && group === null)
-        errors.push(`Dòng ${line}: Mã nhóm phải là số nguyên dương hoặc để trống.`);
-      if (!["", "có", "không", "true", "false"].includes(leader))
-        errors.push(`Dòng ${line}: Người đại diện phải là Có, Không hoặc để trống.`);
-      if (cells.slice(10).some((value) => value.trim()))
-        errors.push(`Dòng ${line}: File mẫu có 10 cột.`);
+        errors.push(
+          `Dòng ${line}: Mã nhóm nhận chung thiệp phải là số nguyên dương hoặc để trống.`,
+        );
+      if (cells.slice(width).some((value) => value.trim()))
+        errors.push(`Dòng ${line}: File mẫu có ${width} cột.`);
       if (errors.length) invalid.set(line, errors);
       const key = group ?? `row-${line}`;
       const person = {
         line,
         values: [...values.slice(0, 6), values[7] ?? "", values[6] ?? ""],
-        representative: leader === "có" || leader === "true",
+        namedOnly,
       };
       groups.set(key, [...(groups.get(key) ?? []), person]);
     }
@@ -218,7 +243,7 @@ function parseCoupleRecords(
         baseHeader?.length === names.length && names.every((name, i) => name === baseHeader[i]),
     );
   if (!columns) throw new Error("File cần đúng tiêu đề và thứ tự cột theo mẫu Khách mời.");
-  if (!records.length) throw new Error("File chưa có khách. Thêm ít nhất một người nhận thiệp.");
+  if (!records.length) throw new Error("File chưa có khách. Thêm ít nhất một khách.");
   if (records.length > 500)
     throw new Error("Mỗi file tối đa 500 dòng khách. Hãy chia thành nhiều file.");
   return validateCoupleRows(
@@ -238,13 +263,11 @@ function parseCoupleRecords(
   );
 }
 
-const companionIgnoredFields: readonly [number, string][] = [
-  [1, "Danh xưng"],
-  [2, "Số suất mời"],
-  [3, "Phía khách mời"],
-  [4, "Nhóm khách"],
-  [6, "Ghi chú"],
-];
+export function importPeopleCount(row: CoupleRow, defaultSlots = 1) {
+  return row.defaulted
+    ? Math.max(defaultSlots, row.people?.length ?? 1)
+    : Number(row.values[2]) || 1;
+}
 
 export function groupImportRow(
   line: number,
@@ -253,61 +276,73 @@ export function groupImportRow(
   sourceErrors: string[] = [],
 ): CoupleRow {
   const firstPerson = people[0];
-  const normalizedPeople =
-    groupCode !== undefined && people.length === 1 && firstPerson && !firstPerson.representative
-      ? [{ ...firstPerson, representative: true }]
-      : people;
-  const leaders = normalizedPeople.filter((person) => person.representative);
-  const representative = leaders[0] ?? normalizedPeople[0];
-  if (!representative) throw new Error("Nhóm chưa có khách.");
-  const [row] = validateCoupleRows([{ line, values: representative.values }]);
-  if (!row) throw new Error("Nhóm chưa có khách.");
-  const errors = [...row.errors, ...sourceErrors];
-  const warnings = [...row.warnings];
-  if (groupCode !== undefined && normalizedPeople.length > 1) {
-    if (leaders.length === 0) {
-      errors.push("Chọn đúng một người đại diện cho nhóm.");
-    } else if (leaders.length > 1) {
-      errors.push(
-        `Có nhiều người được đánh dấu đại diện (${leaders.map((l) => `dòng ${l.line}`).join(", ")}). Chỉ giữ một người đại diện và để trống ở các thành viên còn lại.`,
-      );
+  if (firstPerson) {
+    // The first line only supplies the flat transport fields. It grants no delivery or RSVP rights.
+    const anchor = firstPerson;
+    const common = [...anchor.values];
+    const counts = firstPerson.namedOnly
+      ? []
+      : [...new Set(people.map((p) => p.values[2]?.trim()).filter(Boolean))];
+    common[2] = firstPerson.namedOnly ? String(people.length) : (counts[0] ?? "");
+    const errors = [...sourceErrors];
+    if (counts.length > 1) errors.push("Tổng số người được mời của nhóm khác nhau giữa các dòng.");
+    if (counts.length && Number(common[2]) < people.length)
+      errors.push("Tổng số người được mời ít hơn số thành viên.");
+    const checked = validateCoupleRows([{ line, values: common }])[0];
+    if (!checked) throw new Error("Nhóm chưa có khách.");
+    errors.push(...checked.errors);
+    const roster = people.map((p) => {
+      const values = p === anchor ? [...checked.values] : [...p.values];
+      if (p !== anchor) {
+        const member = validateCoupleRows([{ line: p.line, values }])[0];
+        if (!member) throw new Error("Dòng chưa có khách.");
+        errors.push(...member.errors.map((message) => "Dòng " + p.line + ": " + message));
+        values.splice(0, values.length, ...member.values);
+      }
+      if (firstPerson.namedOnly) values[2] = "";
+      return { ...p, values };
+    });
+    if (groupCode !== undefined && roster.length > 1) {
+      const seenMembers: { line: number; nameKey: string; phoneKey: string; emailKey: string }[] = [];
+      for (const member of roster) {
+        const nameKey = (member.values[0] ?? "")
+          .normalize("NFC")
+          .toLocaleLowerCase("vi")
+          .replace(/\s+/g, " ")
+          .trim();
+        const phoneKey = (member.values[5] ?? "")
+          .replace(/[\s().-]/g, "")
+          .replace(/^\+84/, "0")
+          .replace(/^84(?=[35789]\d{8}$)/, "0");
+        const emailKey = (member.values[7] ?? "").normalize("NFC").trim().toLowerCase();
+        if (nameKey && (phoneKey || emailKey)) {
+          const dup = seenMembers.find(
+            (prev) =>
+              prev.nameKey === nameKey &&
+              ((phoneKey && prev.phoneKey === phoneKey) ||
+                (emailKey && prev.emailKey === emailKey)),
+          );
+          if (dup) {
+            errors.push(
+              `Dòng ${member.line}: Trùng thành viên với dòng ${dup.line} trong cùng nhóm (cùng tên và thông tin liên hệ). Hãy xóa hoặc sửa dòng trùng.`,
+            );
+          }
+        }
+        seenMembers.push({ line: member.line, nameKey, phoneKey, emailKey });
+      }
     }
+    return {
+      ...checked,
+      namedOnly: true,
+      errors,
+      expected: errors.length ? null : checked.expected,
+      groupCode,
+      people: groupCode === undefined ? undefined : roster,
+      sourceErrors,
+      sourcePerson: groupCode === undefined ? roster[0] : undefined,
+    };
   }
-  for (const member of normalizedPeople.filter((person) => person !== representative)) {
-    const [checked] = validateCoupleRows([
-      {
-        line: member.line,
-        values: [
-          member.values[0] ?? "",
-          "",
-          "",
-          "",
-          "",
-          member.values[5] ?? "",
-          "",
-          member.values[7] ?? "",
-        ],
-      },
-    ]);
-    errors.push(...(checked?.errors.map((error) => `Dòng ${member.line}: ${error}`) ?? []));
-    const ignored = companionIgnoredFields
-      .filter(([index]) => Boolean(member.values[index]?.trim()))
-      .map(([, label]) => label);
-    if (ignored.length > 0) {
-      warnings.push(
-        `Dòng ${member.line}: bỏ qua ${ignored.join(", ")} (chỉ áp dụng cho người đại diện).`,
-      );
-    }
-  }
-  return {
-    ...row,
-    errors,
-    warnings,
-    groupCode,
-    people: groupCode !== undefined ? normalizedPeople : undefined,
-    sourceErrors,
-    sourcePerson: groupCode === undefined ? representative : undefined,
-  };
+  throw new Error("Nhóm chưa có khách.");
 }
 
 export function validateCoupleRows(
@@ -364,7 +399,7 @@ export function validateCoupleRows(
     if (expected === null || !Number.isSafeInteger(expected) || expected < 1 || expected > 12)
       errors.push(
         rawCount
-          ? `Số suất phải từ 1 đến 12 (đang là ${rawCount})`
+          ? `Tổng số người được mời phải từ 1 đến 12 (đang là ${rawCount})`
           : "Tổng người dự kiến phải là số nguyên từ 1 đến 12.",
       );
     const rawGroup = values[4] ?? "";
@@ -372,13 +407,10 @@ export function validateCoupleRows(
     if (rawGroup && !group)
       errors.push(`Nhóm "${rawGroup}" chưa có trong danh sách nhóm của đám cưới`);
     values[4] = group ?? rawGroup;
-    if (!rawGroup) warnings.push("Chưa chọn nhóm: đang dùng Khác.");
-    if (!rawCount) warnings.push("Chưa nhập số suất: đang dùng 1 suất.");
     const side = ["Nhà gái", "Nhà trai", "Chung"].find(
       (label) => label.toLocaleLowerCase("vi") === rawSide.toLocaleLowerCase("vi"),
     );
     if (rawSide && !side) errors.push("Phía khách mời chọn Nhà gái, Nhà trai hoặc Chung.");
-    if (!rawSide) warnings.push("Chưa xác định phía khách mời; không mặc định là Chung.");
     values[3] = side ?? rawSide;
     if (values.some((value, index) => /^[=+@-]/.test(value) && index !== 5))
       errors.push("Dùng văn bản hoặc số, không dùng công thức trong các ô.");
