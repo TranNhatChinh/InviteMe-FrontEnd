@@ -26,7 +26,6 @@ export function GuestSummaryCards({
   const { t, i18n } = useTranslation("guestPlanning");
   const language = isLanguage(i18n.resolvedLanguage) ? i18n.resolvedLanguage : defaultLanguage;
   const fmt = (count: number) => formatNumber(count, language);
-  const extra = Math.max(0, summary.totalSlots - summary.namedGuests);
   const cards = [
     {
       key: "ATTENDING",
@@ -71,11 +70,6 @@ export function GuestSummaryCards({
             · {t("guestStats.groups", { count: summary.totalGuests })}
           </span>
         </h2>
-        {receptionFilter && extra > 0 && (
-          <span className="text-xs text-muted-foreground">
-            {t("guestStats.extra", { count: extra })}
-          </span>
-        )}
       </div>
       <div className="my-2 grid grid-cols-2 gap-1 lg:grid-cols-4">
         {cards.map(({ key, count, label, icon: Icon, tone }) => {

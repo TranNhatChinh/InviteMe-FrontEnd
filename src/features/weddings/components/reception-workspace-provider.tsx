@@ -77,7 +77,7 @@ export function ReceptionWorkspaceProvider({
   if (!env.multiReception) return <p>{t("workspace.multiReceptionUnavailable")}</p>;
   if (reception.isPending) return <p role="status">{t("workspace.loadingReception")}</p>;
   const isManagement = pathname === receptionPath(weddingId, receptionId);
-  const isSeating = pathname.endsWith("/seating");
+  const isFullScreen = pathname.endsWith("/seating") || pathname.endsWith("/studio");
   const purgedManagement =
     isManagement &&
     reception.isError &&
@@ -117,7 +117,7 @@ export function ReceptionWorkspaceProvider({
               : workspace.scope
           }
         >
-          {reception.data && !isSeating && (
+          {reception.data && !isFullScreen && (
             <div
               data-mobile-reception-banner
               className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs md:hidden"
@@ -156,7 +156,7 @@ export function ReceptionWorkspaceProvider({
           )}
           {reception.data &&
             pathname !== receptionPath(weddingId, receptionId) &&
-            !isSeating &&
+            !isFullScreen &&
             !receptionToolSection(pathname, weddingId) &&
             !pathname.endsWith("/invitations") &&
             !pathname.endsWith("/summary") && (

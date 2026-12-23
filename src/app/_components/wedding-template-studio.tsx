@@ -1,19 +1,16 @@
 "use client";
-import Link from "next/link";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { invitationWorkspaceBase, invitationStorageScope } from "@/shared/lib/invitation-scope";
 import { ApiError } from "@/core/api/api-error";
 import { GiftSettingsPanel, GiftPreviewPanel } from "@/features/gifts";
 import { AuthGuard, useCurrentUser } from "@/features/auth";
-import { WeddingAccessProvider, receptionPath } from "@/features/weddings";
-import { InvitationWording, listPlanningGuests } from "@/features/guests";
+import { WeddingAccessProvider } from "@/features/weddings";
+import { InvitationWording } from "@/features/guests";
 import { listPublicTemplates } from "@/features/public";
-import { listReceptions, receptionDisplayName, receptionKeys } from "@/shared/api/receptions";
 import {
   TemplateStudio,
   ImportedStudio,
   getInvitationDesign,
-  getResolvedInvitationPreview,
   saveInvitationDesign,
   publishInvitationDesign,
   unpublishInvitationDesign,
@@ -156,8 +153,6 @@ function StudioSession({
   const [hasUnpublishedChanges, setHasUnpublishedChanges] = useState(
     snapshot.hasUnpublishedChanges,
   );
-  const [previewReceptionId, setPreviewReceptionId] = useState<string>(scope?.receptionId ?? "");
-  const [previewGuestId, setPreviewGuestId] = useState<string>("");
   const [initial, setInitial] = useState(
     props.initialDocument ??
       (!props.initialTemplate &&
@@ -167,51 +162,6 @@ function StudioSession({
         : undefined),
   );
   const [generation, setGeneration] = useState(0);
-
-  const receptionsQuery = useQuery({
-    queryKey: receptionKeys.list(weddingId),
-    queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
-    enabled: !scope,
-  });
-  const activeReceptions = (receptionsQuery.data ?? []).filter((r) => r.status === "ACTIVE");
-  const effectivePreviewReceptionId =
-    scope?.receptionId ??
-    (previewReceptionId && activeReceptions.some((r) => r.id === previewReceptionId)
-      ? previewReceptionId
-      : (activeReceptions[0]?.id ?? ""));
-
-  const canViewGuests = can("GUEST_VIEW");
-  const guestsQuery = useQuery({
-    queryKey: ["studio-preview-guests", weddingId, effectivePreviewReceptionId],
-    queryFn: ({ signal }) =>
-      listPlanningGuests(api, weddingId, 1, "", signal, false, {
-        receptionId: scope ? undefined : effectivePreviewReceptionId,
-      }),
-    enabled: Boolean(effectivePreviewReceptionId) && canViewGuests,
-  });
-
-  const resolvedPreviewQuery = useQuery({
-    queryKey: [
-      "studio-resolved-preview",
-      weddingId,
-      effectivePreviewReceptionId || "sample",
-      previewGuestId || "default",
-    ],
-    queryFn: ({ signal }) =>
-      getResolvedInvitationPreview(
-        api,
-        weddingId,
-        {
-          receptionId: scope ? undefined : effectivePreviewReceptionId || null,
-          guestId: previewGuestId || null,
-        },
-        signal,
-      ),
-  });
-
-  const liveBindingContext =
-    resolvedPreviewQuery.data?.bindingContext ?? snapshot.bindingContext ?? null;
-  const missingSetupFields = liveBindingContext?.missingSetupFields ?? [];
 
   const remoteChanged = version !== snapshot.version;
   const designKey = ["invitation-design", weddingId];
@@ -299,92 +249,6 @@ function StudioSession({
     void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
   }
 
-  const previewToolbar = (
-    <div
-      data-testid="studio-binding-bar"
-      className="flex flex-wrap items-center justify-between gap-2 border-b bg-amber-50/60 px-4 py-2 text-xs text-foreground"
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">
-          {scope ? `Thiết kế riêng · ${scope.name ?? "Buổi tiệc"}` : "Mẫu thiệp chung"}
-        </span>
-        {liveBindingContext?.isIllustrativeSample && (
-          <span
-            data-testid="studio-illustrative-badge"
-            className="rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 font-medium text-amber-900"
-          >
-            {liveBindingContext.sampleNotice ?? "Dữ liệu minh họa mẫu (chưa có buổi tiệc thật)"}
-          </span>
-        )}
-        {!liveBindingContext?.isIllustrativeSample && missingSetupFields.length > 0 && (
-          <span className="rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-amber-900">
-            Buổi tiệc thiếu thông tin hiển thị (
-            {missingSetupFields
-              .map((f) =>
-                f === "startsAt"
-                  ? "ngày giờ"
-                  : f === "venueName"
-                    ? "địa điểm"
-                    : f === "venueAddress"
-                      ? "địa chỉ"
-                      : f,
-              )
-              .join(", ")}
-            ) ·{" "}
-            <Link
-              href={receptionPath(weddingId, effectivePreviewReceptionId || undefined)}
-              className="font-semibold underline"
-            >
-              Bổ sung tại Thông tin tiệc
-            </Link>
-          </span>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {!scope && activeReceptions.length > 0 && (
-          <label className="flex items-center gap-1.5">
-            <span className="text-muted-foreground">Xem thử tiệc:</span>
-            <select
-              aria-label="Xem thử buổi tiệc"
-              className="rounded border bg-background px-2 py-1 text-xs"
-              value={effectivePreviewReceptionId}
-              onChange={(e) => {
-                setPreviewReceptionId(e.target.value);
-                setPreviewGuestId("");
-              }}
-            >
-              {activeReceptions.map((rec) => (
-                <option key={rec.id} value={rec.id}>
-                  {receptionDisplayName(rec)}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {effectivePreviewReceptionId && canViewGuests && (
-          <label className="flex items-center gap-1.5">
-            <span className="text-muted-foreground">Khách xem thử:</span>
-            <select
-              aria-label="Khách xem thử"
-              className="rounded border bg-background px-2 py-1 text-xs"
-              value={previewGuestId}
-              onChange={(e) => setPreviewGuestId(e.target.value)}
-            >
-              <option value="">Mặc định (Quý khách)</option>
-              {(guestsQuery.data?.items ?? []).map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.honorific ? `${g.honorific} ` : ""}
-                  {g.recipientName}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </div>
-    </div>
-  );
-
   const Studio =
     props.importMode || (initial && JSON.parse(initial).kind === "IMPORTED")
       ? ImportedStudio
@@ -413,8 +277,7 @@ function StudioSession({
       )}
       <Studio
         weddingId={weddingId}
-        bindingContext={liveBindingContext}
-        previewBanner={previewToolbar}
+        bindingContext={snapshot.bindingContext}
         giftPreview={(settings) => <GiftPreviewPanel settings={settings} weddingId={weddingId} />}
         giftPanel={({ value, onChange }) => (
           <GiftSettingsPanel value={value} onChange={onChange} weddingId={weddingId} />

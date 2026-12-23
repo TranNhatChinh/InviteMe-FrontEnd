@@ -552,12 +552,12 @@ export function PlanningGuestCreateForm({
             {lockedReception ? `Suất mời · ${lockedReception.name}` : "Tiệc mời"}
           </h3>
           <span className="text-xs text-muted-foreground">
-            {namedCompanions.length + 1} người có tên
+            {namedCompanions.length + 1} thành viên
           </span>
         </div>
         <p className="text-xs text-muted-foreground">
           {lockedReception
-            ? "Tổng số người gồm khách có tên và chỗ đi cùng."
+            ? "Tổng số người gồm thành viên đã nhập và người đi cùng."
             : "Chọn buổi tiệc và số suất mời cho nhóm khách này."}
         </p>
         {capacityError ? (
@@ -705,7 +705,7 @@ export function PlanningGuestCreateForm({
                   })}
                   <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
                     <div className="text-xs">
-                      <p className="font-medium">Suất đi cùng chưa biết tên</p>
+                      <p className="font-medium">Người đi cùng được đăng ký thêm</p>
                       <p className="text-muted-foreground">Khách bổ sung tên khi RSVP</p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -714,7 +714,7 @@ export function PlanningGuestCreateForm({
                         size="sm"
                         variant="outline"
                         className="size-6 rounded-full p-0"
-                        aria-label={`Bớt suất chưa có tên · ${reception.name}`}
+                        aria-label={`Bớt người đi cùng · ${reception.name}`}
                         disabled={allocation.unnamedPlaces === 0}
                         onClick={() =>
                           changeAllocation(reception.id, {
@@ -732,7 +732,7 @@ export function PlanningGuestCreateForm({
                         size="sm"
                         variant="outline"
                         className="size-6 rounded-full p-0"
-                        aria-label={`Thêm suất chưa có tên · ${reception.name}`}
+                        aria-label={`Thêm người đi cùng · ${reception.name}`}
                         disabled={!enabled || canAdd === 0}
                         onClick={() =>
                           changeAllocation(reception.id, {

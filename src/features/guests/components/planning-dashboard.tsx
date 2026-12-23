@@ -17,6 +17,8 @@ import { CoupleImport } from "./couple-import";
 import { CopyGuestsModal } from "./copy-guests-modal";
 import {
   setWeddingGuestReceptions,
+  setPartyRsvpLock,
+  toggleMemberReception,
   archivePlanningGuest,
   createPlanningGuest,
   exportPlanningGuestsCsv,
@@ -103,6 +105,13 @@ function PlanningDashboardContent({
       (access?.receptionIds == null && isWeddingWide("GUEST_EDIT") && isWeddingWide("GUEST_VIEW")));
   const canManageLocalParty = receptionId ? can("GUEST_EDIT") : canEditParty;
   const canEditReception = receptionId ? can("GUEST_EDIT") : isWeddingWide("GUEST_EDIT");
+  async function refreshGuestRows() {
+    await Promise.all(
+      ["guest-planning", "guest-planning-detail", "guest-planning-party", "wedding-plan"].map(
+        (key) => cache.invalidateQueries({ queryKey: [key, weddingId] }),
+      ),
+    );
+  }
   const canImportReception = receptionId ? can("GUEST_EDIT") : canEditParty;
   const cache = useQueryClient();
   const [importing, setImporting] = useState(false);
@@ -733,20 +742,16 @@ function PlanningDashboardContent({
         />
       )}
       {!archivedOnly && activeReceptions.length > 0 && (
-        <details className="rounded-xl border bg-card text-sm">
-          <summary className="cursor-pointer px-4 py-2.5 font-medium">Cài đặt RSVP</summary>
-          <div className="border-t p-4">
-            <ReceptionRsvpControl
-              weddingId={weddingId}
-              receptions={viewableReceptions}
-              editable={isOwner}
-              onChanged={() => {
-                void cache.invalidateQueries({ queryKey: ["guest-planning"] });
-                void cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
-              }}
-            />
-          </div>
-        </details>
+        <ReceptionRsvpControl
+          weddingId={weddingId}
+          receptions={viewableReceptions}
+          editable={isOwner}
+          compact
+          onChanged={() => {
+            void cache.invalidateQueries({ queryKey: ["guest-planning"] });
+            void cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
+          }}
+        />
       )}
       {!receptionId && !archivedOnly && (viewableReceptions.length > 0 || weddingList.data) && (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -781,8 +786,8 @@ function PlanningDashboardContent({
             statusFilter={statusFilter}
             quotaUsed={
               receptionFilter
-                ? weddingList.data.summary.totalSlots
-                : (weddingPlan.data?.usage.guestPlaces ?? weddingList.data.summary.totalSlots)
+                ? weddingList.data.summary.namedGuests
+                : (weddingPlan.data?.usage.guestPlaces ?? weddingList.data.summary.namedGuests)
             }
             quotaLimit={
               receptionFilter
@@ -1216,7 +1221,7 @@ function PlanningDashboardContent({
                     <option value="MAYBE">Phân vân</option>
                     <option value="DECLINED">Không tham dự</option>
                     <option value="PENDING">Chưa phản hồi</option>
-                    <option value="UNALLOCATED">Chưa mời tiệc nào</option>
+                    {!receptionId && <option value="UNALLOCATED">Chưa mời tiệc nào</option>}
                   </select>
                   <select
                     aria-label={t("delivery.filterLabel")}
@@ -1325,16 +1330,43 @@ function PlanningDashboardContent({
                               )
                           : undefined
                       }
-                      refreshPlaces={async () => {
-                        await Promise.all(
-                          [
-                            "guest-planning",
-                            "guest-planning-detail",
-                            "guest-planning-party",
-                            "wedding-plan",
-                          ].map((k) => cache.invalidateQueries({ queryKey: [k, weddingId] })),
-                        );
-                      }}
+                      refreshPlaces={refreshGuestRows}
+                      rsvpActions={
+                        canEditReception
+                          ? {
+                              save: async (party, memberId, info, status) => {
+                                try {
+                                  await toggleMemberReception(
+                                    api,
+                                    weddingId,
+                                    party.id,
+                                    memberId,
+                                    info.receptionId,
+                                    true,
+                                    status,
+                                    info.version,
+                                    info.receptionId,
+                                  );
+                                } finally {
+                                  await refreshGuestRows();
+                                }
+                              },
+                              lock: async (targetReceptionId, invitationId) => {
+                                try {
+                                  await setPartyRsvpLock(
+                                    api,
+                                    weddingId,
+                                    targetReceptionId,
+                                    invitationId,
+                                    true,
+                                  );
+                                } finally {
+                                  await refreshGuestRows();
+                                }
+                              },
+                            }
+                          : undefined
+                      }
                       selectedReceptionId={receptionFilter}
                       receptions={viewableReceptions.filter(
                         (r) => !receptionFilter || r.id === receptionFilter,

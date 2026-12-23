@@ -8,6 +8,7 @@ import {
   Minus,
   Plus,
   Copy,
+  ExternalLink,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -152,6 +153,7 @@ export function PartyManagementDrawer({
   const [selectedReception, setSelectedReception] = useState(
     initialReceptionId ?? scopedReceptionId ?? receptions[0]?.id ?? "",
   );
+  const [activeTab, setActiveTab] = useState<"details" | "group" | "rsvp">("details");
   const [showAddMember, setShowAddMember] = useState(false);
   const [addMemberKey, setAddMemberKey] = useState("");
   const [addingToReceptionId, setAddingToReceptionId] = useState<string | null>(null);
@@ -170,6 +172,7 @@ export function PartyManagementDrawer({
     setSaved("");
     setMemberId(id);
     setProfile(profileOf(base, id));
+    setActiveTab("details");
   }
   const info = base.receptions.find((r) => r.receptionId === selectedReception);
   const rec = receptions.find((r) => r.id === selectedReception);
@@ -187,19 +190,14 @@ export function PartyManagementDrawer({
     nameChanged ||
     JSON.stringify(profile) !== JSON.stringify(savedProfile) ||
     JSON.stringify(counts) !== JSON.stringify(countsOf(base));
-  const unnamedCount = info?.unnamedSlots ?? 0;
-  function changeUnnamedSlots(delta: number) {
+  const unnamedCount = info?.additionalGuestAllowance ?? 0;
+  function changeCompanionAllowance(delta: number) {
     if (!editable() || !info?.receptionInvitationId || !selectedReception) return;
     const previous = info.expectedPeople;
     const next = previous + delta;
     if (next < 1) return;
     if (next > Math.max(PARTY_RECEPTION_PLACES_LIMIT, previous)) {
       setError(PARTY_RECEPTION_PLACES_MESSAGE);
-      return;
-    }
-    const reason = allocationEditReason(info.phase, previous, next);
-    if (reason) {
-      explain("Không thể thay đổi số suất", reason);
       return;
     }
     void run(
@@ -416,49 +414,82 @@ export function PartyManagementDrawer({
         }}
         className="fixed inset-y-0 left-auto right-0 z-50 m-0 flex h-dvh max-h-none w-full max-w-2xl flex-col border-l bg-card shadow-2xl"
       >
-        <header className="flex items-start justify-between gap-3 border-b px-5 py-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <span
-              aria-hidden="true"
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-semibold text-primary"
-            >
-              {guestInitials(activeMember?.fullName ?? base.recipientName)}
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">
-                Chi tiết khách mời{rec ? ` · ${rec.name}` : ""}
-              </p>
-              <h2 id={titleId} className="truncate text-lg font-semibold leading-tight">
-                {activeMember?.fullName ?? base.recipientName}
-              </h2>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                {activeMemberStatus && activeMemberStatus !== "NOT_SELECTED" && (
-                  <span className="inline-flex items-center rounded-full border bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                    {attendanceLabels[activeMemberStatus] ?? "Chưa phản hồi"}
-                  </span>
-                )}
-                {info?.lockedSeparately && (
-                  <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
-                    Đã khóa riêng
-                  </span>
-                )}
+        <header className="border-b px-5 pt-4 pb-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-semibold text-primary"
+              >
+                {guestInitials(activeMember?.fullName ?? base.recipientName)}
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">
+                  Chi tiết khách mời{rec ? ` · ${rec.name}` : ""}
+                </p>
+                <h2 id={titleId} className="truncate text-lg font-semibold leading-tight">
+                  {activeMember?.fullName ?? base.recipientName}
+                </h2>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  {activeMemberStatus && activeMemberStatus !== "NOT_SELECTED" && (
+                    <span className="inline-flex items-center rounded-full border bg-background px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                      {attendanceLabels[activeMemberStatus] ?? "Chưa phản hồi"}
+                    </span>
+                  )}
+                  {info?.lockedSeparately && (
+                    <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                      Đã khóa riêng
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
+            <div className="flex shrink-0 gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Tải lại thông tin"
+                onClick={() => void reload()}
+                disabled={busy}
+              >
+                <RefreshCw className="size-4" />
+              </Button>
+              <Button variant="ghost" size="icon" aria-label="Đóng quản lý nhóm" onClick={close}>
+                <X className="size-4" />
+              </Button>
+            </div>
           </div>
-          <div className="flex shrink-0 gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Tải lại thông tin"
-              onClick={() => void reload()}
-              disabled={busy}
-            >
-              <RefreshCw className="size-4" />
-            </Button>
-            <Button variant="ghost" size="icon" aria-label="Đóng quản lý nhóm" onClick={close}>
-              <X className="size-4" />
-            </Button>
-          </div>
+          <nav
+            role="tablist"
+            aria-label="Các mục quản lý khách"
+            className="mt-3 flex items-center gap-1 overflow-x-auto whitespace-nowrap"
+          >
+            {(
+              [
+                { id: "details", label: "Cá nhân" },
+                { id: "group", label: `Nhóm & đi cùng (${base.members.length})` },
+                { id: "rsvp", label: "RSVP & Link thiệp" },
+              ] as const
+            ).map((tab) => {
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                    selected
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
         </header>
         <div className="flex-1 space-y-6 overflow-y-auto p-5 sm:p-6">
           {error && (
@@ -471,6 +502,7 @@ export function PartyManagementDrawer({
               {saved}
             </p>
           )}
+          {activeTab === "details" && (
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Thông tin cá nhân</h3>
@@ -616,6 +648,24 @@ export function PartyManagementDrawer({
                   className={`${fieldClass} text-foreground`}
                 />
               </label>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-background px-3.5 py-2.5 text-xs">
+                <div className="min-w-0">
+                  <p className="font-medium text-foreground">
+                    Nhóm: {base.partyName || defaultPartyName(base, selectedReception)}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {base.members.length} thành viên
+                    {unnamedCount > 0 ? ` · Được thêm ${unnamedCount} người đi cùng` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("group")}
+                  className="shrink-0 font-medium text-primary hover:underline"
+                >
+                  Quản lý nhóm →
+                </button>
+              </div>
               {canEdit && (
                 <div className="flex justify-end">
                   <Button type="submit" disabled={busy}>
@@ -625,8 +675,10 @@ export function PartyManagementDrawer({
               )}
             </form>
           </section>
+          )}
 
-          <section className="space-y-4 border-t pt-5">
+          {activeTab === "group" && (
+          <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Lời mời chung</h3>
               {canEdit && (
@@ -715,22 +767,12 @@ export function PartyManagementDrawer({
             )}
 
             {info?.receptionInvitationId && (
-              <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-xl border bg-background p-3">
-                  <p className="text-xs text-muted-foreground">Tổng số mời</p>
-                  <p className="mt-0.5 text-xl font-bold tabular-nums">{info.expectedPeople}</p>
-                </div>
-                <div className="rounded-xl border bg-background p-3">
-                  <p className="text-xs text-muted-foreground">Khách có tên</p>
-                  <p className="mt-0.5 text-xl font-bold tabular-nums">{base.members.length}</p>
-                </div>
-                <div className="rounded-xl border bg-background p-3">
-                  <p className="text-xs text-muted-foreground">Xác nhận đến</p>
-                  <p className="mt-0.5 text-xl font-bold tabular-nums">
-                    {info.confirmedPartySize > 0 ? info.confirmedPartySize : "—"}
-                  </p>
-                </div>
-              </div>
+              <p className="rounded-xl border bg-background px-3.5 py-2.5 text-xs text-muted-foreground">
+                Đã xác nhận đến:{" "}
+                <strong className="font-semibold tabular-nums text-foreground">
+                  {info.confirmedPartySize > 0 ? `${info.confirmedPartySize} người` : "—"}
+                </strong>
+              </p>
             )}
 
             <div className="space-y-1.5">
@@ -860,8 +902,10 @@ export function PartyManagementDrawer({
             {info?.receptionInvitationId && (
               <div className="flex items-center justify-between gap-3 rounded-xl border bg-background px-3.5 py-2.5">
                 <div>
-                  <p className="text-xs font-semibold">Suất đi cùng</p>
-                  <p className="text-xs text-muted-foreground">Người đi cùng chưa biết tên</p>
+                  <p className="text-xs font-semibold">Giới hạn người đi cùng</p>
+                  <p className="text-xs text-muted-foreground">
+                    Chỉ tính vào sức chứa khi có người được thêm
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -870,8 +914,8 @@ export function PartyManagementDrawer({
                     size="icon"
                     className="size-7"
                     disabled={busy || !canEdit || unnamedCount <= 0 || info.phase === "CLOSED"}
-                    aria-label="Giảm suất đi cùng"
-                    onClick={() => changeUnnamedSlots(-1)}
+                    aria-label="Giảm giới hạn đi cùng"
+                    onClick={() => changeCompanionAllowance(-1)}
                   >
                     <Minus className="size-3.5" />
                   </Button>
@@ -889,15 +933,19 @@ export function PartyManagementDrawer({
                       info.phase === "CLOSED" ||
                       info.expectedPeople >= PARTY_RECEPTION_PLACES_LIMIT
                     }
-                    aria-label="Tăng suất đi cùng"
-                    onClick={() => changeUnnamedSlots(1)}
+                    aria-label="Tăng giới hạn đi cùng"
+                    onClick={() => changeCompanionAllowance(1)}
                   >
                     <Plus className="size-3.5" />
                   </Button>
                 </div>
               </div>
             )}
+          </section>
+          )}
 
+          {activeTab === "rsvp" && (
+          <div className="space-y-5">
             {effectivePath && (
               <div className="rounded-xl border bg-background p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -907,7 +955,7 @@ export function PartyManagementDrawer({
                       Dùng chung cho tất cả thành viên
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {onRevokeInvitation && info && currentInvitationId && (
                       <Button
                         type="button"
@@ -934,6 +982,12 @@ export function PartyManagementDrawer({
                         {revokingInvitation ? "Đang cấp lại…" : "Cấp lại"}
                       </Button>
                     )}
+                    <Button asChild size="sm" variant="outline">
+                      <a href={effectivePath} target="_blank" rel="noopener noreferrer">
+                        <ExternalLink className="mr-1.5 size-3.5" aria-hidden="true" />
+                        Mở thiệp
+                      </a>
+                    </Button>
                     <Button type="button" size="sm" onClick={() => onCopy(effectivePath)}>
                       <Copy className="mr-1.5 size-3.5" aria-hidden="true" />
                       Sao chép
@@ -945,14 +999,9 @@ export function PartyManagementDrawer({
                 </p>
               </div>
             )}
-          </section>
 
-          <details>
-            <summary className="cursor-pointer text-sm font-medium">
-              Chỗ mời và trạng thái RSVP
-            </summary>{" "}
-            <section className="space-y-3 border-t pt-5">
-              <h3 className="font-semibold">Phân bổ suất mời</h3>
+            <section className="space-y-3">
+              <h3 className="text-sm font-semibold">Phân bổ suất mời</h3>
               {receptions.map((reception) => {
                 const current = guest.receptions.find((r) => r.receptionId === reception.id);
                 const value = counts[reception.id] ?? 0;
@@ -973,7 +1022,8 @@ export function PartyManagementDrawer({
                       </p>
                       {stored > PARTY_RECEPTION_PLACES_LIMIT && (
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Suất đã cấp vượt trần mới. Có thể giảm số suất.
+                          Vượt giới hạn {PARTY_RECEPTION_PLACES_LIMIT} người/nhóm. Có thể giảm
+                          xuống.
                         </p>
                       )}
                     </div>
@@ -1347,7 +1397,8 @@ export function PartyManagementDrawer({
                 );
               })}
             </section>
-          </details>
+          </div>
+          )}
         </div>
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t p-4">
           <div className="flex flex-wrap gap-2">

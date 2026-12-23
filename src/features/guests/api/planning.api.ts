@@ -663,6 +663,7 @@ export const weddingGuestReceptionStatusSchema = z.object({
     .default("NOT_OPEN"),
   rsvpDeadline: z.string().nullable().optional(),
   unnamedSlots: z.number().default(0),
+  additionalGuestAllowance: z.number().int().nonnegative().optional(),
   unregisteredSlots: z.number().int().nonnegative().default(0),
   unnamedConfirmed: z.number().default(0),
   version: z.number().default(0),

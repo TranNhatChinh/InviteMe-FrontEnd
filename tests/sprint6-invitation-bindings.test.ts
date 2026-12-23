@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { studioDocumentSchema } from "../src/features/template-studio/schemas/document";
+import {
+  parseStudioDocument,
+  prepareInvitationWidgets,
+  studioDocumentSchema,
+} from "../src/features/template-studio/schemas/document";
 import {
   resolveBoundEventDateTime,
   resolveBoundMapData,
@@ -123,7 +127,16 @@ test("Sprint 6 — accepts whitelisted structured bindings and rejects arbitrary
     },
   };
 
-  assert.equal(studioDocumentSchema.safeParse(validDoc).success, true);
+  const saved = studioDocumentSchema.parse(validDoc);
+  const applied = prepareInvitationWidgets(saved, sampleContext);
+  assert.equal(applied.nodes.t1?.props.textBinding, undefined);
+  assert.equal(applied.nodes.ROOT?.props.cover?.names, "Minh & Lan");
+  assert.equal(applied.nodes.ROOT?.props.cover?.bindReceptionData, undefined);
+  assert.equal(applied.nodes.c1?.props.eventDate, "2028-02-29");
+  assert.equal(applied.nodes.c1?.props.eventTime, "01:00");
+  assert.equal(applied.nodes.c1?.props.bindReceptionData, undefined);
+  if (applied.nodes.c1) applied.nodes.c1.props.eventTime = "17:45";
+  assert.equal(parseStudioDocument(JSON.stringify(applied)).nodes.c1?.props.eventTime, "17:45");
 
   const invalidExpression = structuredClone(validDoc);
   (invalidExpression.nodes.t1.props as Record<string, unknown>).textBinding =

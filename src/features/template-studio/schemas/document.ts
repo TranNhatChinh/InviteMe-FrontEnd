@@ -6,7 +6,12 @@ import {
 import { isValidEventDate } from "../components/date-utils";
 import { musicSettingsSchema } from "@/shared/api/music.api";
 import { particleEffects } from "../components/particle-settings";
-import { DATE_FORMAT_OPTIONS, TEXT_BINDING_FIELDS } from "../utils/invitation-bindings";
+import {
+  DATE_FORMAT_OPTIONS,
+  TEXT_BINDING_FIELDS,
+  resolveBoundEventDateTime,
+  type InvitationBindingContext,
+} from "../utils/invitation-bindings";
 
 const builtinAssetSource = z
   .string()
@@ -257,9 +262,55 @@ export const studioDocumentSchema = z
     for (const id of children) if (!nodes[id]) invalid();
   });
 
+export function initialInvitationWidgetValues(initialContext?: InvitationBindingContext | null) {
+  const schedule = resolveBoundEventDateTime(initialContext ?? null);
+  const location = [
+    ...new Set(
+      [initialContext?.venueName?.trim(), initialContext?.venueAddress?.trim()].filter(Boolean),
+    ),
+  ]
+    .join(" · ")
+    .slice(0, 500);
+  return { schedule, location };
+}
+
+export function prepareInvitationWidgets(
+  document: z.infer<typeof studioDocumentSchema>,
+  initialContext?: InvitationBindingContext | null,
+) {
+  const { schedule, location } = initialInvitationWidgetValues(initialContext);
+  return {
+    ...document,
+    nodes: Object.fromEntries(
+      Object.entries(document.nodes).map(([id, node]) => {
+        const props = { ...node.props };
+        delete props.bindReceptionData;
+        if (props.cover?.bindReceptionData !== undefined) {
+          props.cover = { ...props.cover };
+          delete props.cover.bindReceptionData;
+        }
+        if (props.textBinding?.startsWith("reception.")) {
+          delete props.textBinding;
+          delete props.dateFormat;
+        }
+        if (
+          node.type.resolvedName === "StudioCalendar" &&
+          schedule?.eventDate &&
+          schedule.eventTime
+        ) {
+          props.eventDate = schedule.eventDate;
+          props.eventTime = schedule.eventTime;
+        }
+        if (node.type.resolvedName === "StudioMap" && location) props.address = location;
+        return [id, { ...node, props }];
+      }),
+    ),
+  };
+}
+
 export function parseStudioDocument(value: string) {
   if (value.length > 500000) throw new Error("Document quá lớn.");
-  return studioDocumentSchema.parse(JSON.parse(value));
+  return prepareInvitationWidgets(studioDocumentSchema.parse(JSON.parse(value)));
 }
 
 export function giftConfigurationError(

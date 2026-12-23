@@ -62,7 +62,12 @@ import { resolveParticles } from "../components/particle-settings";
 import { TemplateThumbnail } from "../components/template-thumbnail";
 import { studioTemplates as templateCatalog, findTemplate } from "../templates/catalog";
 import { isValidEventDate } from "../components/date-utils";
-import { giftConfigurationError, parseStudioDocument } from "../schemas/document";
+import {
+  giftConfigurationError,
+  parseStudioDocument,
+  prepareInvitationWidgets,
+  initialInvitationWidgetValues,
+} from "../schemas/document";
 import { resolveInvitationDocument } from "../api/design.api";
 import { PhotoFocusContext, type PhotoFocus } from "../components/photo-focus";
 import styles from "./studio.module.css";
@@ -79,13 +84,6 @@ import {
   resolveCoverGreeting,
   resolveStudioText,
 } from "../components/wording-text";
-import {
-  BINDING_FIELD_OPTIONS,
-  DATE_BINDING_FIELDS,
-  DATE_FORMAT_OPTIONS,
-  type DateFormatOption,
-  type TextBindingField,
-} from "../utils/invitation-bindings";
 import { InvitationBindingReactContext } from "../components/invitation-binding-context";
 import { StudioReveal, RevealReplayContext, RevealPausedContext } from "../components/reveal";
 import { useRuntime } from "@/core/config/runtime";
@@ -97,7 +95,7 @@ import { useLanguage } from "@/i18n/language-context";
 function Workspace({
   weddingId,
   bindingContext = null,
-  previewBanner,
+
   giftPanel,
   giftPreview,
   initialTemplate = false,
@@ -122,6 +120,7 @@ function Workspace({
   const { api } = useRuntime();
   const router = useRouter();
   const receptionScope = useReceptionScope();
+  const initialWidgetContext = receptionScope ? bindingContext : null;
   const { t } = useTranslation("templateStudio");
   const { language } = useLanguage();
   const {
@@ -376,14 +375,28 @@ function Workspace({
     if (initialDocument) {
       actions.history
         .ignore()
-        .deserialize(JSON.stringify(parseStudioDocument(initialDocument).nodes));
+        .deserialize(
+          JSON.stringify(
+            prepareInvitationWidgets(
+              parseStudioDocument(initialDocument),
+              initialTemplate ? initialWidgetContext : null,
+            ).nodes,
+          ),
+        );
       return;
     }
     const template = findTemplate(initialTemplate);
     if (template) {
       actions.history
         .ignore()
-        .deserialize(JSON.stringify(parseStudioDocument(JSON.stringify(template.document)).nodes));
+        .deserialize(
+          JSON.stringify(
+            prepareInvitationWidgets(
+              parseStudioDocument(JSON.stringify(template.document)),
+              initialWidgetContext,
+            ).nodes,
+          ),
+        );
       return;
     }
     const initializeBlank = () => {
@@ -414,7 +427,11 @@ function Workspace({
           const parsed = resolveInvitationDocument(
             parseStudioDocument(selectedTemplate.configurationJson),
           );
-          actions.history.ignore().deserialize(JSON.stringify(parsed.nodes));
+          actions.history
+            .ignore()
+            .deserialize(
+              JSON.stringify(prepareInvitationWidgets(parsed, initialWidgetContext).nodes),
+            );
           setTemplateId(initialTemplate);
           setMessage(t("status.templateLoaded", { name: initialTemplate }));
         })
@@ -428,7 +445,7 @@ function Workspace({
       };
     }
     initializeBlank();
-  }, [actions, api, query, initialTemplate, initialDocument, t]);
+  }, [actions, api, query, initialTemplate, initialDocument, initialWidgetContext, t]);
 
   const synchronizeTarget = useCallback(() => {
     const elements = stage.current?.querySelectorAll<HTMLElement>("[data-studio-node]");
@@ -498,6 +515,7 @@ function Workspace({
       setMessage(t("status.itemLimit"));
       return;
     }
+    const { schedule, location } = initialInvitationWidgetValues(initialWidgetContext);
     const component =
       kind === "wording" ? (
         <StudioText
@@ -512,11 +530,14 @@ function Workspace({
       ) : kind === "image" ? (
         <StudioImage x={70} y={200} width={260} height={300} />
       ) : kind === "calendar" ? (
-        <StudioCalendar />
+        <StudioCalendar
+          eventDate={schedule?.eventDate ?? undefined}
+          eventTime={schedule?.eventTime ?? undefined}
+        />
       ) : kind === "countdown" ? (
         <StudioCountdown />
       ) : kind === "map" ? (
-        <StudioMap />
+        <StudioMap address={location} />
       ) : kind === "album" ? (
         <StudioAlbum />
       ) : kind === "wishes" ? (
@@ -651,9 +672,12 @@ function Workspace({
     }
   }
   const canPublish = !isPublished || hasUnpublishedChanges || serialized !== savedSerialized;
-  function importJson(value: string) {
+  function importJson(value: string, applyTemplate = false) {
     try {
-      const document = parseStudioDocument(value);
+      const document = prepareInvitationWidgets(
+        parseStudioDocument(value),
+        applyTemplate ? initialWidgetContext : null,
+      );
       setTemplateId(document.templateId);
       actions.deserialize(JSON.stringify(document.nodes));
       actions.selectNode();
@@ -813,9 +837,9 @@ function Workspace({
   const content = (
     <InvitationBindingReactContext value={bindingContext}>
       <WordingPreviewContext value={wordingPreview}>
-        {previewBanner}
         <main
           id="main-content"
+          data-invitation-studio
           className={styles.studio}
           data-admin-layout={Boolean(adminLayout)}
           data-preview={preview}
@@ -1069,6 +1093,7 @@ function Workspace({
                             }
                             importJson(
                               JSON.stringify({ ...template.document, templateId: template.id }),
+                              true,
                             );
                             setCoverOpen(false);
                             setMessage(t("status.templateApplied", { name: template.name }));
@@ -1114,29 +1139,12 @@ function Workspace({
                             })
                           }
                         />
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={cover.bindReceptionData ?? false}
-                            onChange={(event) =>
-                              actions.setProp("ROOT", (value: ItemProps) => {
-                                if (value.cover) {
-                                  value.cover.bindReceptionData = event.target.checked || undefined;
-                                }
-                              })
-                            }
-                          />{" "}
-                          Đồng bộ tên cặp đôi &amp; ngày tiệc tự động
-                        </label>
+
                         <label>
                           {t("library.coverNames")}
                           <textarea
-                            value={
-                              cover.bindReceptionData && bindingContext?.coupleNames
-                                ? bindingContext.coupleNames
-                                : cover.names
-                            }
-                            disabled={Boolean(cover.bindReceptionData)}
+                            value={cover.names}
+
                             onChange={(event) =>
                               actions.setProp("ROOT", (value: ItemProps) => {
                                 if (value.cover)
@@ -1848,32 +1856,14 @@ function Workspace({
                       {selected?.node?.data.name === "StudioMap" && (
                         <div className="space-y-2">
                           <label>
-                            <input
-                              type="checkbox"
-                              checked={props.bindReceptionData ?? false}
-                              onChange={(event) =>
-                                update({
-                                  bindReceptionData: event.target.checked || undefined,
-                                })
-                              }
-                            />{" "}
-                            Đồng bộ địa điểm &amp; bản đồ từ cài đặt tiệc
-                          </label>
-                          <label>
                             Địa chỉ địa điểm
                             <textarea
                               aria-label="Địa chỉ địa điểm"
                               maxLength={500}
                               rows={3}
-                              disabled={Boolean(props.bindReceptionData)}
+
                               placeholder="Nhập tên địa điểm, địa chỉ hoặc tọa độ"
-                              value={
-                                props.bindReceptionData && bindingContext
-                                  ? [bindingContext.venueName, bindingContext.venueAddress]
-                                      .filter(Boolean)
-                                      .join(" · ")
-                                  : (props.address ?? "")
-                              }
+                              value={props.address ?? ""}
                               onChange={(event) => update({ address: event.target.value })}
                             />
                           </label>
@@ -1915,22 +1905,10 @@ function Workspace({
                           {props.action === "calendar" && (
                             <>
                               <label>
-                                <input
-                                  type="checkbox"
-                                  checked={props.bindReceptionData ?? false}
-                                  onChange={(event) =>
-                                    update({
-                                      bindReceptionData: event.target.checked || undefined,
-                                    })
-                                  }
-                                />{" "}
-                                Đồng bộ ngày giờ &amp; địa điểm từ cài đặt tiệc
-                              </label>
-                              <label>
                                 {t("properties.eventDate")}
                                 <input
                                   type="date"
-                                  disabled={Boolean(props.bindReceptionData)}
+
                                   value={props.eventDate ?? "2027-01-03"}
                                   onChange={(event) => {
                                     if (isValidEventDate(event.target.value))
@@ -1942,7 +1920,7 @@ function Workspace({
                                 {t("properties.eventTime")}
                                 <input
                                   type="time"
-                                  disabled={Boolean(props.bindReceptionData)}
+
                                   value={props.eventTime ?? "18:00"}
                                   onChange={(event) => {
                                     if (/^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value))
@@ -1972,18 +1950,6 @@ function Workspace({
                     selected?.node?.data.name === "StudioCountdown") && (
                     <>
                       <label>
-                        <input
-                          type="checkbox"
-                          checked={props.bindReceptionData ?? false}
-                          onChange={(event) =>
-                            update({
-                              bindReceptionData: event.target.checked || undefined,
-                            })
-                          }
-                        />{" "}
-                        Đồng bộ ngày giờ từ cài đặt tiệc
-                      </label>
-                      <label>
                         {t("properties.title")}
                         <input
                           maxLength={150}
@@ -1995,21 +1961,33 @@ function Workspace({
                         {t("properties.eventDate")}
                         <input
                           type="date"
-                          disabled={Boolean(props.bindReceptionData)}
-                          value={props.eventDate ?? "2027-04-18"}
+
+                          value={props.eventDate ?? ""}
                           onChange={(event) => {
                             if (isValidEventDate(event.target.value))
                               update({ eventDate: event.target.value });
                           }}
                         />
                       </label>
+                      {selected.node.data.name === "StudioCalendar" && (
+                        <label>
+                          Giờ tổ chức
+                          <input
+                            type="time"
+                            value={props.eventTime ?? ""}
+                            onChange={(event) =>
+                              update({ eventTime: event.target.value || undefined })
+                            }
+                          />
+                        </label>
+                      )}
                       {selected.node.data.name === "StudioCountdown" && (
                         <>
                           <label>
                             {t("properties.eventTime")}
                             <input
                               type="time"
-                              disabled={Boolean(props.bindReceptionData)}
+
                               value={props.eventTime ?? "17:00"}
                               onChange={(event) => {
                                 if (/^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value))
@@ -2020,7 +1998,6 @@ function Workspace({
                           <label>
                             {t("properties.timezone")}
                             <select
-                              disabled={Boolean(props.bindReceptionData)}
                               value={props.timezone ?? "Asia/Ho_Chi_Minh"}
                               onChange={(event) =>
                                 update({ timezone: event.target.value as ItemProps["timezone"] })
@@ -2079,91 +2056,31 @@ function Workspace({
                   )}
                   {selected?.node?.data.name === "StudioText" && (
                     <>
-                      <label>
-                        Nguồn nội dung
-                        <select
-                          aria-label="Nguồn nội dung"
-                          value={props.textBinding ? "dynamic" : "static"}
-                          onChange={(event) => {
-                            if (event.target.value === "dynamic") {
-                              update({
-                                textBinding: props.textBinding ?? "reception.invitationTitle",
-                              });
-                            } else {
-                              update({ textBinding: undefined, dateFormat: undefined });
-                            }
-                          }}
+                      {props.textBinding && props.textBinding !== "invitationWording" ? (
+                        <button
+                          type="button"
+                          onClick={() => update({ textBinding: undefined, dateFormat: undefined })}
                         >
-                          <option value="static">Văn bản tự nhập</option>
-                          <option value="dynamic">Dữ liệu từ tiệc &amp; khách mời</option>
-                        </select>
-                      </label>
-                      {props.textBinding && (
-                        <>
-                          <label>
-                            Trường dữ liệu động
-                            <select
-                              aria-label="Trường dữ liệu động"
-                              value={props.textBinding}
-                              onChange={(event) => {
-                                const nextField = event.target.value as TextBindingField;
-                                update({
-                                  textBinding: nextField,
-                                  dateFormat: DATE_BINDING_FIELDS.has(nextField)
-                                    ? (props.dateFormat ?? "dd/MM/yyyy")
-                                    : undefined,
-                                });
-                              }}
-                            >
-                              {["Buổi tiệc", "Không gian cưới", "Khách mời"].map((groupName) => (
-                                <optgroup key={groupName} label={groupName}>
-                                  {BINDING_FIELD_OPTIONS.filter(
-                                    (opt) => opt.group === groupName,
-                                  ).map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                      {opt.label}
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              ))}
-                            </select>
-                          </label>
-                          {DATE_BINDING_FIELDS.has(props.textBinding) && (
-                            <label>
-                              Định dạng ngày
-                              <select
-                                aria-label="Định dạng ngày"
-                                value={props.dateFormat ?? "dd/MM/yyyy"}
-                                onChange={(event) =>
-                                  update({ dateFormat: event.target.value as DateFormatOption })
-                                }
-                              >
-                                {DATE_FORMAT_OPTIONS.map((fmt) => (
-                                  <option key={fmt} value={fmt}>
-                                    {fmt === "long-vi" ? "Ngày DD tháng MM năm YYYY" : fmt}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                          )}
-                        </>
+                          Chuyển sang văn bản tự nhập
+                        </button>
+                      ) : (
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={props.textBinding === "invitationWording"}
+                            onChange={(event) =>
+                              update({
+                                textBinding: event.target.checked ? "invitationWording" : undefined,
+                                dateFormat: undefined,
+                              })
+                            }
+                          />
+                          {t("properties.usePresetWording")}
+                        </label>
                       )}
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={props.textBinding === "invitationWording"}
-                          onChange={(event) =>
-                            update({
-                              textBinding: event.target.checked ? "invitationWording" : undefined,
-                              dateFormat: undefined,
-                            })
-                          }
-                        />
-                        {t("properties.usePresetWording")}
-                      </label>
                       <p>
                         <i>
-                          {props.textBinding
+                          {props.textBinding === "invitationWording"
                             ? t("properties.chooseGuestPreview")
                             : t("properties.editTextHint")}
                         </i>
@@ -2546,7 +2463,7 @@ function ColorControl({
 export function TemplateStudio({
   weddingId,
   bindingContext,
-  previewBanner,
+
   giftPanel,
   giftPreview,
   initialTemplate = false,
@@ -2597,7 +2514,6 @@ export function TemplateStudio({
           <Workspace
             weddingId={weddingId}
             bindingContext={bindingContext}
-            previewBanner={previewBanner}
             giftPanel={giftPanel}
             giftPreview={giftPreview}
             initialTemplate={initialTemplate}

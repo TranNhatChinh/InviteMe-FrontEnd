@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Settings, X } from "lucide-react";
+import { CalendarClock, Settings, SlidersHorizontal, X } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
 import { Button } from "@/shared/ui/button";
@@ -26,6 +26,26 @@ function dateLabel(value: string | null | undefined, zone: string) {
         timeZone: zone,
       }).format(new Date(value))
     : "Chưa đặt";
+}
+
+function compactDateLabel(value: string | null | undefined, zone: string) {
+  if (!value) return "Chưa đặt";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Chưa đặt";
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+      hour: "2-digit",
+      minute: "2-digit",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hourCycle: "h23",
+    })
+      .formatToParts(date)
+      .map((part) => [part.type, part.value]),
+  );
+  return `${parts.hour}:${parts.minute} · ${parts.day}/${parts.month}/${parts.year}`;
 }
 
 function countdownParts(targetIso: string | null, nowMs: number) {
@@ -55,11 +75,15 @@ export function ReceptionRsvpControl({
   receptions,
   editable,
   onChanged,
+  detail = false,
+  compact = false,
 }: {
   weddingId: string;
   receptions: Reception[];
   editable: boolean;
   onChanged?: () => void;
+  detail?: boolean;
+  compact?: boolean;
 }) {
   const { api } = useRuntime();
   const cache = useQueryClient();
@@ -90,14 +114,85 @@ export function ReceptionRsvpControl({
       setBusy(false);
     }
   }
+  if (compact) {
+    return (
+      <section aria-label="Tình trạng RSVP theo tiệc" className="space-y-2">
+        {saved && (
+          <p role="status" className="text-sm text-emerald-700">
+            {saved}
+          </p>
+        )}
+        {receptions.map((row) => {
+          const phase = row.rsvpPhase ?? "NOT_OPEN";
+          const statusText =
+            phase === "OPEN" ? "Đang nhận phản hồi" : (phaseLabels[phase] ?? "Chưa mở RSVP");
+          return (
+            <div
+              key={row.id}
+              className="flex flex-wrap items-center justify-between gap-3 py-1"
+            >
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm">
+                <span className="font-semibold text-foreground">
+                  {receptions.length > 1 ? `RSVP · ${receptionDisplayName(row)}` : "RSVP"}
+                </span>
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${phaseTone(phase)}`}
+                >
+                  {statusText}
+                </span>
+                <span className="text-muted-foreground tabular-nums">
+                  Hạn: {compactDateLabel(row.rsvpDeadline, row.timezone)}
+                </span>
+                {row.rsvpLocked && row.rsvpPhase === "EXPIRED" && (
+                  <span className="text-xs text-amber-800">
+                    Đang giữ khóa toàn tiệc.
+                  </span>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setEditing(row)}
+                className="h-9 rounded-full px-4 text-sm font-medium"
+              >
+                <SlidersHorizontal className="mr-1.5 size-4" aria-hidden="true" />
+                {editable ? "Cài đặt RSVP" : "Xem cài đặt RSVP"}
+              </Button>
+            </div>
+          );
+        })}
+        {editing && (
+          <RsvpWindowDialog
+            key={`${editing.id}:${editing.version}`}
+            row={editing}
+            editable={editable}
+            onClose={() => setEditing(null)}
+            onSave={(input) => save(editing, input)}
+          />
+        )}
+        <GuestRuleDialog notice={notice} onClose={() => setNotice(null)} />
+      </section>
+    );
+  }
   return (
     <section
-      aria-label="Tình trạng RSVP theo tiệc"
-      className="space-y-3 rounded-2xl border border-primary/20 bg-primary/5 p-4"
+      aria-label={detail ? "Xác nhận tham dự" : "Tình trạng RSVP theo tiệc"}
+      className={
+        detail
+          ? "space-y-4 rounded-2xl border bg-card p-4 sm:p-6"
+          : "space-y-3 rounded-2xl border border-primary/20 bg-primary/5 p-4"
+      }
     >
-      <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
-        <CalendarClock className="size-4 text-primary" />
-        Tình trạng RSVP theo tiệc
+      <h2
+        className={
+          detail
+            ? "border-b border-border/60 pb-4 text-lg font-semibold"
+            : "flex items-center gap-2 text-base font-semibold text-foreground"
+        }
+      >
+        {!detail && <CalendarClock className="size-4 text-primary" />}
+        {detail ? "Xác nhận tham dự" : "Tình trạng RSVP theo tiệc"}
       </h2>
       {saved && (
         <p role="status" className="text-sm text-emerald-800">
@@ -113,47 +208,78 @@ export function ReceptionRsvpControl({
               : ""
         }`}
       >
-        {receptions.map((row) => (
-          <div
-            key={row.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3"
-          >
-            <div className="min-w-0">
-              <h3 className="font-semibold text-foreground">{receptionDisplayName(row)}</h3>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Hạn phản hồi: {dateLabel(row.rsvpDeadline, row.timezone)}
-              </p>
-              {row.rsvpLocked && row.rsvpPhase === "EXPIRED" && (
-                <p className="mt-0.5 text-[11px] text-amber-800">
-                  Đang giữ khóa toàn tiệc. Gia hạn không tự gỡ khóa.
-                </p>
-              )}
-            </div>
-            <div className="flex shrink-0 items-center gap-3">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${phaseTone(row.rsvpPhase ?? "NOT_OPEN")}`}
-              >
-                {row.rsvpPhase === "OPEN" && (
-                  <span
-                    aria-hidden="true"
-                    className="size-2 rounded-full bg-emerald-500 animate-pulse"
-                  />
+        {receptions.map((row) => {
+          const phase = row.rsvpPhase ?? "NOT_OPEN";
+          return (
+            <div
+              key={row.id}
+              className={
+                detail
+                  ? "grid justify-items-start gap-4"
+                  : "flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3"
+              }
+            >
+              <div className="min-w-0">
+                {!detail && (
+                  <h3 className="font-semibold text-foreground">{receptionDisplayName(row)}</h3>
                 )}
-                {phaseLabels[row.rsvpPhase ?? "NOT_OPEN"]}
-              </span>
-              <span aria-hidden="true" className="h-5 w-px bg-border" />
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => setEditing(row)}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-primary underline underline-offset-2 hover:text-primary/80 disabled:opacity-50"
-              >
-                <Settings className="size-4" />
-                {editable ? "Cài đặt" : "Xem"}
-              </button>
+                {detail ? (
+                  <dl>
+                    <dt className="text-sm text-muted-foreground">Hạn xác nhận</dt>
+                    <dd className="mt-1 text-sm font-medium">
+                      {dateLabel(row.rsvpDeadline, row.timezone)}
+                    </dd>
+                  </dl>
+                ) : (
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Hạn phản hồi: {dateLabel(row.rsvpDeadline, row.timezone)}
+                  </p>
+                )}
+                {row.rsvpLocked && row.rsvpPhase === "EXPIRED" && (
+                  <p className="mt-0.5 text-[11px] text-amber-800">
+                    Đang giữ khóa toàn tiệc. Gia hạn không tự gỡ khóa.
+                  </p>
+                )}
+              </div>
+              <div className={detail ? "contents" : "flex shrink-0 items-center gap-3"}>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${detail ? "-order-1" : ""} ${phaseTone(phase)}`}
+                >
+                  {row.rsvpPhase === "OPEN" && (
+                    <span
+                      aria-hidden="true"
+                      className="size-2 rounded-full bg-emerald-500 animate-pulse"
+                    />
+                  )}
+                  {phaseLabels[row.rsvpPhase ?? "NOT_OPEN"]}
+                </span>
+                {!detail && <span aria-hidden="true" className="h-5 w-px bg-border" />}
+                {detail ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled={busy}
+                    onClick={() => setEditing(row)}
+                  >
+                    <Settings className="size-4" />
+                    {editable ? "Cài đặt RSVP" : "Xem cài đặt RSVP"}
+                  </Button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setEditing(row)}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-primary underline underline-offset-2 hover:text-primary/80 disabled:opacity-50"
+                  >
+                    <Settings className="size-4" />
+                    {editable ? "Cài đặt" : "Xem"}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       {editing && (
         <RsvpWindowDialog

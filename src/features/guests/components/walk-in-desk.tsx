@@ -10,6 +10,7 @@ import { Input } from "@/shared/ui/input";
 import { Modal } from "@/shared/ui/modal";
 import { ApiError } from "@/core/api/api-error";
 import {
+  admitArrival,
   admitArrivalOnly,
   assignArrivalTable,
   changeArrival,
@@ -43,6 +44,8 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [selection, setSelection] = useState<Arrival | null>(null);
+  const [official, setOfficial] = useState<Arrival | null>(null);
+  const [officialNames, setOfficialNames] = useState<string[]>([]);
   const [tableId, setTableId] = useState("");
   const queryKey = ["reception-arrivals", weddingId, receptionId] as const;
   const query = useQuery({
@@ -119,8 +122,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
   function record(event: FormEvent) {
     event.preventDefault();
     const names = people.map((person) => person.name.trim());
-    const guestName = names[0];
-    if (!guestName || names.some((name) => !name)) return;
+    const guestName = names[0] ?? "";
     const id = requestId ?? crypto.randomUUID();
     setRequestId(id);
     void run(async () => {
@@ -128,7 +130,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
         id,
         guestName,
         peopleCount: names.length,
-        memberNames: names,
+        memberNames: names.every(Boolean) ? names : undefined,
       });
       setPeople([{ id: 0, name: "" }]);
       setRequestId(undefined);
@@ -178,8 +180,8 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                 {index === 0 ? "Tên khách" : `Tên người đi cùng ${index}`}
                 <Input
                   id={`${nameInputPrefix}-${person.id}`}
-                  required
                   maxLength={150}
+                  placeholder="Có thể bổ sung sau"
                   value={person.name}
                   disabled={busy}
                   onChange={(event) => {
@@ -218,7 +220,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
             >
               <Plus aria-hidden /> Thêm người
             </Button>
-            <Button type="submit" disabled={busy || people.some((person) => !person.name.trim())}>
+            <Button type="submit" disabled={busy}>
               Ghi nhận
             </Button>
           </div>
@@ -274,13 +276,13 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                     ? "Không tiếp nhận"
                     : row.status === "EXCEPTION_ENTRY"
                       ? "Ngoại lệ đã vào"
-                      : "Đã check-in theo suất mời";
+                      : "Đã check-in chính thức";
             return (
               <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                 <div className="min-w-0">
                   <p className="flex items-center gap-2 break-words text-sm font-semibold">
                     <UsersRound className="size-4 shrink-0 text-violet-700" aria-hidden />
-                    {row.guestName}{" "}
+                    {row.guestName || "Chưa ghi tên"}{" "}
                     <span className="font-normal text-muted-foreground">
                       · {row.peopleCount} người
                     </span>
@@ -312,10 +314,30 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                         disabled={busy}
                         onClick={() => void run(() => admitArrivalOnly(api, weddingId, row))}
                       >
-                        Tiếp nhận
+                        Tiếp nhận tạm
                       </Button>
                     )}
                   </div>
+                )}
+                {query.data?.isReceiving && (waiting || admitted) && can("WALK_IN_MANAGE") && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      setOfficial(row);
+                      setOfficialNames(
+                        Array.from(
+                          { length: row.peopleCount },
+                          (_, index) =>
+                            row.memberNames?.[index] ?? (index === 0 ? row.guestName : ""),
+                        ),
+                      );
+                      setError("");
+                    }}
+                  >
+                    Check-in chính thức
+                  </Button>
                 )}
                 {query.data?.isReceiving && admitted && (
                   <Button
@@ -364,6 +386,67 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
             Sau
           </Button>
         </nav>
+      )}
+      {official && (
+        <Modal open onClose={() => !busy && setOfficial(null)} title="Check-in chính thức">
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (officialNames.some((name) => !name.trim())) return;
+              void run(async () => {
+                await admitArrival(
+                  api,
+                  weddingId,
+                  official,
+                  official.linkedGuestId,
+                  false,
+                  officialNames.map((name) => name.trim()),
+                );
+                setOfficial(null);
+              });
+            }}
+          >
+            <p className="text-sm text-muted-foreground">
+              Nhập họ tên của từng người để ghi nhận check-in.
+            </p>
+            {officialNames.map((name, index) => (
+              <label className="grid gap-1 text-sm" key={index}>
+                Họ và tên người {index + 1}
+                <Input
+                  required
+                  maxLength={150}
+                  value={name}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setOfficialNames((current) =>
+                      current.map((entry, i) => (i === index ? value : entry)),
+                    );
+                  }}
+                />
+              </label>
+            ))}
+            {error && (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setOfficial(null)}
+              >
+                Hủy
+              </Button>
+              <Button type="submit" disabled={busy || officialNames.some((name) => !name.trim())}>
+                Xác nhận check-in
+              </Button>
+            </div>
+          </form>
+        </Modal>
       )}
       {selection && (
         <Modal

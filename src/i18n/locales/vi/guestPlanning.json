@@ -243,19 +243,19 @@
     "title": "Thống kê khách mời",
     "total": "{{count}} khách mời",
     "groups": "{{count}} nhóm",
-    "extra": "{{count}} chỗ đi cùng chưa có tên",
+    "extra": "{{count}} người đi cùng",
     "attending": "Sẽ tham dự",
     "pending": "Chưa phản hồi",
     "maybe": "Phân vân",
     "declined": "Không tham dự",
     "person": "người",
-    "capacity": "Đã giữ chỗ",
+    "capacity": "Đã mời",
     "plan": "Hạn mức gói",
     "unset": "Chưa đặt sức chứa",
     "unlimited": "Không giới hạn",
-    "used": "{{used}} / {{limit}} chỗ",
-    "left": "Còn {{count}} chỗ",
-    "over": "Vượt {{count}} chỗ"
+    "used": "{{used}} / {{limit}} khách",
+    "left": "Có thể thêm {{count}} khách",
+    "over": "Vượt {{count}} khách"
   },
   "importPage": {
     "errors": {
@@ -355,14 +355,14 @@
     "exampleNames": "5 tên đã biết",
     "exampleNamesDescription": "5 người đi cùng chưa khai báo tên; không tạo khách giả.",
     "exampleSeats": "10 chỗ dự kiến",
-    "exampleSeatsDescription": "Tổng tính cả đại diện, không cộng người đi cùng lần nữa.",
+    "exampleSeatsDescription": "Tổng tính cả khách đã nhập và người đi cùng, không cộng hai lần.",
     "columnsTitle": "Điền gì vào từng cột?",
     "columnExample": "Ví dụ:",
     "faqTitle": "Những chỗ dễ nhầm",
     "guide": {
       "recipient": "Tên người nhận",
       "recipientBadge": "Bắt buộc",
-      "recipientDescription": "Tên người đại diện nhận một thiệp. Không cần nhập tên mọi người đi cùng.",
+      "recipientDescription": "Tên khách nhận thiệp. Không cần nhập tên mọi người đi cùng.",
       "honorific": "Danh xưng",
       "optional": "Tùy chọn",
       "honorificDescription": "Cách gọi người nhận. Template thiệp quyết định cách tự xưng tương ứng; để trống dùng lời mời trung tính.",
@@ -382,13 +382,13 @@
       "groupDescription": "Chọn nhóm có sẵn. Tên chưa khớp cần map lại hoặc xác nhận tạo nhóm mới ở preview; hệ thống không tự đoán lỗi gõ.",
       "groupExample": "Bạn đại học",
       "phone": "SĐT",
-      "phoneDescription": "Số của người đại diện. Định dạng ô là văn bản để giữ số 0 đầu; không có số vẫn chuẩn bị được danh sách.",
+      "phoneDescription": "Số điện thoại của khách. Định dạng ô là văn bản để giữ số 0 đầu; không có số vẫn chuẩn bị được danh sách.",
       "phoneExample": "Để trống nếu chưa có",
       "note": "Ghi chú",
       "noteDescription": "Ghi nhu cầu đặc biệt. Ghi chú chưa tự trở thành yêu cầu xếp bàn đã được áp dụng.",
       "noteExample": "Muốn ngồi gần lối ra",
       "email": "Email",
-      "emailDescription": "Email người đại diện. Để trống nếu chưa có; nếu nhập cần đúng định dạng.",
+      "emailDescription": "Email của khách. Để trống nếu chưa có; nếu nhập cần đúng định dạng.",
       "emailExample": "nam@example.com"
     },
     "faq": {
@@ -400,8 +400,8 @@
         "Nhập danh sách có gửi thiệp ngay không?"
       ],
       "answer": [
-        "Nhập tên đại diện và tổng người dự kiến. Ví dụ bác An + ba người đi cùng = 4. Bổ sung tên sau không làm tổng tăng thêm nếu vẫn trong bốn người đã dự trù.",
-        "Mặc định mỗi dòng nhận một thiệp riêng. Minh Anh và Thu Hà cùng nhóm Bạn đại học cô dâu nhưng là hai đầu mối. Chỉ nhập leader khi thực sự muốn leader nhận và phản hồi thay cả nhóm.",
+        "Nhập tên khách chính và tổng số người dự kiến. Ví dụ bác An + ba người đi cùng = 4. Bổ sung tên sau không làm tổng tăng thêm nếu vẫn trong bốn người đã dự trù.",
+        "Mặc định mỗi dòng nhận một thiệp riêng. Minh Anh và Thu Hà cùng nhóm Bạn đại học cô dâu nhưng là hai đầu mối. Chỉ gom cùng một mã nhóm khi muốn cả nhóm dùng chung một thiệp và RSVP chung.",
         "Sheet nhập Bác. Template thiệp cấu hình Bác → chúng cháu, hoặc cách tự xưng phù hợp với người đứng tên mời. Không nhập “chúng cháu” vào cột Danh xưng. Mapping chưa có thì dùng câu trung tính.",
         "Ưu tiên chọn danh mục sẵn như Họ ngoại, Bạn đại học, Đồng nghiệp. Tên chưa có sẽ cần map về nhóm cũ hoặc xác nhận tạo mới ở preview. Không bắt prefix cô dâu/chú rể; dùng cột Phía khách mời để phân biệt. Tên khớp danh mục chưa chứng minh khách thực tế thuộc nhóm đó.",
         "Không. Bạn kiểm tra và lưu danh sách trước, chọn mẫu thiệp và cách gửi sau. Ghi chú gần lối ra hoặc tránh ngồi gần ai cần được xác nhận khi xếp bàn."

@@ -4,8 +4,6 @@ import { useEditor, useNode } from "@craftjs/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { itemStyle, type ItemProps } from "./items";
 import { calendarMonth, countdownParts, eventTimestamp } from "./date-utils";
-import { resolveBoundEventDateTime } from "../utils/invitation-bindings";
-import { useInvitationBindingContext } from "./invitation-binding-context";
 
 const defaults = {
   x: 55,
@@ -96,13 +94,7 @@ export function WidgetBox({
 }
 
 export function StudioCalendar(props: ItemProps) {
-  const bindingContext = useInvitationBindingContext();
-  const bound = props.bindReceptionData ? resolveBoundEventDateTime(bindingContext) : null;
-  const effectiveDate = props.bindReceptionData
-    ? bound
-      ? (bound.eventDate ?? "")
-      : (props.eventDate ?? "")
-    : (props.eventDate ?? defaults.eventDate);
+  const effectiveDate = props.eventDate ?? "";
   const month = calendarMonth(effectiveDate);
   return (
     <WidgetBox {...props} baseHeight={310}>
@@ -113,6 +105,7 @@ export function StudioCalendar(props: ItemProps) {
         <>
           <span>
             Tháng {month.month} · {month.year}
+            {props.eventTime && " · " + props.eventTime}
           </span>
           <div
             style={{
@@ -152,29 +145,20 @@ export function StudioCalendar(props: ItemProps) {
           </div>
         </>
       ) : (
-        <span>{props.bindReceptionData ? "Chưa đặt ngày tổ chức" : "Chọn ngày hợp lệ"}</span>
+        <span>Chưa đặt ngày tổ chức</span>
       )}
     </WidgetBox>
   );
 }
-StudioCalendar.craft = { displayName: "Lịch", props: { ...defaults, title: "Ngày chung đôi" } };
+StudioCalendar.craft = {
+  displayName: "Lịch",
+  props: { ...defaults, eventDate: undefined, title: "Ngày chung đôi" },
+};
 
 export function StudioCountdown(props: ItemProps) {
-  const bindingContext = useInvitationBindingContext();
-  const bound = props.bindReceptionData ? resolveBoundEventDateTime(bindingContext) : null;
-  const effectiveDate = props.bindReceptionData
-    ? bound
-      ? (bound.eventDate ?? "")
-      : (props.eventDate ?? "")
-    : (props.eventDate ?? defaults.eventDate);
-  const effectiveTime = props.bindReceptionData
-    ? bound
-      ? (bound.eventTime ?? "00:00")
-      : (props.eventTime ?? "17:00")
-    : (props.eventTime ?? "17:00");
-  const effectiveTz = props.bindReceptionData
-    ? (bound?.timezone ?? props.timezone ?? "Asia/Ho_Chi_Minh")
-    : (props.timezone ?? "Asia/Ho_Chi_Minh");
+  const effectiveDate = props.eventDate ?? defaults.eventDate;
+  const effectiveTime = props.eventTime ?? "17:00";
+  const effectiveTz = props.timezone ?? "Asia/Ho_Chi_Minh";
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -223,9 +207,7 @@ export function StudioCountdown(props: ItemProps) {
           </small>
         </>
       ) : (
-        <span>
-          {props.bindReceptionData ? "Chưa đặt ngày giờ tổ chức" : "Chọn ngày giờ hợp lệ"}
-        </span>
+        <span>Chọn ngày giờ hợp lệ</span>
       )}
     </WidgetBox>
   );

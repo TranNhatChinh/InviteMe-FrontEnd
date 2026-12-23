@@ -92,7 +92,6 @@ function ReceptionMetricsCard({
   language: "vi" | "en";
 }) {
   const baseHref = receptionPath(weddingId, item.receptionId);
-  const publicTitle = item.invitationTitle?.trim() || item.name;
   const capacityText =
     item.invitedPlaces != null
       ? item.maxCapacity != null
@@ -109,24 +108,21 @@ function ReceptionMetricsCard({
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h3 className="font-display text-xl font-semibold text-foreground">{item.name}</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Tiêu đề thiệp: <strong className="text-foreground">{publicTitle}</strong>
-            </p>
           </div>
           <span
             className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
               item.status === "FINALIZED"
                 ? "bg-slate-100 text-slate-700"
-                : item.readyForGuests && item.readyForPublish
+                : item.readyForGuests
                   ? "bg-emerald-50 text-emerald-800"
                   : "bg-amber-50 text-amber-900"
             }`}
           >
             {item.status === "FINALIZED"
               ? "Đã kết thúc"
-              : item.readyForGuests && item.readyForPublish
-                ? "Sẵn sàng vận hành"
-                : "Nháp · Cần bổ sung"}
+              : item.readyForGuests
+                ? "Có thể thêm khách"
+                : "Chưa đặt sức chứa"}
           </span>
         </div>
 
@@ -138,7 +134,7 @@ function ReceptionMetricsCard({
                   timeStyle: "short",
                   timeZone: item.timezone,
                 })
-              : "Chưa đặt ngày giờ khai tiệc"}
+              : "Chưa đặt ngày giờ tổ chức"}
           </p>
           <p className="truncate">{item.venueName || "Chưa đặt địa điểm"}</p>
         </div>

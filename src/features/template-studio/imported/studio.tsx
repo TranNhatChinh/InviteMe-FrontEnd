@@ -434,6 +434,8 @@ export function ImportedStudio({
       </Modal>
       <PreviewViewport active={preview} toolbar={toolbar}>
         <main
+          id="main-content"
+          data-invitation-studio
           className="fixed inset-0 z-40 flex flex-col bg-[#eeeae7]"
           style={{ fontFamily: "Arial, sans-serif" }}
         >

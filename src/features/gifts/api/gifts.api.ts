@@ -241,7 +241,13 @@ export const receptionGiftSchema = z.object({
 export type ReceptionGift = z.infer<typeof receptionGiftSchema>;
 
 export type RecordGiftInput =
-  | { method: "CASH"; amount?: number; guestId?: string; giverName?: string }
+  | {
+      method: "CASH";
+      amount?: number;
+      guestId?: string;
+      participantId?: string;
+      giverName?: string;
+    }
   | { method: "TRANSFER"; amount: number; proofId?: string; guestId?: string; giverName?: string }
   | {
       method: "ITEM";
@@ -249,6 +255,7 @@ export type RecordGiftInput =
       quantity?: number;
       estimatedValue?: number;
       guestId?: string;
+      participantId?: string;
       giverName?: string;
     };
 
@@ -320,6 +327,7 @@ export function searchDeskGuests(
     schema: z.array(
       z.object({
         guestId: z.string(),
+        participantId: z.string().nullish(),
         recipientName: z.string(),
         honorific: z.string().nullable(),
         side: z.string(),

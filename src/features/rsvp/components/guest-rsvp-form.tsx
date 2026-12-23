@@ -294,16 +294,18 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
       const newMembers = members.filter(
         (m) => m.guestId && !knownIds.has(m.guestId) && m.fullName.trim(),
       );
-      const createdMembers = newMembers.length
-        ? await createMyPartyMembers(
-            api,
-            token,
-            newMembers.map((m) => ({
-              requestId: m.guestId as string,
-              fullName: m.fullName.trim(),
-            })),
-          )
-        : [];
+      const submitNamesWithResponse = !isLegacySingle && effectiveReceptions.length === 1;
+      const createdMembers =
+        newMembers.length && !submitNamesWithResponse
+          ? await createMyPartyMembers(
+              api,
+              token,
+              newMembers.map((m) => ({
+                requestId: m.guestId as string,
+                fullName: m.fullName.trim(),
+              })),
+            )
+          : [];
       for (const person of createdMembers) {
         identityIds.set(person.requestId, person.id);
         identityIds.set(person.id, person.id);
@@ -375,14 +377,24 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         savedResponses.current.set(rec.receptionInvitationId, result.rsvp);
         setSavedByInvitation((prev) => ({ ...prev, [rec.receptionInvitationId]: result.rsvp }));
         const received = result.rsvp.response?.attendees ?? [];
+        let responseIndex = 0;
         const updatedMembers = workingMembers.map((member, idx) => {
           const decision = recDecisions[idx] ?? "NOT_REGISTERED";
           const slotId = member.participantIdByGuest[rec.receptionInvitationId];
-          const receivedPerson = received.find((person) =>
-            person.guestId
-              ? person.guestId === member.guestId
-              : slotId && person.participantId === slotId,
-          );
+          const sent = decision !== "NOT_REGISTERED" && decision !== "PENDING";
+          const byPosition = sent ? received[responseIndex++] : undefined;
+          const receivedPerson =
+            received.find((person) =>
+              person.guestId
+                ? person.guestId === member.guestId
+                : slotId && person.participantId === slotId,
+            ) ??
+            (submitNamesWithResponse &&
+            !member.isPersisted &&
+            byPosition?.guestId &&
+            byPosition.fullName?.trim() === member.fullName.trim()
+              ? byPosition
+              : undefined);
           const personId =
             receivedPerson?.guestId ?? (member.guestId ? identityIds.get(member.guestId) : null);
           return {
@@ -574,7 +586,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   {(pendingReception || (pendingAttendees && pendingAttendees.length > 0)) && (
                     <p className="mt-2.5 border-t border-rose-100/70 pt-2.5 text-xs text-[#8d616d]">
                       {pending?.reason === "EXTRA_PEOPLE"
-                        ? "Đã gửi thông tin khách đi cùng đến cô dâu chú rể để sắp xếp chu đáo."
+                        ? "Người đi cùng đang chờ cô dâu chú rể duyệt."
                         : "Đã gửi cập nhật của bạn đến cô dâu chú rể."}
                     </p>
                   )}

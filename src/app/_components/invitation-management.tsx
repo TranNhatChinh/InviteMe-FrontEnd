@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CalendarHeart, Eye, Layers, Pencil, Plus } from "lucide-react";
+import { CalendarHeart, Eye, Layers, Plus } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { useCurrentUser } from "@/features/auth";
 import { listPlanningGuests } from "@/features/guests";
@@ -22,13 +22,12 @@ import { usePermission } from "@/shared/components/permission-guard";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
-import { ReceptionPreference } from "@/shared/components/reception-preference";
 import { ReceptionDesignCopy } from "./reception-design-copy";
 
 export function InvitationManagement({ weddingId }: { weddingId: string }) {
   const { api } = useRuntime();
   const { user } = useCurrentUser();
-  const { can, isOwner } = usePermission();
+  const { can } = usePermission();
   const scope = useReceptionScope();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [selectedGuestId, setSelectedGuestId] = useState("");
@@ -45,12 +44,8 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
   const receptions = useQuery({
     queryKey: receptionKeys.list(weddingId),
     queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
-    enabled: !scope || isOwner,
+    enabled: !scope,
   });
-  const currentReception = receptions.data?.find(
-    (r) => r.id === scope?.receptionId && r.status === "ACTIVE",
-  );
-
   const canViewGuests = can("GUEST_VIEW");
   const receptionGuests = useQuery({
     queryKey: ["reception-invitation-preview-guests", weddingId, scope?.receptionId],
@@ -87,8 +82,7 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
               </h2>
               <p className="max-w-2xl text-sm text-muted-foreground">
                 Mẫu thiệp chung ở trên là khung thiết kế mặc định cho các buổi tiệc trong không gian
-                cưới. Mỗi buổi tiệc tự động điền ngày giờ, địa điểm và tiêu đề riêng, hoặc có thể
-                tách sang thiết kế riêng khi cần.
+                cưới. Bạn có thể dùng mẫu chung hoặc thiết kế riêng cho từng tiệc.
               </p>
             </div>
             {activeReceptions.length === 0 && (
@@ -125,10 +119,6 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
                           : `Mẫu chung${row.pinnedSharedVersion ? ` · v${row.pinnedSharedVersion}` : ""}`}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      Tiêu đề trên thiệp: <strong>{row.invitationTitle}</strong>
-                      {row.venueName ? ` · ${row.venueName}` : " · Chưa đặt địa điểm"}
-                    </p>
                     <p className="text-xs text-muted-foreground">
                       Trạng thái:{" "}
                       <span className="font-medium text-foreground">
@@ -172,73 +162,24 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
     );
   }
 
-  const missingFields: string[] = [];
-  if (!scope.startsAt) missingFields.push("Ngày giờ khai tiệc");
-  if (!scope.venueName) missingFields.push("Tên địa điểm");
-  if (!scope.venueAddress) missingFields.push("Địa chỉ địa điểm");
-
   return (
     <div className="space-y-6">
-      <section
-        data-testid="reception-invitation-setup-card"
-        className="rounded-2xl border bg-card p-5"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="font-display text-lg font-semibold">
-              Dữ liệu hiển thị trên thiệp · {scope.name ?? "Buổi tiệc"}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Tiêu đề công khai:{" "}
-              <strong className="text-foreground">
-                {scope.invitationTitle?.trim() || scope.name || "Chưa đặt tên"}
-              </strong>
-              {" · "}
-              Địa điểm:{" "}
-              <strong className="text-foreground">
-                {[scope.venueName, scope.venueAddress].filter(Boolean).join(" — ") ||
-                  "Chưa bổ sung địa điểm"}
-              </strong>
-            </p>
-            {missingFields.length > 0 && (
-              <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1 text-xs text-amber-900">
-                <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-                Thiếu thông tin thiệp ({missingFields.join(", ")}). Các trường trống sẽ được ẩn
-                sạch, không hiển thị giá trị giả.
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {(design.data?.document ?? design.data?.sharedDocument) && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="rounded-xl gap-1.5"
-                data-testid="open-guest-resolved-preview"
-                onClick={() => setPreviewOpen(true)}
-              >
-                <Eye className="size-4" aria-hidden="true" />
-                Xem thử theo khách mời
-              </Button>
-            )}
-            <ReceptionDesignCopy weddingId={weddingId} />
-            <Button asChild variant="outline" size="sm" className="rounded-xl gap-1.5">
-              <Link href={receptionPath(weddingId, scope.receptionId)}>
-                <Pencil className="size-3.5" aria-hidden="true" />
-                {missingFields.length > 0 ? "Bổ sung thông tin tiệc" : "Sửa thông tin tiệc"}
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </section>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {(design.data?.document ?? design.data?.sharedDocument) && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-xl gap-1.5"
+            data-testid="open-guest-resolved-preview"
+            onClick={() => setPreviewOpen(true)}
+          >
+            <Eye className="size-4" aria-hidden="true" />
+            Xem thử theo khách mời
+          </Button>
+        )}
+        <ReceptionDesignCopy weddingId={weddingId} />
+      </div>
 
-      {isOwner && currentReception && (
-        <ReceptionPreference
-          key={currentReception.id + ":" + currentReception.version}
-          row={currentReception}
-          field="invitationTitle"
-        />
-      )}
       <SavedInvitation weddingId={weddingId} />
 
       <InvitationMessaging

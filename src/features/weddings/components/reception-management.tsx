@@ -16,11 +16,11 @@ import {
   ExternalLink,
   Info,
   Lock,
+  Mail,
   MapPin,
   Pencil,
   Plus,
   QrCode,
-  Sparkles,
   Users,
   UsersRound,
 } from "lucide-react";
@@ -32,6 +32,7 @@ import { useRuntime } from "@/core/config/runtime";
 import { env } from "@/core/config/env";
 import { ApiError } from "@/core/api/api-error";
 import { usePermission } from "@/shared/components/permission-guard";
+import { ActionMenu } from "@/shared/ui/action-menu";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
 import { DateTimePicker } from "@/shared/ui/date-time-picker";
@@ -46,7 +47,6 @@ import {
   previewReceptionUpdateImpact,
   receptionDisplayName,
   receptionKeys,
-  receptionPublicTitle,
   updateReception,
   type Reception,
   type ReceptionInformation,
@@ -61,26 +61,19 @@ export type ReceptionCapacityPlan = {
   limits: { guestPlaces: number | null; receptions?: number | null };
 };
 
-function formatDateTimeVi(iso: string | null | undefined, timezone: string) {
+function formatDateTimeVi(iso: string | null | undefined, timezone: string, dateOnly = false) {
   if (!iso) return null;
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return null;
   return new Intl.DateTimeFormat("vi-VN", {
     dateStyle: "short",
-    timeStyle: "short",
+    ...(!dateOnly && { timeStyle: "short" }),
     timeZone: timezone || "Asia/Ho_Chi_Minh",
   }).format(parsed);
 }
 
-function getReceptionMissingItems(row: Reception) {
-  const missingForGuests: string[] = [];
-  const missingForPublish: string[] = [];
-  if (row.readyForGuests === false || (row.readyForGuests === undefined && !row.maxCapacity)) {
-    missingForGuests.push("Sức chứa tối đa");
-  }
-  if (!row.startsAt) missingForPublish.push("Ngày giờ khai tiệc");
-  if (!row.venueName) missingForPublish.push("Tên địa điểm");
-  return { missingForGuests, missingForPublish };
+function needsCapacity(row: Reception) {
+  return row.readyForGuests === false || (row.readyForGuests === undefined && !row.maxCapacity);
 }
 
 export function ReceptionManagement({
@@ -97,6 +90,7 @@ export function ReceptionManagement({
   const searchParams = useSearchParams();
   const { access, isOwner } = usePermission();
   const [editing, setEditing] = useState(false);
+  const [deletionOpen, setDeletionOpen] = useState(false);
   const [creatingManual, setCreatingManual] = useState(false);
   const creating = creatingManual || (!receptionId && searchParams.get("create") === "1");
   const setCreating = (next: boolean) => {
@@ -140,26 +134,23 @@ export function ReceptionManagement({
   }
 
   const receptions = list.data ?? [];
-  const rowMissing = row ? getReceptionMissingItems(row) : null;
 
   return (
     <section
       data-reception-screen
       className={creating ? "mx-auto max-w-2xl space-y-5" : "mx-auto max-w-6xl space-y-8"}
     >
-      {!creating && (
+      {!creating && !receptionId && (
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="flex items-center gap-3 font-display text-3xl font-semibold sm:text-4xl">
               <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
                 <CalendarHeart className="size-6" />
               </span>
-              {row ? receptionDisplayName(row) : "Quản lý tiệc cưới"}
+              Quản lý tiệc cưới
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              {row
-                ? `Tiêu đề hiển thị trên thiệp: “${receptionPublicTitle(row)}”. Mỗi buổi tiệc có danh sách khách mời, RSVP, sơ đồ bàn và đón khách độc lập.`
-                : "Mỗi tiệc có danh sách khách và RSVP riêng."}
+              Mỗi tiệc có danh sách khách và RSVP riêng.
             </p>
           </div>
           {!receptionId && !creating && isOwner && (
@@ -228,10 +219,7 @@ export function ReceptionManagement({
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {receptions.map((reception) => {
-                const { missingForGuests, missingForPublish } = getReceptionMissingItems(reception);
-                const isDraftIncomplete =
-                  missingForGuests.length > 0 || missingForPublish.length > 0;
-                const publicTitle = receptionPublicTitle(reception);
+                const isDraftIncomplete = needsCapacity(reception);
                 const startLabel = formatDateTimeVi(reception.startsAt, reception.timezone);
                 const welcomeLabel = formatDateTimeVi(reception.welcomeAt, reception.timezone);
 
@@ -259,29 +247,20 @@ export function ReceptionManagement({
                             : reception.status === "FINALIZED"
                               ? "Đã kết thúc"
                               : isDraftIncomplete
-                                ? "Nháp · Cần bổ sung thông tin"
-                                : "Sẵn sàng vận hành"}
+                                ? "Chưa đặt sức chứa"
+                                : "Có thể thêm khách"}
                         </span>
                         {reception.maxCapacity ? (
                           <span className="text-xs font-medium text-muted-foreground">
                             Tối đa {reception.maxCapacity} khách
                           </span>
-                        ) : (
-                          <span className="text-xs font-medium text-amber-800">
-                            Chưa đặt sức chứa
-                          </span>
-                        )}
+                        ) : null}
                       </div>
 
                       <div>
                         <h2 className="font-display text-2xl font-semibold text-foreground">
                           {receptionDisplayName(reception)}
                         </h2>
-                        {reception.invitationTitle?.trim() && (
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Trên thiệp: {publicTitle}
-                          </p>
-                        )}
                       </div>
 
                       <dl className="space-y-2 text-xs text-muted-foreground">
@@ -290,9 +269,7 @@ export function ReceptionManagement({
                           <div>
                             <dt className="sr-only">Thời gian</dt>
                             <dd>
-                              {startLabel
-                                ? `Khai tiệc: ${startLabel}`
-                                : "Chưa đặt ngày giờ khai tiệc"}
+                              {startLabel ? `Tổ chức: ${startLabel}` : "Chưa đặt ngày giờ tổ chức"}
                               {welcomeLabel ? ` · Đón khách: ${welcomeLabel}` : ""}
                             </dd>
                           </div>
@@ -309,20 +286,6 @@ export function ReceptionManagement({
                           </div>
                         </div>
                       </dl>
-
-                      {reception.status === "ACTIVE" && isDraftIncomplete && (
-                        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950">
-                          {missingForGuests.length > 0 && (
-                            <p>Cần đặt sức chứa trước khi thêm khách mời.</p>
-                          )}
-                          {missingForPublish.length > 0 && (
-                            <p>
-                              Cần bổ sung {missingForPublish.join(", ").toLowerCase()} trước khi
-                              xuất bản hoặc gửi thiệp.
-                            </p>
-                          )}
-                        </div>
-                      )}
 
                       {reception.status === "FINALIZED" && reception.finalizedAt && (
                         <p className="text-xs text-muted-foreground">
@@ -378,71 +341,89 @@ export function ReceptionManagement({
 
       {row && (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <Link className="text-sm text-primary hover:underline" href={receptionPath(weddingId)}>
-              <ArrowLeft className="mr-2 inline size-4" />
+          <header className="space-y-5">
+            <Link
+              className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground hover:underline"
+              href={receptionPath(weddingId)}
+            >
+              <ArrowLeft className="size-4" aria-hidden="true" />
               Danh sách tiệc cưới
             </Link>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button asChild variant="outline" size="sm" className="rounded-xl">
-                <Link
-                  href={`/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(row.id)}/guests`}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-3">
+                <span
+                  className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"
+                  aria-hidden="true"
                 >
-                  <Users className="size-4" />
-                  Mở danh sách khách mời
+                  <CalendarHeart className="size-6" />
+                </span>
+                <div className="min-w-0">
+                  <h1 className="font-display text-3xl font-semibold [overflow-wrap:anywhere] sm:text-4xl">
+                    {receptionDisplayName(row)}
+                  </h1>
+                  {(row.startsAt || row.venueName || row.venueAddress) && (
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {[
+                        formatDateTimeVi(row.startsAt, row.timezone, true),
+                        row.venueName || row.venueAddress,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {isOwner && row.status === "ACTIVE" && (
+                <ActionMenu
+                  label="Thao tác buổi tiệc"
+                  items={[
+                    { label: "Kết thúc tiệc", onSelect: () => setFinalizingReception(row) },
+                    {
+                      label: "Xóa tiệc",
+                      onSelect: () => setDeletionOpen(true),
+                      destructive: true,
+                      separatorBefore: true,
+                    },
+                  ]}
+                />
+              )}
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
+              <Button asChild variant="outline" className="rounded-xl">
+                <Link href={receptionPath(weddingId, row.id) + "/invitations"}>
+                  <Mail className="size-4" />
+                  Thiệp mời &amp; gửi thiệp
                 </Link>
               </Button>
-              <Button asChild variant="outline" size="sm" className="rounded-xl">
-                <Link
-                  href={`/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(row.id)}/invitations`}
-                >
-                  Thiệp mời &amp; Gửi thiệp
+              <Button asChild className="rounded-xl">
+                <Link href={receptionPath(weddingId, row.id) + "/guests"}>
+                  <Users className="size-4" />
+                  Danh sách khách mời
                 </Link>
               </Button>
             </div>
-          </div>
+          </header>
 
-          {row.status === "ACTIVE" &&
-            rowMissing &&
-            (rowMissing.missingForGuests.length > 0 || rowMissing.missingForPublish.length > 0) &&
-            !editing && (
-              <div
-                role="status"
-                data-reception-readiness-banner
-                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300/80 bg-amber-50/80 px-5 py-4 text-sm text-amber-950"
-              >
-                <div className="space-y-1">
-                  <p className="font-semibold">
-                    Buổi tiệc đã được lưu nháp — cần bổ sung thông tin để vận hành đầy đủ
-                  </p>
-                  <ul className="list-disc space-y-0.5 pl-5 text-xs">
-                    {rowMissing.missingForGuests.length > 0 && (
-                      <li>
-                        Thêm khách mời / Import Excel: cần đặt{" "}
-                        <strong>{rowMissing.missingForGuests.join(", ")}</strong>.
-                      </li>
-                    )}
-                    {rowMissing.missingForPublish.length > 0 && (
-                      <li>
-                        Xuất bản &amp; gửi thiệp thật: cần bổ sung{" "}
-                        <strong>{rowMissing.missingForPublish.join(", ")}</strong>.
-                      </li>
-                    )}
-                  </ul>
-                </div>
-                {isOwner && (
-                  <Button
-                    size="sm"
-                    className="rounded-xl"
-                    onClick={() => setEditing(true)}
-                    data-testid="complete-missing-reception-fields"
-                  >
-                    <Pencil className="size-3.5" />
-                    Bổ sung thông tin còn thiếu
-                  </Button>
-                )}
-              </div>
-            )}
+          {row.status === "ACTIVE" && needsCapacity(row) && !editing && (
+            <div
+              role="status"
+              data-reception-readiness-banner
+              className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-300/80 bg-amber-50/80 px-5 py-4 text-sm text-amber-950"
+            >
+              <p>Đặt số khách tối đa trước khi thêm khách mời.</p>
+              {isOwner && (
+                <Button
+                  size="sm"
+                  className="rounded-xl"
+                  onClick={() => setEditing(true)}
+                  data-testid="complete-missing-reception-fields"
+                >
+                  <Pencil className="size-3.5" />
+                  Đặt số khách tối đa
+                </Button>
+              )}
+            </div>
+          )}
 
           {row.status === "FINALIZED" && (
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/90 px-5 py-4">
@@ -468,120 +449,116 @@ export function ReceptionManagement({
             </div>
           )}
 
-          {row.status === "ACTIVE" && (
-            <ReceptionRsvpControl weddingId={weddingId} receptions={[row]} editable={isOwner} />
-          )}
-
-          {row.status === "DELETING" ? (
-            <p role="status">Tiệc đang được xóa. Bạn không thể thay đổi thông tin tiệc này.</p>
-          ) : editing && row.status === "ACTIVE" ? (
-            <ReceptionForm
-              key={`${weddingId}:${row.id}:${row.version}`}
-              row={row}
-              weddingId={weddingId}
-              plan={plan}
-              editable={isOwner}
-              onCancel={() => setEditing(false)}
-              onSaved={() => setEditing(false)}
-            />
-          ) : (
-            <div className="max-w-3xl rounded-2xl border bg-card p-6">
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-lg font-semibold">Thông tin tiệc</h2>
-                <div className="flex flex-wrap items-center gap-2">
+          <div
+            className={
+              row.status === "ACTIVE" && !editing
+                ? "grid items-stretch gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+                : "grid gap-4"
+            }
+          >
+            {row.status === "DELETING" ? (
+              <p role="status">Tiệc đang được xóa. Bạn không thể thay đổi thông tin tiệc này.</p>
+            ) : editing && row.status === "ACTIVE" ? (
+              <ReceptionForm
+                key={`${weddingId}:${row.id}:${row.version}`}
+                row={row}
+                weddingId={weddingId}
+                plan={plan}
+                editable={isOwner}
+                onCancel={() => setEditing(false)}
+                onSaved={() => setEditing(false)}
+              />
+            ) : (
+              <div className="rounded-2xl border bg-card p-4 sm:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
+                  <h2 className="text-lg font-semibold">Thông tin tiệc</h2>
                   {isOwner && row.status === "ACTIVE" && (
-                    <>
-                      <Button variant="outline" onClick={() => setEditing(true)}>
-                        <Pencil />
-                        Chỉnh sửa
-                      </Button>
-                      <Button variant="outline" onClick={() => setFinalizingReception(row)}>
-                        <Lock />
-                        Kết thúc tiệc
-                      </Button>
-                    </>
+                    <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                      <Pencil className="size-4" />
+                      Chỉnh sửa
+                    </Button>
                   )}
                 </div>
+                <dl className="divide-y divide-border/60">
+                  {[
+                    ...(row.welcomeAt
+                      ? [
+                          {
+                            Icon: Clock,
+                            label: "Giờ đón khách",
+                            value: formatDateTimeVi(row.welcomeAt, row.timezone),
+                          },
+                        ]
+                      : []),
+                    {
+                      Icon: CalendarHeart,
+                      label: "Ngày giờ tổ chức",
+                      value:
+                        formatDateTimeVi(row.startsAt, row.timezone) ?? "Chưa đặt ngày giờ tổ chức",
+                    },
+                    {
+                      Icon: UsersRound,
+                      label: "Sức chứa tối đa",
+                      value: row.maxCapacity ? `${row.maxCapacity} khách` : "Chưa đặt sức chứa",
+                    },
+                    {
+                      Icon: MapPin,
+                      label: "Địa điểm",
+                      value:
+                        [row.venueName, row.venueAddress].filter(Boolean).join(" · ") ||
+                        "Chưa đặt địa điểm",
+                    },
+                  ].map(({ Icon, label, value }) => (
+                    <div key={label} className="flex flex-wrap justify-between gap-3 py-4 text-sm">
+                      <dt className="flex items-center gap-3 text-muted-foreground">
+                        <Icon className="size-4" />
+                        {label}
+                      </dt>
+                      <dd className="text-right font-medium">{value}</dd>
+                    </div>
+                  ))}
+                  {row.mapUrl && (
+                    <div className="flex flex-wrap justify-between gap-3 py-4 text-sm">
+                      <dt className="flex items-center gap-3 text-muted-foreground">
+                        <ExternalLink className="size-4" />
+                        Bản đồ chỉ đường
+                      </dt>
+                      <dd className="text-right font-medium">
+                        <a
+                          href={row.mapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-primary hover:underline"
+                        >
+                          Mở bản đồ
+                          <ExternalLink className="size-3.5" />
+                        </a>
+                      </dd>
+                    </div>
+                  )}
+                </dl>
               </div>
-              <dl className="divide-y divide-border/60">
-                {[
-                  {
-                    Icon: CalendarHeart,
-                    label: "Tên tiệc",
-                    value: row.name,
-                  },
-                  {
-                    Icon: Sparkles,
-                    label: "Tiêu đề trên thiệp",
-                    value: row.invitationTitle?.trim()
-                      ? row.invitationTitle
-                      : `${row.name} (theo tên tiệc)`,
-                  },
-                  {
-                    Icon: Clock,
-                    label: "Giờ đón khách",
-                    value:
-                      formatDateTimeVi(row.welcomeAt, row.timezone) ?? "Chưa đặt giờ đón khách",
-                  },
-                  {
-                    Icon: CalendarHeart,
-                    label: "Ngày giờ khai tiệc",
-                    value:
-                      formatDateTimeVi(row.startsAt, row.timezone) ?? "Chưa đặt ngày giờ khai tiệc",
-                  },
-                  {
-                    Icon: UsersRound,
-                    label: "Sức chứa tối đa",
-                    value: row.maxCapacity ? `${row.maxCapacity} khách` : "Chưa đặt sức chứa",
-                  },
-                  {
-                    Icon: CalendarClock,
-                    label: "Hạn xác nhận tham dự",
-                    value: formatDateTimeVi(row.rsvpDeadline, row.timezone) ?? "Chưa đặt hạn",
-                  },
-                  {
-                    Icon: MapPin,
-                    label: "Địa điểm",
-                    value:
-                      [row.venueName, row.venueAddress].filter(Boolean).join(" · ") ||
-                      "Chưa đặt địa điểm",
-                  },
-                ].map(({ Icon, label, value }) => (
-                  <div key={label} className="flex flex-wrap justify-between gap-3 py-4 text-sm">
-                    <dt className="flex items-center gap-3 text-muted-foreground">
-                      <Icon className="size-4" />
-                      {label}
-                    </dt>
-                    <dd className="text-right font-medium">{value}</dd>
-                  </div>
-                ))}
-                {row.mapUrl && (
-                  <div className="flex flex-wrap justify-between gap-3 py-4 text-sm">
-                    <dt className="flex items-center gap-3 text-muted-foreground">
-                      <ExternalLink className="size-4" />
-                      Bản đồ chỉ đường
-                    </dt>
-                    <dd className="text-right font-medium">
-                      <a
-                        href={row.mapUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-primary hover:underline"
-                      >
-                        Mở bản đồ
-                        <ExternalLink className="size-3.5" />
-                      </a>
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </div>
-          )}
+            )}
+            {row.status === "ACTIVE" && (
+              <ReceptionRsvpControl
+                weddingId={weddingId}
+                receptions={[row]}
+                editable={isOwner}
+                detail
+              />
+            )}
+          </div>
         </>
       )}
 
       {row && isOwner && row.status !== "FINALIZED" && (
-        <ReceptionDeletionPanel weddingId={weddingId} receptionId={row.id} reception={row} />
+        <ReceptionDeletionPanel
+          weddingId={weddingId}
+          receptionId={row.id}
+          reception={row}
+          open={deletionOpen}
+          onClose={() => setDeletionOpen(false)}
+        />
       )}
       {finalizingReception && (
         <FinalizeReceptionModal
@@ -613,7 +590,6 @@ function ReceptionForm({
   const client = useQueryClient();
   const [dirty, setDirty] = useState(false);
   const [nameValue, setNameValue] = useState(row?.name ?? "");
-  const [showMap, setShowMap] = useState(Boolean(row?.mapUrl));
   const [formError, setFormError] = useState<string | null>(null);
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
   const [impactConfirmation, setImpactConfirmation] = useState<{
@@ -621,6 +597,9 @@ function ReceptionForm({
     impact: ReceptionUpdateImpact;
   } | null>(null);
   const timezone = row?.timezone ?? "Asia/Ho_Chi_Minh";
+  const initialLocation = [
+    ...new Set([row?.venueName?.trim(), row?.venueAddress?.trim()].filter(Boolean)),
+  ].join(" · ");
 
   const initialStart = isoToLocalDateTime(row?.startsAt ?? null, timezone);
   const initialWelcome = isoToLocalDateTime(row?.welcomeAt ?? null, timezone);
@@ -670,6 +649,7 @@ function ReceptionForm({
       void client.invalidateQueries({ queryKey: receptionKeys.list(weddingId) });
       void client.invalidateQueries({ queryKey: ["invitation-design"] });
       void client.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
+      void client.invalidateQueries({ queryKey: ["reception-resolved-preview", weddingId] });
       void client.invalidateQueries({ queryKey: ["guest-planning"] });
       void client.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
       void client.invalidateQueries({ queryKey: ["host-rsvp", weddingId] });
@@ -709,7 +689,7 @@ function ReceptionForm({
       if ((startTime && !day) || (welcomeTime && !welcomeDay))
         throw new Error("Vui lòng chọn ngày tổ chức.");
       if (day && !startTime && (!welcomeTime || day !== welcomeDay))
-        throw new Error("Chọn giờ đón khách hoặc giờ khai tiệc để lưu ngày tổ chức.");
+        throw new Error("Vui lòng chọn giờ tổ chức.");
       const timestamp = (local: string, original?: string | null) =>
         !local
           ? null
@@ -725,12 +705,12 @@ function ReceptionForm({
       const rsvpDeadline = row?.rsvpDeadline ?? null;
 
       if (welcomeAt && startsAt && Date.parse(welcomeAt) > Date.parse(startsAt))
-        throw new Error("Giờ đón khách phải trước hoặc bằng giờ khai tiệc.");
+        throw new Error("Giờ đón khách phải trước hoặc bằng giờ tổ chức.");
       if (endsAt && (!startsAt || Date.parse(endsAt) <= Date.parse(startsAt)))
-        throw new Error("Giờ kết thúc phải sau giờ khai tiệc.");
+        throw new Error("Giờ kết thúc phải sau giờ tổ chức.");
       if (rsvpDeadline && startsAt && Date.parse(rsvpDeadline) > Date.parse(startsAt))
         throw new Error(
-          "Hạn RSVP hiện tại muộn hơn giờ khai tiệc. Hãy chỉnh hạn trong Cài đặt RSVP trước khi đổi lịch.",
+          "Hạn RSVP hiện tại muộn hơn giờ tổ chức. Hãy chỉnh hạn trong Cài đặt RSVP trước khi đổi lịch.",
         );
 
       const rawMapUrl = text("mapUrl");
@@ -765,6 +745,11 @@ function ReceptionForm({
         }
       }
 
+      const location = text("venueName");
+      const locationChanged = location !== initialLocation;
+      if (locationChanged && location.length > 200)
+        throw new Error("Địa điểm tổ chức tối đa 200 ký tự.");
+
       save.mutate({
         expectedVersion: row?.version ?? 1,
         name: cleanName,
@@ -774,8 +759,8 @@ function ReceptionForm({
         endsAt,
         rsvpDeadline,
         timezone,
-        venueName: text("venueName") || null,
-        venueAddress: text("venueAddress") || null,
+        venueName: locationChanged ? location || null : (row?.venueName ?? null),
+        venueAddress: locationChanged ? null : (row?.venueAddress ?? null),
         mapUrl: rawMapUrl || null,
         maxCapacity,
         defaultPartySlots: row?.defaultPartySlots ?? 1,
@@ -817,14 +802,9 @@ function ReceptionForm({
             onChange={(e) => setNameValue(e.target.value)}
             placeholder="Ví dụ: Tiệc nhà trai"
           />
-          {!row?.invitationTitle && (
-            <span className="text-xs text-muted-foreground">
-              Tên này sẽ hiện trên thiệp. Bạn có thể đổi trong mục Thiệp mời.
-            </span>
-          )}
         </label>
         <div className="grid gap-3 grid-cols-2 sm:col-span-2 [&_label]:min-w-0">
-          <div className={hasSeparateWelcomeDay ? "" : "col-span-2"}>
+          <div className={initialWelcome && !hasSeparateWelcomeDay ? "col-span-2" : ""}>
             <DateTimePicker
               dateOnly
               label="Ngày tổ chức"
@@ -844,12 +824,14 @@ function ReceptionForm({
               onValueChange={markChanged}
             />
           )}
+          {initialWelcome && (
+            <label>
+              Giờ đón khách
+              <Input name="welcomeTime" type="time" defaultValue={initialWelcome.slice(11)} />
+            </label>
+          )}
           <label>
-            Giờ đón khách
-            <Input name="welcomeTime" type="time" defaultValue={initialWelcome.slice(11)} />
-          </label>
-          <label>
-            Giờ khai tiệc
+            Giờ tổ chức
             <Input name="startTime" type="time" defaultValue={initialStart.slice(11)} />
           </label>
           {row && (
@@ -865,21 +847,11 @@ function ReceptionForm({
           )}
         </div>
         <label>
-          Địa điểm
+          Địa điểm tổ chức
           <Input
             name="venueName"
-            maxLength={200}
-            placeholder="Tên nhà hàng, sảnh tiệc"
-            defaultValue={row?.venueName ?? ""}
-          />
-        </label>
-        <label>
-          Địa chỉ
-          <Input
-            name="venueAddress"
-            maxLength={2000}
-            placeholder="Số nhà, đường, tỉnh thành"
-            defaultValue={row?.venueAddress ?? ""}
+            placeholder="Tên địa điểm, địa chỉ"
+            defaultValue={initialLocation}
           />
         </label>
         <label>
@@ -894,7 +866,7 @@ function ReceptionForm({
             defaultValue={row?.maxCapacity ?? ""}
           />
         </label>
-        {showMap ? (
+        {row?.mapUrl && (
           <label>
             Đường dẫn Google Maps
             <Input
@@ -905,15 +877,6 @@ function ReceptionForm({
               defaultValue={row?.mapUrl ?? ""}
             />
           </label>
-        ) : (
-          <button
-            type="button"
-            className="flex items-center gap-1.5 self-end justify-self-start h-11 text-foreground hover:underline"
-            onClick={() => setShowMap(true)}
-          >
-            <Plus className="size-4" />
-            Thêm đường dẫn Google Maps
-          </button>
         )}
       </fieldset>
 
@@ -958,17 +921,20 @@ function ReceptionForm({
         onClose={() => {
           if (!save.isPending) setImpactConfirmation(null);
         }}
-        title="Xác nhận tác động khi cập nhật thông tin buổi tiệc"
+        title="Cập nhật thông tin trên thiệp?"
       >
         {impactConfirmation && (
           <div className="space-y-4 text-sm" data-testid="reception-impact-modal">
             <p className="text-muted-foreground">
-              Bạn đang thay đổi thông tin hiển thị của buổi tiệc{" "}
-              <strong>{row?.name ?? impactConfirmation.input.name}</strong>:
+              Lưu thay đổi sẽ cập nhật các widget dưới đây trên thiệp của{" "}
+              <strong>{row?.name ?? impactConfirmation.input.name}</strong>.
             </p>
             <div className="space-y-2 rounded-xl border bg-muted/25 p-3">
               {impactConfirmation.impact.changes.map((c) => (
-                <div key={c.field} className="grid gap-1 border-b pb-2 last:border-0 last:pb-0">
+                <div
+                  key={JSON.stringify(c)}
+                  className="grid gap-1 border-b pb-2 last:border-0 last:pb-0"
+                >
                   <div className="text-xs font-semibold text-foreground">{c.label}</div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div className="rounded bg-rose-50/80 px-2 py-1 text-rose-900">
@@ -982,41 +948,9 @@ function ReceptionForm({
               ))}
             </div>
 
-            <ul className="space-y-1.5 rounded-xl border p-3 text-xs text-muted-foreground">
-              <li>
-                •{" "}
-                <strong className="text-foreground">
-                  {impactConfirmation.impact.activeElectronicInvitationsCount} đường dẫn thiệp điện
-                  tử
-                </strong>{" "}
-                đang hoạt động sẽ giữ nguyên link và tự cập nhật các trường dữ liệu động.
-              </li>
-              <li>
-                •{" "}
-                <strong className="text-foreground">
-                  {impactConfirmation.impact.sentOnlineMessagesCount} lượt Email/SMS đã gửi
-                </strong>{" "}
-                và{" "}
-                <strong className="text-foreground">
-                  {impactConfirmation.impact.handDeliveredOrPrintedCount} thiệp giấy/QR đã in hoặc
-                  đã phát
-                </strong>{" "}
-                không tự thay đổi nội dung cũ.
-              </li>
-              {impactConfirmation.impact.queuedJobsCount > 0 && (
-                <li>
-                  •{" "}
-                  <strong className="text-foreground">
-                    {impactConfirmation.impact.queuedJobsCount} lượt gửi đang xếp hàng
-                  </strong>{" "}
-                  — {impactConfirmation.impact.queuedJobsNotice}
-                </li>
-              )}
-            </ul>
-
-            <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-950">
-              {impactConfirmation.impact.staticTextWarning}
-            </div>
+            <p className="text-xs text-muted-foreground">
+              Link thiệp giữ nguyên. Email/SMS đã gửi hoặc đang chờ gửi giữ nội dung đã lưu.
+            </p>
 
             <div className="flex justify-end gap-2.5 pt-1">
               <Button

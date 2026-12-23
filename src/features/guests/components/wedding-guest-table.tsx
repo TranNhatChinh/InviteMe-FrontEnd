@@ -1,5 +1,9 @@
 "use client";
-import { GuestMemberButton, ReceptionGuestList } from "./reception-guest-list";
+import {
+  GuestMemberButton,
+  ReceptionGuestList,
+  type GuestRsvpActions,
+} from "./reception-guest-list";
 import { useContext, useState, Fragment } from "react";
 import { Armchair, ChevronDown, ChevronRight, Copy, MoreHorizontal, User } from "lucide-react";
 import { I18nContext, useTranslation } from "react-i18next";
@@ -116,6 +120,7 @@ export function WeddingGuestTable({
   scopedReceptionId,
   savePlaces,
   refreshPlaces,
+  rsvpActions,
   items,
   receptions,
   selectedReceptionId,
@@ -131,6 +136,7 @@ export function WeddingGuestTable({
   scopedReceptionId?: string;
   savePlaces?: (party: WeddingGuestRow, total: number) => Promise<unknown>;
   refreshPlaces?: () => Promise<void>;
+  rsvpActions?: GuestRsvpActions;
   items: WeddingGuestRow[];
   receptions: Reception[];
   selectedReceptionId?: string;
@@ -156,21 +162,56 @@ export function WeddingGuestTable({
   const matches = rsvpGuestsOnPage(items, statusFilter, scope);
   if (matches) {
     if (!matches.length) return <p>{t("noMatches")}</p>;
+    type GuestMatch = (typeof matches)[number];
+    const byInvitation = new Map<string, [GuestMatch, ...GuestMatch[]]>();
+    for (const match of matches) {
+      const key = match.party.id + ":" + match.receptionId;
+      const invitation = byInvitation.get(key);
+      if (invitation) invitation.push(match);
+      else byInvitation.set(key, [match]);
+    }
+    const sections: { key: string; label: string | null; guests: typeof matches }[] = [];
+    for (const [key, guests] of byInvitation) {
+      const { party, receptionId } = guests[0];
+      const isShared =
+        party.members.filter((member) => {
+          const status = member.statusByReception[receptionId];
+          return status && status !== "NOT_SELECTED";
+        }).length > 1;
+      const label = isShared ? (party.partyName ?? defaultPartyName(party, receptionId)) : null;
+      sections.push({ key, label, guests });
+    }
     return (
-      <div
-        className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card"
-        role="list"
-        aria-label="Khách theo trạng thái RSVP"
-      >
-        {matches.map(({ party, member, receptionId }) => (
-          <div role="listitem" key={party.id + ":" + receptionId + ":" + member.key}>
-            <GuestMemberButton
-              member={member}
-              party={party}
-              receptionId={receptionId}
-              receptionName={scope ? undefined : receptions.find((r) => r.id === receptionId)?.name}
-              onManage={onManage}
-            />
+      <div className="flex flex-col gap-1.5" role="list" aria-label="Khách theo trạng thái RSVP">
+        {sections.map(({ key, label, guests }) => (
+          <div
+            key={key}
+            role={label ? "group" : "presentation"}
+            aria-label={label ?? undefined}
+            className={
+              "divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card" +
+              (label ? " my-1" : "")
+            }
+          >
+            {label && (
+              <div className="bg-rose-50/50 px-3 py-2 text-sm font-medium text-foreground [overflow-wrap:anywhere] sm:px-4 dark:bg-muted/30">
+                {label}
+              </div>
+            )}
+            {guests.map(({ party, member, receptionId }) => (
+              <div role="listitem" key={party.id + ":" + receptionId + ":" + member.key}>
+                <GuestMemberButton
+                  member={member}
+                  party={party}
+                  receptionId={receptionId}
+                  receptionName={
+                    scope ? undefined : receptions.find((r) => r.id === receptionId)?.name
+                  }
+                  onManage={onManage}
+                  rsvpActions={rsvpActions}
+                />
+              </div>
+            ))}
           </div>
         ))}
       </div>
@@ -185,6 +226,7 @@ export function WeddingGuestTable({
         onManage={onManage}
         onCopyLink={onCopyLink}
         onSave={savePlaces}
+        rsvpActions={rsvpActions}
         refresh={refreshPlaces}
         delivery={(party) => (
           <GuestDeliveryCell
@@ -413,7 +455,7 @@ export function WeddingGuestTable({
                       <td className="py-3 pl-10 text-xs text-muted-foreground">
                         <span className="flex items-center gap-2">
                           <Armchair className="size-3.5" />
-                          Suất chưa có tên
+                          Người đi cùng
                         </span>
                       </td>
                       {receptions.map((rec) => {

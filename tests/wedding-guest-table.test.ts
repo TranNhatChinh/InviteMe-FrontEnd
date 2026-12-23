@@ -79,7 +79,7 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
   assert.doesNotMatch(html, /phát hành/);
   assert.match(html, /Đang nhận RSVP/);
   assert.match(html, /Không mời/);
-  assert.match(html, /Suất chưa có tên/);
+  assert.match(html, /Người đi cùng/);
   assert.match(html, /2 suất/);
   assert.doesNotMatch(html, /Người đi kèm dự kiến/);
   assert.doesNotMatch(html, /<select/);
@@ -134,12 +134,14 @@ test("RSVP filter shows just matching guests, preserves the unfiltered party and
   }
   statuses.forEach((status, i) => {
     const html = render(status, "a");
-    names.forEach((name, j) => assert.equal(html.includes(name), i === j));
+    names.forEach((name, j) => assert.equal(html.includes(">" + name + "<span"), i === j));
     assert.doesNotMatch(html, /OtherReception|Uninvited|SharedInvitation|Chỗ đi cùng/);
+    assert.match(html, /role="group" aria-label="Nhóm GuestAlpha"/);
     assert.equal((html.match(/role="listitem"/g) ?? []).length, 1);
   });
   assert.doesNotMatch(render("ATTENDING", undefined, "a"), /OtherReception/);
   assert.match(render("ATTENDING"), /OtherReception/);
+  assert.doesNotMatch(render("ATTENDING", "b"), /role="group"/);
   assert.doesNotMatch(render("ATTENDING", "c"), /GuestAlpha|GuestBeta|OtherReception/);
   const full = render("", "a");
   for (const name of names) assert.ok(full.includes(name));
@@ -148,12 +150,12 @@ test("RSVP filter shows just matching guests, preserves the unfiltered party and
   assert.match(render("", "b"), /Nhóm OtherReception/);
   party.partyName = "Gia đình anh An";
   assert.match(render("", "a"), /Gia đình anh An/);
-  assert.doesNotMatch(render("ATTENDING", "a"), /Gia đình anh An/);
+  assert.match(render("ATTENDING", "a"), /role="group" aria-label="Gia đình anh An"/);
   party.partyName = null;
   assert.match(render("", "a"), /Nhóm GuestAlpha/);
 });
 
-test("summary shows guest responses separately from reserved places and preserves status selection", () => {
+test("summary uses invited guests for capacity and preserves the RSVP status selection", () => {
   const summary = weddingGuestListSummarySchema.parse({
     namedGuests: 12,
     totalGuests: 6,
@@ -187,7 +189,7 @@ test("summary shows guest responses separately from reserved places and preserve
   assert.match(html, /Chưa phản hồi/);
   assert.match(html, /aria-pressed="true"/);
   assert.match(html, /Hạn mức gói/);
-  assert.match(html, /17 \/ 20 chỗ/);
+  assert.match(html, /17 \/ 20 khách/);
   assert.match(html, /width:85%/);
   assert.doesNotMatch(html, /suất đã|chỗ đi cùng chưa có tên/);
   const scoped = renderToStaticMarkup(
@@ -198,18 +200,18 @@ test("summary shows guest responses separately from reserved places and preserve
         summary: { ...summary, totalConfirmed: 8, incompleteRsvpParties: 1 },
         receptionFilter: "rec",
         statusFilter: "PENDING",
-        quotaUsed: 16,
+        quotaUsed: 12,
         quotaLimit: 20,
         onToggleStatus() {},
       }),
     ),
   );
   const plain = scoped.replace(/<[^>]*>/g, "");
-  assert.match(plain, /4 chỗ đi cùng chưa có tên/);
+  assert.doesNotMatch(plain, /chỗ đi cùng chưa có tên|Đã giữ chỗ/);
   assert.match(plain, /Sẽ tham dự7 người/);
   assert.match(plain, /Chưa phản hồi2 người/);
-  assert.match(plain, /16 \/ 20 chỗ/);
-  assert.match(plain, /Còn 4 chỗ/);
+  assert.match(plain, /Đã mời12 \/ 20 khách/);
+  assert.match(plain, /Có thể thêm 8 khách/);
 });
 
 type ButtonElementProps = {

@@ -11,8 +11,6 @@ import { eventTimestamp } from "./date-utils";
 import type { ItemProps } from "./items";
 import { InvitationGuestContext } from "./invitation-guest-context";
 import { useStudioMode } from "./studio-mode-context";
-import { resolveBoundEventDateTime, resolveBoundMapData } from "../utils/invitation-bindings";
-import { useInvitationBindingContext } from "./invitation-binding-context";
 import Link from "next/link";
 
 const buttonStyle: CSSProperties = {
@@ -204,20 +202,10 @@ StudioAlbum.craft = {
 
 export function StudioMap(props: ItemProps) {
   const { enabled } = useEditor((state) => ({ enabled: state.options.enabled }));
-  const bindingContext = useInvitationBindingContext();
-  const boundMap = props.bindReceptionData ? resolveBoundMapData(bindingContext) : null;
-  const address = (
-    props.bindReceptionData
-      ? boundMap
-        ? boundMap.address
-        : (props.address ?? "")
-      : (props.address ?? "")
-  ).trim();
-  const directionsHref =
-    boundMap?.directionsUrl ??
-    (address
-      ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`
-      : undefined);
+  const address = (props.address ?? "").trim();
+  const directionsHref = address
+    ? "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(address)
+    : undefined;
   const [mapAddress, setMapAddress] = useState(address);
   useEffect(() => {
     const timer = setTimeout(() => setMapAddress(address), enabled ? 450 : 0);
@@ -296,29 +284,11 @@ export function StudioAction(props: ItemProps) {
   const [submitted, setSubmitted] = useState(false);
   const kind = props.action ?? "rsvp";
   const title = props.title ?? "XÁC NHẬN THAM DỰ";
-  const bindingContext = useInvitationBindingContext();
-  const boundDt =
-    props.bindReceptionData && kind === "calendar"
-      ? resolveBoundEventDateTime(bindingContext)
-      : null;
-  const boundMap =
-    props.bindReceptionData && kind === "calendar" ? resolveBoundMapData(bindingContext) : null;
-  const calDate = props.bindReceptionData
-    ? (boundDt?.eventDate ?? props.eventDate ?? "")
-    : (props.eventDate ?? "2027-01-03");
-  const calTime = props.bindReceptionData
-    ? (boundDt?.eventTime ?? props.eventTime ?? "18:00")
-    : (props.eventTime ?? "18:00");
-  const calTz = props.bindReceptionData
-    ? (boundDt?.timezone ?? props.timezone ?? "Asia/Ho_Chi_Minh")
-    : (props.timezone ?? "Asia/Ho_Chi_Minh");
-  const calLocation = props.bindReceptionData
-    ? (boundMap?.address ?? props.address ?? "")
-    : (props.address ?? "");
-  const calSummary =
-    props.message ||
-    (props.bindReceptionData ? bindingContext?.invitationTitle : null) ||
-    "Ngày cưới của chúng mình";
+  const calDate = props.eventDate ?? "2027-01-03";
+  const calTime = props.eventTime ?? "18:00";
+  const calTz = props.timezone ?? "Asia/Ho_Chi_Minh";
+  const calLocation = props.address ?? "";
+  const calSummary = props.message || "Ngày cưới của chúng mình";
   const timestamp = calDate ? eventTimestamp(calDate, calTime, calTz) : Number.NaN;
   const format = (value: number) =>
     new Date(value)

@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from "react";
 import styles from "./invitation-cover.module.css";
 import { resolveCoverGreeting } from "./wording-text";
-import { useInvitationBindingContext } from "./invitation-binding-context";
 export type CoverConfig = {
   enabled: boolean;
   names: string;
@@ -50,11 +49,6 @@ export function InvitationCover({
     setOpening(true);
     timer.current = setTimeout(finish, 1500);
   }
-  const bindingContext = useInvitationBindingContext();
-  const displayNames =
-    config.bindReceptionData && bindingContext?.coupleNames?.trim()
-      ? bindingContext.coupleNames.trim()
-      : config.names;
   const variant = config.style ?? "floral";
   return (
     <section
@@ -157,7 +151,7 @@ export function InvitationCover({
               margin: "24px 0",
             }}
           >
-            {displayNames}
+            {config.names}
           </h2>
           <p
             style={{

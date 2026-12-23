@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
-import { studioDocumentSchema } from "../schemas/document";
+import { prepareInvitationWidgets, studioDocumentSchema } from "../schemas/document";
 import { invitationBindingContextSchema } from "../utils/invitation-bindings";
 import { resolveMediaUrl } from "@/core/config/media-url";
 import { env } from "@/core/config/env";
@@ -59,9 +59,12 @@ function toStoredSource(src: string) {
   return src;
 }
 export const resolveInvitationDocument = (document: StudioDocument) =>
-  mapMedia(document, (src) => resolveMediaUrl(toStoredSource(src)) ?? src);
+  mapMedia(
+    prepareInvitationWidgets(document),
+    (src) => resolveMediaUrl(toStoredSource(src)) ?? src,
+  );
 export const storedInvitationDocument = (document: StudioDocument) =>
-  mapMedia(document, toStoredSource);
+  mapMedia(prepareInvitationWidgets(document), toStoredSource);
 const resolveDesign = <
   T extends { document: StudioDocument | null; sharedDocument?: StudioDocument | null },
 >(

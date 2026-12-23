@@ -24,19 +24,28 @@ export function ReceptionDeletionPanel({
   weddingId,
   receptionId,
   reception,
+  open = false,
+  onClose,
 }: {
   weddingId: string;
   receptionId: string;
   reception?: Reception;
+  open?: boolean;
+  onClose?: () => void;
 }) {
   const { api } = useRuntime();
   const { isOwner } = usePermission();
   const router = useRouter();
   const client = useQueryClient();
-  const [open, setOpen] = useState(false);
   const [acknowledgedHash, setAcknowledgedHash] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState("");
   const key = useRef<string | null>(null);
+  function close() {
+    key.current = null;
+    setAcknowledgedHash(null);
+    setConfirmation("");
+    onClose?.();
+  }
   const operationKey = ["reception-deletion", weddingId, receptionId];
   const operation = useQuery({
     queryKey: operationKey,
@@ -69,7 +78,7 @@ export function ReceptionDeletionPanel({
     },
     onSuccess: (value) => {
       client.setQueryData(operationKey, value);
-      setOpen(false);
+      close();
       void client.invalidateQueries({ queryKey: receptionKeys.list(weddingId) });
     },
     onError: (error) => {
@@ -145,98 +154,79 @@ export function ReceptionDeletionPanel({
   if (!reception || reception.status !== "ACTIVE")
     return <p role="status">Đang tải tiến trình xử lý tiệc…</p>;
   return (
-    <section className="space-y-3 rounded-xl border border-destructive/30 p-5">
-      <h2 className="font-semibold">Xóa buổi tiệc</h2>
-      <p className="text-sm text-muted-foreground">
-        Xóa vĩnh viễn dữ liệu vận hành của tiệc này. Không thể hoàn tác.
-      </p>
-      <Button
-        variant="outline"
-        onClick={() => {
-          key.current = null;
-          setAcknowledgedHash(null);
-          setConfirmation("");
-          setOpen(true);
-        }}
-      >
-        Xem ảnh hưởng và xóa tiệc
-      </Button>
-      <Modal
-        open={open}
-        onClose={() => {
-          if (!remove.isPending) setOpen(false);
-        }}
-        title={`Xóa ${receptionDisplayName(reception)}`}
-      >
-        {preview.isPending && <p role="status">Đang tính ảnh hưởng…</p>}
-        {preview.isError && (
-          <ErrorState error={preview.error} retry={() => void preview.refetch()} />
-        )}
-        {preview.data && (
-          <div className="space-y-4">
-            <p>
-              Sẽ xóa {preview.data.guests} nhóm khách ({preview.data.invitedPlaces} suất mời) và{" "}
-              {preview.data.tables} bàn của tiệc này, cùng RSVP, check-in, thiệp và lịch sử gửi vận
-              hành. Các liên kết mời cũ sẽ mất hiệu lực vĩnh viễn.
-            </p>
-            <p>
-              Quota khách: {preview.data.currentGuestPlaces} → {preview.data.projectedGuestPlaces}.
-              Quota bàn: {preview.data.currentTables} → {preview.data.projectedTables}.
-            </p>
-            <p>
-              Giữ nguyên Wedding, Story, tiệc khác, sổ mừng, ảnh chứng từ, tài khoản ngân hàng và
-              mẫu cảm ơn dùng chung. Lưu lại lịch sử cảm ơn và bằng chứng cần cho đối soát. Lượt gửi
-              đã được tính không được hoàn lại; tin đã gửi không thể thu hồi.
-            </p>
-            {!preview.data.admissionEnabled && (
-              <p role="status">Tính năng xóa vĩnh viễn hiện chưa khả dụng.</p>
-            )}
-            {acknowledgedHash !== null && !acknowledged && (
-              <p role="alert">Dữ liệu đã thay đổi. Kiểm tra ảnh hưởng mới và xác nhận lại.</p>
-            )}
-            <label className="block text-sm">
-              Nhập “{receptionDisplayName(reception)}” để xác nhận
-              <input
-                className="mt-1 w-full rounded-lg border bg-background p-2"
-                value={confirmation}
-                disabled={remove.isPending}
-                onChange={(event) => setConfirmation(event.target.value)}
-              />
-            </label>
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={acknowledged}
-                disabled={remove.isPending}
-                onChange={(event) =>
-                  setAcknowledgedHash(
-                    event.target.checked ? (preview.data?.previewHash ?? null) : null,
-                  )
-                }
-              />
-              Tôi hiểu dữ liệu nêu trên sẽ bị xóa vĩnh viễn và đã kiểm tra thông tin được giữ lại.
-            </label>
-            {remove.isError && (
-              <p role="alert">
-                {remove.error instanceof ApiError && remove.error.status === 409
-                  ? "Dữ liệu đã thay đổi. Kiểm tra ảnh hưởng mới và xác nhận lại."
-                  : "Chưa tiếp nhận được yêu cầu. Kiểm tra tiến trình trước khi thử lại."}
-              </p>
-            )}
-            <Button
-              disabled={
-                !preview.data.admissionEnabled ||
-                !acknowledged ||
-                confirmation.trim() !== receptionDisplayName(reception) ||
-                remove.isPending
+    <Modal
+      open={open}
+      onClose={() => {
+        if (!remove.isPending) close();
+      }}
+      title={`Xóa ${receptionDisplayName(reception)}`}
+    >
+      {preview.isPending && <p role="status">Đang tính ảnh hưởng…</p>}
+      {preview.isError && <ErrorState error={preview.error} retry={() => void preview.refetch()} />}
+      {preview.data && (
+        <div className="space-y-4">
+          <p>
+            Sẽ xóa {preview.data.guests} nhóm khách ({preview.data.invitedPlaces} suất mời) và{" "}
+            {preview.data.tables} bàn của tiệc này, cùng RSVP, check-in, thiệp và lịch sử gửi vận
+            hành. Các liên kết mời cũ sẽ mất hiệu lực vĩnh viễn.
+          </p>
+          <p>
+            Quota khách: {preview.data.currentGuestPlaces} → {preview.data.projectedGuestPlaces}.
+            Quota bàn: {preview.data.currentTables} → {preview.data.projectedTables}.
+          </p>
+          <p>
+            Giữ nguyên Wedding, Story, tiệc khác, sổ mừng, ảnh chứng từ, tài khoản ngân hàng và mẫu
+            cảm ơn dùng chung. Lưu lại lịch sử cảm ơn và bằng chứng cần cho đối soát. Lượt gửi đã
+            được tính không được hoàn lại; tin đã gửi không thể thu hồi.
+          </p>
+          {!preview.data.admissionEnabled && (
+            <p role="status">Tính năng xóa vĩnh viễn hiện chưa khả dụng.</p>
+          )}
+          {acknowledgedHash !== null && !acknowledged && (
+            <p role="alert">Dữ liệu đã thay đổi. Kiểm tra ảnh hưởng mới và xác nhận lại.</p>
+          )}
+          <label className="block text-sm">
+            Nhập “{receptionDisplayName(reception)}” để xác nhận
+            <input
+              className="mt-1 w-full rounded-lg border bg-background p-2"
+              value={confirmation}
+              disabled={remove.isPending}
+              onChange={(event) => setConfirmation(event.target.value)}
+            />
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={acknowledged}
+              disabled={remove.isPending}
+              onChange={(event) =>
+                setAcknowledgedHash(
+                  event.target.checked ? (preview.data?.previewHash ?? null) : null,
+                )
               }
-              onClick={() => remove.mutate()}
-            >
-              {remove.isPending ? "Đang tiếp nhận…" : "Xóa vĩnh viễn tiệc này"}
-            </Button>
-          </div>
-        )}
-      </Modal>
-    </section>
+            />
+            Tôi hiểu dữ liệu nêu trên sẽ bị xóa vĩnh viễn và đã kiểm tra thông tin được giữ lại.
+          </label>
+          {remove.isError && (
+            <p role="alert">
+              {remove.error instanceof ApiError && remove.error.status === 409
+                ? "Dữ liệu đã thay đổi. Kiểm tra ảnh hưởng mới và xác nhận lại."
+                : "Chưa tiếp nhận được yêu cầu. Kiểm tra tiến trình trước khi thử lại."}
+            </p>
+          )}
+          <Button
+            disabled={
+              !preview.data.admissionEnabled ||
+              !acknowledged ||
+              confirmation.trim() !== receptionDisplayName(reception) ||
+              remove.isPending
+            }
+            onClick={() => remove.mutate()}
+          >
+            {remove.isPending ? "Đang tiếp nhận…" : "Xóa vĩnh viễn tiệc này"}
+          </Button>
+        </div>
+      )}
+    </Modal>
   );
 }

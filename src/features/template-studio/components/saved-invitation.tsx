@@ -455,10 +455,9 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
                     <div className="min-w-0 flex-1">
                       <div className="font-semibold text-foreground">{rec.name}</div>
                       <div className="text-xs text-muted-foreground">
-                        Tiêu đề thiệp: {rec.invitationTitle}
                         {rec.pinnedSharedVersion
-                          ? ` · Đang dùng mẫu chung v${rec.pinnedSharedVersion}`
-                          : " · Chưa xuất bản"}
+                          ? `Đang dùng mẫu chung v${rec.pinnedSharedVersion}`
+                          : "Chưa xuất bản"}
                       </div>
                     </div>
                   </label>

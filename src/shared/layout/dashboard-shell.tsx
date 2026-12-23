@@ -401,6 +401,10 @@ function DashboardShellFrame({
     setOpen(false);
   }, [pathname, setOpen]);
 
+  if (/^\/weddings\/[^/]+\/receptions\/[^/]+\/studio\/?$/.test(pathname)) {
+    return <>{children}</>;
+  }
+
   const isSeatingStudio =
     /^\/weddings\/[^/]+\/receptions\/[^/]+\/seating\/?$/.test(pathname) ||
     (!env.multiReception && /^\/weddings\/[^/]+\/seating\/?$/.test(pathname));
