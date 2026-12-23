@@ -15,7 +15,7 @@ export const attendanceLabels: Record<AttendanceStatus, string> = {
   WAITLISTED: "Danh sách chờ",
 };
 export const personRoleLabels: Record<SeatPerson["type"], string> = {
-  PRIMARY: "Người đại diện",
+  PRIMARY: "Khách mời",
   SPOUSE: "Vợ/chồng",
   CHILD: "Con",
   OTHER: "Người đi cùng",
@@ -51,7 +51,7 @@ export function exampleSeatPeople(parties: SeatingParty[]): SeatPeople {
 
 export function chairAppearance(person?: SeatPerson) {
   if (!person)
-    return { asset: "chair-pending.svg", label: "Chỗ dự kiến chưa có tên", confirmed: false };
+    return { asset: "chair-pending.svg", label: "Chỗ người đi cùng", confirmed: false };
   return {
     asset: person.attendanceStatus === "ATTENDING" ? "chair-confirmed.svg" : "chair-pending.svg",
     label: attendanceLabels[person.attendanceStatus],
@@ -90,10 +90,10 @@ export function setPlacePerson(
     Object.entries(people).some(([otherKey, person]) => otherKey !== key && person.id === primaryId)
   )
     throw new Error(
-      "Người đại diện đã có chỗ trong nhóm. Hãy chuyển chỗ hiện tại thay vì tạo thêm.",
+      "Khách mời chính đã có chỗ trong nhóm. Hãy chuyển chỗ hiện tại thay vì tạo thêm.",
     );
   if (people[key]?.type === "PRIMARY" && input.type !== "PRIMARY")
-    throw new Error("Đây là chỗ của người đại diện. Hãy chọn chỗ khác để thêm người đi cùng.");
+    throw new Error("Đây là chỗ của khách mời chính. Hãy chọn chỗ khác để thêm người đi cùng.");
   return {
     ...people,
     [key]: { ...input, id: input.type === "PRIMARY" ? primaryId : `member:${key}`, fullName: name },

@@ -232,7 +232,9 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
       </p>
       {tables.length > 0 && (
         <details className="rounded-lg border px-3 py-2">
-          <summary className="cursor-pointer text-sm font-semibold">Bàn dự phòng</summary>
+          <summary className="cursor-pointer text-sm font-semibold">
+            Bàn dự phòng ({tables.filter((t) => t.isOpen).length}/{tables.length} đã mở)
+          </summary>
           <ul className="divide-y pt-1">
             {tables.map((table) => (
               <li
@@ -248,7 +250,15 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                     size="sm"
                     variant="outline"
                     disabled={busy}
-                    onClick={() => void run(() => openReserveTable(api, weddingId, table.id))}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `Mở ${table.name} (${table.capacity} ghế)? Sau khi mở sẽ tính vào bàn đã sử dụng và không hoàn lại trạng thái chưa mở.`,
+                        )
+                      )
+                        return;
+                      void run(() => openReserveTable(api, weddingId, table.id));
+                    }}
                   >
                     Mở bàn
                   </Button>

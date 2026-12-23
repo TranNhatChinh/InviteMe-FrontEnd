@@ -245,7 +245,7 @@ export function InvitationMessaging({
   const [channels, setChannels] = useState<InvitationChannel[]>(["EMAIL"]);
   const [workspaceTab, setWorkspaceTab] = useState<"COMPOSE" | "HISTORY">("COMPOSE");
   const [recipientGroupFilter, setRecipientGroupFilter] = useState("ALL");
-  const [recipientStatusFilter, setRecipientStatusFilter] = useState("ALL");
+  const [recipientStatusFilter, setRecipientStatusFilter] = useState("NOT_IN_BATCH");
   const [recipientContactFilter, setRecipientContactFilter] = useState<
     "ALL" | "ELIGIBLE" | "MISSING"
   >("ALL");
@@ -830,8 +830,8 @@ export function InvitationMessaging({
       </header>
       {workspaceTab === "COMPOSE" && canViewGuests && (
         <p className="text-sm text-muted-foreground">
-          Mỗi người được chọn sẽ nhận thiệp qua kênh có liên hệ. Người chung thiệp dùng cùng link và
-          có thể trả lời thay nhau. Liên hệ trùng trong một thiệp chỉ gửi một lần mỗi kênh.
+          Mỗi người được chọn sẽ nhận thiệp qua kênh có liên hệ. Nhóm dùng chung 1 link RSVP; liên
+          hệ trùng trong cùng nhóm tự động chỉ gửi 1 lần mỗi kênh.
         </p>
       )}
       {workspaceTab === "COMPOSE" ? (

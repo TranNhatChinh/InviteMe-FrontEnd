@@ -1031,41 +1031,54 @@ export function InvitationWorkspaceView(props: Props) {
           {props.recipientMode === "GUESTS" && (
             <div className="mt-3 space-y-2">
               <div className="grid grid-cols-2 gap-2">
-                <label className="sr-only" htmlFor={`guest-group-filter-${props.weddingId}`}>
-                  {t("filterGroup")}
-                </label>
-                <select
-                  id={`guest-group-filter-${props.weddingId}`}
-                  className="h-9 min-w-0 rounded-lg border bg-background px-2 text-xs"
-                  value={props.recipientGroupFilter}
-                  onChange={(event) => props.onRecipientGroupFilterChange(event.target.value)}
-                >
-                  <option value="ALL">{t("filterAllGroups")}</option>
-                  {props.groups.map((group) => (
-                    <option key={group.id} value={group.id}>
-                      {group.name}
-                    </option>
-                  ))}
-                </select>
-                <label className="sr-only" htmlFor={`guest-status-filter-${props.weddingId}`}>
-                  {t("filterDeliveryStatus")}
-                </label>
-                <select
-                  id={`guest-status-filter-${props.weddingId}`}
-                  className="h-9 min-w-0 rounded-lg border bg-background px-2 text-xs"
-                  value={props.recipientStatusFilter}
-                  onChange={(event) => props.onRecipientStatusFilterChange(event.target.value)}
-                >
-                  <option value="ALL">{t("filterAllStatuses")}</option>
-                  <option value="NOT_IN_BATCH">{t("filterNotInLatestBatch")}</option>
-                  <option value="PENDING">{t("filterPending")}</option>
-                  <option value="ACCEPTED">{t("filterAccepted")}</option>
-                  <option value="DELIVERED">{t("filterDelivered")}</option>
-                  <option value="FAILED">{t("filterFailed")}</option>
-                </select>
+                <div className="min-w-0">
+                  <label
+                    className="mb-1 block text-[11px] font-medium text-muted-foreground"
+                    htmlFor={`guest-group-filter-${props.weddingId}`}
+                  >
+                    {t("filterGroup")}
+                  </label>
+                  <select
+                    id={`guest-group-filter-${props.weddingId}`}
+                    className="h-9 w-full min-w-0 rounded-lg border bg-background px-2 text-xs"
+                    value={props.recipientGroupFilter}
+                    onChange={(event) => props.onRecipientGroupFilterChange(event.target.value)}
+                  >
+                    <option value="ALL">{t("filterAllGroups")}</option>
+                    {props.groups.map((group) => (
+                      <option key={group.id} value={group.id}>
+                        {group.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="min-w-0">
+                  <label
+                    className="mb-1 block text-[11px] font-medium text-muted-foreground"
+                    htmlFor={`guest-status-filter-${props.weddingId}`}
+                  >
+                    {t("filterDeliveryStatus")}
+                  </label>
+                  <select
+                    id={`guest-status-filter-${props.weddingId}`}
+                    className="h-9 w-full min-w-0 rounded-lg border bg-background px-2 text-xs"
+                    value={props.recipientStatusFilter}
+                    onChange={(event) => props.onRecipientStatusFilterChange(event.target.value)}
+                  >
+                    <option value="ALL">{t("filterAllStatuses")}</option>
+                    <option value="NOT_IN_BATCH">{t("filterNotInLatestBatch")}</option>
+                    <option value="PENDING">{t("filterPending")}</option>
+                    <option value="ACCEPTED">{t("filterAccepted")}</option>
+                    <option value="DELIVERED">{t("filterDelivered")}</option>
+                    <option value="FAILED">{t("filterFailed")}</option>
+                  </select>
+                </div>
               </div>
               <div>
-                <label className="sr-only" htmlFor={`guest-contact-filter-${props.weddingId}`}>
+                <label
+                  className="mb-1 block text-[11px] font-medium text-muted-foreground"
+                  htmlFor={`guest-contact-filter-${props.weddingId}`}
+                >
                   {t("filterContact")}
                 </label>
                 <select
@@ -1143,28 +1156,34 @@ export function InvitationWorkspaceView(props: Props) {
                     return (
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
                         {guest.groupName && <span>{guest.groupName}</span>}
-                        <span
-                          className={
-                            hasEmail
-                              ? "text-emerald-700"
-                              : wantsEmail && (!bothChannels || !hasPhone)
-                                ? "text-rose-700"
-                                : "text-muted-foreground"
-                          }
-                        >
-                          {hasEmail ? t("hasEmail") : t("missingEmail")}
-                        </span>
-                        <span
-                          className={
-                            hasPhone
-                              ? "text-emerald-700"
-                              : wantsSms && (!bothChannels || !hasEmail)
-                                ? "text-rose-700"
-                                : "text-muted-foreground"
-                          }
-                        >
-                          {hasPhone ? t("hasPhone") : t("missingPhone")}
-                        </span>
+                        {!hasEmail && !hasPhone ? (
+                          <span className="text-rose-700">Chưa có liên hệ</span>
+                        ) : (
+                          <>
+                            <span
+                              className={
+                                hasEmail
+                                  ? "text-emerald-700"
+                                  : wantsEmail && !bothChannels
+                                    ? "text-rose-700"
+                                    : "text-muted-foreground"
+                              }
+                            >
+                              {hasEmail ? t("hasEmail") : t("missingEmail")}
+                            </span>
+                            <span
+                              className={
+                                hasPhone
+                                  ? "text-emerald-700"
+                                  : wantsSms && !bothChannels
+                                    ? "text-rose-700"
+                                    : "text-muted-foreground"
+                              }
+                            >
+                              {hasPhone ? t("hasPhone") : t("missingPhone")}
+                            </span>
+                          </>
+                        )}
                         {bothChannels && hasEmail && !hasPhone && (
                           <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary-hover">
                             {t("channelEmailOnlyBadge")}
@@ -1203,8 +1222,8 @@ export function InvitationWorkspaceView(props: Props) {
               data-testid="intra-batch-shared-contact-warning"
               className="mt-2 rounded-lg border border-amber-200 bg-amber-50/90 p-2.5 text-xs leading-relaxed text-amber-950"
             >
-              Có người nhận trùng SĐT hoặc email trong đợt gửi này — mỗi lời mời đã chọn vẫn được
-              gửi riêng với link thiệp độc lập của từng khách.
+              Có người nhận trùng email/SĐT trong đợt gửi này — liên hệ trùng trong cùng nhóm tự
+              động chỉ gửi 1 lần mỗi kênh.
             </p>
           )}
           {props.routing.needsSplitBatches && (
