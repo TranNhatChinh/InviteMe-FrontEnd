@@ -22,6 +22,7 @@ import {
   getGiftLedger,
   getGiftSummary,
   linkGiftBankHub,
+  listGiftReceptions,
   recordGift,
   removeGiftAccount,
   syncGiftBankHub,
@@ -71,7 +72,8 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
       ? planEntitlementState(weddingPlan.data, "giftExport")
       : null;
   const canExport = hasWeddingWideGiftView && giftExportGate?.locked === false;
-  const [sideFilter, setSideFilter] = useState<"ALL" | "GROOM" | "BRIDE">("ALL");
+  const [receptionFilter, setReceptionFilter] = useState<string>("ALL");
+  const [methodFilter, setMethodFilter] = useState<string>("ALL");
   const [pageNumber, setPageNumber] = useState(1);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
@@ -88,7 +90,15 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
     setExporting(true);
     setError("");
     try {
-      const blob = await exportGiftsExcel(api, weddingId, { search });
+      const blob = await exportGiftsExcel(api, weddingId, {
+        search,
+        method: methodFilter !== "ALL" ? methodFilter : undefined,
+        receptionId:
+          receptionFilter !== "ALL" && receptionFilter !== "UNASSIGNED"
+            ? receptionFilter
+            : undefined,
+        unassignedOnly: receptionFilter === "UNASSIGNED" ? true : undefined,
+      });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -172,13 +182,25 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
     queryKey: ["gift-summary", weddingId],
     queryFn: ({ signal }) => getGiftSummary(api, weddingId, signal),
   });
+  const receptions = useQuery({
+    queryKey: ["gift-receptions", weddingId],
+    queryFn: ({ signal }) => listGiftReceptions(api, weddingId, signal),
+  });
   const overviewLedger = useQuery({
     queryKey: ["gift-ledger-overview", weddingId],
     queryFn: ({ signal }) => getGiftLedger(api, weddingId, 1, "", signal, 100),
   });
   const ledger = useQuery({
-    queryKey: ["gift-ledger", weddingId, pageNumber, search],
-    queryFn: ({ signal }) => getGiftLedger(api, weddingId, pageNumber, search, signal, 25),
+    queryKey: ["gift-ledger", weddingId, pageNumber, search, receptionFilter, methodFilter],
+    queryFn: ({ signal }) =>
+      getGiftLedger(api, weddingId, pageNumber, search, signal, 25, {
+        method: methodFilter !== "ALL" ? methodFilter : undefined,
+        receptionId:
+          receptionFilter !== "ALL" && receptionFilter !== "UNASSIGNED"
+            ? receptionFilter
+            : undefined,
+        unassignedOnly: receptionFilter === "UNASSIGNED" ? true : undefined,
+      }),
   });
 
   const refresh = async () => {
@@ -477,16 +499,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
     [overviewLedger.data?.items],
   );
 
-  const filteredLedgerItems = useMemo(() => {
-    const items = ledger.data?.items ?? [];
-    if (sideFilter === "ALL") return items;
-    const ids = new Set(
-      [roleAccounts[sideFilter].linked?.id, roleAccounts[sideFilter].unlinked?.id].filter(
-        (id): id is string => !!id,
-      ),
-    );
-    return items.filter((gift) => gift.accountId !== null && ids.has(gift.accountId));
-  }, [ledger.data?.items, roleAccounts, sideFilter]);
+  const filteredLedgerItems = useMemo(() => ledger.data?.items ?? [], [ledger.data?.items]);
 
   function openUnlinkedModal(role: Role, existing?: GiftBankAccount) {
     setError("");
@@ -755,33 +768,55 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
             </div>
           </div>
 
-          <div className="flex gap-5 border-b border-border text-sm font-medium">
-            {(
-              [
-                { key: "ALL", label: "Tất cả" },
-                { key: "GROOM", label: "Chú rể" },
-                { key: "BRIDE", label: "Cô dâu" },
-              ] as const
-            ).map((item) => {
-              const active = sideFilter === item.key;
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => {
-                    setSideFilter(item.key);
-                    setPageNumber(1);
-                  }}
-                  className={`-mb-px border-b-2 pb-2 transition-colors ${
-                    active
-                      ? "border-[#c05870] text-foreground"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-2">
+            <div
+              data-testid="gift-reception-filter"
+              className="flex flex-wrap gap-4 text-sm font-medium"
+            >
+              {[
+                { key: "ALL", label: "Tất cả tiệc" },
+                ...(receptions.data ?? [])
+                  .filter((r) => r.status !== "DELETING")
+                  .map((r) => ({ key: r.id, label: r.name })),
+                { key: "UNASSIGNED", label: "Chưa phân loại" },
+              ].map((item) => {
+                const active = receptionFilter === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setReceptionFilter(item.key);
+                      setPageNumber(1);
+                    }}
+                    className={`-mb-2.5 border-b-2 pb-2 transition-colors ${
+                      active
+                        ? "border-[#c05870] text-foreground"
+                        : "border-transparent text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <select
+              data-testid="gift-method-filter"
+              aria-label="Lọc theo hình thức mừng"
+              value={methodFilter}
+              onChange={(event) => {
+                setMethodFilter(event.target.value);
+                setPageNumber(1);
+              }}
+              className="h-9 rounded-full border bg-background px-3 text-xs font-medium"
+            >
+              <option value="ALL">Tất cả hình thức</option>
+              <option value="QR">QR</option>
+              <option value="CASH">Phong bì / Tiền mặt</option>
+              <option value="TRANSFER">Chuyển khoản</option>
+              <option value="ITEM">Quà hiện vật</option>
+            </select>
           </div>
 
           <input
@@ -807,6 +842,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                   <tr>
                     {[
                       t("sender"),
+                      "Buổi tiệc",
                       t("method"),
                       t("status"),
                       t("amount"),
@@ -824,6 +860,9 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                   {filteredLedgerItems.map((gift) => (
                     <tr key={gift.id} className="border-t">
                       <td className="px-3 py-3">{gift.giverName}</td>
+                      <td className="px-3 py-3 text-xs text-muted-foreground">
+                        {gift.receptionName || "Chưa phân loại"}
+                      </td>
                       <td className="px-3 py-3">{gift.method}</td>
                       <td className="px-3 py-3">
                         {gift.status === "PAID"
@@ -892,7 +931,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                   ))}
                   {filteredLedgerItems.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">
+                      <td colSpan={8} className="px-3 py-8 text-center text-muted-foreground">
                         {t("noTransactions")}
                       </td>
                     </tr>

@@ -7,15 +7,11 @@ export default function Layout({ children }: { children: ReactNode }) {
   return (
     <AuthGuard>
       <DashboardShell
-        title="Không gian làm việc"
+        title="Không gian cưới"
         navigation={[
           {
-            label: "Không gian làm việc",
+            label: "Không gian cưới",
             items: [{ href: "/dashboard", label: "Tổng quan", icon: "dashboard" }],
-          },
-          {
-            label: "Lễ cưới",
-            items: [{ href: "/weddings", label: "Tất cả lễ cưới", icon: "calendar" }],
           },
         ]}
         account={

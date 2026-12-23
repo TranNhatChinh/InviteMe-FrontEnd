@@ -23,7 +23,7 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
   const reception = receptionSchema.parse({
     id: recId,
     weddingId: recId,
-    type: "GROOM",
+    name: "Tiệc nhà trai",
     status: "ACTIVE",
     startsAt: null,
     endsAt: null,
@@ -79,13 +79,83 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
   assert.doesNotMatch(html, /phát hành/);
   assert.match(html, /Đang nhận RSVP/);
   assert.match(html, /Không mời/);
-  assert.match(html, /Suất chưa có tên/);
+  assert.match(html, /Người đi cùng/);
   assert.match(html, /2 suất/);
   assert.doesNotMatch(html, /Người đi kèm dự kiến/);
   assert.doesNotMatch(html, /<select/);
 });
 
-test("summary cards render slot stats, progress bar, distinct incomplete RSVP and active filter state", () => {
+test("RSVP filter shows just matching guests, preserves the unfiltered party and respects reception scope", () => {
+  const statuses = ["ATTENDING", "DECLINED", "PENDING", "MAYBE"];
+  const names = ["GuestAlpha", "GuestBeta", "GuestGamma", "GuestDelta"];
+  const party = weddingGuestRowSchema.parse({
+    id: "mixed",
+    version: 1,
+    recipientName: "SharedInvitation",
+    side: "GROOM",
+    group: "FRIENDS",
+    honorific: null,
+    phone: null,
+    email: null,
+    note: null,
+    published: true,
+    totalSlots: 5,
+    totalConfirmed: 1,
+    receptions: [],
+    members: [
+      ...statuses.map((status, i) => ({
+        key: String(i),
+        fullName: names[i],
+        role: "MEMBER",
+        statusByReception: { a: status },
+      })),
+      {
+        key: "other",
+        fullName: "OtherReception",
+        role: "MEMBER",
+        statusByReception: { b: "ATTENDING" },
+      },
+      { key: "none", fullName: "Uninvited", role: "MEMBER", statusByReception: {} },
+    ],
+  });
+  function render(statusFilter: string, scopedReceptionId?: string, selectedReceptionId?: string) {
+    return renderToStaticMarkup(
+      createElement(WeddingGuestTable, {
+        items: [party],
+        receptions: [],
+        statusFilter,
+        scopedReceptionId,
+        selectedReceptionId,
+        onManage() {},
+        onCopyLink() {},
+        async refreshPlaces() {},
+      }),
+    );
+  }
+  statuses.forEach((status, i) => {
+    const html = render(status, "a");
+    names.forEach((name, j) => assert.equal(html.includes(">" + name + "<span"), i === j));
+    assert.doesNotMatch(html, /OtherReception|Uninvited|SharedInvitation|Chỗ đi cùng/);
+    assert.match(html, /role="group" aria-label="Nhóm GuestAlpha"/);
+    assert.equal((html.match(/role="listitem"/g) ?? []).length, 1);
+  });
+  assert.doesNotMatch(render("ATTENDING", undefined, "a"), /OtherReception/);
+  assert.match(render("ATTENDING"), /OtherReception/);
+  assert.doesNotMatch(render("ATTENDING", "b"), /role="group"/);
+  assert.doesNotMatch(render("ATTENDING", "c"), /GuestAlpha|GuestBeta|OtherReception/);
+  const full = render("", "a");
+  for (const name of names) assert.ok(full.includes(name));
+  assert.match(full, /Quản lý nhóm/);
+  assert.match(full, /Nhóm GuestAlpha/);
+  assert.match(render("", "b"), /Nhóm OtherReception/);
+  party.partyName = "Gia đình anh An";
+  assert.match(render("", "a"), /Gia đình anh An/);
+  assert.match(render("ATTENDING", "a"), /role="group" aria-label="Gia đình anh An"/);
+  party.partyName = null;
+  assert.match(render("", "a"), /Nhóm GuestAlpha/);
+});
+
+test("summary uses invited guests for capacity and preserves the RSVP status selection", () => {
   const summary = weddingGuestListSummarySchema.parse({
     namedGuests: 12,
     totalGuests: 6,
@@ -114,18 +184,34 @@ test("summary cards render slot stats, progress bar, distinct incomplete RSVP an
       }),
     ),
   );
-  assert.match(html, /6 nhóm khách · 12 khách có tên · 16 suất đã cấp/);
-  assert.match(html, /7 lượt sẽ đi \(5 cá nhân duy nhất\)/);
-  assert.match(html, /7 \/ 16/);
-  assert.match(html, /44% suất đã xác nhận đi/);
-  assert.match(html, /2 nhóm/);
-  assert.match(html, /8 suất thuộc các tiệc chưa phản hồi/);
-  assert.match(html, /1 người/);
-  assert.match(html, /2 người/);
+  assert.match(html, /12 khách mời/);
+  assert.match(html, /6 nhóm/);
+  assert.match(html, /Chưa phản hồi/);
   assert.match(html, /aria-pressed="true"/);
-  assert.match(html, /Suất mời/);
-  assert.match(html, /17 \/ 20/);
+  assert.match(html, /Hạn mức gói/);
+  assert.match(html, /17 \/ 20 khách/);
   assert.match(html, /width:85%/);
+  assert.doesNotMatch(html, /suất đã|chỗ đi cùng chưa có tên/);
+  const scoped = renderToStaticMarkup(
+    createElement(
+      I18nextProvider,
+      { i18n: createI18nInstance("vi") },
+      createElement(GuestSummaryCards, {
+        summary: { ...summary, totalConfirmed: 8, incompleteRsvpParties: 1 },
+        receptionFilter: "rec",
+        statusFilter: "PENDING",
+        quotaUsed: 12,
+        quotaLimit: 20,
+        onToggleStatus() {},
+      }),
+    ),
+  );
+  const plain = scoped.replace(/<[^>]*>/g, "");
+  assert.doesNotMatch(plain, /chỗ đi cùng chưa có tên|Đã giữ chỗ/);
+  assert.match(plain, /Sẽ tham dự7 người/);
+  assert.match(plain, /Chưa phản hồi2 người/);
+  assert.match(plain, /Đã mời12 \/ 20 khách/);
+  assert.match(plain, /Có thể thêm 8 khách/);
 });
 
 type ButtonElementProps = {
@@ -154,7 +240,7 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
   const groomReception = receptionSchema.parse({
     id: groomId,
     weddingId,
-    type: "GROOM",
+    name: "Tiệc nhà trai",
     status: "ACTIVE",
     startsAt: null,
     endsAt: null,
@@ -169,7 +255,7 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
   const brideReception = receptionSchema.parse({
     id: brideId,
     weddingId,
-    type: "BRIDE",
+    name: "Tiệc nhà gái",
     status: "ACTIVE",
     startsAt: null,
     endsAt: null,
@@ -271,8 +357,8 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
   );
 
   assert.match(viHtml, /Trạng thái trao thiệp/);
-  assert.match(viHtml, /Nhà trai:/);
-  assert.match(viHtml, /Nhà gái:/);
+  assert.match(viHtml, /Tiệc nhà trai:/);
+  assert.match(viHtml, /Tiệc nhà gái:/);
   assert.match(viHtml, /Chưa gửi/);
   assert.match(viHtml, /Đã gửi online/);
   assert.match(viHtml, /Đã trao thiệp/);

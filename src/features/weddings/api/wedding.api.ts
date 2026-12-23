@@ -7,11 +7,34 @@ import {
   weddingCoverResultSchema,
   weddingUpdateInputSchema,
   weddingListSchema,
+  weddingSummarySchema,
   type WeddingCreateInput,
   type WeddingSetup,
   type WeddingUpdateInput,
 } from "../schemas/wedding.schema";
 import { weddingAccessSchema } from "@/core/auth/auth.types";
+
+export const weddingWorkspaceResolutionSchema = z.object({
+  primaryWedding: weddingSummarySchema.nullable(),
+  workspaces: z.array(weddingSummarySchema),
+  created: z.boolean(),
+  requiresSelection: z.boolean(),
+});
+export type WeddingWorkspaceResolution = z.infer<typeof weddingWorkspaceResolutionSchema>;
+
+export function resolveWeddingWorkspace(
+  api: ApiClient,
+  input?: { preferredWeddingId?: string | null; coHostInviteFlow?: boolean },
+  signal?: AbortSignal,
+) {
+  return api.request("/weddings/workspace", {
+    method: "POST",
+    auth: "required",
+    signal,
+    body: input ?? {},
+    schema: weddingWorkspaceResolutionSchema,
+  });
+}
 
 export type WeddingListSort = "weddingDate" | "title" | "createdAt";
 export type WeddingListRequest = {

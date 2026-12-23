@@ -110,8 +110,6 @@ export const rsvpHubReceptionSchema = z.object({
 });
 export const rsvpHubSchema = z.object({
   weddingGuestId: z.string(),
-  leaderGuestId: z.string().uuid().nullable().optional(),
-  leaderFullName: z.string().nullable().optional(),
   weddingTitle: z.string(),
   recipientName: z.string(),
   honorific: z.string().nullable(),

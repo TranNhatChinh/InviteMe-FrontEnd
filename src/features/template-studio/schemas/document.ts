@@ -6,6 +6,12 @@ import {
 import { isValidEventDate } from "../components/date-utils";
 import { musicSettingsSchema } from "@/shared/api/music.api";
 import { particleEffects } from "../components/particle-settings";
+import {
+  DATE_FORMAT_OPTIONS,
+  TEXT_BINDING_FIELDS,
+  resolveBoundEventDateTime,
+  type InvitationBindingContext,
+} from "../utils/invitation-bindings";
 
 const builtinAssetSource = z
   .string()
@@ -39,6 +45,7 @@ const props = z
         date: z.string().max(100),
         background: z.string().regex(/^#[0-9a-f]{6}$/i),
         decoration: assetSource.optional(),
+        bindReceptionData: z.boolean().optional(),
       })
       .strict()
       .optional(),
@@ -51,7 +58,9 @@ const props = z
     height: z.number().min(20).max(10000).optional(),
     rotation: z.number().min(-3600).max(3600).optional(),
     text: z.string().max(10000).optional(),
-    textBinding: z.literal("invitationWording").optional(),
+    textBinding: z.enum(TEXT_BINDING_FIELDS).optional(),
+    dateFormat: z.enum(DATE_FORMAT_OPTIONS).optional(),
+    bindReceptionData: z.boolean().optional(),
     bold: z.boolean().optional(),
     italic: z.boolean().optional(),
     underline: z.boolean().optional(),
@@ -232,6 +241,14 @@ export const studioDocumentSchema = z
       if (item.props.music && id !== "ROOT") invalid();
       if (item.props.particles !== undefined && id !== "ROOT") invalid();
       if (item.props.textBinding && item.type.resolvedName !== "StudioText") invalid();
+      if (item.props.dateFormat && item.type.resolvedName !== "StudioText") invalid();
+      if (
+        item.props.bindReceptionData !== undefined &&
+        !["StudioCalendar", "StudioCountdown", "StudioMap", "StudioAction"].includes(
+          item.type.resolvedName,
+        )
+      )
+        invalid();
       if (id === "ROOT") continue;
       if (
         !children.has(id) ||
@@ -245,9 +262,55 @@ export const studioDocumentSchema = z
     for (const id of children) if (!nodes[id]) invalid();
   });
 
+export function initialInvitationWidgetValues(initialContext?: InvitationBindingContext | null) {
+  const schedule = resolveBoundEventDateTime(initialContext ?? null);
+  const location = [
+    ...new Set(
+      [initialContext?.venueName?.trim(), initialContext?.venueAddress?.trim()].filter(Boolean),
+    ),
+  ]
+    .join(" · ")
+    .slice(0, 500);
+  return { schedule, location };
+}
+
+export function prepareInvitationWidgets(
+  document: z.infer<typeof studioDocumentSchema>,
+  initialContext?: InvitationBindingContext | null,
+) {
+  const { schedule, location } = initialInvitationWidgetValues(initialContext);
+  return {
+    ...document,
+    nodes: Object.fromEntries(
+      Object.entries(document.nodes).map(([id, node]) => {
+        const props = { ...node.props };
+        delete props.bindReceptionData;
+        if (props.cover?.bindReceptionData !== undefined) {
+          props.cover = { ...props.cover };
+          delete props.cover.bindReceptionData;
+        }
+        if (props.textBinding?.startsWith("reception.")) {
+          delete props.textBinding;
+          delete props.dateFormat;
+        }
+        if (
+          node.type.resolvedName === "StudioCalendar" &&
+          schedule?.eventDate &&
+          schedule.eventTime
+        ) {
+          props.eventDate = schedule.eventDate;
+          props.eventTime = schedule.eventTime;
+        }
+        if (node.type.resolvedName === "StudioMap" && location) props.address = location;
+        return [id, { ...node, props }];
+      }),
+    ),
+  };
+}
+
 export function parseStudioDocument(value: string) {
   if (value.length > 500000) throw new Error("Document quá lớn.");
-  return studioDocumentSchema.parse(JSON.parse(value));
+  return prepareInvitationWidgets(studioDocumentSchema.parse(JSON.parse(value)));
 }
 
 export function giftConfigurationError(

@@ -700,9 +700,9 @@ export function CoupleSeatingPreview({ rows, onBack }: { rows: CoupleRow[]; onBa
                         "Trạng thái hoặc vai trò không hợp lệ.": "details.invalidStatus",
                         "Nhập tên trước khi cập nhật RSVP cho một người.": "details.enterName",
                         "Tên tối đa 150 ký tự.": "details.nameTooLong",
-                        "Người đại diện đã có chỗ trong nhóm. Hãy chuyển chỗ hiện tại thay vì tạo thêm.":
+                        "Khách mời chính đã có chỗ trong nhóm. Hãy chuyển chỗ hiện tại thay vì tạo thêm.":
                           "details.duplicatePrimary",
-                        "Đây là chỗ của người đại diện. Hãy chọn chỗ khác để thêm người đi cùng.":
+                        "Đây là chỗ của khách mời chính. Hãy chọn chỗ khác để thêm người đi cùng.":
                           "details.primaryRole",
                       };
                       const translationKey = errors[error.message];

@@ -25,7 +25,7 @@ import {
 import { DemoGiftPanel } from "./demo-gift-panel";
 
 type Method = "CASH" | "ITEM";
-type Giver = { guestId: string; name: string } | null;
+type Giver = { guestId: string; participantId?: string; name: string } | null;
 
 const deskKey = (weddingId: string, receptionId?: string) =>
   ["gift-desk", weddingId, receptionId] as const;
@@ -139,7 +139,9 @@ export function GiftDesk({
     event.preventDefault();
     setNotice("");
     const next: Record<string, string> = {};
-    const who = giver ? { guestId: giver.guestId } : { giverName: giverName.trim() };
+    const who = giver
+      ? { guestId: giver.guestId, participantId: giver.participantId }
+      : { giverName: giverName.trim() };
     if (!giver && !giverName.trim()) next.giver = t("errors.giver");
 
     let input: RecordGiftInput | null = null;
@@ -275,12 +277,16 @@ export function GiftDesk({
                     {guests.data.slice(0, 5).map((guest) => {
                       const name = [guest.honorific, guest.recipientName].filter(Boolean).join(" ");
                       return (
-                        <li key={guest.guestId}>
+                        <li key={guest.participantId ?? guest.guestId}>
                           <button
                             type="button"
                             className="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             onClick={() => {
-                              setGiver({ guestId: guest.guestId, name });
+                              setGiver({
+                                guestId: guest.guestId,
+                                participantId: guest.participantId ?? undefined,
+                                name,
+                              });
                               setSearch("");
                               setGiverName("");
                             }}

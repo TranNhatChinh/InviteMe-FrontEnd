@@ -40,7 +40,7 @@ function preferredCountdownReceptionId(
   const firstUpcoming = upcoming[0];
   if (!firstUpcoming) return undefined;
   if ((policy ?? "joint-first") === "joint-first") {
-    const joint = upcoming.find(({ reception }) => reception.type === "JOINT");
+    const joint = upcoming.find(({ reception }) => reception.name === "Tiệc chung");
     if (joint) return `reception:${joint.reception.id}`;
   }
   return `reception:${firstUpcoming.reception.id}`;

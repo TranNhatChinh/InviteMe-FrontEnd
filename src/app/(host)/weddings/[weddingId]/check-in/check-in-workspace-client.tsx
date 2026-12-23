@@ -239,9 +239,7 @@ export function CheckInWorkspaceClient({
           aria-label={t("reception.currentReception")}
         >
           <p className="text-xs text-muted-foreground">{t("reception.currentReception")}</p>
-          <h2 className="mt-1 text-lg font-semibold">
-            {t(`reception.receptionTypes.${scope.type ?? "UNCLASSIFIED"}`)}
-          </h2>
+          <h2 className="mt-1 text-lg font-semibold">{scope.name ?? "Tiệc cưới"}</h2>
           <p className="mt-1 break-words text-sm text-muted-foreground">
             {scope.startsAt && Number.isFinite(Date.parse(scope.startsAt)) && (
               <time dateTime={scope.startsAt}>
@@ -291,19 +289,34 @@ export function CheckInWorkspaceClient({
           ) : (
             <span />
           )}
-          {scope && can("SEATING_VIEW") && (
-            <Button asChild variant="outline" size="sm">
-              <Link
-                href={receptionToolHref(weddingId, "seating", scope.receptionId)}
-                onClick={(event) => {
-                  if (!canLeaveReception(t("receptionTools.discardChanges")))
-                    event.preventDefault();
-                }}
-              >
-                {t("receptionTools.sections.seating.open")}
-              </Link>
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {scope && can("GIFT_RECORD") && (
+              <Button asChild variant="outline" size="sm">
+                <Link
+                  href={receptionToolHref(weddingId, "gift-desk", scope.receptionId)}
+                  onClick={(event) => {
+                    if (!canLeaveReception(t("receptionTools.discardChanges")))
+                      event.preventDefault();
+                  }}
+                >
+                  Quầy ghi quà
+                </Link>
+              </Button>
+            )}
+            {scope && can("SEATING_VIEW") && (
+              <Button asChild variant="outline" size="sm">
+                <Link
+                  href={receptionToolHref(weddingId, "seating", scope.receptionId)}
+                  onClick={(event) => {
+                    if (!canLeaveReception(t("receptionTools.discardChanges")))
+                      event.preventDefault();
+                  }}
+                >
+                  {t("receptionTools.sections.seating.open")}
+                </Link>
+              </Button>
+            )}
+          </div>
         </div>
       ) : null}
 

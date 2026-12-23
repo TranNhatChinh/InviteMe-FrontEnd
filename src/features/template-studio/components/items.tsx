@@ -5,6 +5,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { useContext, useState } from "react";
 import { WordingPreviewContext } from "./wording-preview";
 import { resolveStudioText } from "./wording-text";
+import { type DateFormatOption, type TextBindingField } from "../utils/invitation-bindings";
+import { useInvitationBindingContext } from "./invitation-binding-context";
 
 export type ItemProps = {
   gift?: import("../schemas/document").GiftSettings;
@@ -20,7 +22,9 @@ export type ItemProps = {
   height?: number;
   rotation?: number;
   text?: string;
-  textBinding?: "invitationWording";
+  textBinding?: TextBindingField;
+  dateFormat?: DateFormatOption;
+  bindReceptionData?: boolean;
   fontSize?: number;
   color?: string;
   src?: string;
@@ -109,6 +113,7 @@ export function studioTextStyle(props: ItemProps): CSSProperties {
 
 export function StudioText(props: ItemProps) {
   const wording = useContext(WordingPreviewContext);
+  const bindingContext = useInvitationBindingContext();
   const { enabled } = useEditor((state) => ({ enabled: state.options.enabled }));
   const [editing, setEditing] = useState(false);
   const {
@@ -146,7 +151,7 @@ export function StudioText(props: ItemProps) {
         cursor: editing && !props.textBinding ? "text" : "pointer",
       }}
     >
-      {resolveStudioText(props, wording)}
+      {resolveStudioText(props, wording, bindingContext)}
     </div>
   );
 }

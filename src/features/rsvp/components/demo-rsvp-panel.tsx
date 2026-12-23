@@ -48,7 +48,6 @@ export function DemoRsvpPanel({
   receptionId?: string;
   compact?: boolean;
 }) {
-  const { t } = useTranslation("guests");
   const { api } = useRuntime();
   const { isOwner } = usePermission();
   const scope = useReceptionScope();
@@ -79,14 +78,14 @@ export function DemoRsvpPanel({
   const receptionOptions = useMemo<DemoReceptionOption[] | undefined>(() => {
     if (scopedReceptionId || activeReceptions.length <= 1) return undefined;
     return activeReceptions.map((reception) => {
-      const baseLabel = t(`reception.receptionTypes.${reception.type}`);
+      const baseLabel = reception.name;
       const venue = reception.venueName?.trim();
       return {
         id: reception.id,
         label: venue ? `${baseLabel} · ${venue}` : baseLabel,
       };
     });
-  }, [activeReceptions, scopedReceptionId, t]);
+  }, [activeReceptions, scopedReceptionId]);
 
   if (!isOwner || hasMismatchedScope || !selectedReceptionId) return null;
 

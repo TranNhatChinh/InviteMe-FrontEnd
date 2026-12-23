@@ -5,11 +5,17 @@ import type { WeddingAccess } from "@/core/auth/auth.types";
 export type ReceptionScope = {
   weddingId: string;
   receptionId: string;
-  type?: "GROOM" | "BRIDE" | "JOINT" | "UNCLASSIFIED";
+  name?: string;
+  invitationTitle?: string | null;
+  welcomeAt?: string | null;
   startsAt?: string | null;
   timezone?: string;
   venueName?: string | null;
   venueAddress?: string | null;
+  mapUrl?: string | null;
+  maxCapacity?: number | null;
+  readyForGuests?: boolean;
+  readyForPublish?: boolean;
   getReceptionAccess?: (id: string, signal?: AbortSignal) => Promise<WeddingAccess>;
 };
 export const ReceptionScopeContext = createContext<ReceptionScope | null>(null);

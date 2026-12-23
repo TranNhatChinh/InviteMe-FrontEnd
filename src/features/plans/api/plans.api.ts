@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
 
 export const planLimitsSchema = z.object({
+  receptions: z.number().nullable().optional(),
   guestPlaces: z.number().nullable().default(0),
   mediaImages: z.number().nullable().default(0),
   emailInvites: z.number().nullable().default(0),
@@ -40,8 +41,18 @@ export const weddingPlanUsageSchema = z.object({
   coHosts: z.number().default(0),
   seatingTables: z.number().default(0),
   aiThankYouRuns: z.number().default(0),
+  receptions: z.number().default(0),
 });
 export type WeddingPlanUsage = z.infer<typeof weddingPlanUsageSchema>;
+
+export const receptionPlanUsageSchema = z.object({
+  receptionId: z.string(),
+  name: z.string(),
+  status: z.string(),
+  guestPlaces: z.number().default(0),
+  seatingTables: z.number().default(0),
+});
+export type ReceptionPlanUsage = z.infer<typeof receptionPlanUsageSchema>;
 
 export const weddingPlanDtoSchema = z.object({
   weddingId: z.string(),
@@ -51,6 +62,10 @@ export const weddingPlanDtoSchema = z.object({
   limits: planLimitsSchema,
   usage: weddingPlanUsageSchema,
   publicLinkUntil: z.string().nullable(),
+  receptionBreakdown: z
+    .array(receptionPlanUsageSchema)
+    .nullish()
+    .transform((v) => v ?? []),
 });
 export type WeddingPlanDto = z.infer<typeof weddingPlanDtoSchema>;
 

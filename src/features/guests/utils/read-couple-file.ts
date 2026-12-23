@@ -1,7 +1,7 @@
 import { parseCoupleSheet, parseCoupleCsv } from "./couple-import";
 
-export async function readCoupleFile(file: File) {
-  if (/\.csv$/i.test(file.name)) return parseCoupleCsv(await file.text());
+export async function readCoupleFile(file: File, options?: { singleReceptionOnly?: boolean }) {
+  if (/\.csv$/i.test(file.name)) return parseCoupleCsv(await file.text(), options);
   const { readSheet } = await import("read-excel-file/universal");
   const data = await readSheet(await file.arrayBuffer());
   const width = data[0]?.length ?? 8;
@@ -12,5 +12,6 @@ export async function readCoupleFile(file: File) {
         return value instanceof Date ? value.toISOString() : String(value ?? "");
       }),
     ),
+    options,
   );
 }

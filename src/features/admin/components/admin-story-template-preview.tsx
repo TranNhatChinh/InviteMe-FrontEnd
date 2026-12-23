@@ -21,7 +21,7 @@ const previewReceptions: Reception[] = [
   {
     id: "00000000-0000-4000-8000-000000000011",
     weddingId: previewWeddingId,
-    type: "GROOM",
+    name: "Tiệc nhà trai",
     status: "ACTIVE",
     startsAt: "2027-08-10T16:00:00+07:00",
     endsAt: null,
@@ -35,7 +35,7 @@ const previewReceptions: Reception[] = [
   {
     id: "00000000-0000-4000-8000-000000000012",
     weddingId: previewWeddingId,
-    type: "BRIDE",
+    name: "Tiệc nhà gái",
     status: "ACTIVE",
     startsAt: "2027-08-11T16:00:00+07:00",
     endsAt: null,
@@ -49,7 +49,7 @@ const previewReceptions: Reception[] = [
   {
     id: "00000000-0000-4000-8000-000000000013",
     weddingId: previewWeddingId,
-    type: "JOINT",
+    name: "Tiệc chung",
     status: "ACTIVE",
     startsAt: "2027-08-12T16:00:00+07:00",
     endsAt: null,
@@ -76,7 +76,7 @@ const viewportOptions = [
 ] as const;
 
 export function AdminStoryTemplatePreview({ config, version, viewport, onViewportChange }: Props) {
-  const { t, i18n } = useTranslation("ui");
+  const { t } = useTranslation("ui");
   const [expanded, setExpanded] = useState(false);
   const preview = useMemo(() => {
     try {
@@ -102,22 +102,20 @@ export function AdminStoryTemplatePreview({ config, version, viewport, onViewpor
       const selectedReception =
         previewReceptions.find((reception) => `reception:${reception.id}` === selectedId) ??
         previewReceptions.find(
-          (reception) => reception.type === (policy === "next-upcoming" ? "GROOM" : "JOINT"),
+          (reception) =>
+            reception.name === (policy === "next-upcoming" ? "Tiệc nhà trai" : "Tiệc chung"),
         );
-      const receptionLabels = i18n.language.startsWith("en")
-        ? { GROOM: "Groom reception", BRIDE: "Bride reception", JOINT: "Joint reception" }
-        : { GROOM: "Tiệc nhà trai", BRIDE: "Tiệc nhà gái", JOINT: "Tiệc chung" };
       for (const section of document.pages.flatMap((page) => page.sections)) {
         if (section.type !== "countdown" || !selectedReception) continue;
         section.content.targetDate = selectedReception.startsAt ?? undefined;
         section.content.timeZoneId = selectedReception.timezone;
-        const label = receptionLabels[selectedReception.type as keyof typeof receptionLabels];
+        const label = selectedReception.name;
         section.content.targetEventLabel =
           policy === "couple-chooses"
             ? t("storyTemplates.countdownPreviewSample", { event: label })
             : label;
         if (policy === "couple-chooses") delete section.content.targetEventType;
-        else section.content.targetEventType = selectedReception.type;
+        else section.content.targetEventType = selectedReception.name;
       }
       return {
         document,
@@ -126,7 +124,7 @@ export function AdminStoryTemplatePreview({ config, version, viewport, onViewpor
     } catch {
       return { document: null, error: true };
     }
-  }, [config, i18n.language, t, version]);
+  }, [config, t, version]);
   const { document, error: previewError } = preview;
   const fallback = (
     <div className="grid min-h-96 place-content-center px-6 text-center">

@@ -1,6 +1,5 @@
 "use client";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
-import { env } from "@/core/config/env";
 import { invitationWorkspaceBase, invitationStorageScope } from "@/shared/lib/invitation-scope";
 import { ApiError } from "@/core/api/api-error";
 import { GiftSettingsPanel, GiftPreviewPanel } from "@/features/gifts";
@@ -64,9 +63,9 @@ export function WeddingTemplateStudio({
             initialPreview={preview}
             initialWording={wording}
             backHref={
-              env.multiReception
-                ? `/weddings/${encodeURIComponent(weddingId)}/receptions`
-                : `${invitationWorkspaceBase(weddingId, scope)}/invitations`
+              scope
+                ? `${invitationWorkspaceBase(weddingId, scope)}/invitations`
+                : `/weddings/${encodeURIComponent(weddingId)}/invitations`
             }
             wordingPanel={({ onPreview }) => (
               <PermissionGuard
@@ -163,6 +162,7 @@ function StudioSession({
         : undefined),
   );
   const [generation, setGeneration] = useState(0);
+
   const remoteChanged = version !== snapshot.version;
   const designKey = ["invitation-design", weddingId];
   function acceptDesign(design: typeof snapshot) {
@@ -197,6 +197,7 @@ function StudioSession({
       throw error;
     }
     acceptDesign(saved);
+    void cache.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
     void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
     return saved;
   }
@@ -215,6 +216,7 @@ function StudioSession({
       throw new Error(t("studioDraftSavedPublishFailed"));
     }
     acceptDesign(published);
+    void cache.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
     void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
     void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
   }
@@ -222,16 +224,12 @@ function StudioSession({
   async function publishSavedDesign() {
     let published;
     try {
-      published = await publishInvitationDesign(
-        api,
-        weddingId,
-        version,
-        snapshot.wordingVersion,
-      );
+      published = await publishInvitationDesign(api, weddingId, version, snapshot.wordingVersion);
     } catch {
       throw new Error(t("studioDraftSavedPublishFailed"));
     }
     acceptDesign(published);
+    void cache.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
     void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
     void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
   }
@@ -241,10 +239,12 @@ function StudioSession({
     try {
       unpublished = await unpublishInvitationDesign(api, weddingId, version);
     } catch (error) {
-      if (error instanceof ApiError) throw new Error(error.message || t("studioDraftSavedPublishFailed"));
+      if (error instanceof ApiError)
+        throw new Error(error.message || t("studioDraftSavedPublishFailed"));
       throw new Error(t("studioDraftSavedPublishFailed"));
     }
     acceptDesign(unpublished);
+    void cache.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
     void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
     void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
   }
@@ -277,6 +277,7 @@ function StudioSession({
       )}
       <Studio
         weddingId={weddingId}
+        bindingContext={snapshot.bindingContext}
         giftPreview={(settings) => <GiftPreviewPanel settings={settings} weddingId={weddingId} />}
         giftPanel={({ value, onChange }) => (
           <GiftSettingsPanel value={value} onChange={onChange} weddingId={weddingId} />

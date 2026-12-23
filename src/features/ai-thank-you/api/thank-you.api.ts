@@ -213,11 +213,20 @@ export function queueThankYouTemplateMessages(
   smsContent?: string,
   receptionId?: string,
   confirmReceptionsEnded = false,
+  allowSeparateDuplicates = false,
 ) {
   return api.request(`${messageBase(weddingId)}/send`, {
     method: "POST",
     headers: { "Idempotency-Key": key },
-    body: { templateId, guestIds, channels, smsContent, receptionId, confirmReceptionsEnded },
+    body: {
+      templateId,
+      guestIds,
+      channels,
+      smsContent,
+      receptionId,
+      confirmReceptionsEnded,
+      ...(allowSeparateDuplicates ? { allowSeparateDuplicates: true } : {}),
+    },
     schema: z.object({ id: z.string(), replayed: z.boolean() }),
   });
 }
@@ -299,8 +308,8 @@ export function listThankYouReceptions(api: ApiClient, weddingId: string, signal
     schema: z.array(
       z.object({
         id: z.string(),
-        type: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED"]),
-        status: z.enum(["ACTIVE", "DELETING"]),
+        name: z.string(),
+        status: z.enum(["ACTIVE", "DELETING", "FINALIZED"]),
       }),
     ),
   });

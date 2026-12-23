@@ -29,6 +29,7 @@ export const printedStudioCoverSchema = z
     date: z.string(),
     background: z.string(),
     decoration: z.string().optional(),
+    bindReceptionData: z.boolean().optional(),
   })
   .passthrough();
 
@@ -45,7 +46,9 @@ export const printedStudioNodePropsSchema = z
     y: z.number().optional(),
     rotation: z.number().optional(),
     text: z.string().optional(),
-    textBinding: z.literal("invitationWording").optional(),
+    textBinding: z.string().optional(),
+    dateFormat: z.string().optional(),
+    bindReceptionData: z.boolean().optional(),
     bold: z.boolean().optional(),
     italic: z.boolean().optional(),
     underline: z.boolean().optional(),

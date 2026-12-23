@@ -7,6 +7,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { BadgeCheck, HeartHandshake, ShieldCheck } from "lucide-react";
 import { ApiError } from "@/core/api/api-error";
 import { useRuntime } from "@/core/config/runtime";
+import { resolveReceptionLabel } from "@/shared/api/receptions";
 import { LoadingState } from "@/shared/feedback/loading-state";
 import { Button } from "@/shared/ui/button";
 import { Chip } from "@/shared/ui/chip";
@@ -230,7 +231,7 @@ export function AcceptCoHostInvitation() {
                   {grant.receptionId && (
                     <span className="block text-muted-foreground">
                       {grant.receptionType
-                        ? t(`receptionTypes.${grant.receptionType}`)
+                        ? resolveReceptionLabel(grant.receptionType)
                         : t("unavailableReception")}
                     </span>
                   )}

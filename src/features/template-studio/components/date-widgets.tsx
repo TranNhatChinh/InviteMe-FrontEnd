@@ -94,7 +94,8 @@ export function WidgetBox({
 }
 
 export function StudioCalendar(props: ItemProps) {
-  const month = calendarMonth(props.eventDate ?? defaults.eventDate);
+  const effectiveDate = props.eventDate ?? "";
+  const month = calendarMonth(effectiveDate);
   return (
     <WidgetBox {...props} baseHeight={310}>
       <strong style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -104,6 +105,7 @@ export function StudioCalendar(props: ItemProps) {
         <>
           <span>
             Tháng {month.month} · {month.year}
+            {props.eventTime && " · " + props.eventTime}
           </span>
           <div
             style={{
@@ -143,24 +145,28 @@ export function StudioCalendar(props: ItemProps) {
           </div>
         </>
       ) : (
-        <span>Chọn ngày hợp lệ</span>
+        <span>Chưa đặt ngày tổ chức</span>
       )}
     </WidgetBox>
   );
 }
-StudioCalendar.craft = { displayName: "Lịch", props: { ...defaults, title: "Ngày chung đôi" } };
+StudioCalendar.craft = {
+  displayName: "Lịch",
+  props: { ...defaults, eventDate: undefined, title: "Ngày chung đôi" },
+};
 
 export function StudioCountdown(props: ItemProps) {
+  const effectiveDate = props.eventDate ?? defaults.eventDate;
+  const effectiveTime = props.eventTime ?? "17:00";
+  const effectiveTz = props.timezone ?? "Asia/Ho_Chi_Minh";
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-  const target = eventTimestamp(
-    props.eventDate ?? defaults.eventDate,
-    props.eventTime ?? "17:00",
-    props.timezone ?? "Asia/Ho_Chi_Minh",
-  );
+  const target = effectiveDate
+    ? eventTimestamp(effectiveDate, effectiveTime, effectiveTz)
+    : Number.NaN;
   const remaining = countdownParts(target, now);
   return (
     <WidgetBox {...props} baseHeight={170}>
@@ -197,7 +203,7 @@ export function StudioCountdown(props: ItemProps) {
           <small>
             {remaining.ended
               ? "Đã đến ngày hẹn ♥"
-              : `${props.eventDate ?? defaults.eventDate} · ${props.eventTime ?? "17:00"} (${props.timezone === "UTC" ? "UTC" : "GMT+7"})`}
+              : `${effectiveDate} · ${effectiveTime} (${effectiveTz === "UTC" ? "UTC" : "GMT+7"})`}
           </small>
         </>
       ) : (

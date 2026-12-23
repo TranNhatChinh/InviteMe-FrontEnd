@@ -7,7 +7,7 @@ import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
-import { listReceptions, receptionLabels } from "@/features/weddings";
+import { listReceptions, receptionDisplayName } from "@/features/weddings";
 import { getInvitationDesign, copyInvitationDesign } from "@/features/template-studio";
 
 export function ReceptionDesignCopy({ weddingId }: { weddingId: string }) {
@@ -81,7 +81,7 @@ export function ReceptionDesignCopy({ weddingId }: { weddingId: string }) {
             ?.filter((row) => row.id !== scope.receptionId && row.status === "ACTIVE")
             .map((row) => (
               <option key={row.id} value={row.id}>
-                {receptionLabels[row.type]}
+                {receptionDisplayName(row)}
               </option>
             ))}
         </select>

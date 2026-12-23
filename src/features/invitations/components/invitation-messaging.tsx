@@ -44,12 +44,20 @@ import { InvitationWorkspaceView } from "./invitation-workspace-view";
 
 const recipientSchema = z.object({
   id: z.string(),
-  recipientName: z.string(),
   group: groupKind
     .nullable()
     .transform((group) => (group ? { id: group, name: groupLabels[group] } : null)),
-  phone: z.string().nullable(),
-  email: z.string().nullable().optional(),
+  members: z.array(
+    z.object({
+      key: z.string(),
+      group: groupKind.nullish(),
+      fullName: z.string(),
+      honorific: z.string().nullish(),
+      phone: z.string().nullish(),
+      email: z.string().nullish(),
+      statusByReception: z.record(z.string(), z.string()),
+    }),
+  ),
 });
 const guestPageSchema = z.object({
   items: z.array(recipientSchema),
@@ -233,11 +241,11 @@ export function InvitationMessaging({
   const [composeChannel, setComposeChannel] = useState<InvitationChannel>("EMAIL");
   const [recipientMode, setRecipientMode] = useState<"GUESTS" | "GROUP">("GUESTS");
   const [groupId, setGroupId] = useState("");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [picked, setSelectedIds] = useState<string[] | null>(null);
   const [channels, setChannels] = useState<InvitationChannel[]>(["EMAIL"]);
   const [workspaceTab, setWorkspaceTab] = useState<"COMPOSE" | "HISTORY">("COMPOSE");
   const [recipientGroupFilter, setRecipientGroupFilter] = useState("ALL");
-  const [recipientStatusFilter, setRecipientStatusFilter] = useState("ALL");
+  const [recipientStatusFilter, setRecipientStatusFilter] = useState("NOT_IN_BATCH");
   const [recipientContactFilter, setRecipientContactFilter] = useState<
     "ALL" | "ELIGIBLE" | "MISSING"
   >("ALL");
@@ -268,20 +276,44 @@ export function InvitationMessaging({
       smsUsedFallback: false,
     };
   const dirty = edits !== null;
-  const selectedRecipientIds = useMemo(() => [...selectedIds].sort(), [selectedIds]);
 
-  const recipientsPath = scope
-    ? `/weddings/${encodeURIComponent(weddingId)}/guest-planning/guests`
-    : `/weddings/${encodeURIComponent(weddingId)}/guest-planning/wedding-guests`;
+  const recipientsPath =
+    "/weddings/" +
+    encodeURIComponent(weddingId) +
+    (scope ? "/receptions/" + scope.receptionId : "") +
+    "/guest-planning/wedding-guests";
   const recipientsQuery = useQuery({
-    queryKey: ["invitation-messaging", weddingId, scope ? "scoped" : "wedding", "all-recipients"],
+    queryKey: [
+      "invitation-messaging",
+      weddingId,
+      scope?.receptionId ?? "wedding",
+      "all-recipients",
+    ],
     queryFn: ({ signal }) =>
-      loadAllMessageRecipients((page) =>
-        api.request(
-          `${recipientsPath}?${new URLSearchParams({ page: String(page), pageSize: "100", archivedOnly: "false" })}`,
-          { signal, schema: guestPageSchema },
-        ),
-      ),
+      (async () => {
+        const parties = await loadAllMessageRecipients((page) =>
+          api.request(
+            `${recipientsPath}?${new URLSearchParams({ page: String(page), pageSize: "100", archivedOnly: "false" })}`,
+            { signal, schema: guestPageSchema },
+          ),
+        );
+        return parties.flatMap((party) =>
+          party.members
+            .filter((m) =>
+              scope
+                ? Object.hasOwn(m.statusByReception, scope.receptionId)
+                : Object.keys(m.statusByReception).length > 0,
+            )
+            .map((member) => ({
+              id: member.key,
+              partyId: party.id,
+              recipientName: [member.honorific, member.fullName].filter(Boolean).join(" "),
+              phone: member.phone ?? null,
+              email: member.email ?? null,
+              group: member.group ? { id: member.group, name: groupLabels[member.group] } : null,
+            })),
+        );
+      })(),
     staleTime: 60_000,
     enabled: canViewGuests,
   });
@@ -294,6 +326,13 @@ export function InvitationMessaging({
       })),
     [recipientsQuery.data],
   );
+  const selectedIds = useMemo(
+    () =>
+      picked ??
+      allRecipients.filter((g) => isRecipientEligibleForChannels(g, channels)).map((g) => g.id),
+    [picked, allRecipients, channels],
+  );
+  const selectedRecipientIds = useMemo(() => [...selectedIds].sort(), [selectedIds]);
   const recipientNameById = useMemo(
     () => new Map(allRecipients.map((recipient) => [recipient.id, recipient.recipientName])),
     [allRecipients],
@@ -472,7 +511,7 @@ export function InvitationMessaging({
           const refreshedRecipients = await recipientsQuery.refetch();
           if (refreshedRecipients.data) {
             const availableIds = new Set(refreshedRecipients.data.map((recipient) => recipient.id));
-            setSelectedIds((current) => current.filter((id) => availableIds.has(id)));
+            setSelectedIds((current) => current?.filter((id) => availableIds.has(id)) ?? null);
             setPreviewGuestId((current) =>
               availableIds.has(current) ? current : (refreshedRecipients.data[0]?.id ?? ""),
             );
@@ -680,20 +719,12 @@ export function InvitationMessaging({
   function removeMissingContacts() {
     if (!missingContacts.length) return;
     const missing = new Set(missingContacts);
-    setSelectedIds((current) => current.filter((id) => !missing.has(id)));
+    setSelectedIds(selectedIds.filter((id) => !missing.has(id)));
   }
 
   function confirmSend() {
     if (!canSend) return;
-    const groupGuestIds = allRecipients
-      .filter((guest) => guest.groupId === groupId)
-      .map((guest) => guest.id);
-    const selectedSet = new Set(selectedIds);
-    const isCompleteSingleGroupSelection =
-      recipientMode === "GROUP" &&
-      Boolean(groupId) &&
-      groupGuestIds.length === selectedIds.length &&
-      groupGuestIds.every((id) => selectedSet.has(id));
+    const isCompleteSingleGroupSelection = false;
     const bodies = buildInvitationSendBodies({
       routing,
       selectedIds,
@@ -797,6 +828,12 @@ export function InvitationMessaging({
           )}
         </div>
       </header>
+      {workspaceTab === "COMPOSE" && canViewGuests && (
+        <p className="text-sm text-muted-foreground">
+          Mỗi người được chọn sẽ nhận thiệp qua kênh có liên hệ. Nhóm dùng chung 1 link RSVP; liên
+          hệ trùng trong cùng nhóm tự động chỉ gửi 1 lần mỗi kênh.
+        </p>
+      )}
       {workspaceTab === "COMPOSE" ? (
         <InvitationWorkspaceView
           weddingId={weddingId}
@@ -849,7 +886,9 @@ export function InvitationMessaging({
           allRecipients={allRecipients}
           groups={groups}
           selectedIds={selectedIds}
-          onSelectedIdsChange={setSelectedIds}
+          onSelectedIdsChange={(next) =>
+            setSelectedIds(typeof next === "function" ? next(selectedIds) : next)
+          }
           recipientMode={recipientMode}
           onRecipientModeChange={setRecipientMode}
           groupId={groupId}

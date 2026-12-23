@@ -119,10 +119,7 @@ export const weddingEventSchema = z
     address: z.string().nullable().optional(),
     mapUrl: z.string().nullable().optional(),
     sortOrder: z.number().int(),
-    receptionType: z
-      .enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED", "MAIN"])
-      .nullable()
-      .optional(),
+    receptionType: z.string().max(150).nullable().optional(),
   })
   .strict();
 export type WeddingEvent = z.infer<typeof weddingEventSchema>;

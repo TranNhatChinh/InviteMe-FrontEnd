@@ -3375,14 +3375,14 @@ function V4Studio({
     .filter((reception) => reception.status === "ACTIVE")
     .map((reception, index) => ({
       id: `reception:${reception.id}`,
-      title: t(`builderV4.inspector.receptionTypes.${reception.type}`),
+      title: reception.invitationTitle?.trim() || reception.name,
       startsAt: reception.startsAt,
       endsAt: reception.endsAt,
       timeZoneId: reception.timezone,
       venueName: reception.venueName,
       address: reception.venueAddress,
+      mapUrl: reception.mapUrl ?? null,
       sortOrder: 100 + index,
-      receptionType: reception.type,
     }));
   const eventById = new Map([
     [mainWeddingEvent.id, mainWeddingEvent],
@@ -8789,18 +8789,17 @@ function WeddingEventPicker({
     staleTime: 30_000,
   });
   const receptionRows: WeddingEvent[] = (receptions.data ?? [])
-    .filter((item) => item.status === "ACTIVE" && item.type !== "UNCLASSIFIED")
+    .filter((item) => item.status === "ACTIVE")
     .map((item, index) => ({
       id: `reception:${item.id}`,
-      title: t(`builderV4.inspector.receptionTypes.${item.type}`),
+      title: item.invitationTitle?.trim() || item.name,
       startsAt: item.startsAt,
       endsAt: item.endsAt,
       timeZoneId: item.timezone,
       venueName: item.venueName,
       address: item.venueAddress,
-      mapUrl: null,
+      mapUrl: item.mapUrl ?? null,
       sortOrder: 100 + index,
-      receptionType: item.type,
     }));
   const rows: WeddingEvent[] = [...(events.data ?? []), ...receptionRows];
   const resetForm = () => {
@@ -9115,21 +9114,22 @@ function WeddingEventPicker({
               const reception = receptions.data?.find((item) => item.id === event.target.value);
               if (!reception) return;
               resetForm();
-              setTitle(t(`builderV4.inspector.receptionTypes.${reception.type}`));
+              setTitle(reception.invitationTitle?.trim() || reception.name);
               setStartsAt(reception.startsAt ?? "");
               setEndsAt(reception.endsAt ?? "");
               setEventTimezone(reception.timezone);
               setVenueName(reception.venueName ?? "");
               setAddress(reception.venueAddress ?? "");
+              setMapUrl(reception.mapUrl ?? "");
               setFormOpen(true);
             }}
           >
             <option value="">{t("builderV4.inspector.chooseReception")}</option>
             {(receptions.data ?? [])
-              .filter((item) => item.status === "ACTIVE" && item.type !== "UNCLASSIFIED")
+              .filter((item) => item.status === "ACTIVE")
               .map((item) => (
                 <option key={item.id} value={item.id}>
-                  {t("builderV4.inspector.receptionTypes." + item.type)}
+                  {item.invitationTitle?.trim() || item.name}
                   {item.startsAt
                     ? " · " +
                       new Date(item.startsAt).toLocaleDateString(

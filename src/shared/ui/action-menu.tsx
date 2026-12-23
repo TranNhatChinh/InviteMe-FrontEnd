@@ -15,7 +15,13 @@ export function ActionMenu({
 }: {
   label: string;
   disabled?: boolean;
-  items: { label: string; onSelect: () => void; disabled?: boolean; destructive?: boolean }[];
+  items: {
+    label: string;
+    onSelect: () => void;
+    disabled?: boolean;
+    destructive?: boolean;
+    separatorBefore?: boolean;
+  }[];
   icon?: ReactNode;
   triggerClassName?: string;
   align?: "start" | "end";
@@ -121,6 +127,7 @@ export function ActionMenu({
               className={cn(
                 "flex min-h-11 w-full items-center rounded-lg px-3 text-left text-xs outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 disabled:opacity-40",
                 item.destructive && "text-destructive",
+                item.separatorBefore && "mt-1 rounded-t-none border-t border-border pt-1",
               )}
               onClick={() => {
                 close();

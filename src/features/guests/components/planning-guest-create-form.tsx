@@ -1,16 +1,26 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import type { ApiLocalDuplicateConflict } from "@/core/api/api-error";
 import { FormField } from "@/shared/forms/form-field";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
-import { CalendarDays, Check, ChevronRight, Plus, UserRound, UsersRound } from "lucide-react";
-import { receptionLabels, type Reception } from "@/shared/api/receptions";
+import {
+  AlertTriangle,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Plus,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
+import { type Reception } from "@/shared/api/receptions";
 import {
   createPlanningGuestCreateSchema,
+  groupLabels,
   type ManualGuestCapacity,
   type ManualGuestInvitations,
   type PlanningGuestCreate,
@@ -21,10 +31,20 @@ export type ManualGuestDraft = {
   profile: PlanningGuestCreate;
   receptionId?: string;
   invitations?: ManualGuestInvitations;
+  companions?: string[];
+  memberDetails?: {
+    fullName: string;
+    side?: string;
+    group?: string;
+    note?: string;
+    phone?: string;
+    email?: string;
+    honorific?: string;
+  }[];
+  confirmDuplicate?: boolean;
 };
 
 type ReceptionDraft = { companionIds: string[]; unnamedPlaces: number };
-const receptionOrder = { GROOM: 0, BRIDE: 1, JOINT: 2, UNCLASSIFIED: 3 };
 
 export function PlanningGuestCreateForm({
   groups,
@@ -34,6 +54,9 @@ export function PlanningGuestCreateForm({
   capacityError,
   retryCapacity,
   saveError,
+  duplicateConflict,
+  onDismissDuplicate,
+  onOpenDuplicateCandidate,
   receptions,
   defaultReceptionId,
   fixedReceptionId,
@@ -48,6 +71,9 @@ export function PlanningGuestCreateForm({
   capacityError: boolean;
   retryCapacity: () => void;
   saveError: string;
+  duplicateConflict?: ApiLocalDuplicateConflict | null;
+  onDismissDuplicate?: () => void;
+  onOpenDuplicateCandidate?: (candidate: { partyId: string; guestId: string | null }) => void;
   receptions: Reception[];
   defaultReceptionId?: string;
   fixedReceptionId?: string;
@@ -87,7 +113,18 @@ export function PlanningGuestCreateForm({
     },
   });
 
-  const [companions, setCompanions] = useState<{ id: string; name: string }[]>([]);
+  const [companions, setCompanions] = useState<
+    {
+      id: string;
+      name: string;
+      side?: string;
+      group?: string;
+      note?: string;
+      phone?: string;
+      email?: string;
+      honorific?: string;
+    }[]
+  >([]);
   const [allocations, setAllocations] = useState<Record<string, ReceptionDraft>>(() => {
     const reception = receptions.find((item) => item.id === defaultReceptionId);
     return reception && isOpen(reception)
@@ -100,16 +137,30 @@ export function PlanningGuestCreateForm({
       : {};
   });
   const recipientName = useWatch({ control: form.control, name: "recipientName" });
+  const watchedPhone = useWatch({ control: form.control, name: "phone" });
+  const watchedEmail = useWatch({ control: form.control, name: "email" });
+  const watchedGroupId = useWatch({ control: form.control, name: "groupId" });
+  const singleScopedMode = !allowMultiple;
+  const lockedReception = fixedReceptionId
+    ? receptions.find((item) => item.id === fixedReceptionId)
+    : undefined;
+  useEffect(() => {
+    if (duplicateConflict && onDismissDuplicate) {
+      onDismissDuplicate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Reset duplicate prompt whenever identity/contact/group fields change.
+  }, [recipientName, watchedPhone, watchedEmail, watchedGroupId]);
+
   const namedCompanions = companions.filter((person) => person.name.trim());
-  const orderedReceptions = [...receptions].sort(
-    (a, b) => receptionOrder[a.type] - receptionOrder[b.type],
-  );
+  const orderedReceptions = [...receptions];
   const places = Object.fromEntries(
     Object.entries(allocations).map(([id, allocation]) => [
       id,
       1 +
         allocation.unnamedPlaces +
-        namedCompanions.filter((person) => allocation.companionIds.includes(person.id)).length,
+        namedCompanions.filter((person) =>
+          singleScopedMode ? true : allocation.companionIds.includes(person.id),
+        ).length,
     ]),
   );
   const availability = manualGuestAvailability(capacity, places);
@@ -175,7 +226,7 @@ export function PlanningGuestCreateForm({
     );
   }
 
-  function submit(values: PlanningGuestCreate) {
+  function submit(values: PlanningGuestCreate, confirmDuplicate = false) {
     if (cannotSave || companions.length !== namedCompanions.length) return;
     if (!isWeddingWide && !values.groupId) {
       form.setError("groupId", {
@@ -196,7 +247,26 @@ export function PlanningGuestCreateForm({
     const expectedPeople = receptionId ? places[receptionId] : undefined;
     if (!receptionId || !expectedPeople) return;
     if (!allowMultiple) {
-      onSave({ profile: { ...profile, expectedPeople }, receptionId });
+      const cleanedCompanions = namedCompanions.map((person) => person.name.trim());
+      onSave({
+        profile: { ...profile, expectedPeople },
+        receptionId,
+        ...(cleanedCompanions.length
+          ? {
+              companions: cleanedCompanions,
+              memberDetails: namedCompanions.map((p) => ({
+                fullName: p.name.trim(),
+                phone: p.phone?.trim(),
+                email: p.email?.trim(),
+                honorific: p.honorific?.trim(),
+                side: p.side ?? "UNSPECIFIED",
+                group: p.group || (!isWeddingWide ? groups[0]?.id : "OTHER"),
+                note: p.note?.trim(),
+              })),
+            }
+          : {}),
+        ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
+      });
       return;
     }
     onSave({
@@ -211,18 +281,20 @@ export function PlanningGuestCreateForm({
           ),
         })),
       },
+      ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
     });
   }
 
   return (
     <form
       className="flex min-h-full flex-col"
-      onSubmit={form.handleSubmit(submit)}
+      onSubmit={form.handleSubmit((values) => submit(values, false))}
       aria-busy={busy}
     >
       <section className="space-y-3 px-4 py-4 sm:px-[1.65rem]">
         <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <UserRound size={16} className="text-primary-hover" aria-hidden="true" /> Người đại diện
+          <UserRound size={16} className="text-primary-hover" aria-hidden="true" /> Thông tin khách
+          mời
         </h3>
         <fieldset disabled={busy} className="grid grid-cols-2 gap-3">
           <div className="col-span-2 grid grid-cols-[minmax(5.75rem,1fr)_minmax(0,3fr)] gap-3">
@@ -314,20 +386,39 @@ export function PlanningGuestCreateForm({
             )}
           </FormField>
         </fieldset>
+        <details className="group pt-0.5 text-xs text-muted-foreground">
+          <summary className="flex cursor-pointer list-none items-center gap-1 rounded focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+            <ChevronRight size={14} aria-hidden="true" className="group-open:rotate-90" /> Ghi chú
+            nội bộ
+          </summary>
+          <div className="mt-2">
+            <FormField control={form.control} name="note" label={t("planning.note")}>
+              {(field) => (
+                <textarea
+                  {...field}
+                  value={String(field.value ?? "")}
+                  maxLength={2000}
+                  rows={2}
+                  placeholder="Ví dụ cần chỗ ngồi gần lối đi"
+                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                />
+              )}
+            </FormField>
+          </div>
+        </details>
       </section>
-      {allowMultiple && (
+      {(allowMultiple || Boolean(Object.keys(allocations)[0])) && (
         <fieldset disabled={busy} className="space-y-3 border-t px-4 py-4 sm:px-[1.65rem]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold">
-              <UsersRound size={16} className="text-primary-hover" aria-hidden="true" /> Người đi
-              cùng
+              <UsersRound size={16} className="text-primary-hover" /> Nhận chung thiệp
             </h3>
             <Button
               type="button"
               size="sm"
               variant="outline"
               className="h-8 px-2.5 text-xs"
-              disabled={companions.length >= 49}
+              disabled={companions.length >= (singleScopedMode ? 11 : 49)}
               onClick={() =>
                 setCompanions((current) => [...current, { id: crypto.randomUUID(), name: "" }])
               }
@@ -337,7 +428,7 @@ export function PlanningGuestCreateForm({
           </div>
           {companions.map((person, index) => (
             <div key={person.id} className="space-y-1">
-              <p className="text-xs font-medium">Họ và tên người đi cùng</p>
+              <p className="text-xs font-medium">Thành viên {index + 2}</p>
               <div className="flex items-center gap-2">
                 <Input
                   aria-label={`Họ và tên người đi cùng ${index + 1}`}
@@ -378,6 +469,78 @@ export function PlanningGuestCreateForm({
                   Xóa
                 </Button>
               </div>
+              {singleScopedMode && (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {(["honorific", "phone", "email"] as const).map((key, i) => (
+                    <Input
+                      key={key}
+                      className="h-9"
+                      type={key === "email" ? "email" : key === "phone" ? "tel" : "text"}
+                      placeholder={["Danh xưng", "Số điện thoại", "Email"][i]}
+                      aria-label={
+                        ["Danh xưng", "Số điện thoại", "Email"][i] + " thành viên " + (index + 2)
+                      }
+                      value={person[key] ?? ""}
+                      maxLength={[50, 30, 254][i]}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setCompanions((old) =>
+                          old.map((item) =>
+                            item.id === person.id ? { ...item, [key]: value } : item,
+                          ),
+                        );
+                      }}
+                    />
+                  ))}
+                  {(["side", "group"] as const).map((k) => (
+                    <select
+                      key={k}
+                      aria-label={
+                        (k === "side" ? "Phía khách mời" : "Mối quan hệ") +
+                        " thành viên " +
+                        (index + 2)
+                      }
+                      className="h-9 rounded-lg border border-input bg-background px-2 text-sm"
+                      value={
+                        person[k] ??
+                        (k === "side" ? "UNSPECIFIED" : isWeddingWide ? "OTHER" : groups[0]?.id)
+                      }
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setCompanions((old) =>
+                          old.map((item) =>
+                            item.id === person.id ? { ...item, [k]: value } : item,
+                          ),
+                        );
+                      }}
+                    >
+                      {k === "side"
+                        ? (["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"] as const).map((v) => (
+                            <option key={v} value={v}>
+                              {t(`planning.sideValues.${v}`)}
+                            </option>
+                          ))
+                        : groups.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.name}
+                            </option>
+                          ))}
+                    </select>
+                  ))}
+                  <Input
+                    aria-label={"Ghi chú thành viên " + (index + 2)}
+                    placeholder="Ghi chú nội bộ"
+                    maxLength={2000}
+                    value={person.note ?? ""}
+                    onChange={(e) => {
+                      const note = e.target.value;
+                      setCompanions((old) =>
+                        old.map((item) => (item.id === person.id ? { ...item, note } : item)),
+                      );
+                    }}
+                  />
+                </div>
+              )}
             </div>
           ))}
         </fieldset>
@@ -385,14 +548,17 @@ export function PlanningGuestCreateForm({
       <fieldset disabled={busy} className="space-y-2.5 border-t px-4 py-4 sm:px-[1.65rem]">
         <div className="flex items-center justify-between gap-3">
           <h3 className="flex items-center gap-2 text-sm font-semibold">
-            <CalendarDays size={16} className="text-primary-hover" aria-hidden="true" /> Tiệc mời
+            <CalendarDays size={16} className="text-primary-hover" aria-hidden="true" />{" "}
+            {lockedReception ? `Suất mời · ${lockedReception.name}` : "Tiệc mời"}
           </h3>
           <span className="text-xs text-muted-foreground">
-            Nhóm {namedCompanions.length + 1} người
+            {namedCompanions.length + 1} thành viên
           </span>
         </div>
         <p className="text-xs text-muted-foreground">
-          Chọn những người được mời tham dự từng tiệc.
+          {lockedReception
+            ? "Tổng số người gồm thành viên đã nhập và người đi cùng."
+            : "Chọn buổi tiệc và số suất mời cho nhóm khách này."}
         </p>
         {capacityError ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -457,21 +623,23 @@ export function PlanningGuestCreateForm({
               className={`rounded-[0.625rem] border px-2.5 py-2.5 ${allocation ? "border-primary/65" : ""}`}
             >
               <label className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2">
-                <input
-                  type={allowMultiple ? "checkbox" : "radio"}
-                  name={allowMultiple ? undefined : "manual-reception"}
-                  className="mt-0.5"
-                  checked={Boolean(allocation)}
-                  disabled={
-                    (!allocation && (!enabled || canSelect === 0)) ||
-                    (Boolean(fixedReceptionId) && Boolean(allocation) && open)
-                  }
-                  onChange={() => selectReception(reception, canSelect)}
-                />
+                {!lockedReception ? (
+                  <input
+                    type={allowMultiple ? "checkbox" : "radio"}
+                    name={allowMultiple ? undefined : "manual-reception"}
+                    className="mt-0.5"
+                    checked={Boolean(allocation)}
+                    disabled={
+                      (!allocation && (!enabled || canSelect === 0)) ||
+                      (Boolean(fixedReceptionId) && Boolean(allocation) && open)
+                    }
+                    onChange={() => selectReception(reception, canSelect)}
+                  />
+                ) : (
+                  <span aria-hidden="true" className="mt-1 size-2 rounded-full bg-primary" />
+                )}
                 <span>
-                  <strong className="block text-[0.8125rem] font-semibold">
-                    {receptionLabels[reception.type]}
-                  </strong>
+                  <strong className="block text-[0.8125rem] font-semibold">{reception.name}</strong>
                   {capacity && reception.id in capacity.receptionRemaining && (
                     <span className="mt-0.5 block text-xs leading-4 text-muted-foreground">
                       <span className="block">
@@ -508,34 +676,36 @@ export function PlanningGuestCreateForm({
               {allocation && (
                 <div className="mt-2.5 space-y-1.5 border-t pt-2.5 text-[0.8125rem]">
                   <label className="flex min-h-6 items-center gap-2">
-                    <input type="checkbox" checked disabled />{" "}
-                    {recipientName.trim() || "Người đại diện"}
-                    <span className="ml-auto text-xs text-muted-foreground">Đại diện</span>
+                    <input type="checkbox" checked disabled /> {recipientName.trim() || "Khách mời"}
                   </label>
                   {namedCompanions.map((person) => {
-                    const checked = allocation.companionIds.includes(person.id);
+                    const checked = singleScopedMode || allocation.companionIds.includes(person.id);
                     return (
                       <label key={person.id} className="flex min-h-6 items-center gap-2">
                         <input
                           type="checkbox"
                           className="accent-primary"
                           checked={checked}
-                          disabled={!checked && (!enabled || canAdd === 0)}
-                          onChange={() =>
+                          disabled={singleScopedMode || (!checked && (!enabled || canAdd === 0))}
+                          onChange={() => {
+                            if (singleScopedMode) return;
                             changeAllocation(reception.id, {
                               companionIds: checked
                                 ? allocation.companionIds.filter((id) => id !== person.id)
                                 : [...allocation.companionIds, person.id],
-                            })
-                          }
+                            });
+                          }}
                         />
                         {person.name}
+                        {singleScopedMode && (
+                          <span className="ml-auto text-xs text-muted-foreground">Đi cùng</span>
+                        )}
                       </label>
                     );
                   })}
                   <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5">
                     <div className="text-xs">
-                      <p className="font-medium">Suất đi cùng chưa biết tên</p>
+                      <p className="font-medium">Người đi cùng được đăng ký thêm</p>
                       <p className="text-muted-foreground">Khách bổ sung tên khi RSVP</p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -544,7 +714,7 @@ export function PlanningGuestCreateForm({
                         size="sm"
                         variant="outline"
                         className="size-6 rounded-full p-0"
-                        aria-label={`Bớt suất chưa có tên · ${receptionLabels[reception.type]}`}
+                        aria-label={`Bớt người đi cùng · ${reception.name}`}
                         disabled={allocation.unnamedPlaces === 0}
                         onClick={() =>
                           changeAllocation(reception.id, {
@@ -562,7 +732,7 @@ export function PlanningGuestCreateForm({
                         size="sm"
                         variant="outline"
                         className="size-6 rounded-full p-0"
-                        aria-label={`Thêm suất chưa có tên · ${receptionLabels[reception.type]}`}
+                        aria-label={`Thêm người đi cùng · ${reception.name}`}
                         disabled={!enabled || canAdd === 0}
                         onClick={() =>
                           changeAllocation(reception.id, {
@@ -605,28 +775,90 @@ export function PlanningGuestCreateForm({
             Đặt lại
           </Button>
         </div>
-        <details className="group pt-0.5 text-xs text-muted-foreground">
-          <summary className="flex cursor-pointer list-none items-center gap-1 rounded focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-            <ChevronRight size={14} aria-hidden="true" className="group-open:rotate-90" /> Thêm ghi
-            chú
-          </summary>
-          <div className="mt-2">
-            <FormField control={form.control} name="note" label={t("planning.note")}>
-              {(field) => (
-                <textarea
-                  {...field}
-                  value={String(field.value ?? "")}
-                  maxLength={2000}
-                  rows={2}
-                  placeholder="Ví dụ cần chỗ ngồi gần lối đi"
-                  className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
-                />
-              )}
-            </FormField>
-          </div>
-        </details>
       </fieldset>
-      {saveError && (
+      {duplicateConflict && (
+        <section
+          role="alert"
+          data-duplicate-warning=""
+          className="mx-4 mb-3 space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 sm:mx-[1.65rem]"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-semibold">
+                Có nhóm trùng tên và thông tin liên hệ trong {duplicateConflict.receptionName}
+              </p>
+              <p className="text-amber-900/90">
+                Kiểm tra hồ sơ hiện có bên dưới để tránh mời trùng, hoặc xác nhận vẫn tạo nhóm khách
+                riêng.
+              </p>
+            </div>
+          </div>
+          {duplicateConflict.candidates.length > 0 && (
+            <ul className="space-y-1.5 rounded-lg border border-amber-200 bg-white/80 p-2.5">
+              {duplicateConflict.candidates.map((candidate) => (
+                <li
+                  key={candidate.partyId}
+                  className="flex flex-wrap items-center justify-between gap-2"
+                >
+                  <div>
+                    <p className="font-medium text-foreground">
+                      {candidate.recipientName} ·{" "}
+                      {groupLabels[candidate.group as keyof typeof groupLabels] ?? candidate.group}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {[candidate.phone, candidate.email].filter(Boolean).join(" · ") ||
+                        "Chưa có liên hệ"}
+                      {candidate.conflictingFields.length > 0 &&
+                        " · Liên hệ còn lại khác với thông tin đang nhập"}
+                    </p>
+                  </div>
+                  {onOpenDuplicateCandidate && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-xs"
+                      onClick={() =>
+                        onOpenDuplicateCandidate({
+                          partyId: candidate.partyId,
+                          guestId: candidate.guestId,
+                        })
+                      }
+                    >
+                      Xem hồ sơ
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            {onDismissDuplicate && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                disabled={busy}
+                onClick={onDismissDuplicate}
+              >
+                Quay lại sửa
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 text-xs"
+              disabled={cannotSave}
+              onClick={() => void form.handleSubmit((values) => submit(values, true))()}
+            >
+              Vẫn tạo riêng
+            </Button>
+          </div>
+        </section>
+      )}
+      {saveError && !duplicateConflict && (
         <p role="alert" className="px-4 pb-3 text-sm text-destructive sm:px-[1.65rem]">
           {saveError}
         </p>

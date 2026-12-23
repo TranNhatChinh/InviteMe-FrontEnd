@@ -15,12 +15,14 @@ export function DateTimePicker({
   label,
   defaultValue = "",
   timezone = "Asia/Ho_Chi_Minh",
+  dateOnly = false,
   onValueChange,
 }: {
   name: string;
   label: string;
   defaultValue?: string;
   timezone?: string;
+  dateOnly?: boolean;
   onValueChange?: () => void;
 }) {
   const [value, setValue] = useState(defaultValue);
@@ -46,12 +48,13 @@ export function DateTimePicker({
     trigger.current?.focus({ preventScroll: true });
   };
   const commit = (next: string) => {
+    if (dateOnly) next = next.slice(0, 10);
     setValue(next);
     if (next !== value) onValueChange?.();
     close();
   };
   const show = () => {
-    const next = value || `${today()}T18:00`;
+    const next = (dateOnly && value ? value + "T18:00" : value) || `${today()}T18:00`;
     setDraft(next);
     setMonth(new Date(`${next.slice(0, 10)}T12:00:00`));
     setOpen(true);
@@ -115,8 +118,11 @@ export function DateTimePicker({
           className={cn("flex-1 tabular-nums", !value && "text-muted-foreground")}
         >
           {value
-            ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)} · ${value.slice(11, 16)}`
-            : "Chọn ngày và giờ"}
+            ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}` +
+              (dateOnly ? "" : " · " + value.slice(11, 16))
+            : dateOnly
+              ? "Chọn ngày"
+              : "Chọn ngày và giờ"}
         </span>
         <CalendarDays className="size-4 text-primary" aria-hidden="true" />
       </button>
@@ -228,39 +234,41 @@ export function DateTimePicker({
                 );
               })}
             </div>
-            <div className="mt-3 flex items-center gap-3 border-t pt-3">
-              <Clock3 className="size-4 text-primary" aria-hidden="true" />
-              <span className="flex-1 text-sm">
-                Giờ <span className="text-xs text-muted-foreground">(24h)</span>
-              </span>
-              <input
-                aria-label="Giờ"
-                type="number"
-                min={0}
-                max={23}
-                value={Number(draft.slice(11, 13))}
-                onChange={(event) => {
-                  const n = Number(event.target.value);
-                  if (Number.isInteger(n) && n >= 0 && n <= 23)
-                    setDraft(`${draft.slice(0, 11)}${pad(n)}${draft.slice(13)}`);
-                }}
-                className="h-10 w-16 rounded-lg border bg-background px-2 text-center tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-              <span>:</span>
-              <input
-                aria-label="Phút"
-                type="number"
-                min={0}
-                max={59}
-                value={Number(draft.slice(14, 16))}
-                onChange={(event) => {
-                  const n = Number(event.target.value);
-                  if (Number.isInteger(n) && n >= 0 && n <= 59)
-                    setDraft(`${draft.slice(0, 14)}${pad(n)}`);
-                }}
-                className="h-10 w-16 rounded-lg border bg-background px-2 text-center tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
+            {!dateOnly && (
+              <div className="mt-3 flex items-center gap-3 border-t pt-3">
+                <Clock3 className="size-4 text-primary" aria-hidden="true" />
+                <span className="flex-1 text-sm">
+                  Giờ <span className="text-xs text-muted-foreground">(24h)</span>
+                </span>
+                <input
+                  aria-label="Giờ"
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={Number(draft.slice(11, 13))}
+                  onChange={(event) => {
+                    const n = Number(event.target.value);
+                    if (Number.isInteger(n) && n >= 0 && n <= 23)
+                      setDraft(`${draft.slice(0, 11)}${pad(n)}${draft.slice(13)}`);
+                  }}
+                  className="h-10 w-16 rounded-lg border bg-background px-2 text-center tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <span>:</span>
+                <input
+                  aria-label="Phút"
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={Number(draft.slice(14, 16))}
+                  onChange={(event) => {
+                    const n = Number(event.target.value);
+                    if (Number.isInteger(n) && n >= 0 && n <= 59)
+                      setDraft(`${draft.slice(0, 14)}${pad(n)}`);
+                  }}
+                  className="h-10 w-16 rounded-lg border bg-background px-2 text-center tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+            )}
             <div className="mt-4 flex items-center justify-between gap-2">
               <button
                 type="button"

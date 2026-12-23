@@ -1,13 +1,15 @@
 "use client";
 import { useState, useRef, useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { LogOut, ShieldCheck, ChevronDown, User } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Check, ChevronDown, Heart, LogOut, ShieldCheck, User } from "lucide-react";
 import { useCurrentUser } from "../hooks/use-current-user";
 import { useLogout } from "../hooks/use-logout";
 import { cn } from "@/shared/lib/utils";
 import { AccountAvatar } from "./account-avatar";
 import { useTranslation } from "react-i18next";
+// eslint-disable-next-line architecture/boundaries -- Account menu hosts the multi-wedding workspace switcher from the public weddings contract.
+import { useWeddingWorkspace } from "@/features/weddings";
 
 export function UserMenu() {
   const { t } = useTranslation("auth");
@@ -18,6 +20,14 @@ export function UserMenu() {
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
+  const router = useRouter();
+  const isAdmin = user?.role === "ADMIN";
+  const inAdminSection = pathname.startsWith("/admin");
+  const workspace = useWeddingWorkspace(user?.id ?? user?.email, {
+    enabled: Boolean(
+      user && !isAdmin && !inAdminSection && !pathname.startsWith("/co-host-invitations"),
+    ),
+  });
 
   // Close dropdown on click outside or Escape key
   useEffect(() => {
@@ -94,8 +104,10 @@ export function UserMenu() {
     );
   }
 
-  const isAdmin = user.role === "ADMIN";
-  const inAdminSection = pathname.startsWith("/admin");
+  const activeWeddingMatch = /^\/weddings\/([^/]+)/.exec(pathname);
+  const currentWeddingId = activeWeddingMatch?.[1]
+    ? decodeURIComponent(activeWeddingMatch[1])
+    : (workspace.primaryWedding?.id ?? null);
 
   return (
     <div className="relative" ref={menuRef}>
@@ -144,6 +156,47 @@ export function UserMenu() {
             </div>
             <p className="text-xs text-muted-foreground truncate mt-0.5">{user.email}</p>
           </div>
+
+          {workspace.workspaces.length > 1 && (
+            <div className="border-b border-border/60 py-1.5" data-workspace-switcher>
+              <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Chuyển không gian cưới
+              </p>
+              <div className="max-h-48 overflow-y-auto space-y-0.5">
+                {workspace.workspaces.map((item) => {
+                  const isSelected = item.id === currentWeddingId;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="menuitem"
+                      tabIndex={-1}
+                      onClick={() => {
+                        workspace.selectWorkspace(item.id);
+                        setOpen(false);
+                        router.push(`/weddings/${encodeURIComponent(item.id)}/overview`);
+                      }}
+                      className={cn(
+                        "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        isSelected && "bg-primary/10 font-medium text-foreground",
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Heart className="size-3.5 shrink-0 text-primary" />
+                        <span className="truncate">{item.title}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                          {item.isOwner ? "Chủ tiệc" : "Co-host"}
+                        </span>
+                        {isSelected && <Check className="size-3.5 text-primary" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="py-1">
             <Link

@@ -32,7 +32,7 @@ const partyFields = [
   ["recipientName", "Tên người nhận", 0],
   ["honorific", "Danh xưng", 1],
   ["side", "Phía khách mời", 3],
-  ["group", "Nhóm khách", 4],
+  ["group", "Mối quan hệ", 4],
   ["phone", "SĐT", 5],
   ["email", "Email", 7],
   ["note", "Ghi chú", 6],
@@ -73,6 +73,7 @@ export function PlanningImportDuplicate({
   onCreate,
   onSkip,
   busy = false,
+  singleReceptionMode = false,
 }: {
   row: CoupleRow;
   check: PlanningImportPreview["rows"][number];
@@ -105,16 +106,18 @@ export function PlanningImportDuplicate({
   onCreate: () => void;
   onSkip: () => void;
   busy?: boolean;
+  singleReceptionMode?: boolean;
 }) {
   const conflictingContacts = check.reasons.includes("CONFLICTING_IMPORT_CONTACTS");
   const context = importDuplicateContext(
     check,
     row,
     allocations.map((a) => a.receptionId),
+    singleReceptionMode,
   );
   const guest = context.target?.guest;
 
-  const sameLeaderConflict = (() => {
+  const sameMemberConflict = (() => {
     const incomingName = normalizeName(row.values[0] ?? "");
     const incomingPhone = normalizePhoneKey(row.values[5]);
     const incomingEmail = (row.values[7] ?? "").trim().toLowerCase();
@@ -138,7 +141,7 @@ export function PlanningImportDuplicate({
   })();
 
   const allocateCandidates =
-    onAllocate && !conflictingContacts
+    !singleReceptionMode && onAllocate && !conflictingContacts
       ? context.candidates.flatMap(({ match }) =>
           match.guestId ? [{ match, targetId: match.guestId }] : [],
         )
@@ -156,8 +159,8 @@ export function PlanningImportDuplicate({
     {
       value: "create",
       kind: "create" as const,
-      title: "Nhóm khác",
-      disabled: conflictingContacts || Boolean(sameLeaderConflict),
+      title: singleReceptionMode ? "Vẫn tạo riêng" : "Nhóm khác",
+      disabled: singleReceptionMode ? false : conflictingContacts || Boolean(sameMemberConflict),
     },
     {
       value: "skip",
@@ -173,9 +176,8 @@ export function PlanningImportDuplicate({
     : guest
       ? [
           {
-            id: guest.id ?? "leader",
+            id: guest.id ?? "member",
             fullName: guest.recipientName,
-            isLeader: true,
             invitedReceptionIds: (guest.existingReceptions ?? []).map((r) => r.receptionId),
             phone: guest.phone ?? null,
             email: guest.email ?? null,
@@ -184,9 +186,9 @@ export function PlanningImportDuplicate({
       : [];
 
   const existingNameKeys = new Set(existingMemberDetails.map((m) => normalizeName(m.fullName)));
-  const representativeLine = row.people?.find((p) => p.representative)?.line ?? row.line;
+  const firstLine = row.people?.[0]?.line ?? row.line;
   const payloadLine = (line: number) =>
-    line === representativeLine ? row.line : line === row.line ? representativeLine : line;
+    line === firstLine ? row.line : line === row.line ? firstLine : line;
 
   const incomingPeople = row.people?.length
     ? row.people.map((p) => ({
@@ -195,14 +197,14 @@ export function PlanningImportDuplicate({
         name: p.values[0]?.trim() || "—",
         phone: p.values[5]?.trim() || "",
         email: p.values[7]?.trim() || "",
-        isRepresentative: Boolean(p.representative),
+
         isMatched: existingNameKeys.has(normalizeName(p.values[0] ?? "")),
       }))
     : [];
 
   const incomingByName = new Map(incomingPeople.map((p) => [normalizeName(p.name), p]));
 
-  const missingIncoming = incomingPeople.filter((p) => !p.isMatched && !p.isRepresentative);
+  const missingIncoming = incomingPeople.filter((p) => !p.isMatched);
 
   const initialChoice = (() => {
     if (currentAction === "ALLOCATE_EXISTING" && currentDecision?.targetGuestId) {
@@ -213,8 +215,10 @@ export function PlanningImportDuplicate({
       );
       if (byGuest) return byGuest.value;
     }
-    if (currentAction === "CREATE_SEPARATE" && !sameLeaderConflict) return "create";
+    if (currentAction === "CREATE_SEPARATE" && (singleReceptionMode || !sameMemberConflict))
+      return "create";
     if (currentAction === "SKIP") return "skip";
+    if (singleReceptionMode) return "skip";
     return allocateCandidates.length === 1 ? (options[0]?.value ?? null) : null;
   })();
 
@@ -240,7 +244,6 @@ export function PlanningImportDuplicate({
     }
     return existingMemberDetails
       .filter((m) => {
-        if (m.isLeader) return true;
         return incomingPeople.some((p) => normalizeName(p.name) === normalizeName(m.fullName));
       })
       .map((m) => m.id);
@@ -310,9 +313,7 @@ export function PlanningImportDuplicate({
   const targetReception = targetAllocation
     ? receptions.find((r) => r.id === targetAllocation.receptionId)
     : undefined;
-  const targetReceptionName = targetReception
-    ? receptionTypeLabel(targetReception.type)
-    : "Tiệc đang nhập";
+  const targetReceptionName = targetReception ? targetReception.name : "Tiệc đang nhập";
 
   const existingReceptions = guest?.existingReceptions ?? [];
   const selectedRecIds = new Set(allocations.map((a) => a.receptionId));
@@ -406,7 +407,7 @@ export function PlanningImportDuplicate({
     setEditingNewLine(null);
     setNewMemberDraft(null);
     onEditGroup(row.line, updatedPeople);
-    if (editedPerson && (editedPerson.representative || editedPerson.line === row.line)) {
+    if (editedPerson && editedPerson.line === firstLine) {
       const nextRowValues = [...row.values];
       nextRowValues[0] = checked.values[0] ?? "";
       nextRowValues[5] = checked.values[5] ?? "";
@@ -474,17 +475,28 @@ export function PlanningImportDuplicate({
             );
           })}
         </div>
-        {sameLeaderConflict && (
+        {!singleReceptionMode && sameMemberConflict && (
           <p className="text-xs font-medium text-amber-800">
-            Cùng leader đã tồn tại trong hệ thống — <strong>{sameLeaderConflict.name}</strong> với{" "}
-            {sameLeaderConflict.contacts.join(", ")}. Không thể tạo nhóm độc lập; hãy chọn{" "}
+            Khách đã tồn tại trong hệ thống — <strong>{sameMemberConflict.name}</strong> với{" "}
+            {sameMemberConflict.contacts.join(", ")}. Không thể tạo nhóm độc lập; hãy chọn{" "}
             <strong>Cùng nhóm</strong> hoặc <strong>Bỏ qua</strong>.
+          </p>
+        )}
+        {singleReceptionMode && sameMemberConflict && (
+          <p className="text-xs font-medium text-amber-800">
+            Trùng thông tin khách với hồ sơ <strong>{sameMemberConflict.name}</strong> (
+            {sameMemberConflict.contacts.join(", ")}) trong tiệc đang chọn. Bạn có thể chọn{" "}
+            <strong>Bỏ qua</strong> để giữ nguyên hoặc <strong>Vẫn tạo riêng</strong> nếu đây là lời
+            mời độc lập.
           </p>
         )}
       </div>
 
       {conflictingContacts && (
-        <div role="alert" className="space-y-1 rounded-lg bg-red-50 px-3 py-2 font-medium text-red-700">
+        <div
+          role="alert"
+          className="space-y-1 rounded-lg bg-red-50 px-3 py-2 font-medium text-red-700"
+        >
           {check.contactConflicts && check.contactConflicts.length > 0 ? (
             check.contactConflicts.map((conflict, idx) => {
               const formatOwners = (
@@ -709,11 +721,7 @@ export function PlanningImportDuplicate({
                         <td className="px-2.5 py-2">
                           <span className="block font-medium text-stone-900">{m.fullName}</span>
                           <span className="block text-[11px] text-stone-600">
-                            {m.isLeader
-                              ? "Người đại diện"
-                              : matchedExcel
-                                ? "Đã đối chiếu với Excel"
-                                : "Không có trong Excel"}
+                            {matchedExcel ? "Đã đối chiếu với Excel" : "Không có trong Excel"}
                             {hasPendingMemberEdit &&
                               ` · Cập nhật ${pendingMemberFieldCount} trường`}
                           </span>
@@ -756,7 +764,7 @@ export function PlanningImportDuplicate({
                           </td>
                         )}
                         <td className="px-2 py-2 text-right">
-                          {matchedExcel && !m.isLeader && (
+                          {matchedExcel && (
                             <button
                               type="button"
                               aria-label={`Đối chiếu thông tin ${m.fullName}`}
@@ -1058,17 +1066,17 @@ export function PlanningImportDuplicate({
               })()}
           </div>
 
-          {/* 3. Số suất mời & Summary footer (only light bg on slot summary) */}
+          {/* 3. Tổng số người được mời & Summary footer (only light bg on slot summary) */}
           {targetAllocation && (
             <div className="space-y-2.5 border-t border-stone-200 pt-3">
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-stone-900">
-                  Số suất mời tại {targetReceptionName}
+                  Tổng số người được mời tại {targetReceptionName}
                 </span>
                 <div className="inline-flex items-center gap-2">
                   <button
                     type="button"
-                    aria-label="Giảm số suất mời"
+                    aria-label="Giảm tổng số người được mời"
                     disabled={targetSlots <= 1 || !onChangeRowAllocation}
                     onClick={() =>
                       onChangeRowAllocation?.(
@@ -1086,13 +1094,13 @@ export function PlanningImportDuplicate({
                   </strong>
                   <button
                     type="button"
-                    aria-label="Tăng số suất mời"
-                    disabled={targetSlots >= 10 || !onChangeRowAllocation}
+                    aria-label="Tăng tổng số người được mời"
+                    disabled={targetSlots >= 12 || !onChangeRowAllocation}
                     onClick={() =>
                       onChangeRowAllocation?.(
                         row.line,
                         targetAllocation.receptionId,
-                        Math.min(10, targetSlots + 1),
+                        Math.min(12, targetSlots + 1),
                       )
                     }
                     className="flex size-6 items-center justify-center rounded-full border border-stone-300 text-stone-800 hover:bg-stone-100 disabled:opacity-40"
@@ -1141,8 +1149,8 @@ export function PlanningImportDuplicate({
                 <p role="alert" className="flex items-center gap-1.5 font-medium text-red-600">
                   <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    Vượt {totalNamedSelected - targetSlots} suất. Tăng số suất mời hoặc bỏ chọn
-                    thành viên.
+                    Vượt {totalNamedSelected - targetSlots} suất. Tăng tổng số người được mời hoặc
+                    bỏ chọn thành viên.
                   </span>
                 </p>
               )}
@@ -1189,7 +1197,7 @@ export function PlanningImportDuplicate({
               onEditGroup(
                 row.line,
                 row.people.map((p) =>
-                  p.representative || p.line === row.line
+                  p.line === firstLine
                     ? {
                         ...p,
                         values: [
@@ -1343,15 +1351,14 @@ export function PlanningImportDuplicate({
                       <tbody className="divide-y divide-stone-100 bg-white">
                         {incomingPeople.map((p) => {
                           const isChecked = newGroupAllocatedLines.includes(p.line);
-                          const isEditingThis = p.isRepresentative
-                            ? editingNewParty
-                            : editingNewLine === p.line;
+                          const isEditingThis =
+                            p.line === firstLine ? editingNewParty : editingNewLine === p.line;
                           return (
                             <tr key={p.line}>
                               <td className="px-2.5 py-2">
                                 <span className="block font-medium text-stone-900">{p.name}</span>
                                 <span className="block text-[11px] text-stone-600">
-                                  {p.isRepresentative ? "Người đại diện" : "Thành viên mới"}
+                                  {"Thành viên mới"}
                                   {p.phone ? ` · ${p.phone}` : ""}
                                 </span>
                               </td>
@@ -1381,13 +1388,13 @@ export function PlanningImportDuplicate({
                                 </button>
                               </td>
                               <td className="px-2 py-2 text-right">
-                                {((p.isRepresentative && onEdit) ||
-                                  (!p.isRepresentative && onEditGroup)) && (
+                                {((p.line === firstLine && onEdit) ||
+                                  (!(p.line === firstLine) && onEditGroup)) && (
                                   <button
                                     type="button"
                                     aria-label={`Chỉnh sửa ${p.name}`}
                                     onClick={() => {
-                                      if (p.isRepresentative) {
+                                      if (p.line === firstLine) {
                                         setEditingNewLine(null);
                                         setEditingNewParty((v) => !v);
                                       } else if (isEditingThis) {
@@ -1492,12 +1499,12 @@ export function PlanningImportDuplicate({
                 <div className="space-y-2.5 border-t border-stone-200 pt-3">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-stone-900">
-                      Số suất mời tại {targetReceptionName}
+                      Tổng số người được mời tại {targetReceptionName}
                     </span>
                     <div className="inline-flex items-center gap-2">
                       <button
                         type="button"
-                        aria-label="Giảm số suất mời"
+                        aria-label="Giảm tổng số người được mời"
                         disabled={targetSlots <= 1 || !onChangeRowAllocation}
                         onClick={() =>
                           onChangeRowAllocation?.(
@@ -1515,13 +1522,13 @@ export function PlanningImportDuplicate({
                       </strong>
                       <button
                         type="button"
-                        aria-label="Tăng số suất mời"
-                        disabled={targetSlots >= 10 || !onChangeRowAllocation}
+                        aria-label="Tăng tổng số người được mời"
+                        disabled={targetSlots >= 12 || !onChangeRowAllocation}
                         onClick={() =>
                           onChangeRowAllocation?.(
                             row.line,
                             targetAllocation.receptionId,
-                            Math.min(10, targetSlots + 1),
+                            Math.min(12, targetSlots + 1),
                           )
                         }
                         className="flex size-6 items-center justify-center rounded-full border border-stone-300 text-stone-800 hover:bg-stone-100 disabled:opacity-40"
@@ -1563,8 +1570,8 @@ export function PlanningImportDuplicate({
                     <p role="alert" className="flex items-center gap-1.5 font-medium text-red-600">
                       <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                       <span>
-                        Vượt {newGroupNamedCount - targetSlots} suất. Tăng số suất mời hoặc bỏ chọn
-                        thành viên.
+                        Vượt {newGroupNamedCount - targetSlots} suất. Tăng tổng số người được mời
+                        hoặc bỏ chọn thành viên.
                       </span>
                     </p>
                   )}
@@ -1603,28 +1610,21 @@ export function PlanningImportDuplicate({
             !selectedOption ||
             missingReceptionsForAllocate ||
             overLimit ||
-            (selectedOption.kind === "create" && conflictingContacts)
+            (selectedOption.kind === "create" && !singleReceptionMode && conflictingContacts)
           }
           onClick={() => {
             if (!selectedOption) return;
             if (selectedOption.kind === "allocate" && onAllocate) {
               let memberAllocation: ImportMemberAllocation | undefined;
               if (row.people?.length && targetAllocation) {
-                const leaderSelected = existingMemberDetails.some(
-                  (m) => m.isLeader && selectedExistingIds.includes(m.id),
-                );
                 const matchedMemberLines = existingMemberDetails
-                  .filter((m) => !m.isLeader && selectedExistingIds.includes(m.id))
+                  .filter((m) => selectedExistingIds.includes(m.id))
                   .map((m) => incomingByName.get(normalizeName(m.fullName))?.line)
                   .filter((n): n is number => typeof n === "number");
                 const newMemberLines = allocatedNewMembers.map((m) => m.line);
                 memberAllocation = {
                   receptionId: targetAllocation.receptionId,
-                  memberRowNumbers: [
-                    ...(leaderSelected ? [representativeLine] : []),
-                    ...matchedMemberLines,
-                    ...newMemberLines,
-                  ],
+                  memberRowNumbers: [...matchedMemberLines, ...newMemberLines],
                 };
               }
               const builtRow =

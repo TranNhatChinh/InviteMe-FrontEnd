@@ -207,7 +207,7 @@ export function resetDemoCheckIn(api: ApiClient, weddingId: string, receptionId:
 
 export const demoActiveReceptionSchema = z.object({
   id: z.string(),
-  type: z.enum(["GROOM", "BRIDE", "JOINT", "UNCLASSIFIED"]),
+  name: z.string().min(1),
   venueName: z.string().nullable().optional().default(null),
   startsAt: z.string().nullable().optional().default(null),
   timezone: z.string().nullable().optional().default(null),

@@ -13,6 +13,7 @@ export type CoverConfig = {
   particles?: "none" | "hearts" | "leaves" | "happiness";
   opening?: "seal" | "fly" | "fade";
   decoration?: string;
+  bindReceptionData?: boolean;
 };
 export function InvitationCover({
   config,

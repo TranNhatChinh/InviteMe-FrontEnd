@@ -1,8 +1,9 @@
 "use client";
 
 import { use } from "react";
-import { redirect } from "next/navigation";
 import { useTranslation } from "react-i18next";
+import { env } from "@/core/config/env";
+import { redirect } from "next/navigation";
 import { GuestDashboard } from "@/features/guests";
 import { PermissionGuard, usePermission } from "@/shared/components/permission-guard";
 import { EmptyState } from "@/shared/feedback/empty-state";
@@ -16,7 +17,7 @@ export default function Page({
   const { t } = useTranslation("weddingEditor");
   const { access } = usePermission();
 
-  if (access && access.receptionIds == null) {
+  if (!env.multiReception && access && access.receptionIds == null) {
     redirect(
       `/weddings/${encodeURIComponent(weddingId)}/guests?reception=${encodeURIComponent(receptionId)}`,
     );

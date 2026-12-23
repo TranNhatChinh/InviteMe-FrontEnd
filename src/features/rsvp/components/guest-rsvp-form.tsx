@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Clock,
   Home,
-  Lock,
   MapPin,
   PenLine,
   Plus,
@@ -127,9 +126,6 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         : [];
 
   const isLegacySingle = !(hub && hub.receptions.length > 0);
-  const recipientDisplayName = hub
-    ? `${hub.honorific ? `${hub.honorific} ` : ""}${hub.recipientName}`.trim()
-    : (fallbackRsvp?.recipientName ?? "");
 
   const persistedIdentityIds = useRef(new Set<string>());
   const savedResponses = useRef(new Map<string, Rsvp>());
@@ -158,12 +154,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     ),
   ];
 
-  const initial = buildInitialWizardState(
-    effectiveReceptions,
-    hub?.leaderFullName ?? hub?.recipientName ?? fallbackRsvp?.recipientName ?? "",
-    hub?.leaderGuestId ?? null,
-    effectiveKnownCompanions,
-  );
+  const initial = buildInitialWizardState(effectiveReceptions, effectiveKnownCompanions);
 
   const [editing, setEditing] = useState(!allResponded);
   const [step, setStep] = useState<1 | 2>(1);
@@ -185,7 +176,6 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     const nextMember: WizardMember = {
       guestId: newIdentityId(),
       fullName: "",
-      isPrimary: false,
       isPersisted: false,
       participantIdByGuest: {},
     };
@@ -201,7 +191,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
   }
 
   function removeCompanion(index: number) {
-    if (index <= 0 || members.length <= 1 || members[index]?.isPersisted) return;
+    if (index < 0 || members.length <= 1 || members[index]?.isPersisted) return;
     setMembers((prev) => prev.filter((_, i) => i !== index));
     setStep1Errors({});
     setDecisions((prev) => {
@@ -217,7 +207,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
   function validateStep1AndNext() {
     const nextErrors: Record<number, string> = {};
     members.forEach((m, idx) => {
-      if (idx === 0) return;
+      if (m.isPersisted) return;
       if (!m.fullName.trim() && !Object.values(m.participantIdByGuest).some(Boolean)) {
         nextErrors[idx] = "Vui lòng nhập họ và tên hoặc bấm Bỏ nếu không có người này.";
       }
@@ -260,7 +250,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         (rec) => rec.rsvp.phase !== "NOT_OPEN" && rec.rsvp.phase !== "CLOSED",
       );
       if (!editable.length) {
-        setError("Chưa có tiệc mở nhận phản hồi hoặc các tiệc đã kết thúc.");
+        setError("Tiệc chưa mở hoặc đã ngừng nhận phản hồi.");
         return;
       }
       const hasOpenReception = editable.some((rec) => rec.rsvp.phase === "OPEN");
@@ -299,22 +289,23 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         ),
       );
       for (const person of effectiveKnownCompanions) knownIds.add(person.guestId);
-      if (hub?.leaderGuestId) knownIds.add(hub.leaderGuestId);
       for (const id of persistedIdentityIds.current) knownIds.add(id);
       const identityIds = new Map<string, string>();
       const newMembers = members.filter(
         (m) => m.guestId && !knownIds.has(m.guestId) && m.fullName.trim(),
       );
-      const createdMembers = newMembers.length
-        ? await createMyPartyMembers(
-            api,
-            token,
-            newMembers.map((m) => ({
-              requestId: m.guestId as string,
-              fullName: m.fullName.trim(),
-            })),
-          )
-        : [];
+      const submitNamesWithResponse = !isLegacySingle && effectiveReceptions.length === 1;
+      const createdMembers =
+        newMembers.length && !submitNamesWithResponse
+          ? await createMyPartyMembers(
+              api,
+              token,
+              newMembers.map((m) => ({
+                requestId: m.guestId as string,
+                fullName: m.fullName.trim(),
+              })),
+            )
+          : [];
       for (const person of createdMembers) {
         identityIds.set(person.requestId, person.id);
         identityIds.set(person.id, person.id);
@@ -386,14 +377,24 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         savedResponses.current.set(rec.receptionInvitationId, result.rsvp);
         setSavedByInvitation((prev) => ({ ...prev, [rec.receptionInvitationId]: result.rsvp }));
         const received = result.rsvp.response?.attendees ?? [];
+        let responseIndex = 0;
         const updatedMembers = workingMembers.map((member, idx) => {
           const decision = recDecisions[idx] ?? "NOT_REGISTERED";
           const slotId = member.participantIdByGuest[rec.receptionInvitationId];
-          const receivedPerson = received.find((person) =>
-            person.guestId
-              ? person.guestId === member.guestId
-              : slotId && person.participantId === slotId,
-          );
+          const sent = decision !== "NOT_REGISTERED" && decision !== "PENDING";
+          const byPosition = sent ? received[responseIndex++] : undefined;
+          const receivedPerson =
+            received.find((person) =>
+              person.guestId
+                ? person.guestId === member.guestId
+                : slotId && person.participantId === slotId,
+            ) ??
+            (submitNamesWithResponse &&
+            !member.isPersisted &&
+            byPosition?.guestId &&
+            byPosition.fullName?.trim() === member.fullName.trim()
+              ? byPosition
+              : undefined);
           const personId =
             receivedPerson?.guestId ?? (member.guestId ? identityIds.get(member.guestId) : null);
           return {
@@ -453,8 +454,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs text-[#8d616d]">
-                Bạn có thể thêm thành viên hoặc cập nhật lựa chọn cho từng tiệc. Tên đã lưu được giữ
-                nguyên.
+                Bạn có thể thêm người hoặc đổi câu trả lời của từng thành viên.
               </p>
             </div>
             <button
@@ -586,7 +586,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   {(pendingReception || (pendingAttendees && pendingAttendees.length > 0)) && (
                     <p className="mt-2.5 border-t border-rose-100/70 pt-2.5 text-xs text-[#8d616d]">
                       {pending?.reason === "EXTRA_PEOPLE"
-                        ? "Đã gửi thông tin khách đi cùng đến cô dâu chú rể để sắp xếp chu đáo."
+                        ? "Người đi cùng đang chờ cô dâu chú rể duyệt."
                         : "Đã gửi cập nhật của bạn đến cô dâu chú rể."}
                     </p>
                   )}
@@ -627,30 +627,12 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   <h2 className="text-lg font-semibold">Thành viên trong nhóm</h2>
                 </div>
                 <p className="text-xs leading-relaxed text-[#8d616d]">
-                  Thêm thành viên tại đây để dùng chung cho các tiệc. Thêm tên chưa chọn người đó
-                  vào tiệc nào. Tên đã lưu không thể sửa hoặc xóa trên form này.
+                  Bạn có thể trả lời thay cả nhóm. Tên khách đã lưu không thể sửa hoặc xóa tại đây.
                 </p>
               </div>
 
-              {/* Primary locked guest */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-[#5e2333]">Khách đại diện</label>
-                <div className="flex h-11 items-center gap-2.5 rounded-xl border border-rose-100 bg-[#faf4f5] px-3.5 text-sm text-[#5e2333]">
-                  <User className="size-4 shrink-0 text-[#b78a95]" />
-                  <input
-                    type="text"
-                    readOnly
-                    value={members[0]?.fullName || recipientDisplayName}
-                    className="w-full bg-transparent font-medium outline-none"
-                  />
-                  <Lock className="size-4 shrink-0 text-[#b78a95]" />
-                </div>
-              </div>
-
-              {/* Companion inputs */}
               <div className="space-y-3">
-                {members.slice(1).map((member, offset) => {
-                  const idx = offset + 1;
+                {members.map((member, idx) => {
                   const fieldError = step1Errors[idx];
                   const duplicates = matchingMemberIndexes(members, idx);
                   return (
@@ -660,14 +642,14 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           htmlFor={`companion-${idx}`}
                           className="block text-xs font-medium text-[#5e2333]"
                         >
-                          Người đi cùng {idx} <span className="text-[#c84b68]">*</span>
+                          Thành viên {idx + 1}
                         </label>
                         {!member.isPersisted && members.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeCompanion(idx)}
                             className="inline-flex items-center gap-1 text-[11px] text-[#a97d87] hover:text-[#a62b4c]"
-                            aria-label={`Xóa người đi cùng ${idx}`}
+                            aria-label={`Xóa thành viên ${idx + 1}`}
                           >
                             <Trash2 className="size-3" />
                             Bỏ
@@ -711,11 +693,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           className="w-full bg-transparent outline-none placeholder:text-[#bfa3aa]"
                         />
                       </div>
-                      {member.isPersisted && (
-                        <p className="text-xs text-[#8d616d]">
-                          Tên đã lưu · chỉ thay đổi lựa chọn ở từng tiệc.
-                        </p>
-                      )}
+                      {member.isPersisted && <p className="text-xs text-[#8d616d]">Tên đã lưu</p>}
                       {duplicates.length > 0 &&
                         member.duplicateConfirmedName !== normalizedMemberName(member.fullName) && (
                           <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
@@ -732,7 +710,6 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                   className="rounded-lg border border-amber-300 bg-white px-3 py-2"
                                 >
                                   Dùng {members[matchIndex]?.fullName}
-                                  {members[matchIndex]?.isPrimary ? " (đại diện)" : ""}
                                 </button>
                               ))}
                               <button
@@ -812,10 +789,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-[#5e2333]">
                   <CalendarCheck className="size-5 text-[#c8647c]" />
-                  <h2 className="text-lg font-semibold">Chọn trạng thái theo từng tiệc</h2>
+                  <h2 className="text-lg font-semibold">Ai sẽ tham dự?</h2>
                 </div>
                 <p className="text-xs text-[#8d616d]">
-                  Chỉ hiển thị những tiệc mà bạn được mời tham dự.
+                  Chọn câu trả lời cho từng người trong thiệp.
                 </p>
               </div>
 
@@ -902,8 +879,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         </p>
                       )}
                       <p className="mt-3 text-xs text-[#7d5862]">
-                        Chỉ những thành viên được chọn cho tiệc này xuất hiện bên dưới. Bấm dấu × để
-                        bỏ khỏi tiệc; người đó vẫn được giữ trong danh sách thành viên chung.
+                        Chọn “Không thể đến” cho người vắng mặt.
                       </p>
                       <div className="mt-3 divide-y divide-rose-100/60">
                         {selectedIndexes.length === 0 && (
@@ -914,40 +890,37 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         {selectedIndexes.map((idx) => {
                           const member = members[idx];
                           if (!member) return null;
-                          const label =
-                            idx === 0
-                              ? member.fullName
-                              : member.fullName.trim() || `Người đi cùng ${idx}`;
+                          const label = member.fullName.trim() || "Thành viên " + (idx + 1);
                           const currentDecision = recDecisions[idx] ?? "NOT_REGISTERED";
                           return (
-                            <div
-                              key={member.guestId ?? idx}
-                              className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
-                            >
+                            <div key={member.guestId ?? idx} className="flex flex-col gap-2 py-3">
                               <div className="flex items-center justify-between gap-2 sm:flex-1">
                                 <span className="text-sm font-medium text-[#5e2333]">
                                   {label}
                                   {currentDecision === "PENDING" && (
-                                    <span className="ml-2 text-xs font-normal text-amber-700">
+                                    <span className="ml-2 inline-block text-xs font-normal text-amber-700">
                                       Chưa phản hồi
                                     </span>
                                   )}
                                 </span>
-                                <button
-                                  type="button"
-                                  disabled={readOnly}
-                                  onClick={() =>
-                                    setMemberDecision(
-                                      rec.receptionInvitationId,
-                                      idx,
-                                      "NOT_REGISTERED",
-                                    )
-                                  }
-                                  aria-label={`Bỏ ${label} khỏi ${receptionTitle(rec.receptionType)}`}
-                                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[#8d616d] transition hover:bg-rose-100 hover:text-[#9c324e] disabled:opacity-40"
-                                >
-                                  <X className="size-4" />
-                                </button>
+                                {(receptions.length > 1 ||
+                                  !member.participantIdByGuest[rec.receptionInvitationId]) && (
+                                  <button
+                                    type="button"
+                                    disabled={readOnly}
+                                    onClick={() =>
+                                      setMemberDecision(
+                                        rec.receptionInvitationId,
+                                        idx,
+                                        "NOT_REGISTERED",
+                                      )
+                                    }
+                                    aria-label={`Bỏ ${label} khỏi ${receptionTitle(rec.receptionType)}`}
+                                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[#8d616d] transition hover:bg-rose-100 hover:text-[#9c324e] disabled:opacity-40"
+                                  >
+                                    <X className="size-4" />
+                                  </button>
+                                )}
                               </div>
                               <div className="flex flex-wrap gap-1.5">
                                 {DECISIONS.map((dec) => {
@@ -986,16 +959,18 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         aria-expanded={memberPicker === rec.receptionInvitationId}
                         aria-controls={`member-picker-${rec.receptionInvitationId}`}
                         onClick={() =>
-                          setMemberPicker((current) =>
-                            current === rec.receptionInvitationId
-                              ? null
-                              : rec.receptionInvitationId,
-                          )
+                          availableIndexes.length === 0
+                            ? setStep(1)
+                            : setMemberPicker((current) =>
+                                current === rec.receptionInvitationId
+                                  ? null
+                                  : rec.receptionInvitationId,
+                              )
                         }
                         className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-[#9c324e] transition hover:bg-rose-50 disabled:opacity-40"
                       >
                         <Plus className="size-4" />
-                        Chọn thành viên
+                        {availableIndexes.length ? "Chọn thành viên" : "Thêm người đi cùng"}
                       </button>
                       {memberPicker === rec.receptionInvitationId && (
                         <div

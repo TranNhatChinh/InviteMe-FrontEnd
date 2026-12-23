@@ -35,7 +35,7 @@ test("invalid sides fail validation; blank stays unknown; editing side clears on
   );
   assert.ok(rows[0]?.errors.some((error) => error.includes("Phía khách mời")));
   assert.equal(rows[1]?.values[3], "");
-  assert.ok(rows[1]?.warnings.length);
+  assert.deepEqual(rows[1]?.warnings, []);
   const edited = rows.map((row) => ({ ...row, values: [...row.values] }));
   if (edited[0]) edited[0].values[3] = "Nhà gái";
   const checked = validateCoupleRows(edited);
@@ -72,7 +72,7 @@ test("the same group label on opposite wedding sides never becomes one affinity 
     assert.notEqual(plan["2"]?.[0], plan["3"]?.[0]);
   }
 });
-test("the ten-column Excel template imports seven people in four groups", async () => {
+test("the eight-column Excel template imports seven people in four groups", async () => {
   const bytes = Uint8Array.from(
     readFileSync(new URL("../public/templates/khach-moi.xlsx", import.meta.url)),
   );
@@ -85,7 +85,7 @@ test("the ten-column Excel template imports seven people in four groups", async 
   assert.ok(rows.every((row) => !row.errors.length));
   assert.equal(
     rows.reduce((sum, row) => sum + (row.expected ?? 0), 0),
-    10,
+    7,
   );
   assert.ok(rows.every((row) => !row.values[4] || findGroup(row.values[4], defaultGroups)));
 });

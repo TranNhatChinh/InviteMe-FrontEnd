@@ -1,70 +1,258 @@
 "use client";
 
-import { useCallback } from "react";
+import Link from "next/link";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { z } from "zod";
+import { CalendarHeart, Eye, Layers, Plus } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { useCurrentUser } from "@/features/auth";
+import { listPlanningGuests } from "@/features/guests";
+import { InvitationMessaging, PrintedQrCardsPanel } from "@/features/invitations";
 import {
-  InvitationMessaging,
-  PrintedQrCardsPanel,
-  type ReceptionDesignCheckResult,
-} from "@/features/invitations";
-import { SavedInvitation, getInvitationDesign } from "@/features/template-studio";
+  InvitationBindingReactContext,
+  SavedInvitation,
+  TemplateThumbnail,
+  getInvitationDesign,
+  getInvitationDesignOverview,
+  getResolvedInvitationPreview,
+} from "@/features/template-studio";
+import { receptionPath } from "@/features/weddings";
+import { listReceptions, receptionKeys } from "@/shared/api/receptions";
+import { usePermission } from "@/shared/components/permission-guard";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
-
-const receptionDesignPublicationSchema = z.object({
-  status: z.enum(["DRAFT", "PUBLISHED"]),
-  document: z.unknown().nullable(),
-  effectivePublished: z.boolean().optional(),
-});
+import { Button } from "@/shared/ui/button";
+import { Modal } from "@/shared/ui/modal";
+import { ReceptionDesignCopy } from "./reception-design-copy";
 
 export function InvitationManagement({ weddingId }: { weddingId: string }) {
   const { api } = useRuntime();
   const { user } = useCurrentUser();
+  const { can } = usePermission();
   const scope = useReceptionScope();
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [selectedGuestId, setSelectedGuestId] = useState("");
+
   const design = useQuery({
     queryKey: ["invitation-design", weddingId],
     queryFn: ({ signal }) => getInvitationDesign(api, weddingId, signal),
   });
-  const checkReceptionDesign = useCallback(
-    async (receptionId: string, signal?: AbortSignal): Promise<ReceptionDesignCheckResult> => {
-      const recDesign = await api.request(
-        `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/invitation-design`,
-        {
-          ...(signal ? { signal } : {}),
-          schema: receptionDesignPublicationSchema,
-        },
-      );
-      return {
-        status: recDesign.status,
-        hasCustomDraft: recDesign.document !== null,
-        effectivePublished: recDesign.effectivePublished,
-      };
-    },
-    [api, weddingId],
-  );
+  const overview = useQuery({
+    queryKey: ["invitation-design-overview", weddingId],
+    queryFn: ({ signal }) => getInvitationDesignOverview(api, weddingId, signal),
+    enabled: !scope,
+  });
+  const receptions = useQuery({
+    queryKey: receptionKeys.list(weddingId),
+    queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
+    enabled: !scope,
+  });
+  const canViewGuests = can("GUEST_VIEW");
+  const receptionGuests = useQuery({
+    queryKey: ["reception-invitation-preview-guests", weddingId, scope?.receptionId],
+    queryFn: ({ signal }) => listPlanningGuests(api, weddingId, 1, "", signal),
+    enabled: Boolean(scope) && previewOpen && canViewGuests,
+  });
+  const resolvedPreview = useQuery({
+    queryKey: ["reception-resolved-preview", weddingId, scope?.receptionId, selectedGuestId],
+    queryFn: ({ signal }) =>
+      getResolvedInvitationPreview(api, weddingId, { guestId: selectedGuestId || null }, signal),
+    enabled: Boolean(scope) && previewOpen,
+  });
+
   const isPublished = design.data?.status === "PUBLISHED";
-  const printedCardsPublished = scope
-    ? Boolean(design.data && (design.data.effectivePublished ?? design.data.status === "PUBLISHED"))
-    : Boolean(design.data && (design.data.effectivePublished ?? isPublished));
+  const effectivePublished = Boolean(
+    design.data && (design.data.effectivePublished ?? isPublished),
+  );
   const printedCardsDesignLoading = design.isPending;
 
+  if (!scope) {
+    const activeReceptions = (receptions.data ?? []).filter((r) => r.status === "ACTIVE");
+    const statusRows = overview.data?.receptions ?? [];
+    return (
+      <div className="space-y-6">
+        <SavedInvitation weddingId={weddingId} />
+        <section
+          data-testid="wedding-template-receptions-overview"
+          className="rounded-2xl border bg-card p-5 sm:p-6"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="font-display text-xl font-semibold">
+                Áp dụng mẫu thiệp chung &amp; các bản thiết kế theo buổi tiệc
+              </h2>
+              <p className="max-w-2xl text-sm text-muted-foreground">
+                Mẫu thiệp chung ở trên là khung thiết kế mặc định cho các buổi tiệc trong không gian
+                cưới. Bạn có thể dùng mẫu chung hoặc thiết kế riêng cho từng tiệc.
+              </p>
+            </div>
+            {activeReceptions.length === 0 && (
+              <Button asChild size="sm" className="rounded-xl gap-1.5">
+                <Link href={`${receptionPath(weddingId)}?create=1`}>
+                  <Plus className="size-4" aria-hidden="true" />
+                  Tạo tiệc đầu tiên
+                </Link>
+              </Button>
+            )}
+          </div>
+
+          {statusRows.length > 0 ? (
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {statusRows.map((row) => (
+                <div
+                  key={row.receptionId}
+                  data-overview-reception={row.receptionId}
+                  className="flex flex-col justify-between gap-3 rounded-xl border bg-muted/20 p-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-foreground">{row.name}</span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                          row.designMode === "CUSTOM"
+                            ? "bg-indigo-100 text-indigo-900"
+                            : "bg-primary/10 text-primary"
+                        }`}
+                      >
+                        <Layers className="size-3" aria-hidden="true" />
+                        {row.designMode === "CUSTOM"
+                          ? "Thiết kế riêng"
+                          : `Mẫu chung${row.pinnedSharedVersion ? ` · v${row.pinnedSharedVersion}` : ""}`}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Trạng thái:{" "}
+                      <span className="font-medium text-foreground">
+                        {row.effectivePublished ? "Đang xuất bản" : "Chưa xuất bản"}
+                      </span>
+                    </p>
+                  </div>
+                  <div>
+                    <Button asChild variant="outline" size="sm" className="rounded-xl gap-1.5">
+                      <Link href={`${receptionPath(weddingId, row.receptionId)}/invitations`}>
+                        <CalendarHeart className="size-4 text-primary" aria-hidden="true" />
+                        Mở Thiệp mời &amp; Gửi thiệp
+                      </Link>
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            activeReceptions.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {activeReceptions.map((rec) => (
+                  <Button
+                    key={rec.id}
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl gap-2"
+                  >
+                    <Link href={`${receptionPath(weddingId, rec.id)}/invitations`}>
+                      <CalendarHeart className="size-4 text-primary" aria-hidden="true" />
+                      {rec.name} · Thiệp mời &amp; Gửi thiệp
+                    </Link>
+                  </Button>
+                ))}
+              </div>
+            )
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
-    <>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {(design.data?.document ?? design.data?.sharedDocument) && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-xl gap-1.5"
+            data-testid="open-guest-resolved-preview"
+            onClick={() => setPreviewOpen(true)}
+          >
+            <Eye className="size-4" aria-hidden="true" />
+            Xem thử theo khách mời
+          </Button>
+        )}
+        <ReceptionDesignCopy weddingId={weddingId} />
+      </div>
+
       <SavedInvitation weddingId={weddingId} />
+
       <InvitationMessaging
-        key={`${weddingId}:${user?.id ?? "session"}`}
+        key={`${weddingId}:${scope.receptionId}:${user?.id ?? "session"}`}
         weddingId={weddingId}
         storageUserId={user?.id}
-        isPublished={isPublished}
+        isPublished={effectivePublished}
       />
+
       <PrintedQrCardsPanel
         weddingId={weddingId}
-        isPublished={printedCardsPublished}
+        isPublished={effectivePublished}
         isDesignLoading={printedCardsDesignLoading}
-        checkReceptionDesign={scope ? undefined : checkReceptionDesign}
+        checkReceptionDesign={undefined}
       />
-    </>
+
+      <Modal
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title={`Xem thử thiệp · ${scope.name ?? "Buổi tiệc"}`}
+      >
+        <div className="space-y-4 text-sm">
+          {canViewGuests && (
+            <label className="block space-y-1">
+              <span className="font-medium">Chọn khách mời để xem thử dữ liệu cá nhân:</span>
+              <select
+                aria-label="Chọn khách mời xem thử"
+                className="w-full rounded-lg border bg-background px-3 py-2 text-sm"
+                value={selectedGuestId}
+                onChange={(e) => setSelectedGuestId(e.target.value)}
+              >
+                <option value="">Mặc định (Quý khách)</option>
+                {(receptionGuests.data?.items ?? []).map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.honorific ? `${g.honorific} ` : ""}
+                    {g.recipientName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {resolvedPreview.isPending ? (
+            <p role="status" className="text-muted-foreground">
+              Đang dựng bản xem thử…
+            </p>
+          ) : resolvedPreview.data?.document ? (
+            <div className="space-y-3">
+              <div className="rounded-xl border bg-muted/30 p-3 text-xs">
+                <div>
+                  <strong>Người nhận:</strong>{" "}
+                  {resolvedPreview.data.bindingContext.recipientLabel || "Quý khách"}
+                </div>
+                <div>
+                  <strong>Lời mời:</strong> {resolvedPreview.data.content}
+                </div>
+              </div>
+              <div className="flex justify-center rounded-xl border bg-muted/40 p-4">
+                <InvitationBindingReactContext value={resolvedPreview.data.bindingContext}>
+                  <div className="w-60 overflow-hidden rounded-lg border bg-background">
+                    <TemplateThumbnail
+                      document={resolvedPreview.data.document}
+                      scale={0.5}
+                      height={360}
+                    />
+                  </div>
+                </InvitationBindingReactContext>
+              </div>
+            </div>
+          ) : (
+            <p className="text-muted-foreground">Chưa có thiết kế để xem thử.</p>
+          )}
+        </div>
+      </Modal>
+    </div>
   );
 }

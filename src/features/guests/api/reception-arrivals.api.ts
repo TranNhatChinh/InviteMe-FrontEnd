@@ -79,10 +79,11 @@ export const admitArrival = (
   row: Arrival,
   existingGuestId?: string | null,
   useExistingPlaces = false,
+  memberNames?: string[],
 ) =>
   api.request(`${path(wedding)}/${row.id}/admit`, {
     method: "POST",
-    body: { expectedVersion: row.version, existingGuestId, useExistingPlaces },
+    body: { expectedVersion: row.version, existingGuestId, useExistingPlaces, memberNames },
     schema: arrivalSchema,
   });
 export const admitArrivalOnly = (api: ApiClient, wedding: string, row: Arrival) =>

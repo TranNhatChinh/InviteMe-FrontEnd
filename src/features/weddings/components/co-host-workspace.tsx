@@ -16,7 +16,6 @@ import {
   MapPin,
   ScanLine,
   UsersRound,
-  Wine,
   type LucideIcon,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -27,15 +26,13 @@ import { formatDate } from "@/i18n/format";
 import type { WeddingAccess, WeddingPermission } from "@/core/auth/auth.types";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { Button } from "@/shared/ui/button";
-import { listReceptions, receptionKeys, type Reception } from "../api/reception.api";
+import {
+  listReceptions,
+  receptionDisplayName,
+  receptionKeys,
+  type Reception,
+} from "../api/reception.api";
 import { receptionPath } from "../lib/reception-navigation";
-
-const receptionIcons: Record<Reception["type"], LucideIcon> = {
-  GROOM: HeartHandshake,
-  BRIDE: Flower2,
-  JOINT: Wine,
-  UNCLASSIFIED: CalendarHeart,
-};
 
 function ReceptionDetails({
   reception,
@@ -235,7 +232,7 @@ export function CoHostReceptionList({
       {activeReceptions.length ? (
         <div className={receptionGridClass}>
           {activeReceptions.map((reception) => {
-            const Icon = receptionIcons[reception.type];
+            const Icon = CalendarHeart;
 
             return (
               <article
@@ -251,7 +248,7 @@ export function CoHostReceptionList({
                     <Icon className="size-7" aria-hidden="true" />
                   </span>
                   <h3 className="min-w-0 font-display text-xl leading-snug text-[#49383a] sm:text-2xl">
-                    {t(`receptionTypes.${reception.type}`)}
+                    {receptionDisplayName(reception)}
                   </h3>
                 </div>
                 <p className="mt-4 min-h-10 text-sm leading-5 text-muted-foreground">
@@ -351,7 +348,7 @@ export function CoHostReceptionWorkspace({
   access: WeddingAccess;
 }) {
   const { t } = useTranslation("cohost");
-  const ReceptionIcon = receptionIcons[reception.type];
+  const ReceptionIcon = CalendarHeart;
   const areas = workAreas.flatMap((area) => {
     const granted = area.permissions.filter((permission) =>
       access.permissions.includes(permission),
@@ -418,7 +415,7 @@ export function CoHostReceptionWorkspace({
               {t("workspace.receptionWorkspace")}
             </p>
             <h1 className="mt-1 break-words font-display text-2xl leading-tight text-[#49383a] sm:text-3xl">
-              {t(`receptionTypes.${reception.type}`)}
+              {receptionDisplayName(reception)}
             </h1>
             <p className="mt-1.5 text-sm leading-5 text-muted-foreground">
               {t("workspace.receptionWorkspaceDescription")}

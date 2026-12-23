@@ -74,7 +74,7 @@ export function useDashboardReception(
           {
             id: "legacy",
             weddingId: legacy.data.id,
-            type: "UNCLASSIFIED",
+            name: "Tiệc cưới",
             status: "ACTIVE",
             startsAt: legacy.data.eventDateTime,
             endsAt: null,

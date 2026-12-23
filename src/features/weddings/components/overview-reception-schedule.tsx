@@ -76,7 +76,7 @@ export function OverviewReceptionHeader({ reception, weddingId, canEdit }: Props
         >
           {reception.active.map((item) => (
             <option key={item.id} value={item.id}>
-              {t(`overviewSchedule.types.${item.type}`)}
+              {item.name}
             </option>
           ))}
         </select>
@@ -146,7 +146,7 @@ export function OverviewReceptionSchedule({ reception, weddingId, canEdit }: Pro
               className={`min-w-0 rounded-2xl border bg-card p-5 ${reception.selected?.id === row.id ? "border-primary/50" : ""}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="font-display text-xl">{t(`overviewSchedule.types.${row.type}`)}</h3>
+                <h3 className="font-display text-xl">{row.name}</h3>
                 {reception.selected?.id === row.id && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-1 text-xs text-primary">
                     <Check size={12} />

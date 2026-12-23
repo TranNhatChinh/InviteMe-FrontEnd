@@ -38,6 +38,7 @@ import { env } from "@/core/config/env";
 import { Button } from "@/shared/ui/button";
 import { BrandLogo } from "@/shared/components/brand-logo";
 import { LanguageSwitcher } from "@/shared/components/language-switcher";
+import { canLeaveReception } from "@/shared/lib/reception-switch";
 import { useUiStore } from "@/shared/stores/ui.store";
 import { cn } from "@/shared/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -124,6 +125,14 @@ function localizeNavigationLabel(label: string, t: (key: string) => string) {
     "Roles & permissions": t("rolesPermissions"),
     "Audit logs": t("auditLogs"),
     "Website đám cưới": t("weddingWebsite"),
+    "Website cưới": t("weddingWebsite"),
+    "Mẫu thiệp": t("templates"),
+    "Thông tin tiệc": t("receptionInfo"),
+    "Thiệp mời & Gửi thiệp": t("invitationsAndDelivery"),
+    "Đón khách": t("checkIn"),
+    "+ Thêm tiệc": t("addReception"),
+    "Thành viên & phân quyền": t("membersAndPermissions"),
+    "Cài đặt": t("settingsShort"),
     "Khách mời": t("guests"),
     "Thiệp mời": t("invitations"),
     RSVP: t("rsvp"),
@@ -175,8 +184,7 @@ function createBreadcrumbs(
     if (!rawWeddingId) return [{ label: title, href: "" }];
     const weddingId = decodeURIComponent(rawWeddingId);
     const weddingPath = `/weddings/${encodeURIComponent(weddingId)}`;
-    const crumbs = [
-      { label: "Lễ cưới", href: "/weddings" },
+    const crumbs: { label: string; href?: string }[] = [
       {
         label: wedding?.id === weddingId ? wedding.name : "Wedding workspace",
         href: wedding?.id === weddingId ? wedding.href : undefined,
@@ -317,15 +325,39 @@ function DashboardShellFrame({
       ? `/weddings/${encodeURIComponent(routeWeddingId)}/overview`
       : pathname;
   const normalizedContextPath = weddingNavigationPath(contextualPathname);
-  const activeContextHref = contextualItems
+  const canonicalContextualPath = contextualPathname
+    .replace(/\/receptions\/([^/]+)\/waitlist(?:\/|$)/, "/receptions/$1/rsvp")
+    .replace(/\/receptions\/([^/]+)\/rsvp\/reminders(?:\/|$)/, "/receptions/$1/rsvp")
+    .replace(/\/receptions\/([^/]+)\/gift-desk(?:\/|$)/, "/receptions/$1/check-in");
+  const exactActiveHref = contextualItems
     .filter((item) => {
-      const normalizedItemHref = weddingNavigationPath(item.href);
+      const itemPath = item.href.split("?")[0] ?? item.href;
+      if (item.href.includes("?create=1")) return false;
       return (
-        normalizedContextPath === normalizedItemHref ||
-        normalizedContextPath.startsWith(`${normalizedItemHref}/`)
+        canonicalContextualPath === itemPath || canonicalContextualPath.startsWith(`${itemPath}/`)
       );
     })
     .sort((left, right) => right.href.length - left.href.length)[0]?.href;
+  const activeContextHref =
+    exactActiveHref ??
+    contextualItems
+      .filter((item) => {
+        if (item.href.includes("?create=1")) return false;
+        const itemPath = item.href.split("?")[0] ?? item.href;
+        if (
+          itemPath.endsWith("/invitations") &&
+          !itemPath.includes("/receptions/") &&
+          contextualPathname.includes("/receptions/")
+        ) {
+          return false;
+        }
+        const normalizedItemHref = weddingNavigationPath(itemPath);
+        return (
+          normalizedContextPath === normalizedItemHref ||
+          normalizedContextPath.startsWith(`${normalizedItemHref}/`)
+        );
+      })
+      .sort((left, right) => right.href.length - left.href.length)[0]?.href;
 
   useEffect(() => {
     if (!open) return;
@@ -368,6 +400,10 @@ function DashboardShellFrame({
   useEffect(() => {
     setOpen(false);
   }, [pathname, setOpen]);
+
+  if (/^\/weddings\/[^/]+\/receptions\/[^/]+\/studio\/?$/.test(pathname)) {
+    return <>{children}</>;
+  }
 
   const isSeatingStudio =
     /^\/weddings\/[^/]+\/receptions\/[^/]+\/seating\/?$/.test(pathname) ||
@@ -459,7 +495,7 @@ function DashboardShellFrame({
           </div>
         </div>
 
-        {showSidebarTitle && (
+        {showSidebarTitle && !routeWeddingId && (
           <p
             className={cn(
               "mb-5 px-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground",
@@ -478,109 +514,92 @@ function DashboardShellFrame({
               : "sidebar-scroll space-y-6",
           )}
         >
-          {navigation.map((group, groupIndex) => (
-            <section
-              key={group.label}
-              aria-label={localizeNavigationLabel(group.label, t)}
-              className={cn(group.content && !collapsed && "rounded-xl bg-primary/[0.04] p-1.5")}
-            >
-              {collapsed && groupIndex > 0 && (
-                <div
-                  className="hidden md:mx-auto md:mb-2.5 md:block md:h-px md:w-6 md:bg-border/90"
-                  aria-hidden="true"
-                />
-              )}
-              <h2
-                className={cn(
-                  "mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground",
-                  collapsed && "md:sr-only",
-                )}
+          {!routeWeddingId &&
+            navigation.map((group, groupIndex) => (
+              <section
+                key={group.label}
+                aria-label={localizeNavigationLabel(group.label, t)}
+                className={cn(group.content && !collapsed && "rounded-xl bg-primary/[0.04] p-1.5")}
               >
-                {localizeNavigationLabel(group.label, t)}
-              </h2>
-              <div className={cn("space-y-1", collapsed && "md:space-y-1.5")}>
-                {!collapsed && group.content}
-                {group.items.map((item) => {
-                  const active = isActiveRoute(pathname, item.href);
-                  const Icon = item.href.endsWith("/gift-desk")
-                    ? NotebookPen
-                    : navigationIcons[item.icon];
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={active ? "page" : undefined}
-                      title={
-                        collapsed
-                          ? `${localizeNavigationLabel(item.label, t)}${item.locked ? ` · ${t("planFeatureLocked")}` : ""}`
-                          : item.locked
-                            ? t("planFeatureLocked")
-                            : undefined
-                      }
-                      onClick={() => setOpen(false)}
-                      className={cn(
-                        "relative flex min-h-11 items-center gap-3 rounded-xl border-l-2 border-transparent px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-                        "md:justify-start",
-                        collapsed &&
-                          "md:mx-auto md:size-10 md:min-h-10 md:justify-center md:border-l-0 md:px-0",
-                        active
-                          ? "border-primary-hover bg-petal font-semibold text-primary-hover"
-                          : "text-foreground hover:bg-petal/80 hover:text-primary-hover",
-                      )}
-                    >
-                      <Icon className="size-[1.125rem] shrink-0" aria-hidden="true" />
-                      <span className={cn(collapsed && "md:sr-only")}>
-                        {localizeNavigationLabel(item.label, t)}
-                      </span>
-                      {item.locked && (
-                        <LockKeyhole
-                          className={cn(
-                            "shrink-0 text-primary-hover",
-                            collapsed
-                              ? "ml-auto size-4 md:absolute md:right-1 md:top-1 md:ml-0 md:size-2.5"
-                              : "ml-auto size-4",
-                          )}
-                          aria-label={t("planFeatureLocked")}
-                        />
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
+                {collapsed && groupIndex > 0 && (
+                  <div
+                    className="hidden md:mx-auto md:mb-2.5 md:block md:h-px md:w-6 md:bg-border/90"
+                    aria-hidden="true"
+                  />
+                )}
+                <h2
+                  className={cn(
+                    "mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground",
+                    collapsed && "md:sr-only",
+                  )}
+                >
+                  {localizeNavigationLabel(group.label, t)}
+                </h2>
+                <div className={cn("space-y-1", collapsed && "md:space-y-1.5")}>
+                  {!collapsed && group.content}
+                  {group.items.map((item) => {
+                    const active = isActiveRoute(pathname, item.href);
+                    const Icon = item.href.endsWith("/gift-desk")
+                      ? NotebookPen
+                      : navigationIcons[item.icon];
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        title={
+                          collapsed
+                            ? `${localizeNavigationLabel(item.label, t)}${item.locked ? ` · ${t("planFeatureLocked")}` : ""}`
+                            : item.locked
+                              ? t("planFeatureLocked")
+                              : undefined
+                        }
+                        onClick={() => setOpen(false)}
+                        className={cn(
+                          "relative flex min-h-11 items-center gap-3 rounded-xl border-l-2 border-transparent px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                          "md:justify-start",
+                          collapsed &&
+                            "md:mx-auto md:size-10 md:min-h-10 md:justify-center md:border-l-0 md:px-0",
+                          active
+                            ? "border-primary-hover bg-petal font-semibold text-primary-hover"
+                            : "text-foreground hover:bg-petal/80 hover:text-primary-hover",
+                        )}
+                      >
+                        <Icon className="size-[1.125rem] shrink-0" aria-hidden="true" />
+                        <span className={cn(collapsed && "md:sr-only")}>
+                          {localizeNavigationLabel(item.label, t)}
+                        </span>
+                        {item.locked && (
+                          <LockKeyhole
+                            className={cn(
+                              "shrink-0 text-primary-hover",
+                              collapsed
+                                ? "ml-auto size-4 md:absolute md:right-1 md:top-1 md:ml-0 md:size-2.5"
+                                : "ml-auto size-4",
+                            )}
+                            aria-label={t("planFeatureLocked")}
+                          />
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           {routeWeddingId && (
             <section aria-label={t("weddingSections")}>
-              {collapsed && navigation.length > 0 && (
-                <div
-                  className="hidden md:mx-auto md:mb-2.5 md:block md:h-px md:w-6 md:bg-border/90"
-                  aria-hidden="true"
-                />
-              )}
-              <h2
-                className={cn(
-                  "mb-2 px-2 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-muted-foreground",
-                  collapsed && "md:sr-only",
-                )}
-              >
-                {t("manageWedding")}
-              </h2>
               <div
                 className={cn(
-                  "mb-2 rounded-xl bg-background px-3 py-2.5",
+                  "mb-3 rounded-xl bg-background px-3 py-2.5",
                   collapsed && "md:hidden",
                 )}
               >
-                <p className="truncate text-sm font-semibold text-foreground">
+                <p className="text-[0.65rem] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {t("weddingSpace")}
+                </p>
+                <p className="mt-0.5 truncate text-sm font-semibold text-foreground">
                   {wedding?.id === routeWeddingId ? wedding.name : t("loadingWedding")}
                 </p>
-                <Link
-                  href="/weddings"
-                  onClick={() => setOpen(false)}
-                  className="mt-1 inline-flex min-h-8 items-center text-xs font-medium text-primary-hover hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  ← {t("allWeddings")}
-                </Link>
               </div>
               {contextualNavigation ? (
                 <div className={cn("space-y-5", collapsed && "md:space-y-3")}>
@@ -623,7 +642,13 @@ function DashboardShellFrame({
                                   ? `${localizeNavigationLabel(item.label, t)}${item.locked ? ` · ${t("planFeatureLocked")}` : ""}`
                                   : undefined
                               }
-                              onClick={() => setOpen(false)}
+                              onClick={(event) => {
+                                if (!canLeaveReception(t("discardChanges"))) {
+                                  event.preventDefault();
+                                  return;
+                                }
+                                setOpen(false);
+                              }}
                               className={cn(
                                 "relative flex min-h-11 items-center gap-3 rounded-xl border-l-2 border-transparent px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                                 collapsed &&

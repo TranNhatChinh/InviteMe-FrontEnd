@@ -29,6 +29,21 @@ export type ApiEntitlement = {
   requested: number;
   receptionId?: string;
 };
+export type ApiLocalDuplicateCandidate = {
+  partyId: string;
+  guestId: string | null;
+  recipientName: string;
+  phone: string | null;
+  email: string | null;
+  group: string;
+  matchedFields: string[];
+  conflictingFields: string[];
+};
+export type ApiLocalDuplicateConflict = {
+  receptionId?: string;
+  receptionName: string;
+  candidates: ApiLocalDuplicateCandidate[];
+};
 
 export class ApiError extends Error {
   constructor(
@@ -46,6 +61,7 @@ export class ApiError extends Error {
       requested: number;
       canOverride: boolean;
     },
+    public readonly duplicateConflict?: ApiLocalDuplicateConflict,
   ) {
     super(message);
     this.name = "ApiError";
@@ -168,7 +184,56 @@ export function normalizeHttpError(status: number, body: unknown): ApiError {
       };
     }
   }
-  return new ApiError(status, code, message, fieldErrors, backendCode, [], entitlement, capacity);
+  let duplicateConflict: ApiLocalDuplicateConflict | undefined;
+  if (
+    status === 409 &&
+    backendCode === "LOCAL_DUPLICATE_CONFIRMATION_REQUIRED" &&
+    body &&
+    typeof body === "object"
+  ) {
+    const values = body as Record<string, unknown>;
+    const receptionName =
+      typeof values.receptionName === "string" && values.receptionName.trim()
+        ? values.receptionName.slice(0, 150)
+        : "tiệc đang chọn";
+    const rawCandidates = Array.isArray(values.candidates) ? values.candidates : [];
+    const candidates: ApiLocalDuplicateCandidate[] = [];
+    for (const item of rawCandidates) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.partyId !== "string" || typeof rec.recipientName !== "string") continue;
+      candidates.push({
+        partyId: rec.partyId,
+        guestId: typeof rec.guestId === "string" ? rec.guestId : null,
+        recipientName: rec.recipientName.slice(0, 150),
+        phone: typeof rec.phone === "string" ? rec.phone.slice(0, 40) : null,
+        email: typeof rec.email === "string" ? rec.email.slice(0, 254) : null,
+        group: typeof rec.group === "string" ? rec.group : "OTHER",
+        matchedFields: Array.isArray(rec.matchedFields)
+          ? rec.matchedFields.filter((f): f is string => typeof f === "string")
+          : [],
+        conflictingFields: Array.isArray(rec.conflictingFields)
+          ? rec.conflictingFields.filter((f): f is string => typeof f === "string")
+          : [],
+      });
+    }
+    duplicateConflict = {
+      ...(typeof values.receptionId === "string" ? { receptionId: values.receptionId } : {}),
+      receptionName,
+      candidates,
+    };
+  }
+  return new ApiError(
+    status,
+    code,
+    message,
+    fieldErrors,
+    backendCode,
+    [],
+    entitlement,
+    capacity,
+    duplicateConflict,
+  );
 }
 
 export function isAbortError(error: unknown): boolean {

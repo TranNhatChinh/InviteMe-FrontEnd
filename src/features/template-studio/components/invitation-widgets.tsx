@@ -203,6 +203,9 @@ StudioAlbum.craft = {
 export function StudioMap(props: ItemProps) {
   const { enabled } = useEditor((state) => ({ enabled: state.options.enabled }));
   const address = (props.address ?? "").trim();
+  const directionsHref = address
+    ? "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(address)
+    : undefined;
   const [mapAddress, setMapAddress] = useState(address);
   useEffect(() => {
     const timer = setTimeout(() => setMapAddress(address), enabled ? 450 : 0);
@@ -245,11 +248,7 @@ export function StudioMap(props: ItemProps) {
         />
       )}
       <a
-        href={
-          address
-            ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`
-            : undefined
-        }
+        href={directionsHref}
         target="_blank"
         rel="noopener noreferrer"
         tabIndex={enabled ? -1 : 0}
@@ -257,7 +256,7 @@ export function StudioMap(props: ItemProps) {
           ...buttonStyle,
           color: "#fff",
           background: props.accent ?? defaults.accent,
-          pointerEvents: enabled || !address ? "none" : undefined,
+          pointerEvents: enabled || !directionsHref ? "none" : undefined,
         }}
       >
         Chỉ đường ↗
@@ -285,18 +284,19 @@ export function StudioAction(props: ItemProps) {
   const [submitted, setSubmitted] = useState(false);
   const kind = props.action ?? "rsvp";
   const title = props.title ?? "XÁC NHẬN THAM DỰ";
-  const timestamp = eventTimestamp(
-    props.eventDate ?? "2027-01-03",
-    props.eventTime ?? "18:00",
-    props.timezone ?? "Asia/Ho_Chi_Minh",
-  );
+  const calDate = props.eventDate ?? "2027-01-03";
+  const calTime = props.eventTime ?? "18:00";
+  const calTz = props.timezone ?? "Asia/Ho_Chi_Minh";
+  const calLocation = props.address ?? "";
+  const calSummary = props.message || "Ngày cưới của chúng mình";
+  const timestamp = calDate ? eventTimestamp(calDate, calTime, calTz) : Number.NaN;
   const format = (value: number) =>
     new Date(value)
       .toISOString()
       .replace(/[-:]/g, "")
       .replace(/\.\d{3}Z$/, "Z");
   const calendarUrl = Number.isFinite(timestamp)
-    ? `https://www.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(props.message ?? "Ngày cưới của chúng mình")}&dates=${format(timestamp)}/${format(timestamp + 7200000)}&location=${encodeURIComponent(props.address ?? "")}`
+    ? `https://www.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(calSummary)}&dates=${format(timestamp)}/${format(timestamp + 7200000)}&location=${encodeURIComponent(calLocation)}`
     : undefined;
   return (
     <WidgetBox {...props} baseHeight={70}>

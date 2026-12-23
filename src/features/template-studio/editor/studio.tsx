@@ -62,7 +62,12 @@ import { resolveParticles } from "../components/particle-settings";
 import { TemplateThumbnail } from "../components/template-thumbnail";
 import { studioTemplates as templateCatalog, findTemplate } from "../templates/catalog";
 import { isValidEventDate } from "../components/date-utils";
-import { giftConfigurationError, parseStudioDocument } from "../schemas/document";
+import {
+  giftConfigurationError,
+  parseStudioDocument,
+  prepareInvitationWidgets,
+  initialInvitationWidgetValues,
+} from "../schemas/document";
 import { resolveInvitationDocument } from "../api/design.api";
 import { PhotoFocusContext, type PhotoFocus } from "../components/photo-focus";
 import styles from "./studio.module.css";
@@ -74,7 +79,12 @@ import { MusicPanel } from "./music-panel";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import type { TemplateStudioProps } from "./studio.types";
 import { WordingPreviewContext } from "../components/wording-preview";
-import { defaultWordingText, resolveCoverGreeting } from "../components/wording-text";
+import {
+  defaultWordingText,
+  resolveCoverGreeting,
+  resolveStudioText,
+} from "../components/wording-text";
+import { InvitationBindingReactContext } from "../components/invitation-binding-context";
 import { StudioReveal, RevealReplayContext, RevealPausedContext } from "../components/reveal";
 import { useRuntime } from "@/core/config/runtime";
 import { z } from "zod";
@@ -84,6 +94,8 @@ import { useLanguage } from "@/i18n/language-context";
 
 function Workspace({
   weddingId,
+  bindingContext = null,
+
   giftPanel,
   giftPreview,
   initialTemplate = false,
@@ -108,6 +120,7 @@ function Workspace({
   const { api } = useRuntime();
   const router = useRouter();
   const receptionScope = useReceptionScope();
+  const initialWidgetContext = receptionScope ? bindingContext : null;
   const { t } = useTranslation("templateStudio");
   const { language } = useLanguage();
   const {
@@ -362,14 +375,28 @@ function Workspace({
     if (initialDocument) {
       actions.history
         .ignore()
-        .deserialize(JSON.stringify(parseStudioDocument(initialDocument).nodes));
+        .deserialize(
+          JSON.stringify(
+            prepareInvitationWidgets(
+              parseStudioDocument(initialDocument),
+              initialTemplate ? initialWidgetContext : null,
+            ).nodes,
+          ),
+        );
       return;
     }
     const template = findTemplate(initialTemplate);
     if (template) {
       actions.history
         .ignore()
-        .deserialize(JSON.stringify(parseStudioDocument(JSON.stringify(template.document)).nodes));
+        .deserialize(
+          JSON.stringify(
+            prepareInvitationWidgets(
+              parseStudioDocument(JSON.stringify(template.document)),
+              initialWidgetContext,
+            ).nodes,
+          ),
+        );
       return;
     }
     const initializeBlank = () => {
@@ -400,7 +427,11 @@ function Workspace({
           const parsed = resolveInvitationDocument(
             parseStudioDocument(selectedTemplate.configurationJson),
           );
-          actions.history.ignore().deserialize(JSON.stringify(parsed.nodes));
+          actions.history
+            .ignore()
+            .deserialize(
+              JSON.stringify(prepareInvitationWidgets(parsed, initialWidgetContext).nodes),
+            );
           setTemplateId(initialTemplate);
           setMessage(t("status.templateLoaded", { name: initialTemplate }));
         })
@@ -414,7 +445,7 @@ function Workspace({
       };
     }
     initializeBlank();
-  }, [actions, api, query, initialTemplate, initialDocument, t]);
+  }, [actions, api, query, initialTemplate, initialDocument, initialWidgetContext, t]);
 
   const synchronizeTarget = useCallback(() => {
     const elements = stage.current?.querySelectorAll<HTMLElement>("[data-studio-node]");
@@ -484,6 +515,7 @@ function Workspace({
       setMessage(t("status.itemLimit"));
       return;
     }
+    const { schedule, location } = initialInvitationWidgetValues(initialWidgetContext);
     const component =
       kind === "wording" ? (
         <StudioText
@@ -498,11 +530,14 @@ function Workspace({
       ) : kind === "image" ? (
         <StudioImage x={70} y={200} width={260} height={300} />
       ) : kind === "calendar" ? (
-        <StudioCalendar />
+        <StudioCalendar
+          eventDate={schedule?.eventDate ?? undefined}
+          eventTime={schedule?.eventTime ?? undefined}
+        />
       ) : kind === "countdown" ? (
         <StudioCountdown />
       ) : kind === "map" ? (
-        <StudioMap />
+        <StudioMap address={location} />
       ) : kind === "album" ? (
         <StudioAlbum />
       ) : kind === "wishes" ? (
@@ -631,17 +666,18 @@ function Workspace({
       setUnsavedPublishOpen(false);
       setMessage(t("invitations:saved.publishSuccess"));
     } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : t("invitations:saved.publishFailed"),
-      );
+      setMessage(error instanceof Error ? error.message : t("invitations:saved.publishFailed"));
     } finally {
       setSaving(null);
     }
   }
   const canPublish = !isPublished || hasUnpublishedChanges || serialized !== savedSerialized;
-  function importJson(value: string) {
+  function importJson(value: string, applyTemplate = false) {
     try {
-      const document = parseStudioDocument(value);
+      const document = prepareInvitationWidgets(
+        parseStudioDocument(value),
+        applyTemplate ? initialWidgetContext : null,
+      );
       setTemplateId(document.templateId);
       actions.deserialize(JSON.stringify(document.nodes));
       actions.selectNode();
@@ -681,11 +717,8 @@ function Workspace({
   const backButtonLabel =
     adminLayout?.backLabel ?? (weddingId ? t("header.manageReceptions") : t("header.home"));
   const receptionLabel =
-    weddingId &&
-    receptionScope?.weddingId === weddingId &&
-    receptionScope.type &&
-    receptionScope.type !== "UNCLASSIFIED"
-      ? t(`header.receptionTypes.${receptionScope.type}`)
+    weddingId && receptionScope?.weddingId === weddingId && receptionScope.name
+      ? receptionScope.name
       : null;
 
   const toolbar = (
@@ -802,1444 +835,1491 @@ function Workspace({
     </header>
   );
   const content = (
-    <WordingPreviewContext value={wordingPreview}>
-      <main
-        id="main-content"
-        className={styles.studio}
-        data-admin-layout={Boolean(adminLayout)}
-        data-preview={preview}
-        data-cover-editor={editingCover}
-        style={
-          {
-            "--photo-dock-height":
-              preview || editingCover ? "0px" : quickPhotosOpen ? "128px" : "36px",
-          } as CSSProperties
-        }
-      >
-        <FallingParticles effect={particles} />
-        {preview && (
-          <PreviewMusicPlayer
-            value={query.getNodes().ROOT?.data.props.music}
-            resolved={resolvedMusic}
-            allowLibraryLookup={musicLibraryLookup}
-          />
-        )}
-        {!preview && toolbar}
-        <div className={styles.layout}>
-          <aside className={styles.library} aria-label={t("categories.libraryAria")}>
-            <nav className={styles.rail} aria-label={t("categories.navAria")}>
-              {[
-                { id: "cover", icon: Mail },
-                { id: "text", icon: Type },
-                { id: "image", icon: ImageIcon },
-                { id: "shapes", icon: Shapes },
-                { id: "background", icon: Paintbrush },
-                { id: "music", icon: Music },
-                { id: "utilities", icon: CalendarDays },
-                { id: "templates", icon: LayoutTemplate },
-                { id: "effects", icon: WandSparkles },
-                { id: "layers", icon: Layers },
-                ...(adminLayout ? [{ id: "page", icon: FileText }] : []),
-              ].map(({ id, icon: Icon }) => (
-                <button
-                  key={id}
-                  aria-pressed={category === id}
-                  onClick={() => {
-                    actions.selectNode();
-                    setTarget(null);
-                    setCategory(id);
-                    if (!adminLayout) workspace.current?.scrollTo({ top: 0 });
-                  }}
-                >
-                  <Icon size={22} />
-                  <span>{t(`categories.${id}`)}</span>
-                </button>
-              ))}
-            </nav>
-            <div className={styles.libraryContent}>
-              {adminLayout && category === "page" && (
-                <>
-                  <h2>{t("adminLayout.quickView")}</h2>
-                  <p>{t("adminLayout.quickViewHelp")}</p>
-                  {quickView && (
-                    <button
-                      type="button"
-                      className={styles.quickView}
-                      aria-label={t("adminLayout.jumpToPage")}
-                      onClick={(event) => {
-                        const canvas = workspace.current;
-                        const frame = stage.current?.querySelector("[data-studio-frame]");
-                        if (!canvas || !frame) return;
-                        const bounds = event.currentTarget.getBoundingClientRect();
-                        const fraction = event.detail
-                          ? (event.clientY - bounds.top) / bounds.height
-                          : 0.5;
-                        canvas.scrollTo({
-                          top:
-                            canvas.scrollTop +
-                            frame.getBoundingClientRect().top -
-                            canvas.getBoundingClientRect().top +
-                            fraction * frame.getBoundingClientRect().height -
-                            canvas.clientHeight / 2,
-                        });
-                      }}
-                    >
-                      <TemplateThumbnail document={quickView} fluid full />
-                    </button>
-                  )}
-                </>
-              )}
-              {category === "utilities" && (
-                <>
-                  <h2>{t("categories.utilities")}</h2>
-                  <p>{t("library.utilitiesHelp")}</p>
-                  <div className={styles.utilityGrid}>
-                    {[
-                      { key: "calendar", icon: CalendarDays, kind: "calendar" as const },
-                      { key: "countdown", icon: Timer, kind: "countdown" as const },
-                      { key: "map", icon: MapPin, kind: "map" as const },
-                      { key: "call", icon: Phone },
-                      { key: "reminder", icon: Bell, kind: "reminder" as const },
-                      {
-                        key: "rsvp",
-                        icon: ClipboardCheck,
-                        kind: "rsvp" as const,
-                      },
-                      { key: "customForm", icon: ClipboardCheck },
-                      { key: "guestName", icon: Type },
-                      { key: "qr", icon: QrCode },
-                      { key: "envelope", icon: Mail },
-                      { key: "album", icon: Images, kind: "album" as const },
-                      { key: "wishes", icon: ClipboardCheck, kind: "wishes" as const },
-                      { key: "interview", icon: ClipboardCheck, kind: "interview" as const },
-                      { key: "timeline", icon: Timer, kind: "timeline" as const },
-                      { key: "gift", icon: Mail, kind: "gift" as const },
-                      { key: "carousel", icon: GalleryHorizontal },
-                      { key: "youtube", icon: Youtube },
-                      { key: "particles", icon: Sparkles },
-                    ].map(({ key, icon: Icon, ...item }) => {
-                      const kind = "kind" in item ? item.kind : undefined;
-                      return (
-                        <button
-                          key={key}
-                          disabled={preview || !kind}
-                          onClick={() => {
-                            if (kind) add(kind);
-                          }}
-                        >
-                          <Icon size={32} />
-                          <span>{t(`utilities.${key}`)}</span>
-                          {!kind && <small>{t("utilities.comingSoon")}</small>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-              {category === "text" && (
-                <>
-                  <h2>{t("categories.text")}</h2>
-                  <p>{t("library.textHelp")}</p>
-                  <button className={styles.addCard} disabled={preview} onClick={() => add("text")}>
-                    <Type size={30} />
-                    {t("library.addText")}
-                  </button>
-                </>
-              )}
-              {category === "image" && (
-                <>
-                  <h2>{t("categories.image")}</h2>
-                  <label
-                    className={styles.uploadBox}
-                    onDragOver={(event) => event.preventDefault()}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      if (!uploading) void uploadImages(event.dataTransfer.files);
+    <InvitationBindingReactContext value={bindingContext}>
+      <WordingPreviewContext value={wordingPreview}>
+        <main
+          id="main-content"
+          data-invitation-studio
+          className={styles.studio}
+          data-admin-layout={Boolean(adminLayout)}
+          data-preview={preview}
+          data-cover-editor={editingCover}
+          style={
+            {
+              "--photo-dock-height":
+                preview || editingCover ? "0px" : quickPhotosOpen ? "128px" : "36px",
+            } as CSSProperties
+          }
+        >
+          <FallingParticles effect={particles} />
+          {preview && (
+            <PreviewMusicPlayer
+              value={query.getNodes().ROOT?.data.props.music}
+              resolved={resolvedMusic}
+              allowLibraryLookup={musicLibraryLookup}
+            />
+          )}
+          {!preview && toolbar}
+          <div className={styles.layout}>
+            <aside className={styles.library} aria-label={t("categories.libraryAria")}>
+              <nav className={styles.rail} aria-label={t("categories.navAria")}>
+                {[
+                  { id: "cover", icon: Mail },
+                  { id: "text", icon: Type },
+                  { id: "image", icon: ImageIcon },
+                  { id: "shapes", icon: Shapes },
+                  { id: "background", icon: Paintbrush },
+                  { id: "music", icon: Music },
+                  { id: "utilities", icon: CalendarDays },
+                  { id: "templates", icon: LayoutTemplate },
+                  { id: "effects", icon: WandSparkles },
+                  { id: "layers", icon: Layers },
+                  ...(adminLayout ? [{ id: "page", icon: FileText }] : []),
+                ].map(({ id, icon: Icon }) => (
+                  <button
+                    key={id}
+                    aria-pressed={category === id}
+                    onClick={() => {
+                      actions.selectNode();
+                      setTarget(null);
+                      setCategory(id);
+                      if (!adminLayout) workspace.current?.scrollTo({ top: 0 });
                     }}
                   >
-                    <ImageIcon size={36} />
-                    <strong>
-                      {uploading ? t("library.loadingImage") : t("library.uploadImage")}
-                    </strong>
-                    <small>{t("library.imageLimits")}</small>
-                    <input
-                      aria-label={t("library.uploadAria")}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      multiple
-                      disabled={uploading}
-                      onChange={(event) => {
-                        if (event.target.files) void uploadImages(event.target.files);
-                        event.target.value = "";
-                      }}
-                    />
-                  </label>
-                  <p>
-                    {replacement
-                      ? replacement.append
-                        ? t("library.chooseAlbumImage")
-                        : t("library.chooseReplacement")
-                      : t("library.selectCanvasImage")}
-                  </p>
-                  <h3>
-                    {t("library.uploadedFiles", {
-                      count: formatNumber(uploads.length, language),
-                    })}
-                  </h3>
-                  <div className={styles.uploadGrid}>
-                    {uploads.map((image) => (
-                      <button key={image.src} onClick={() => chooseImage(image.src)}>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={image.src} alt={image.name} />
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    className={styles.addCard}
-                    disabled={preview}
-                    onClick={() => add("image")}
-                  >
-                    {t("library.addImageItem")}
+                    <Icon size={22} />
+                    <span>{t(`categories.${id}`)}</span>
                   </button>
-                </>
-              )}
-              {category === "layers" && (
-                <>
-                  <h2>{t("categories.layers")}</h2>
-                  <p>{t("library.layersHelp")}</p>
-                  {[...items].reverse().map((id) => (
-                    <button
-                      key={id}
-                      disabled={preview}
-                      className={styles.layer}
-                      aria-pressed={id === selection}
-                      onClick={() => actions.selectNode(id)}
-                    >
-                      {query.node(id).get().data.displayName}
-                    </button>
-                  ))}
-                </>
-              )}
-              {category === "background" && (
-                <BackgroundPanel
-                  value={query.getNodes().ROOT?.data.props as ItemProps}
-                  disabled={preview}
-                  onUpload={onUploadImage}
-                  onChange={(patch) =>
-                    actions.setProp("ROOT", (value: ItemProps) => Object.assign(value, patch))
-                  }
-                />
-              )}
-              {category === "templates" && (
-                <>
-                  <h2>
-                    {t("library.templatesCount", {
-                      count: formatNumber((availableTemplates ?? templateCatalog).length, language),
-                    })}
-                  </h2>
-                  <p>{t("library.templateHelp")}</p>
-                  {(availableTemplates ?? templateCatalog).map((template) => (
-                    <div className={styles.templateCard} key={template.id}>
-                      <TemplateThumbnail document={template.document} />
-                      <h3>{template.name}</h3>
-                      <p>{template.description}</p>
-                      <button
-                        disabled={preview}
-                        onClick={() => {
-                          if (canUndo && !window.confirm(t("ui:studio.confirmTemplateSwitch"))) {
-                            return;
-                          }
-                          importJson(
-                            JSON.stringify({ ...template.document, templateId: template.id }),
-                          );
-                          setCoverOpen(false);
-                          setMessage(t("status.templateApplied", { name: template.name }));
-                          stage.current?.parentElement?.scrollTo({ top: 0 });
-                        }}
-                      >
-                        {t("library.useTemplate", { name: template.name.replace(" · ", " ") })}
-                      </button>
-                    </div>
-                  ))}
-                </>
-              )}
-              {category === "cover" && (
-                <fieldset className={styles.coverControls} disabled={preview}>
-                  <h2>{t("library.cover")}</h2>
-                  <p>{t("library.coverHelp")}</p>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={cover?.enabled ?? false}
-                      onChange={(event) =>
-                        actions.setProp("ROOT", (value: ItemProps) => {
-                          value.cover = {
-                            names: "Minh Quân\n& An Nhiên",
-                            date: "",
-                            background: "#681f30",
-                            ...value.cover,
-                            enabled: event.target.checked,
-                          };
-                        })
-                      }
-                    />{" "}
-                    {t("library.useCover")}
-                  </label>
-                  {cover?.enabled && (
-                    <>
-                      <ColorControl
-                        label={t("library.coverBackground")}
-                        value={cover.background}
-                        onChange={(background) =>
-                          actions.setProp("ROOT", (value: ItemProps) => {
-                            if (value.cover) value.cover.background = background;
-                          })
-                        }
-                      />
-                      <label>
-                        {t("library.coverNames")}
-                        <textarea
-                          value={cover.names}
-                          onChange={(event) =>
-                            actions.setProp("ROOT", (value: ItemProps) => {
-                              if (value.cover) value.cover.names = event.target.value.slice(0, 150);
-                            })
-                          }
-                        />
-                      </label>
-                      <label>
-                        {t("library.coverGreeting")}
-                        <textarea readOnly value={resolveCoverGreeting(coverRecipient)} />
-                      </label>
-                      <label>
-                        {t("library.coverStyle")}
-                        <select
-                          value={cover.style ?? "floral"}
-                          onChange={(event) =>
-                            actions.setProp("ROOT", (value: ItemProps) => {
-                              if (value.cover)
-                                value.cover.style = event.target.value as NonNullable<
-                                  ItemProps["cover"]
-                                >["style"];
-                            })
-                          }
-                        >
-                          <option value="floral">{t("library.coverFloral")}</option>
-                          <option value="traditional">{t("library.coverTraditional")}</option>
-                          <option value="botanical">{t("library.coverBotanical")}</option>
-                        </select>
-                      </label>
-                      <label>
-                        {t("library.backgroundEffect")}
-                        <select
-                          value={particles}
-                          onChange={(event) =>
-                            actions.setProp("ROOT", (value: ItemProps) => {
-                              value.particles = event.target.value as ItemProps["particles"];
-                              if (value.cover)
-                                value.cover.particles = event.target.value as NonNullable<
-                                  ItemProps["cover"]
-                                >["particles"];
-                            })
-                          }
-                        >
-                          <option value="none">{t("library.none")}</option>
-                          <option value="hearts">{t("library.hearts")}</option>
-                          <option value="leaves">{t("library.leaves")}</option>
-                          <option value="happiness">{t("library.happiness")}</option>
-                        </select>
-                      </label>
-                      <label>
-                        {t("library.openingAnimation")}
-                        <select
-                          value={cover.opening ?? "seal"}
-                          onChange={(event) =>
-                            actions.setProp("ROOT", (value: ItemProps) => {
-                              if (value.cover)
-                                value.cover.opening = event.target.value as NonNullable<
-                                  ItemProps["cover"]
-                                >["opening"];
-                            })
-                          }
-                        >
-                          <option value="seal">{t("library.sealOpening")}</option>
-                          <option value="fly">{t("library.flyOpening")}</option>
-                          <option value="fade">{t("library.fadeOpening")}</option>
-                        </select>
-                      </label>
-                      <button
-                        onClick={() => {
-                          setCoverOpen(false);
-                          actions.selectNode();
-                          actions.setOptions((options) => {
-                            options.enabled = false;
-                          });
-                          stage.current?.parentElement?.scrollTo({ top: 0 });
-                          setPreview(true);
-                        }}
-                      >
-                        {t("library.previewCover")}
-                      </button>
-                    </>
-                  )}
-                </fieldset>
-              )}
-              <div
-                hidden={category !== "presets"}
-                className={styles.wordingPanel}
-                role="region"
-                aria-label={t("library.wordingConfigAria")}
-              >
-                <h2>{t("library.personalizedInvitation")}</h2>
-                {category === "presets" && (
+                ))}
+              </nav>
+              <div className={styles.libraryContent}>
+                {adminLayout && category === "page" && (
                   <>
-                    <button
-                      className={styles.wordingInsert}
-                      disabled={preview}
-                      onClick={() => add("wording")}
-                    >
-                      {t("library.addWordingBlock")}
-                    </button>
-                    <p>{t("library.wordingBlockHelp")}</p>
+                    <h2>{t("adminLayout.quickView")}</h2>
+                    <p>{t("adminLayout.quickViewHelp")}</p>
+                    {quickView && (
+                      <button
+                        type="button"
+                        className={styles.quickView}
+                        aria-label={t("adminLayout.jumpToPage")}
+                        onClick={(event) => {
+                          const canvas = workspace.current;
+                          const frame = stage.current?.querySelector("[data-studio-frame]");
+                          if (!canvas || !frame) return;
+                          const bounds = event.currentTarget.getBoundingClientRect();
+                          const fraction = event.detail
+                            ? (event.clientY - bounds.top) / bounds.height
+                            : 0.5;
+                          canvas.scrollTo({
+                            top:
+                              canvas.scrollTop +
+                              frame.getBoundingClientRect().top -
+                              canvas.getBoundingClientRect().top +
+                              fraction * frame.getBoundingClientRect().height -
+                              canvas.clientHeight / 2,
+                          });
+                        }}
+                      >
+                        <TemplateThumbnail document={quickView} fluid full />
+                      </button>
+                    )}
                   </>
                 )}
-                {wordingPanel ? (
-                  wordingPanel({ onPreview: updateWordingPreview })
-                ) : (
-                  <p>
-                    {t("library.openFromWedding")}{" "}
-                    <Link href="/weddings">{t("library.weddingList")}</Link>
-                  </p>
-                )}
-              </div>
-              {category === "effects" && (
-                <EffectsPanel
-                  cover={cover}
-                  particles={particles}
-                  onParticlesChange={(effect) =>
-                    actions.setProp("ROOT", (value: ItemProps) => {
-                      value.particles = effect;
-                      if (value.cover) value.cover.particles = effect;
-                    })
-                  }
-                  disabled={preview}
-                  onOpenCover={() => setCategory("cover")}
-                  onCoverChange={(patch) =>
-                    actions.setProp("ROOT", (value: ItemProps) => {
-                      if (value.cover) Object.assign(value.cover, patch);
-                    })
-                  }
-                >
-                  <h2>{t("library.wholePageEffects")}</h2>
-                  <p>{t("library.wholePageEffectsHelp")}</p>
-                  <div className={styles.uploadGrid}>
-                    {(
-                      [
-                        ["none", "None"],
-                        ["fade", "Fade In All"],
-                        ["slide-up", "Slide Up All"],
-                        ["scale-in", "Scale In All"],
-                      ] as const
-                    ).map(([value, label]) => (
-                      <button
-                        key={value}
-                        disabled={preview}
-                        aria-pressed={revealPreset === value}
-                        onClick={() => {
-                          actions.setProp("ROOT", (props: ItemProps) => {
-                            props.revealPreset = value;
-                          });
-                          replay();
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <p>{t("library.effectHelp")}</p>
-                </EffectsPanel>
-              )}
-              {category === "music" && (
-                <MusicPanel
-                  value={query.getNodes().ROOT?.data.props.music}
-                  resolved={resolvedMusic}
-                  disabled={preview || saving !== null}
-                  onChange={(music) =>
-                    actions.setProp("ROOT", (value: ItemProps) => {
-                      value.music = music;
-                    })
-                  }
-                />
-              )}
-              {["stock", "shapes"].includes(category) && (
-                <>
-                  <h2>
-                    {
-                      (
+                {category === "utilities" && (
+                  <>
+                    <h2>{t("categories.utilities")}</h2>
+                    <p>{t("library.utilitiesHelp")}</p>
+                    <div className={styles.utilityGrid}>
+                      {[
+                        { key: "calendar", icon: CalendarDays, kind: "calendar" as const },
+                        { key: "countdown", icon: Timer, kind: "countdown" as const },
+                        { key: "map", icon: MapPin, kind: "map" as const },
+                        { key: "call", icon: Phone },
+                        { key: "reminder", icon: Bell, kind: "reminder" as const },
                         {
-                          stock: t("categories.stock"),
-                          shapes: t("categories.shapes"),
-                          music: t("categories.music"),
-                          presets: t("categories.presets"),
-                          templates: t("categories.templates"),
-                          effects: t("categories.effects"),
-                        } as Record<string, string>
-                      )[category]
-                    }
-                  </h2>
-                  <p>{t("library.contentComingSoon")}</p>
-                </>
-              )}
-            </div>
-          </aside>
-          <section
-            ref={observeWorkspace}
-            className={`template-canvas ${styles.workspace}`}
-            aria-label={t("library.workspaceAria")}
-          >
-            <RevealPausedContext.Provider value={showingCover}>
-              <div
-                ref={stage}
-                className={styles.stage}
-                style={{
-                  display: showingCover ? "none" : undefined,
-                  zoom: preview
-                    ? Math.min(
-                        1,
-                        Math.max(
-                          0.2,
-                          previewWidth / (query.getNodes().ROOT?.data.props.width ?? 480),
-                        ),
-                      )
-                    : zoom / 100,
-                }}
-                onClick={synchronizeTarget}
-                onPointerUp={synchronizeTarget}
-              >
-                <Frame />
-                {!preview && !editingCover && frameHeight !== null && (
-                  <div className={styles.heightControls}>
-                    <button
-                      type="button"
-                      className={styles.heightHandle}
-                      aria-label={t("library.resizeHeight")}
-                      title={t("library.resizeHeight")}
-                      onPointerDown={(event) => {
-                        if (event.button !== 0) return;
-                        event.currentTarget.setPointerCapture(event.pointerId);
-                        heightDrag.current = {
-                          startY: event.clientY,
-                          initialHeight: frameHeight,
-                          lastHeight: frameHeight,
-                          changed: false,
-                        };
-                      }}
-                      onPointerMove={(event) => {
-                        const drag = heightDrag.current;
-                        if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId))
-                          return;
-                        const height = Math.max(
-                          20,
-                          Math.min(
-                            10000,
-                            Math.round(
-                              drag.initialHeight + (event.clientY - drag.startY) / (zoom / 100),
-                            ),
-                          ),
+                          key: "rsvp",
+                          icon: ClipboardCheck,
+                          kind: "rsvp" as const,
+                        },
+                        { key: "customForm", icon: ClipboardCheck },
+                        { key: "guestName", icon: Type },
+                        { key: "qr", icon: QrCode },
+                        { key: "envelope", icon: Mail },
+                        { key: "album", icon: Images, kind: "album" as const },
+                        { key: "wishes", icon: ClipboardCheck, kind: "wishes" as const },
+                        { key: "interview", icon: ClipboardCheck, kind: "interview" as const },
+                        { key: "timeline", icon: Timer, kind: "timeline" as const },
+                        { key: "gift", icon: Mail, kind: "gift" as const },
+                        { key: "carousel", icon: GalleryHorizontal },
+                        { key: "youtube", icon: Youtube },
+                        { key: "particles", icon: Sparkles },
+                      ].map(({ key, icon: Icon, ...item }) => {
+                        const kind = "kind" in item ? item.kind : undefined;
+                        return (
+                          <button
+                            key={key}
+                            disabled={preview || !kind}
+                            onClick={() => {
+                              if (kind) add(kind);
+                            }}
+                          >
+                            <Icon size={32} />
+                            <span>{t(`utilities.${key}`)}</span>
+                            {!kind && <small>{t("utilities.comingSoon")}</small>}
+                          </button>
                         );
-                        if (height === drag.lastHeight) return;
-                        setFrameHeight(height, drag.changed);
-                        drag.changed = true;
-                        drag.lastHeight = height;
-                      }}
-                      onLostPointerCapture={() => {
-                        heightDrag.current = null;
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-                        event.preventDefault();
-                        setFrameHeight(frameHeight + (event.key === "ArrowDown" ? 100 : -100));
-                      }}
-                    />
-                    <div
-                      className={styles.heightStepper}
-                      role="group"
-                      aria-label={t("library.frameHeight")}
+                      })}
+                    </div>
+                  </>
+                )}
+                {category === "text" && (
+                  <>
+                    <h2>{t("categories.text")}</h2>
+                    <p>{t("library.textHelp")}</p>
+                    <button
+                      className={styles.addCard}
+                      disabled={preview}
+                      onClick={() => add("text")}
                     >
-                      <button
-                        type="button"
-                        aria-label={t("library.decreaseHeight")}
-                        disabled={frameHeight <= 20}
-                        onClick={() => setFrameHeight(frameHeight - 100)}
-                      >
-                        −
-                      </button>
+                      <Type size={30} />
+                      {t("library.addText")}
+                    </button>
+                  </>
+                )}
+                {category === "image" && (
+                  <>
+                    <h2>{t("categories.image")}</h2>
+                    <label
+                      className={styles.uploadBox}
+                      onDragOver={(event) => event.preventDefault()}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        if (!uploading) void uploadImages(event.dataTransfer.files);
+                      }}
+                    >
+                      <ImageIcon size={36} />
+                      <strong>
+                        {uploading ? t("library.loadingImage") : t("library.uploadImage")}
+                      </strong>
+                      <small>{t("library.imageLimits")}</small>
                       <input
-                        key={frameHeight}
-                        type="number"
-                        min={20}
-                        max={10000}
-                        defaultValue={frameHeight}
-                        aria-label={t("library.frameHeight")}
-                        onBlur={(event) => {
-                          setFrameHeight(event.currentTarget.valueAsNumber);
-                          event.currentTarget.value = String(frameHeight);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.preventDefault();
-                            event.currentTarget.blur();
-                          }
+                        aria-label={t("library.uploadAria")}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        multiple
+                        disabled={uploading}
+                        onChange={(event) => {
+                          if (event.target.files) void uploadImages(event.target.files);
+                          event.target.value = "";
                         }}
                       />
-                      <span>px</span>
-                      <button
-                        type="button"
-                        aria-label={t("library.increaseHeight")}
-                        disabled={frameHeight >= 10000}
-                        onClick={() => setFrameHeight(frameHeight + 100)}
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </RevealPausedContext.Provider>
-            {showingCover && (
-              <InvitationCover
-                recipientLabel={coverRecipient}
-                key={editingCover ? "cover-editor" : "cover-preview"}
-                editing={editingCover}
-                config={
-                  cover ?? {
-                    enabled: false,
-                    names: "Minh Quân\n& An Nhiên",
-                    date: "",
-                    background: "#681f30",
-                  }
-                }
-                onOpen={() => {
-                  setCoverOpen(true);
-                  stage.current?.parentElement?.scrollTo({ top: 0 });
-                }}
-              />
-            )}
-            {!preview && !editingCover && (
-              <Moveable
-                ref={moveable}
-                target={target}
-                draggable
-                resizable
-                rotatable
-                checkInput
-                origin={false}
-                flushSync={flushSync}
-                onDragStart={(event) => event.set([props.x ?? 0, props.y ?? 0])}
-                onDrag={(event) => {
-                  event.target.style.left = `${event.beforeTranslate[0]}px`;
-                  event.target.style.top = `${event.beforeTranslate[1]}px`;
-                }}
-                onDragEnd={(event) => {
-                  if (event.lastEvent)
-                    update({
-                      x: event.lastEvent.beforeTranslate[0],
-                      y: event.lastEvent.beforeTranslate[1],
-                    });
-                }}
-                onResizeStart={(event) => {
-                  event.setOrigin(["%", "%"]);
-                  if (event.dragStart) event.dragStart.set([props.x ?? 0, props.y ?? 0]);
-                }}
-                onResize={(event) => {
-                  Object.assign(event.target.style, {
-                    width: `${event.width}px`,
-                    height: `${event.height}px`,
-                    left: `${event.drag.beforeTranslate[0]}px`,
-                    top: `${event.drag.beforeTranslate[1]}px`,
-                  });
-                }}
-                onResizeEnd={(event) => {
-                  if (event.lastEvent)
-                    update({
-                      width: Math.max(20, event.lastEvent.width),
-                      height: Math.max(20, event.lastEvent.height),
-                      x: event.lastEvent.drag.beforeTranslate[0],
-                      y: event.lastEvent.drag.beforeTranslate[1],
-                    });
-                }}
-                onRotateStart={(event) => event.set(props.rotation ?? 0)}
-                onRotate={(event) => {
-                  event.target.style.transform = `rotate(${event.beforeRotate}deg)`;
-                }}
-                onRotateEnd={(event) => {
-                  if (event.lastEvent) update({ rotation: event.lastEvent.beforeRotate });
-                }}
-              />
-            )}
-          </section>
-          {adminLayout && !preview && !editingCover && (
-            <div className={styles.zoomControls} role="group" aria-label={t("adminLayout.zoom")}>
-              <button
-                type="button"
-                aria-label={t("adminLayout.zoomIn")}
-                disabled={zoom >= 150}
-                onClick={() => setZoom((value) => value + 25)}
-              >
-                <ZoomIn size={17} />
-              </button>
-              <span aria-live="polite">{zoom}%</span>
-              <button
-                type="button"
-                aria-label={t("adminLayout.zoomOut")}
-                disabled={zoom <= 50}
-                onClick={() => setZoom((value) => value - 25)}
-              >
-                <ZoomOut size={17} />
-              </button>
-            </div>
-          )}
-          <aside ref={propertyPanel} className={styles.panel} hidden={editingCover}>
-            {adminLayout && !selection && (
-              <section className={styles.templateSettings}>
-                <h2>{t("adminLayout.settings")}</h2>
-                {adminLayout.settings}
-              </section>
-            )}
-            <h2>{t("properties.title")}</h2>
-            {!selection ? (
-              <p>{t("properties.selectItem")}</p>
-            ) : (
-              <fieldset disabled={preview}>
-                <div className={styles.layerControls}>
-                  <button
-                    title={t("properties.deleteTitle")}
-                    aria-keyshortcuts="Delete Backspace"
-                    className={styles.deleteButton}
-                    onClick={() => {
-                      actions.delete(selection);
-                      setTarget(null);
-                    }}
-                  >
-                    {t("properties.delete")}
-                  </button>
-                  <span>
-                    {t("properties.layerOrder", {
-                      current: formatNumber(layerIndex + 1, language),
-                      total: formatNumber(items.length, language),
-                    })}
-                  </span>
-                  <div className={styles.buttons}>
-                    <button
-                      disabled={layerIndex >= items.length - 1}
-                      onClick={() => moveLayer("up")}
-                    >
-                      {t("properties.moveUp")}
-                    </button>
-                    <button disabled={layerIndex <= 0} onClick={() => moveLayer("down")}>
-                      {t("properties.moveDown")}
-                    </button>
-                  </div>
-                </div>
-                {selected?.node?.data.name === "StudioAlbum" && (
-                  <>
-                    <h2>
-                      {t("properties.albumImageCount", {
-                        current: formatNumber(albumIndex + 1, language),
-                        total: formatNumber(albumImages.length, language),
+                    </label>
+                    <p>
+                      {replacement
+                        ? replacement.append
+                          ? t("library.chooseAlbumImage")
+                          : t("library.chooseReplacement")
+                        : t("library.selectCanvasImage")}
+                    </p>
+                    <h3>
+                      {t("library.uploadedFiles", {
+                        count: formatNumber(uploads.length, language),
                       })}
-                    </h2>
-                    <div className={styles.albumSlots}>
-                      {albumImages.map((src, index) => (
-                        <button
-                          key={index}
-                          aria-label={t("properties.selectAlbumImage", {
-                            number: formatNumber(index + 1, language),
-                          })}
-                          aria-pressed={albumIndex === index}
-                          onClick={() => selectPhoto(selection, index)}
-                        >
+                    </h3>
+                    <div className={styles.uploadGrid}>
+                      {uploads.map((image) => (
+                        <button key={image.src} onClick={() => chooseImage(image.src)}>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={src}
-                            alt={t("properties.albumImageAlt", {
-                              number: formatNumber(index + 1, language),
-                            })}
-                          />
-                          <span>{index + 1}</span>
+                          <img src={image.src} alt={image.name} />
                         </button>
                       ))}
                     </div>
-                    <button onClick={() => openImages()}>
-                      {t("properties.replaceSelectedImage")}
-                    </button>
-                    <button disabled={albumImages.length >= 100} onClick={() => openImages(true)}>
-                      {t("properties.addAlbumImage")}
-                    </button>
                     <button
-                      disabled={albumImages.length <= 1}
-                      onClick={() => {
-                        update({
-                          images: albumImages.filter((_, index) => index !== albumIndex),
-                        });
-                        selectPhoto(selection, Math.max(0, albumIndex - 1));
-                      }}
+                      className={styles.addCard}
+                      disabled={preview}
+                      onClick={() => add("image")}
                     >
-                      {t("properties.removeSelectedImage")}
+                      {t("library.addImageItem")}
                     </button>
                   </>
                 )}
-                {selected?.node?.data.name === "StudioImage" && (
+                {category === "layers" && (
                   <>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      className={styles.imagePreview}
-                      src={props.src ?? "/images/templates/invite-portrait.png"}
-                      alt={t("properties.selectedImageAlt")}
-                    />
-                    <button onClick={() => openImages()}>{t("properties.replaceImage")}</button>
-                    <label>
-                      {t("properties.imageDisplay")}
-                      <select
-                        value={props.objectFit ?? "cover"}
-                        onChange={(event) =>
-                          update({ objectFit: event.target.value as ItemProps["objectFit"] })
-                        }
+                    <h2>{t("categories.layers")}</h2>
+                    <p>{t("library.layersHelp")}</p>
+                    {[...items].reverse().map((id) => (
+                      <button
+                        key={id}
+                        disabled={preview}
+                        className={styles.layer}
+                        aria-pressed={id === selection}
+                        onClick={() => actions.selectNode(id)}
                       >
-                        <option value="cover">{t("properties.coverCrop")}</option>
-                        <option value="contain">{t("properties.containImage")}</option>
-                      </select>
-                    </label>
-                    <label>
-                      {t("properties.cornerRadius")}
-                      <input
-                        type="number"
-                        min={0}
-                        max={1000}
-                        value={props.borderRadius ?? 0}
-                        onChange={(event) => update({ borderRadius: Number(event.target.value) })}
-                      />
-                    </label>
+                        {query.node(id).get().data.displayName}
+                      </button>
+                    ))}
                   </>
                 )}
-                {[
-                  "StudioMap",
-                  "StudioAction",
-                  "StudioAlbum",
-                  "StudioWishes",
-                  "StudioInterview",
-                  "StudioTimeline",
-                ].includes(selected?.node?.data.name ?? "") && (
-                  <>
-                    <label>
-                      {t("properties.widgetTitle")}
-                      <input
-                        maxLength={150}
-                        value={props.title ?? ""}
-                        onChange={(event) => update({ title: event.target.value })}
-                      />
-                    </label>
-                    {selected?.node?.data.name === "StudioInterview" && (
-                      <>
-                        {(props.questions ?? defaultQuestions).map((entry, index, entries) => (
-                          <fieldset key={index}>
-                            <legend>
-                              {t("properties.questionNumber", {
-                                number: formatNumber(index + 1, language),
-                              })}
-                            </legend>
-                            <label>
-                              {t("properties.question")}
-                              <input
-                                maxLength={150}
-                                value={entry.question}
-                                onChange={(event) =>
-                                  update({
-                                    questions: entries.map((item, i) =>
-                                      i === index
-                                        ? { ...item, question: event.target.value }
-                                        : item,
-                                    ),
-                                  })
-                                }
-                              />
-                            </label>
-                            <label>
-                              {t("properties.answer")}
-                              <textarea
-                                maxLength={600}
-                                value={entry.answer}
-                                onChange={(event) =>
-                                  update({
-                                    questions: entries.map((item, i) =>
-                                      i === index ? { ...item, answer: event.target.value } : item,
-                                    ),
-                                  })
-                                }
-                              />
-                            </label>
-                            <button
-                              disabled={index === 0}
-                              onClick={() => {
-                                const next = entries.filter((_, i) => i !== index);
-                                next.splice(index - 1, 0, entry);
-                                update({ questions: next });
-                              }}
-                            >
-                              {t("properties.moveEarlier")}
-                            </button>
-                            <button
-                              disabled={entries.length < 2}
-                              onClick={() =>
-                                update({ questions: entries.filter((_, i) => i !== index) })
-                              }
-                            >
-                              {t("properties.removeQuestion")}
-                            </button>
-                          </fieldset>
-                        ))}
-                        <button
-                          disabled={(props.questions ?? defaultQuestions).length >= 8}
-                          onClick={() =>
-                            update({
-                              questions: [
-                                ...(props.questions ?? defaultQuestions),
-                                { question: "Câu hỏi mới", answer: "Viết câu trả lời của bạn." },
-                              ],
-                            })
-                          }
-                        >
-                          {t("properties.addQuestion")}
-                        </button>
-                      </>
-                    )}
-                    {selected?.node?.data.name === "StudioTimeline" && (
-                      <>
-                        {(props.milestones ?? defaultMilestones).map((entry, index, entries) => (
-                          <fieldset key={index}>
-                            <legend>
-                              {t("properties.milestoneNumber", {
-                                number: formatNumber(index + 1, language),
-                              })}
-                            </legend>
-                            <label>
-                              {t("properties.time")}
-                              <input
-                                maxLength={40}
-                                value={entry.time}
-                                onChange={(event) =>
-                                  update({
-                                    milestones: entries.map((item, i) =>
-                                      i === index ? { ...item, time: event.target.value } : item,
-                                    ),
-                                  })
-                                }
-                              />
-                            </label>
-                            <label>
-                              {t("properties.milestoneTitle")}
-                              <input
-                                maxLength={120}
-                                value={entry.title}
-                                onChange={(event) =>
-                                  update({
-                                    milestones: entries.map((item, i) =>
-                                      i === index ? { ...item, title: event.target.value } : item,
-                                    ),
-                                  })
-                                }
-                              />
-                            </label>
-                            <label>
-                              {t("properties.description")}
-                              <textarea
-                                maxLength={220}
-                                value={entry.description}
-                                onChange={(event) =>
-                                  update({
-                                    milestones: entries.map((item, i) =>
-                                      i === index
-                                        ? { ...item, description: event.target.value }
-                                        : item,
-                                    ),
-                                  })
-                                }
-                              />
-                            </label>
-                            <button
-                              disabled={index === 0}
-                              onClick={() => {
-                                const next = entries.filter((_, i) => i !== index);
-                                next.splice(index - 1, 0, entry);
-                                update({ milestones: next });
-                              }}
-                            >
-                              {t("properties.moveEarlier")}
-                            </button>
-                            <button
-                              disabled={entries.length < 2}
-                              onClick={() =>
-                                update({ milestones: entries.filter((_, i) => i !== index) })
-                              }
-                            >
-                              {t("properties.removeMilestone")}
-                            </button>
-                          </fieldset>
-                        ))}
-                        <button
-                          disabled={(props.milestones ?? defaultMilestones).length >= 8}
-                          onClick={() =>
-                            update({
-                              milestones: [
-                                ...(props.milestones ?? defaultMilestones),
-                                {
-                                  time: "19:00",
-                                  title: "Mốc mới",
-                                  description: "Nội dung của bạn.",
-                                },
-                              ],
-                            })
-                          }
-                        >
-                          {t("properties.addMilestone")}
-                        </button>
-                      </>
-                    )}
-                    {selected?.node?.data.name === "StudioMap" && (
-                      <div className="space-y-2">
-                        <label>
-                          Địa chỉ địa điểm
-                          <textarea
-                            aria-label="Địa chỉ địa điểm"
-                            maxLength={500}
-                            rows={3}
-                            placeholder="Nhập tên địa điểm, địa chỉ hoặc tọa độ"
-                            value={props.address ?? ""}
-                            onChange={(event) => update({ address: event.target.value })}
-                          />
-                        </label>
-                        <p className="text-xs text-muted-foreground">
-                          Bản đồ trên thiệp sẽ cập nhật theo địa chỉ bạn nhập.
-                        </p>
-                        {props.address?.trim() && (
-                          <a
-                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(props.address.trim())}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-                          >
-                            <MapPin size={15} /> Xem địa điểm trên Google Maps ↗
-                          </a>
-                        )}
-                      </div>
-                    )}
-                    {selected?.node?.data.name === "StudioAction" && (
-                      <>
-                        {props.action !== "gift" && (
-                          <label>
-                            {t("properties.content")}
-                            <textarea
-                              maxLength={2000}
-                              value={props.message ?? ""}
-                              onChange={(event) => update({ message: event.target.value })}
-                            />
-                          </label>
-                        )}
-                        {props.action === "gift" &&
-                          giftPanel?.({
-                            value: query.getNodes().ROOT?.data.props.gift,
-                            onChange: (gift) =>
-                              actions.setProp("ROOT", (props) => {
-                                props.gift = gift;
-                              }),
-                          })}
-                        {props.action === "calendar" && (
-                          <>
-                            <label>
-                              {t("properties.eventDate")}
-                              <input
-                                type="date"
-                                value={props.eventDate ?? "2027-01-03"}
-                                onChange={(event) => {
-                                  if (isValidEventDate(event.target.value))
-                                    update({ eventDate: event.target.value });
-                                }}
-                              />
-                            </label>
-                            <label>
-                              {t("properties.eventTime")}
-                              <input
-                                type="time"
-                                value={props.eventTime ?? "18:00"}
-                                onChange={(event) => {
-                                  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value))
-                                    update({ eventTime: event.target.value });
-                                }}
-                              />
-                            </label>
-                          </>
-                        )}
-                      </>
-                    )}
-                    <ColorControl
-                      key={`${selection}-widget-bg-${props.background}`}
-                      label={t("properties.utilityBackground")}
-                      value={props.background ?? "#faf4ec"}
-                      onChange={(background) => update({ background })}
-                    />
-                    <ColorControl
-                      key={`${selection}-widget-accent-${props.accent}`}
-                      label={t("properties.accentColor")}
-                      value={props.accent ?? "#7c6a60"}
-                      onChange={(accent) => update({ accent })}
-                    />
-                  </>
+                {category === "background" && (
+                  <BackgroundPanel
+                    value={query.getNodes().ROOT?.data.props as ItemProps}
+                    disabled={preview}
+                    onUpload={onUploadImage}
+                    onChange={(patch) =>
+                      actions.setProp("ROOT", (value: ItemProps) => Object.assign(value, patch))
+                    }
+                  />
                 )}
-                {(selected?.node?.data.name === "StudioCalendar" ||
-                  selected?.node?.data.name === "StudioCountdown") && (
+                {category === "templates" && (
                   <>
-                    <label>
-                      {t("properties.title")}
-                      <input
-                        maxLength={150}
-                        value={props.title ?? ""}
-                        onChange={(event) => update({ title: event.target.value })}
-                      />
-                    </label>
-                    <label>
-                      {t("properties.eventDate")}
-                      <input
-                        type="date"
-                        value={props.eventDate ?? "2027-04-18"}
-                        onChange={(event) => {
-                          if (isValidEventDate(event.target.value))
-                            update({ eventDate: event.target.value });
-                        }}
-                      />
-                    </label>
-                    {selected.node.data.name === "StudioCountdown" && (
-                      <>
-                        <label>
-                          {t("properties.eventTime")}
-                          <input
-                            type="time"
-                            value={props.eventTime ?? "17:00"}
-                            onChange={(event) => {
-                              if (/^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value))
-                                update({ eventTime: event.target.value });
-                            }}
-                          />
-                        </label>
-                        <label>
-                          {t("properties.timezone")}
-                          <select
-                            value={props.timezone ?? "Asia/Ho_Chi_Minh"}
-                            onChange={(event) =>
-                              update({ timezone: event.target.value as ItemProps["timezone"] })
+                    <h2>
+                      {t("library.templatesCount", {
+                        count: formatNumber(
+                          (availableTemplates ?? templateCatalog).length,
+                          language,
+                        ),
+                      })}
+                    </h2>
+                    <p>{t("library.templateHelp")}</p>
+                    {(availableTemplates ?? templateCatalog).map((template) => (
+                      <div className={styles.templateCard} key={template.id}>
+                        <TemplateThumbnail document={template.document} />
+                        <h3>{template.name}</h3>
+                        <p>{template.description}</p>
+                        <button
+                          disabled={preview}
+                          onClick={() => {
+                            if (canUndo && !window.confirm(t("ui:studio.confirmTemplateSwitch"))) {
+                              return;
                             }
-                          >
-                            <option value="Asia/Ho_Chi_Minh">
-                              {t("properties.vietnamTimezone")}
-                            </option>
-                            <option value="UTC">UTC (GMT+0)</option>
-                          </select>
-                        </label>
-                      </>
-                    )}
-                    <label>
-                      {t("properties.fontStyle")}
-                      <select
-                        value={props.fontFamily ?? "Georgia"}
-                        onChange={(event) =>
-                          update({ fontFamily: event.target.value as ItemProps["fontFamily"] })
-                        }
-                      >
-                        <option value="Georgia">{t("properties.serifFont")}</option>
-                        <option value="Arial">{t("properties.sansSerifFont")}</option>
-                        <option value="EB Garamond">EB Garamond</option>
-                      </select>
-                    </label>
-                    <label>
-                      {t("properties.utilityFontSize")}
-                      <input
-                        type="number"
-                        min={8}
-                        max={200}
-                        value={props.fontSize ?? 16}
-                        onChange={(event) => update({ fontSize: Number(event.target.value) })}
-                      />
-                    </label>
-                    <ColorControl
-                      key={`${selection}-text-${props.color}`}
-                      label={t("properties.utilityTextColor")}
-                      value={props.color ?? "#493a34"}
-                      onChange={(color) => update({ color })}
-                    />
-                    <ColorControl
-                      key={`${selection}-accent-${props.accent}`}
-                      label={t("properties.accentColor")}
-                      value={props.accent ?? "#873b46"}
-                      onChange={(accent) => update({ accent })}
-                    />
-                    <ColorControl
-                      key={`${selection}-bg-${props.background}`}
-                      label={t("properties.utilityBackground")}
-                      value={props.background ?? "#fffaf1"}
-                      onChange={(background) => update({ background })}
-                    />
+                            importJson(
+                              JSON.stringify({ ...template.document, templateId: template.id }),
+                              true,
+                            );
+                            setCoverOpen(false);
+                            setMessage(t("status.templateApplied", { name: template.name }));
+                            stage.current?.parentElement?.scrollTo({ top: 0 });
+                          }}
+                        >
+                          {t("library.useTemplate", { name: template.name.replace(" · ", " ") })}
+                        </button>
+                      </div>
+                    ))}
                   </>
                 )}
-                {selected?.node?.data.name === "StudioText" && (
-                  <>
+                {category === "cover" && (
+                  <fieldset className={styles.coverControls} disabled={preview}>
+                    <h2>{t("library.cover")}</h2>
+                    <p>{t("library.coverHelp")}</p>
                     <label>
                       <input
                         type="checkbox"
-                        checked={props.textBinding === "invitationWording"}
+                        checked={cover?.enabled ?? false}
                         onChange={(event) =>
-                          update({
-                            textBinding: event.target.checked ? "invitationWording" : undefined,
+                          actions.setProp("ROOT", (value: ItemProps) => {
+                            value.cover = {
+                              names: "Minh Quân\n& An Nhiên",
+                              date: "",
+                              background: "#681f30",
+                              ...value.cover,
+                              enabled: event.target.checked,
+                            };
                           })
                         }
-                      />
-                      {t("properties.usePresetWording")}
+                      />{" "}
+                      {t("library.useCover")}
                     </label>
-                    <p>
-                      <i>
-                        {props.textBinding
-                          ? t("properties.chooseGuestPreview")
-                          : t("properties.editTextHint")}
-                      </i>
-                    </p>
-                    <label>
-                      {t("properties.content")}
-                      <textarea
-                        maxLength={10000}
-                        value={
-                          props.textBinding
-                            ? (wordingPreview ?? defaultWordingText)
-                            : (props.text ?? "")
-                        }
-                        disabled={!!props.textBinding}
-                        onChange={(event) => update({ text: event.target.value })}
-                      />
-                    </label>
-                    <details className={styles.typography} open>
-                      <summary>{t("properties.typography")}</summary>
-                      <div className={styles.textTools}>
-                        {(
-                          [
-                            { key: "bold", label: t("properties.bold"), symbol: "B" },
-                            { key: "italic", label: t("properties.italic"), symbol: "I" },
-                            { key: "strike", label: t("properties.strike"), symbol: "S̶" },
-                            { key: "underline", label: t("properties.underline"), symbol: "U̲" },
-                            { key: "uppercase", label: t("properties.uppercase"), symbol: "Aa" },
-                          ] as const
-                        ).map(({ key, label, symbol }) => (
-                          <button
-                            key={key}
-                            aria-label={label}
-                            aria-pressed={props[key] ?? false}
-                            title={label}
-                            onClick={() => update({ [key]: !props[key] })}
+                    {cover?.enabled && (
+                      <>
+                        <ColorControl
+                          label={t("library.coverBackground")}
+                          value={cover.background}
+                          onChange={(background) =>
+                            actions.setProp("ROOT", (value: ItemProps) => {
+                              if (value.cover) value.cover.background = background;
+                            })
+                          }
+                        />
+
+                        <label>
+                          {t("library.coverNames")}
+                          <textarea
+                            value={cover.names}
+
+                            onChange={(event) =>
+                              actions.setProp("ROOT", (value: ItemProps) => {
+                                if (value.cover)
+                                  value.cover.names = event.target.value.slice(0, 150);
+                              })
+                            }
+                          />
+                        </label>
+                        <label>
+                          {t("library.coverGreeting")}
+                          <textarea readOnly value={resolveCoverGreeting(coverRecipient)} />
+                        </label>
+                        <label>
+                          {t("library.coverStyle")}
+                          <select
+                            value={cover.style ?? "floral"}
+                            onChange={(event) =>
+                              actions.setProp("ROOT", (value: ItemProps) => {
+                                if (value.cover)
+                                  value.cover.style = event.target.value as NonNullable<
+                                    ItemProps["cover"]
+                                  >["style"];
+                              })
+                            }
                           >
-                            {symbol}
+                            <option value="floral">{t("library.coverFloral")}</option>
+                            <option value="traditional">{t("library.coverTraditional")}</option>
+                            <option value="botanical">{t("library.coverBotanical")}</option>
+                          </select>
+                        </label>
+                        <label>
+                          {t("library.backgroundEffect")}
+                          <select
+                            value={particles}
+                            onChange={(event) =>
+                              actions.setProp("ROOT", (value: ItemProps) => {
+                                value.particles = event.target.value as ItemProps["particles"];
+                                if (value.cover)
+                                  value.cover.particles = event.target.value as NonNullable<
+                                    ItemProps["cover"]
+                                  >["particles"];
+                              })
+                            }
+                          >
+                            <option value="none">{t("library.none")}</option>
+                            <option value="hearts">{t("library.hearts")}</option>
+                            <option value="leaves">{t("library.leaves")}</option>
+                            <option value="happiness">{t("library.happiness")}</option>
+                          </select>
+                        </label>
+                        <label>
+                          {t("library.openingAnimation")}
+                          <select
+                            value={cover.opening ?? "seal"}
+                            onChange={(event) =>
+                              actions.setProp("ROOT", (value: ItemProps) => {
+                                if (value.cover)
+                                  value.cover.opening = event.target.value as NonNullable<
+                                    ItemProps["cover"]
+                                  >["opening"];
+                              })
+                            }
+                          >
+                            <option value="seal">{t("library.sealOpening")}</option>
+                            <option value="fly">{t("library.flyOpening")}</option>
+                            <option value="fade">{t("library.fadeOpening")}</option>
+                          </select>
+                        </label>
+                        <button
+                          onClick={() => {
+                            setCoverOpen(false);
+                            actions.selectNode();
+                            actions.setOptions((options) => {
+                              options.enabled = false;
+                            });
+                            stage.current?.parentElement?.scrollTo({ top: 0 });
+                            setPreview(true);
+                          }}
+                        >
+                          {t("library.previewCover")}
+                        </button>
+                      </>
+                    )}
+                  </fieldset>
+                )}
+                <div
+                  hidden={category !== "presets"}
+                  className={styles.wordingPanel}
+                  role="region"
+                  aria-label={t("library.wordingConfigAria")}
+                >
+                  <h2>{t("library.personalizedInvitation")}</h2>
+                  {category === "presets" && (
+                    <>
+                      <button
+                        className={styles.wordingInsert}
+                        disabled={preview}
+                        onClick={() => add("wording")}
+                      >
+                        {t("library.addWordingBlock")}
+                      </button>
+                      <p>{t("library.wordingBlockHelp")}</p>
+                    </>
+                  )}
+                  {wordingPanel ? (
+                    wordingPanel({ onPreview: updateWordingPreview })
+                  ) : (
+                    <p>
+                      {t("library.openFromWedding")}{" "}
+                      <Link href="/weddings">{t("library.weddingList")}</Link>
+                    </p>
+                  )}
+                </div>
+                {category === "effects" && (
+                  <EffectsPanel
+                    cover={cover}
+                    particles={particles}
+                    onParticlesChange={(effect) =>
+                      actions.setProp("ROOT", (value: ItemProps) => {
+                        value.particles = effect;
+                        if (value.cover) value.cover.particles = effect;
+                      })
+                    }
+                    disabled={preview}
+                    onOpenCover={() => setCategory("cover")}
+                    onCoverChange={(patch) =>
+                      actions.setProp("ROOT", (value: ItemProps) => {
+                        if (value.cover) Object.assign(value.cover, patch);
+                      })
+                    }
+                  >
+                    <h2>{t("library.wholePageEffects")}</h2>
+                    <p>{t("library.wholePageEffectsHelp")}</p>
+                    <div className={styles.uploadGrid}>
+                      {(
+                        [
+                          ["none", "None"],
+                          ["fade", "Fade In All"],
+                          ["slide-up", "Slide Up All"],
+                          ["scale-in", "Scale In All"],
+                        ] as const
+                      ).map(([value, label]) => (
+                        <button
+                          key={value}
+                          disabled={preview}
+                          aria-pressed={revealPreset === value}
+                          onClick={() => {
+                            actions.setProp("ROOT", (props: ItemProps) => {
+                              props.revealPreset = value;
+                            });
+                            replay();
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <p>{t("library.effectHelp")}</p>
+                  </EffectsPanel>
+                )}
+                {category === "music" && (
+                  <MusicPanel
+                    value={query.getNodes().ROOT?.data.props.music}
+                    resolved={resolvedMusic}
+                    disabled={preview || saving !== null}
+                    onChange={(music) =>
+                      actions.setProp("ROOT", (value: ItemProps) => {
+                        value.music = music;
+                      })
+                    }
+                  />
+                )}
+                {["stock", "shapes"].includes(category) && (
+                  <>
+                    <h2>
+                      {
+                        (
+                          {
+                            stock: t("categories.stock"),
+                            shapes: t("categories.shapes"),
+                            music: t("categories.music"),
+                            presets: t("categories.presets"),
+                            templates: t("categories.templates"),
+                            effects: t("categories.effects"),
+                          } as Record<string, string>
+                        )[category]
+                      }
+                    </h2>
+                    <p>{t("library.contentComingSoon")}</p>
+                  </>
+                )}
+              </div>
+            </aside>
+            <section
+              ref={observeWorkspace}
+              className={`template-canvas ${styles.workspace}`}
+              aria-label={t("library.workspaceAria")}
+            >
+              <RevealPausedContext.Provider value={showingCover}>
+                <div
+                  ref={stage}
+                  className={styles.stage}
+                  style={{
+                    display: showingCover ? "none" : undefined,
+                    zoom: preview
+                      ? Math.min(
+                          1,
+                          Math.max(
+                            0.2,
+                            previewWidth / (query.getNodes().ROOT?.data.props.width ?? 480),
+                          ),
+                        )
+                      : zoom / 100,
+                  }}
+                  onClick={synchronizeTarget}
+                  onPointerUp={synchronizeTarget}
+                >
+                  <Frame />
+                  {!preview && !editingCover && frameHeight !== null && (
+                    <div className={styles.heightControls}>
+                      <button
+                        type="button"
+                        className={styles.heightHandle}
+                        aria-label={t("library.resizeHeight")}
+                        title={t("library.resizeHeight")}
+                        onPointerDown={(event) => {
+                          if (event.button !== 0) return;
+                          event.currentTarget.setPointerCapture(event.pointerId);
+                          heightDrag.current = {
+                            startY: event.clientY,
+                            initialHeight: frameHeight,
+                            lastHeight: frameHeight,
+                            changed: false,
+                          };
+                        }}
+                        onPointerMove={(event) => {
+                          const drag = heightDrag.current;
+                          if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId))
+                            return;
+                          const height = Math.max(
+                            20,
+                            Math.min(
+                              10000,
+                              Math.round(
+                                drag.initialHeight + (event.clientY - drag.startY) / (zoom / 100),
+                              ),
+                            ),
+                          );
+                          if (height === drag.lastHeight) return;
+                          setFrameHeight(height, drag.changed);
+                          drag.changed = true;
+                          drag.lastHeight = height;
+                        }}
+                        onLostPointerCapture={() => {
+                          heightDrag.current = null;
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+                          event.preventDefault();
+                          setFrameHeight(frameHeight + (event.key === "ArrowDown" ? 100 : -100));
+                        }}
+                      />
+                      <div
+                        className={styles.heightStepper}
+                        role="group"
+                        aria-label={t("library.frameHeight")}
+                      >
+                        <button
+                          type="button"
+                          aria-label={t("library.decreaseHeight")}
+                          disabled={frameHeight <= 20}
+                          onClick={() => setFrameHeight(frameHeight - 100)}
+                        >
+                          −
+                        </button>
+                        <input
+                          key={frameHeight}
+                          type="number"
+                          min={20}
+                          max={10000}
+                          defaultValue={frameHeight}
+                          aria-label={t("library.frameHeight")}
+                          onBlur={(event) => {
+                            setFrameHeight(event.currentTarget.valueAsNumber);
+                            event.currentTarget.value = String(frameHeight);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              event.currentTarget.blur();
+                            }
+                          }}
+                        />
+                        <span>px</span>
+                        <button
+                          type="button"
+                          aria-label={t("library.increaseHeight")}
+                          disabled={frameHeight >= 10000}
+                          onClick={() => setFrameHeight(frameHeight + 100)}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </RevealPausedContext.Provider>
+              {showingCover && (
+                <InvitationCover
+                  recipientLabel={coverRecipient}
+                  key={editingCover ? "cover-editor" : "cover-preview"}
+                  editing={editingCover}
+                  config={
+                    cover ?? {
+                      enabled: false,
+                      names: "Minh Quân\n& An Nhiên",
+                      date: "",
+                      background: "#681f30",
+                    }
+                  }
+                  onOpen={() => {
+                    setCoverOpen(true);
+                    stage.current?.parentElement?.scrollTo({ top: 0 });
+                  }}
+                />
+              )}
+              {!preview && !editingCover && (
+                <Moveable
+                  ref={moveable}
+                  target={target}
+                  draggable
+                  resizable
+                  rotatable
+                  checkInput
+                  origin={false}
+                  flushSync={flushSync}
+                  onDragStart={(event) => event.set([props.x ?? 0, props.y ?? 0])}
+                  onDrag={(event) => {
+                    event.target.style.left = `${event.beforeTranslate[0]}px`;
+                    event.target.style.top = `${event.beforeTranslate[1]}px`;
+                  }}
+                  onDragEnd={(event) => {
+                    if (event.lastEvent)
+                      update({
+                        x: event.lastEvent.beforeTranslate[0],
+                        y: event.lastEvent.beforeTranslate[1],
+                      });
+                  }}
+                  onResizeStart={(event) => {
+                    event.setOrigin(["%", "%"]);
+                    if (event.dragStart) event.dragStart.set([props.x ?? 0, props.y ?? 0]);
+                  }}
+                  onResize={(event) => {
+                    Object.assign(event.target.style, {
+                      width: `${event.width}px`,
+                      height: `${event.height}px`,
+                      left: `${event.drag.beforeTranslate[0]}px`,
+                      top: `${event.drag.beforeTranslate[1]}px`,
+                    });
+                  }}
+                  onResizeEnd={(event) => {
+                    if (event.lastEvent)
+                      update({
+                        width: Math.max(20, event.lastEvent.width),
+                        height: Math.max(20, event.lastEvent.height),
+                        x: event.lastEvent.drag.beforeTranslate[0],
+                        y: event.lastEvent.drag.beforeTranslate[1],
+                      });
+                  }}
+                  onRotateStart={(event) => event.set(props.rotation ?? 0)}
+                  onRotate={(event) => {
+                    event.target.style.transform = `rotate(${event.beforeRotate}deg)`;
+                  }}
+                  onRotateEnd={(event) => {
+                    if (event.lastEvent) update({ rotation: event.lastEvent.beforeRotate });
+                  }}
+                />
+              )}
+            </section>
+            {adminLayout && !preview && !editingCover && (
+              <div className={styles.zoomControls} role="group" aria-label={t("adminLayout.zoom")}>
+                <button
+                  type="button"
+                  aria-label={t("adminLayout.zoomIn")}
+                  disabled={zoom >= 150}
+                  onClick={() => setZoom((value) => value + 25)}
+                >
+                  <ZoomIn size={17} />
+                </button>
+                <span aria-live="polite">{zoom}%</span>
+                <button
+                  type="button"
+                  aria-label={t("adminLayout.zoomOut")}
+                  disabled={zoom <= 50}
+                  onClick={() => setZoom((value) => value - 25)}
+                >
+                  <ZoomOut size={17} />
+                </button>
+              </div>
+            )}
+            <aside ref={propertyPanel} className={styles.panel} hidden={editingCover}>
+              {adminLayout && !selection && (
+                <section className={styles.templateSettings}>
+                  <h2>{t("adminLayout.settings")}</h2>
+                  {adminLayout.settings}
+                </section>
+              )}
+              <h2>{t("properties.title")}</h2>
+              {!selection ? (
+                <p>{t("properties.selectItem")}</p>
+              ) : (
+                <fieldset disabled={preview}>
+                  <div className={styles.layerControls}>
+                    <button
+                      title={t("properties.deleteTitle")}
+                      aria-keyshortcuts="Delete Backspace"
+                      className={styles.deleteButton}
+                      onClick={() => {
+                        actions.delete(selection);
+                        setTarget(null);
+                      }}
+                    >
+                      {t("properties.delete")}
+                    </button>
+                    <span>
+                      {t("properties.layerOrder", {
+                        current: formatNumber(layerIndex + 1, language),
+                        total: formatNumber(items.length, language),
+                      })}
+                    </span>
+                    <div className={styles.buttons}>
+                      <button
+                        disabled={layerIndex >= items.length - 1}
+                        onClick={() => moveLayer("up")}
+                      >
+                        {t("properties.moveUp")}
+                      </button>
+                      <button disabled={layerIndex <= 0} onClick={() => moveLayer("down")}>
+                        {t("properties.moveDown")}
+                      </button>
+                    </div>
+                  </div>
+                  {selected?.node?.data.name === "StudioAlbum" && (
+                    <>
+                      <h2>
+                        {t("properties.albumImageCount", {
+                          current: formatNumber(albumIndex + 1, language),
+                          total: formatNumber(albumImages.length, language),
+                        })}
+                      </h2>
+                      <div className={styles.albumSlots}>
+                        {albumImages.map((src, index) => (
+                          <button
+                            key={index}
+                            aria-label={t("properties.selectAlbumImage", {
+                              number: formatNumber(index + 1, language),
+                            })}
+                            aria-pressed={albumIndex === index}
+                            onClick={() => selectPhoto(selection, index)}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={src}
+                              alt={t("properties.albumImageAlt", {
+                                number: formatNumber(index + 1, language),
+                              })}
+                            />
+                            <span>{index + 1}</span>
                           </button>
                         ))}
                       </div>
-                      <div className={styles.textRow}>
-                        <span>{t("properties.alignment")}</span>
-                        <div className={styles.textTools}>
-                          {(
-                            [
-                              { key: "left", label: t("properties.alignLeft"), icon: AlignLeft },
-                              {
-                                key: "center",
-                                label: t("properties.alignCenter"),
-                                icon: AlignCenter,
-                              },
-                              {
-                                key: "right",
-                                label: t("properties.alignRight"),
-                                icon: AlignRight,
-                              },
-                              {
-                                key: "justify",
-                                label: t("properties.justify"),
-                                icon: AlignJustify,
-                              },
-                            ] as const
-                          ).map(({ key, label, icon: Icon }) => (
-                            <button
-                              key={key}
-                              aria-label={label}
-                              title={label}
-                              aria-pressed={(props.textAlign ?? "left") === key}
-                              onClick={() => update({ textAlign: key })}
-                            >
-                              <Icon size={15} />
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                      <button onClick={() => openImages()}>
+                        {t("properties.replaceSelectedImage")}
+                      </button>
+                      <button disabled={albumImages.length >= 100} onClick={() => openImages(true)}>
+                        {t("properties.addAlbumImage")}
+                      </button>
+                      <button
+                        disabled={albumImages.length <= 1}
+                        onClick={() => {
+                          update({
+                            images: albumImages.filter((_, index) => index !== albumIndex),
+                          });
+                          selectPhoto(selection, Math.max(0, albumIndex - 1));
+                        }}
+                      >
+                        {t("properties.removeSelectedImage")}
+                      </button>
+                    </>
+                  )}
+                  {selected?.node?.data.name === "StudioImage" && (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        className={styles.imagePreview}
+                        src={props.src ?? "/images/templates/invite-portrait.png"}
+                        alt={t("properties.selectedImageAlt")}
+                      />
+                      <button onClick={() => openImages()}>{t("properties.replaceImage")}</button>
                       <label>
-                        {t("properties.font")}
+                        {t("properties.imageDisplay")}
                         <select
-                          value={props.fontFamily ?? "Arial"}
+                          value={props.objectFit ?? "cover"}
+                          onChange={(event) =>
+                            update({ objectFit: event.target.value as ItemProps["objectFit"] })
+                          }
+                        >
+                          <option value="cover">{t("properties.coverCrop")}</option>
+                          <option value="contain">{t("properties.containImage")}</option>
+                        </select>
+                      </label>
+                      <label>
+                        {t("properties.cornerRadius")}
+                        <input
+                          type="number"
+                          min={0}
+                          max={1000}
+                          value={props.borderRadius ?? 0}
+                          onChange={(event) => update({ borderRadius: Number(event.target.value) })}
+                        />
+                      </label>
+                    </>
+                  )}
+                  {[
+                    "StudioMap",
+                    "StudioAction",
+                    "StudioAlbum",
+                    "StudioWishes",
+                    "StudioInterview",
+                    "StudioTimeline",
+                  ].includes(selected?.node?.data.name ?? "") && (
+                    <>
+                      <label>
+                        {t("properties.widgetTitle")}
+                        <input
+                          maxLength={150}
+                          value={props.title ?? ""}
+                          onChange={(event) => update({ title: event.target.value })}
+                        />
+                      </label>
+                      {selected?.node?.data.name === "StudioInterview" && (
+                        <>
+                          {(props.questions ?? defaultQuestions).map((entry, index, entries) => (
+                            <fieldset key={index}>
+                              <legend>
+                                {t("properties.questionNumber", {
+                                  number: formatNumber(index + 1, language),
+                                })}
+                              </legend>
+                              <label>
+                                {t("properties.question")}
+                                <input
+                                  maxLength={150}
+                                  value={entry.question}
+                                  onChange={(event) =>
+                                    update({
+                                      questions: entries.map((item, i) =>
+                                        i === index
+                                          ? { ...item, question: event.target.value }
+                                          : item,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label>
+                                {t("properties.answer")}
+                                <textarea
+                                  maxLength={600}
+                                  value={entry.answer}
+                                  onChange={(event) =>
+                                    update({
+                                      questions: entries.map((item, i) =>
+                                        i === index
+                                          ? { ...item, answer: event.target.value }
+                                          : item,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </label>
+                              <button
+                                disabled={index === 0}
+                                onClick={() => {
+                                  const next = entries.filter((_, i) => i !== index);
+                                  next.splice(index - 1, 0, entry);
+                                  update({ questions: next });
+                                }}
+                              >
+                                {t("properties.moveEarlier")}
+                              </button>
+                              <button
+                                disabled={entries.length < 2}
+                                onClick={() =>
+                                  update({ questions: entries.filter((_, i) => i !== index) })
+                                }
+                              >
+                                {t("properties.removeQuestion")}
+                              </button>
+                            </fieldset>
+                          ))}
+                          <button
+                            disabled={(props.questions ?? defaultQuestions).length >= 8}
+                            onClick={() =>
+                              update({
+                                questions: [
+                                  ...(props.questions ?? defaultQuestions),
+                                  { question: "Câu hỏi mới", answer: "Viết câu trả lời của bạn." },
+                                ],
+                              })
+                            }
+                          >
+                            {t("properties.addQuestion")}
+                          </button>
+                        </>
+                      )}
+                      {selected?.node?.data.name === "StudioTimeline" && (
+                        <>
+                          {(props.milestones ?? defaultMilestones).map((entry, index, entries) => (
+                            <fieldset key={index}>
+                              <legend>
+                                {t("properties.milestoneNumber", {
+                                  number: formatNumber(index + 1, language),
+                                })}
+                              </legend>
+                              <label>
+                                {t("properties.time")}
+                                <input
+                                  maxLength={40}
+                                  value={entry.time}
+                                  onChange={(event) =>
+                                    update({
+                                      milestones: entries.map((item, i) =>
+                                        i === index ? { ...item, time: event.target.value } : item,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label>
+                                {t("properties.milestoneTitle")}
+                                <input
+                                  maxLength={120}
+                                  value={entry.title}
+                                  onChange={(event) =>
+                                    update({
+                                      milestones: entries.map((item, i) =>
+                                        i === index ? { ...item, title: event.target.value } : item,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label>
+                                {t("properties.description")}
+                                <textarea
+                                  maxLength={220}
+                                  value={entry.description}
+                                  onChange={(event) =>
+                                    update({
+                                      milestones: entries.map((item, i) =>
+                                        i === index
+                                          ? { ...item, description: event.target.value }
+                                          : item,
+                                      ),
+                                    })
+                                  }
+                                />
+                              </label>
+                              <button
+                                disabled={index === 0}
+                                onClick={() => {
+                                  const next = entries.filter((_, i) => i !== index);
+                                  next.splice(index - 1, 0, entry);
+                                  update({ milestones: next });
+                                }}
+                              >
+                                {t("properties.moveEarlier")}
+                              </button>
+                              <button
+                                disabled={entries.length < 2}
+                                onClick={() =>
+                                  update({ milestones: entries.filter((_, i) => i !== index) })
+                                }
+                              >
+                                {t("properties.removeMilestone")}
+                              </button>
+                            </fieldset>
+                          ))}
+                          <button
+                            disabled={(props.milestones ?? defaultMilestones).length >= 8}
+                            onClick={() =>
+                              update({
+                                milestones: [
+                                  ...(props.milestones ?? defaultMilestones),
+                                  {
+                                    time: "19:00",
+                                    title: "Mốc mới",
+                                    description: "Nội dung của bạn.",
+                                  },
+                                ],
+                              })
+                            }
+                          >
+                            {t("properties.addMilestone")}
+                          </button>
+                        </>
+                      )}
+                      {selected?.node?.data.name === "StudioMap" && (
+                        <div className="space-y-2">
+                          <label>
+                            Địa chỉ địa điểm
+                            <textarea
+                              aria-label="Địa chỉ địa điểm"
+                              maxLength={500}
+                              rows={3}
+
+                              placeholder="Nhập tên địa điểm, địa chỉ hoặc tọa độ"
+                              value={props.address ?? ""}
+                              onChange={(event) => update({ address: event.target.value })}
+                            />
+                          </label>
+                          <p className="text-xs text-muted-foreground">
+                            Bản đồ trên thiệp sẽ cập nhật theo địa chỉ bạn nhập.
+                          </p>
+                          {props.address?.trim() && (
+                            <a
+                              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(props.address.trim())}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+                            >
+                              <MapPin size={15} /> Xem địa điểm trên Google Maps ↗
+                            </a>
+                          )}
+                        </div>
+                      )}
+                      {selected?.node?.data.name === "StudioAction" && (
+                        <>
+                          {props.action !== "gift" && (
+                            <label>
+                              {t("properties.content")}
+                              <textarea
+                                maxLength={2000}
+                                value={props.message ?? ""}
+                                onChange={(event) => update({ message: event.target.value })}
+                              />
+                            </label>
+                          )}
+                          {props.action === "gift" &&
+                            giftPanel?.({
+                              value: query.getNodes().ROOT?.data.props.gift,
+                              onChange: (gift) =>
+                                actions.setProp("ROOT", (props) => {
+                                  props.gift = gift;
+                                }),
+                            })}
+                          {props.action === "calendar" && (
+                            <>
+                              <label>
+                                {t("properties.eventDate")}
+                                <input
+                                  type="date"
+
+                                  value={props.eventDate ?? "2027-01-03"}
+                                  onChange={(event) => {
+                                    if (isValidEventDate(event.target.value))
+                                      update({ eventDate: event.target.value });
+                                  }}
+                                />
+                              </label>
+                              <label>
+                                {t("properties.eventTime")}
+                                <input
+                                  type="time"
+
+                                  value={props.eventTime ?? "18:00"}
+                                  onChange={(event) => {
+                                    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value))
+                                      update({ eventTime: event.target.value });
+                                  }}
+                                />
+                              </label>
+                            </>
+                          )}
+                        </>
+                      )}
+                      <ColorControl
+                        key={`${selection}-widget-bg-${props.background}`}
+                        label={t("properties.utilityBackground")}
+                        value={props.background ?? "#faf4ec"}
+                        onChange={(background) => update({ background })}
+                      />
+                      <ColorControl
+                        key={`${selection}-widget-accent-${props.accent}`}
+                        label={t("properties.accentColor")}
+                        value={props.accent ?? "#7c6a60"}
+                        onChange={(accent) => update({ accent })}
+                      />
+                    </>
+                  )}
+                  {(selected?.node?.data.name === "StudioCalendar" ||
+                    selected?.node?.data.name === "StudioCountdown") && (
+                    <>
+                      <label>
+                        {t("properties.title")}
+                        <input
+                          maxLength={150}
+                          value={props.title ?? ""}
+                          onChange={(event) => update({ title: event.target.value })}
+                        />
+                      </label>
+                      <label>
+                        {t("properties.eventDate")}
+                        <input
+                          type="date"
+
+                          value={props.eventDate ?? ""}
+                          onChange={(event) => {
+                            if (isValidEventDate(event.target.value))
+                              update({ eventDate: event.target.value });
+                          }}
+                        />
+                      </label>
+                      {selected.node.data.name === "StudioCalendar" && (
+                        <label>
+                          Giờ tổ chức
+                          <input
+                            type="time"
+                            value={props.eventTime ?? ""}
+                            onChange={(event) =>
+                              update({ eventTime: event.target.value || undefined })
+                            }
+                          />
+                        </label>
+                      )}
+                      {selected.node.data.name === "StudioCountdown" && (
+                        <>
+                          <label>
+                            {t("properties.eventTime")}
+                            <input
+                              type="time"
+
+                              value={props.eventTime ?? "17:00"}
+                              onChange={(event) => {
+                                if (/^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value))
+                                  update({ eventTime: event.target.value });
+                              }}
+                            />
+                          </label>
+                          <label>
+                            {t("properties.timezone")}
+                            <select
+                              value={props.timezone ?? "Asia/Ho_Chi_Minh"}
+                              onChange={(event) =>
+                                update({ timezone: event.target.value as ItemProps["timezone"] })
+                              }
+                            >
+                              <option value="Asia/Ho_Chi_Minh">
+                                {t("properties.vietnamTimezone")}
+                              </option>
+                              <option value="UTC">UTC (GMT+0)</option>
+                            </select>
+                          </label>
+                        </>
+                      )}
+                      <label>
+                        {t("properties.fontStyle")}
+                        <select
+                          value={props.fontFamily ?? "Georgia"}
                           onChange={(event) =>
                             update({ fontFamily: event.target.value as ItemProps["fontFamily"] })
                           }
                         >
-                          <option value="Arial">Arial</option>
-                          <option value="Georgia">Georgia</option>
+                          <option value="Georgia">{t("properties.serifFont")}</option>
+                          <option value="Arial">{t("properties.sansSerifFont")}</option>
                           <option value="EB Garamond">EB Garamond</option>
                         </select>
                       </label>
+                      <label>
+                        {t("properties.utilityFontSize")}
+                        <input
+                          type="number"
+                          min={8}
+                          max={200}
+                          value={props.fontSize ?? 16}
+                          onChange={(event) => update({ fontSize: Number(event.target.value) })}
+                        />
+                      </label>
                       <ColorControl
-                        key={`${selection}-${props.color}`}
-                        label={t("properties.textColor")}
+                        key={`${selection}-text-${props.color}`}
+                        label={t("properties.utilityTextColor")}
                         value={props.color ?? "#493a34"}
                         onChange={(color) => update({ color })}
                       />
-                      <label>
-                        {t("properties.fontSize")}
-                        <div className={styles.sizeRow}>
-                          <button
-                            aria-label={t("properties.decreaseFont")}
-                            onClick={() => update({ fontSize: (props.fontSize ?? 32) - 1 })}
-                          >
-                            −
-                          </button>
+                      <ColorControl
+                        key={`${selection}-accent-${props.accent}`}
+                        label={t("properties.accentColor")}
+                        value={props.accent ?? "#873b46"}
+                        onChange={(accent) => update({ accent })}
+                      />
+                      <ColorControl
+                        key={`${selection}-bg-${props.background}`}
+                        label={t("properties.utilityBackground")}
+                        value={props.background ?? "#fffaf1"}
+                        onChange={(background) => update({ background })}
+                      />
+                    </>
+                  )}
+                  {selected?.node?.data.name === "StudioText" && (
+                    <>
+                      {props.textBinding && props.textBinding !== "invitationWording" ? (
+                        <button
+                          type="button"
+                          onClick={() => update({ textBinding: undefined, dateFormat: undefined })}
+                        >
+                          Chuyển sang văn bản tự nhập
+                        </button>
+                      ) : (
+                        <label>
                           <input
-                            type="number"
-                            min={8}
-                            max={200}
-                            value={props.fontSize ?? 32}
+                            type="checkbox"
+                            checked={props.textBinding === "invitationWording"}
                             onChange={(event) =>
                               update({
-                                fontSize: Math.max(8, Math.min(200, Number(event.target.value))),
+                                textBinding: event.target.checked ? "invitationWording" : undefined,
+                                dateFormat: undefined,
                               })
                             }
                           />
-                          <button
-                            aria-label={t("properties.increaseFont")}
-                            onClick={() => update({ fontSize: (props.fontSize ?? 32) + 1 })}
-                          >
-                            +
-                          </button>
-                        </div>
-                      </label>
-                      <ColorControl
-                        key={`${selection}-text-bg-${props.background}`}
-                        label={t("properties.textBackground")}
-                        value={props.background ?? "#ffffff"}
-                        onChange={(background) => update({ background })}
-                      />
-                      <button
-                        onClick={() => {
-                          if (selection)
-                            actions.setProp(selection, (value: ItemProps) => {
-                              delete value.background;
-                            });
-                        }}
-                      >
-                        {t("properties.removeTextBackground")}
-                      </button>
+                          {t("properties.usePresetWording")}
+                        </label>
+                      )}
+                      <p>
+                        <i>
+                          {props.textBinding === "invitationWording"
+                            ? t("properties.chooseGuestPreview")
+                            : t("properties.editTextHint")}
+                        </i>
+                      </p>
                       <label>
-                        {t("properties.lineHeight")}
-                        <input
-                          type="number"
-                          min={0.8}
-                          max={3}
-                          step={0.1}
-                          value={props.lineHeight ?? 1.2}
-                          onChange={(event) => update({ lineHeight: Number(event.target.value) })}
+                        {t("properties.content")}
+                        <textarea
+                          maxLength={10000}
+                          value={
+                            props.textBinding
+                              ? resolveStudioText(
+                                  props,
+                                  wordingPreview ?? defaultWordingText,
+                                  bindingContext,
+                                )
+                              : (props.text ?? "")
+                          }
+                          disabled={!!props.textBinding}
+                          onChange={(event) => update({ text: event.target.value })}
                         />
                       </label>
-                      <label>
-                        {t("properties.opacity")}
+                      <details className={styles.typography} open>
+                        <summary>{t("properties.typography")}</summary>
+                        <div className={styles.textTools}>
+                          {(
+                            [
+                              { key: "bold", label: t("properties.bold"), symbol: "B" },
+                              { key: "italic", label: t("properties.italic"), symbol: "I" },
+                              { key: "strike", label: t("properties.strike"), symbol: "S̶" },
+                              { key: "underline", label: t("properties.underline"), symbol: "U̲" },
+                              { key: "uppercase", label: t("properties.uppercase"), symbol: "Aa" },
+                            ] as const
+                          ).map(({ key, label, symbol }) => (
+                            <button
+                              key={key}
+                              aria-label={label}
+                              aria-pressed={props[key] ?? false}
+                              title={label}
+                              onClick={() => update({ [key]: !props[key] })}
+                            >
+                              {symbol}
+                            </button>
+                          ))}
+                        </div>
+                        <div className={styles.textRow}>
+                          <span>{t("properties.alignment")}</span>
+                          <div className={styles.textTools}>
+                            {(
+                              [
+                                { key: "left", label: t("properties.alignLeft"), icon: AlignLeft },
+                                {
+                                  key: "center",
+                                  label: t("properties.alignCenter"),
+                                  icon: AlignCenter,
+                                },
+                                {
+                                  key: "right",
+                                  label: t("properties.alignRight"),
+                                  icon: AlignRight,
+                                },
+                                {
+                                  key: "justify",
+                                  label: t("properties.justify"),
+                                  icon: AlignJustify,
+                                },
+                              ] as const
+                            ).map(({ key, label, icon: Icon }) => (
+                              <button
+                                key={key}
+                                aria-label={label}
+                                title={label}
+                                aria-pressed={(props.textAlign ?? "left") === key}
+                                onClick={() => update({ textAlign: key })}
+                              >
+                                <Icon size={15} />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <label>
+                          {t("properties.font")}
+                          <select
+                            value={props.fontFamily ?? "Arial"}
+                            onChange={(event) =>
+                              update({ fontFamily: event.target.value as ItemProps["fontFamily"] })
+                            }
+                          >
+                            <option value="Arial">Arial</option>
+                            <option value="Georgia">Georgia</option>
+                            <option value="EB Garamond">EB Garamond</option>
+                          </select>
+                        </label>
+                        <ColorControl
+                          key={`${selection}-${props.color}`}
+                          label={t("properties.textColor")}
+                          value={props.color ?? "#493a34"}
+                          onChange={(color) => update({ color })}
+                        />
+                        <label>
+                          {t("properties.fontSize")}
+                          <div className={styles.sizeRow}>
+                            <button
+                              aria-label={t("properties.decreaseFont")}
+                              onClick={() => update({ fontSize: (props.fontSize ?? 32) - 1 })}
+                            >
+                              −
+                            </button>
+                            <input
+                              type="number"
+                              min={8}
+                              max={200}
+                              value={props.fontSize ?? 32}
+                              onChange={(event) =>
+                                update({
+                                  fontSize: Math.max(8, Math.min(200, Number(event.target.value))),
+                                })
+                              }
+                            />
+                            <button
+                              aria-label={t("properties.increaseFont")}
+                              onClick={() => update({ fontSize: (props.fontSize ?? 32) + 1 })}
+                            >
+                              +
+                            </button>
+                          </div>
+                        </label>
+                        <ColorControl
+                          key={`${selection}-text-bg-${props.background}`}
+                          label={t("properties.textBackground")}
+                          value={props.background ?? "#ffffff"}
+                          onChange={(background) => update({ background })}
+                        />
+                        <button
+                          onClick={() => {
+                            if (selection)
+                              actions.setProp(selection, (value: ItemProps) => {
+                                delete value.background;
+                              });
+                          }}
+                        >
+                          {t("properties.removeTextBackground")}
+                        </button>
+                        <label>
+                          {t("properties.lineHeight")}
+                          <input
+                            type="number"
+                            min={0.8}
+                            max={3}
+                            step={0.1}
+                            value={props.lineHeight ?? 1.2}
+                            onChange={(event) => update({ lineHeight: Number(event.target.value) })}
+                          />
+                        </label>
+                        <label>
+                          {t("properties.opacity")}
+                          <input
+                            type="number"
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            value={props.opacity ?? 1}
+                            onChange={(event) => update({ opacity: Number(event.target.value) })}
+                          />
+                        </label>
                         <input
-                          type="number"
+                          aria-label={t("properties.opacitySlider")}
+                          type="range"
                           min={0}
                           max={1}
-                          step={0.05}
+                          step={0.01}
                           value={props.opacity ?? 1}
                           onChange={(event) => update({ opacity: Number(event.target.value) })}
                         />
-                      </label>
+                      </details>
+                    </>
+                  )}
+                  {(["x", "y", "width", "height", "rotation"] as const).map((key) => (
+                    <label key={key}>
+                      {t(`properties.${key}`)}
                       <input
-                        aria-label={t("properties.opacitySlider")}
-                        type="range"
-                        min={0}
-                        max={1}
-                        step={0.01}
-                        value={props.opacity ?? 1}
-                        onChange={(event) => update({ opacity: Number(event.target.value) })}
+                        type="number"
+                        value={Math.round(props[key] ?? 0)}
+                        onChange={(event) =>
+                          update({
+                            [key]:
+                              key === "width" || key === "height"
+                                ? Math.max(20, Number(event.target.value))
+                                : Number(event.target.value),
+                          })
+                        }
                       />
-                    </details>
-                  </>
-                )}
-                {(["x", "y", "width", "height", "rotation"] as const).map((key) => (
-                  <label key={key}>
-                    {t(`properties.${key}`)}
-                    <input
-                      type="number"
-                      value={Math.round(props[key] ?? 0)}
-                      onChange={(event) =>
-                        update({
-                          [key]:
-                            key === "width" || key === "height"
-                              ? Math.max(20, Number(event.target.value))
-                              : Number(event.target.value),
-                        })
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+            </aside>
+          </div>
+          {!preview && !editingCover && (
+            <section className={styles.photoDock} aria-label={t("properties.quickReplaceAria")}>
+              <button
+                className={styles.dockToggle}
+                aria-expanded={quickPhotosOpen}
+                onClick={() => setQuickPhotosOpen(!quickPhotosOpen)}
+              >
+                {t("properties.quickReplace")} {quickPhotosOpen ? "⌄" : "⌃"}{" "}
+                <small>
+                  {t("properties.imageCount", {
+                    count: formatNumber(photoEntries.length, language),
+                  })}
+                </small>
+              </button>
+              {quickPhotosOpen && (
+                <div className={styles.photoStrip}>
+                  {photoEntries.map((photo, index) => (
+                    <button
+                      key={`${photo.nodeId}-${photo.index}`}
+                      aria-label={t("properties.goToImage", {
+                        number: formatNumber(index + 1, language),
+                      })}
+                      title={photo.label}
+                      aria-pressed={
+                        selection === photo.nodeId &&
+                        (photo.index < 0 || photoFocus?.index === photo.index)
                       }
-                    />
-                  </label>
-                ))}
-              </fieldset>
-            )}
-          </aside>
-        </div>
-        {!preview && !editingCover && (
-          <section className={styles.photoDock} aria-label={t("properties.quickReplaceAria")}>
-            <button
-              className={styles.dockToggle}
-              aria-expanded={quickPhotosOpen}
-              onClick={() => setQuickPhotosOpen(!quickPhotosOpen)}
-            >
-              {t("properties.quickReplace")} {quickPhotosOpen ? "⌄" : "⌃"}{" "}
-              <small>
-                {t("properties.imageCount", {
-                  count: formatNumber(photoEntries.length, language),
-                })}
-              </small>
-            </button>
-            {quickPhotosOpen && (
-              <div className={styles.photoStrip}>
-                {photoEntries.map((photo, index) => (
-                  <button
-                    key={`${photo.nodeId}-${photo.index}`}
-                    aria-label={t("properties.goToImage", {
-                      number: formatNumber(index + 1, language),
-                    })}
-                    title={photo.label}
-                    aria-pressed={
-                      selection === photo.nodeId &&
-                      (photo.index < 0 || photoFocus?.index === photo.index)
-                    }
-                    onClick={() => goToPhoto(photo.nodeId, photo.index)}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={photo.src} alt={photo.label} />
-                    <span>{index + 1}</span>
-                  </button>
-                ))}
-                {!photoEntries.length && <p>{t("properties.quickReplaceHelp")}</p>}
-              </div>
-            )}
-          </section>
-        )}
-      </main>
-    </WordingPreviewContext>
+                      onClick={() => goToPhoto(photo.nodeId, photo.index)}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={photo.src} alt={photo.label} />
+                      <span>{index + 1}</span>
+                    </button>
+                  ))}
+                  {!photoEntries.length && <p>{t("properties.quickReplaceHelp")}</p>}
+                </div>
+              )}
+            </section>
+          )}
+        </main>
+      </WordingPreviewContext>
+    </InvitationBindingReactContext>
   );
   return (
     <GiftPreviewContext value={giftPreview?.(query.getNodes().ROOT?.data.props.gift)}>
@@ -2382,6 +2462,8 @@ function ColorControl({
 
 export function TemplateStudio({
   weddingId,
+  bindingContext,
+
   giftPanel,
   giftPreview,
   initialTemplate = false,
@@ -2431,6 +2513,7 @@ export function TemplateStudio({
         >
           <Workspace
             weddingId={weddingId}
+            bindingContext={bindingContext}
             giftPanel={giftPanel}
             giftPreview={giftPreview}
             initialTemplate={initialTemplate}

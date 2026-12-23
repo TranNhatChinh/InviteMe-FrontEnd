@@ -747,7 +747,7 @@ test("PrintedQrCardsPanel renders multi-reception selector, card preview, unpubl
     receptionSchema.parse({
       id: groomId,
       weddingId,
-      type: "GROOM",
+      name: "Tiệc nhà trai",
       status: "ACTIVE",
       startsAt: null,
       endsAt: null,
@@ -761,7 +761,7 @@ test("PrintedQrCardsPanel renders multi-reception selector, card preview, unpubl
     receptionSchema.parse({
       id: brideId,
       weddingId,
-      type: "BRIDE",
+      name: "Tiệc nhà gái",
       status: "ACTIVE",
       startsAt: "2026-12-20T11:00:00Z",
       endsAt: null,
@@ -939,7 +939,7 @@ test("resolveEffectiveReceptionPublished and reception-scoped PrintedQrCardsPane
                     value: {
                       weddingId,
                       receptionId: groomId,
-                      type: "GROOM",
+                      name: "Tiệc nhà trai",
                       startsAt: "2026-12-20T11:00:00Z",
                       timezone: "Asia/Ho_Chi_Minh",
                       venueName: "White Palace",
@@ -1003,7 +1003,7 @@ test("PrintedQrCardsPanel with checkReceptionDesign refetches reception publicat
       receptionSchema.parse({
         id: groomId,
         weddingId,
-        type: "GROOM",
+        name: "Tiệc nhà trai",
         status: "ACTIVE",
         startsAt: "2026-12-20T11:00:00Z",
         endsAt: null,
@@ -1536,7 +1536,7 @@ test("PrintedQrCardsPanel renders 2-sided 1200x1800 preview when published, gate
       receptionSchema.parse({
         id: groomId,
         weddingId,
-        type: "GROOM",
+        name: "Tiệc nhà trai",
         status: "ACTIVE",
         startsAt: null,
         endsAt: null,
@@ -2147,7 +2147,7 @@ test("clicking Export ZIP on a published TEMPLATE design preloads unique templat
       receptionSchema.parse({
         id: groomId,
         weddingId,
-        type: "GROOM",
+        name: "Tiệc nhà trai",
         status: "ACTIVE",
         startsAt: "2026-12-20T11:00:00Z",
         endsAt: null,
@@ -2390,7 +2390,7 @@ test("clicking Export ZIP on a published 3-page IMPORTED design writes 3 shared 
       receptionSchema.parse({
         id: groomId,
         weddingId,
-        type: "GROOM",
+        name: "Tiệc nhà trai",
         status: "ACTIVE",
         startsAt: "2026-12-20T11:00:00Z",
         endsAt: null,
@@ -2581,7 +2581,7 @@ test("PrintedQrCardsPanel renders non-blocking role=alert with Retry when design
       receptionSchema.parse({
         id: groomId,
         weddingId,
-        type: "GROOM",
+        name: "Tiệc nhà trai",
         status: "ACTIVE",
         startsAt: "2026-12-20T11:00:00Z",
         endsAt: null,
@@ -2805,7 +2805,7 @@ test("re-publishing an already-published invitation via SavedInvitation invalida
       receptionSchema.parse({
         id: groomId,
         weddingId,
-        type: "GROOM",
+        name: "Tiệc nhà trai",
         status: "ACTIVE",
         startsAt: "2026-12-20T11:00:00Z",
         endsAt: null,
@@ -2971,7 +2971,7 @@ test("clicking Export ZIP on a published 1-page IMPORTED design writes 1 shared 
       receptionSchema.parse({
         id: groomId,
         weddingId,
-        type: "GROOM",
+        name: "Tiệc nhà trai",
         status: "ACTIVE",
         startsAt: "2026-12-20T11:00:00Z",
         endsAt: null,

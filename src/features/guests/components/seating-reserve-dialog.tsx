@@ -241,6 +241,7 @@ export function SeatingReserveDialog({
               >
                 <Calculator className="size-4" aria-hidden="true" />
                 {t("title")}
+                {savedReserves.length > 0 ? ` (${savedReserves.length})` : ""}
               </Button>
             </span>
             <p className="text-xs text-muted-foreground">

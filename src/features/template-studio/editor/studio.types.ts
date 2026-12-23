@@ -7,6 +7,7 @@ export type StudioWordingPanel = (controls: {
 
 export type TemplateStudioProps = {
   weddingId?: string;
+  bindingContext?: import("../utils/invitation-bindings").InvitationBindingContext | null;
   giftPanel?: (controls: {
     value?: import("@/shared/api/invitation-gift-settings").GiftSettings;
     onChange: (gift: import("@/shared/api/invitation-gift-settings").GiftSettings) => void;

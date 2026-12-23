@@ -42,7 +42,6 @@ function RsvpReceptionCard({ weddingId, reception }: { weddingId: string; recept
   const { api, session } = useRuntime();
   const { language } = useLocale();
   const { t } = useTranslation("guests", { keyPrefix: "hostRsvp.workspace" });
-  const { t: tCohost } = useTranslation("cohost");
   const generation = useSyncExternalStore(
     (listener) => session.subscribe(listener),
     () => session.getGeneration(),
@@ -56,7 +55,7 @@ function RsvpReceptionCard({ weddingId, reception }: { weddingId: string; recept
     retry: false,
   });
   const phase = reception.rsvpPhase ?? "NOT_OPEN";
-  const title = tCohost(`receptionTypes.${reception.type}`);
+  const title = reception.name;
   const stats = summary.isSuccess ? summary.data.invitations : null;
   const startsAt = reception.startsAt
     ? formatDate(reception.startsAt, language, {
@@ -200,7 +199,6 @@ export function RsvpReceptionDetail({
 }) {
   const { t } = useTranslation("guests", { keyPrefix: "hostRsvp.workspace" });
   const { t: tTools } = useTranslation("guests", { keyPrefix: "receptionTools" });
-  const { t: tCohost } = useTranslation("cohost");
   const router = useRouter();
   const { can, isWeddingWide } = usePermission();
   const receptions = useReceptionPermissionOptions(weddingId, "RSVP_VIEW");
@@ -219,7 +217,7 @@ export function RsvpReceptionDetail({
       <div className="min-w-0">
         {current && (
           <p className="text-sm font-semibold">
-            {t("currentReception", { reception: tCohost(`receptionTypes.${current.type}`) })}
+            {t("currentReception", { reception: current.name })}
           </p>
         )}
         {receptions.options.length > 1 && (
@@ -243,7 +241,7 @@ export function RsvpReceptionDetail({
               )}
               {receptions.options.map((row) => (
                 <option key={row.id} value={row.id}>
-                  {tCohost(`receptionTypes.${row.type}`)}
+                  {row.name}
                 </option>
               ))}
             </select>

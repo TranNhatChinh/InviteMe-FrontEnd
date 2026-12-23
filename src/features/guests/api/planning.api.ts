@@ -130,7 +130,6 @@ const updateGuestSnapshot = z.object({
       z.object({
         id: z.string(),
         fullName: z.string(),
-        isLeader: z.boolean(),
         invitedReceptionIds: z.array(z.string()),
         phone: z.string().nullable().optional(),
         email: z.string().nullable().optional(),
@@ -347,9 +346,9 @@ export function importBody(
   return {
     ...(defaultReceptionIds ? { defaultReceptionIds } : {}),
     rows: rows.map((r) => {
-      const representative = r.people?.find((person) => person.representative)?.line ?? r.line;
+      const firstLine = r.people?.[0]?.line ?? r.line;
       const payloadLine = (line: number) =>
-        line === representative ? r.line : line === r.line ? representative : line;
+        line === firstLine ? r.line : line === r.line ? firstLine : line;
       const allocations = rowAllocations?.[r.line];
       return {
         rowNumber: r.line,
@@ -371,10 +370,26 @@ export function importBody(
         ...(r.people
           ? {
               members: r.people
-                .filter((person) => !person.representative)
+                .filter((person) => person.line !== firstLine)
                 .map((person) => ({
                   rowNumber: payloadLine(person.line),
                   fullName: person.values[0] ?? "",
+                  honorific: person.values[1] || null,
+                  side:
+                    (
+                      { "Nhà gái": "BRIDE", "Nhà trai": "GROOM", Chung: "MUTUAL" } as Record<
+                        string,
+                        string
+                      >
+                    )[person.values[3] ?? ""] ?? "UNSPECIFIED",
+                  group: person.values[4]
+                    ? groupKind.parse(
+                        Object.entries(groupLabels).find(
+                          ([, label]) => label === person.values[4],
+                        )?.[0],
+                      )
+                    : "OTHER",
+                  note: person.values[6] || null,
                   phone: person.values[5] || null,
                   email: person.values[7] || null,
                 })),
@@ -396,8 +411,14 @@ export function importBody(
 }
 const path = (id: string, receptionId?: string) =>
   `/weddings/${encodeURIComponent(id)}${receptionId ? `/receptions/${encodeURIComponent(receptionId)}` : ""}/guest-planning`;
-export function importGuests(api: ApiClient, id: string, body: PlanningImportCommit, key: string) {
-  return api.request(`${path(id)}/imports`, {
+export function importGuests(
+  api: ApiClient,
+  id: string,
+  body: PlanningImportCommit,
+  key: string,
+  receptionId?: string,
+) {
+  return api.request(`${path(id, receptionId)}/imports`, {
     method: "POST",
     body,
     headers: { "Idempotency-Key": key },
@@ -411,8 +432,9 @@ export function checkImportGuests(
   decisions?: PlanningImportDecision[],
   rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
   defaultReceptionIds?: string[],
+  receptionId?: string,
 ) {
-  return api.request(`${path(id)}/imports/check`, {
+  return api.request(`${path(id, receptionId)}/imports/check`, {
     method: "POST",
     body: { ...importBody(rows, rowAllocations, defaultReceptionIds), decisions },
     schema: importPreviewSchema,
@@ -506,14 +528,17 @@ export function updatePlanningGuest(
   api: ApiClient,
   id: string,
   guestId: string,
-  input: PlanningGuestUpdate,
+  input: PlanningGuestUpdate & { confirmDuplicate?: boolean },
   receptionId?: string,
 ) {
+  const { confirmDuplicate, ...parsedInput } = input;
   return api.request(`${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}`, {
     method: "PUT",
-    body: (({ groupId, ...rest }) => ({ ...rest, group: groupId ?? "OTHER" }))(
-      planningGuestUpdateSchema.parse(input),
-    ),
+    body: (({ groupId, ...rest }) => ({
+      ...rest,
+      group: groupId ?? "OTHER",
+      ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
+    }))(planningGuestUpdateSchema.parse(parsedInput)),
     schema: planningGuestSchema,
   });
 }
@@ -525,6 +550,19 @@ export function createPlanningGuest(
   key: string,
   receptionId?: string,
   invitations?: ManualGuestInvitations,
+  options?: {
+    companions?: string[];
+    memberDetails?: {
+      fullName: string;
+      side?: string;
+      group?: string;
+      note?: string;
+      phone?: string;
+      email?: string;
+      honorific?: string;
+    }[];
+    confirmDuplicate?: boolean;
+  },
 ) {
   return api.request(
     receptionId
@@ -536,6 +574,11 @@ export function createPlanningGuest(
         ...rest,
         group: groupId ?? "OTHER",
         ...(invitations ? { invitations } : {}),
+        ...(options?.memberDetails?.length ? { memberDetails: options.memberDetails } : {}),
+        ...(options?.companions && options.companions.length > 0
+          ? { companions: options.companions }
+          : {}),
+        ...(options?.confirmDuplicate ? { confirmDuplicate: true } : {}),
       }))(planningGuestCreateSchema.parse(input)),
       headers: { "Idempotency-Key": key },
       schema: planningGuestSchema,
@@ -559,8 +602,13 @@ export function archivePlanningGuest(
   );
 }
 
-export async function listPlanningGroups(api: ApiClient, id: string, signal?: AbortSignal) {
-  return api.request(`${path(id)}/groups`, {
+export async function listPlanningGroups(
+  api: ApiClient,
+  id: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(`${path(id, receptionId)}/groups`, {
     signal,
     schema: z.object({ isWeddingWide: z.boolean(), items: z.array(group) }),
   });
@@ -572,14 +620,32 @@ export function restorePlanningGuest(
   guestId: string,
   expectedVersion: number,
   receptionId?: string,
+  confirmDuplicate = false,
 ) {
+  const params = new URLSearchParams({ expectedVersion: String(expectedVersion) });
+  if (confirmDuplicate) params.set("confirmDuplicate", "true");
   return api.request(
-    `${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}/restore?${new URLSearchParams({ expectedVersion: String(expectedVersion) })}`,
+    `${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}/restore?${params}`,
     {
       method: "POST",
       schema: planningGuestSchema,
     },
   );
+}
+
+export function exportPlanningGuestsCsv(
+  api: ApiClient,
+  id: string,
+  receptionId: string,
+  filters: { search?: string; side?: string; groupId?: string; archivedOnly?: boolean } = {},
+) {
+  const params = new URLSearchParams();
+  if (filters.search?.trim()) params.set("search", filters.search.trim());
+  if (filters.side) params.set("side", filters.side);
+  if (filters.groupId) params.set("group", filters.groupId);
+  if (filters.archivedOnly) params.set("archivedOnly", "true");
+  const query = params.toString();
+  return api.download(`${path(id, receptionId)}/guests/export${query ? `?${query}` : ""}`);
 }
 
 export const weddingGuestReceptionStatusSchema = z.object({
@@ -597,6 +663,7 @@ export const weddingGuestReceptionStatusSchema = z.object({
     .default("NOT_OPEN"),
   rsvpDeadline: z.string().nullable().optional(),
   unnamedSlots: z.number().default(0),
+  additionalGuestAllowance: z.number().int().nonnegative().optional(),
   unregisteredSlots: z.number().int().nonnegative().default(0),
   unnamedConfirmed: z.number().default(0),
   version: z.number().default(0),
@@ -609,9 +676,16 @@ export const weddingGuestMemberSchema = z.object({
   key: z.string(),
   fullName: z.string(),
   role: z.string(),
+  phone: z.string().nullish(),
+  email: z.string().nullish(),
+  honorific: z.string().nullish(),
+  side: z.string().nullish(),
+  group: groupKind.nullish(),
+  note: z.string().nullish(),
   statusByReception: z.record(z.string(), z.string()),
 });
 export const weddingGuestRowSchema = z.object({
+  partyName: z.string().nullish(),
   id: z.string(),
   version: z.number(),
   recipientName: z.string(),
@@ -624,7 +698,6 @@ export const weddingGuestRowSchema = z.object({
   totalSlots: z.number(),
   totalConfirmed: z.number(),
   published: z.boolean().default(false),
-  leaderGuestId: z.string().nullable().optional(),
   receptions: z.array(weddingGuestReceptionStatusSchema),
   members: z.array(weddingGuestMemberSchema),
   invitationPath: z.string().nullable().optional(),
@@ -665,6 +738,7 @@ export function listWeddingGuests(
     side?: string;
     groupId?: string;
     receptionId?: string;
+    scopedReceptionId?: string;
     status?: string;
     delivery?: string;
   } = {},
@@ -679,7 +753,7 @@ export function listWeddingGuests(
   if (filters.receptionId) params.set("receptionId", filters.receptionId);
   if (filters.status) params.set("status", filters.status);
   if (filters.delivery) params.set("delivery", filters.delivery);
-  return api.request(`${path(id)}/wedding-guests?${params}`, {
+  return api.request(`${path(id, filters.scopedReceptionId)}/wedding-guests?${params}`, {
     signal,
     schema: weddingGuestListPageSchema,
   });
@@ -692,9 +766,10 @@ export function setWeddingGuestReceptions(
   allocations: PlanningImportReceptionAllocation[],
   expectedVersion?: number,
   receptionVersions?: Record<string, number>,
+  scopedReceptionId?: string,
 ) {
   return api.request(
-    `${path(id)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/receptions`,
+    `${path(id, scopedReceptionId)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/receptions`,
     {
       method: "PUT",
       body: { allocations, expectedVersion, receptionVersions },
@@ -712,9 +787,10 @@ export function toggleMemberReception(
   invited: boolean,
   attendanceStatus?: "ATTENDING" | "MAYBE" | "DECLINED" | "PENDING",
   expectedVersion?: number,
+  scopedReceptionId?: string,
 ) {
   return api.request(
-    `${path(id)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/member-reception`,
+    `${path(id, scopedReceptionId)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/member-reception`,
     {
       method: "PUT",
       body: { memberKey, receptionId, invited, attendanceStatus, expectedVersion },
@@ -723,12 +799,20 @@ export function toggleMemberReception(
   );
 }
 
-export function listImportTasks(api: ApiClient, id: string) {
-  return api.request(`${path(id)}/imports/tasks`, { schema: z.array(importTaskSchema) });
+export function listImportTasks(api: ApiClient, id: string, receptionId?: string) {
+  return api.request(`${path(id, receptionId)}/imports/tasks`, {
+    schema: z.array(importTaskSchema),
+  });
 }
-export function resolveImportTask(api: ApiClient, id: string, taskId: string, resolved: boolean) {
+export function resolveImportTask(
+  api: ApiClient,
+  id: string,
+  taskId: string,
+  resolved: boolean,
+  receptionId?: string,
+) {
   return api.request(
-    `${path(id)}/imports/tasks/${encodeURIComponent(taskId)}?resolved=${resolved}`,
+    `${path(id, receptionId)}/imports/tasks/${encodeURIComponent(taskId)}?resolved=${resolved}`,
     { method: "PUT", schema: z.unknown() },
   );
 }
@@ -739,35 +823,74 @@ export function createPartyMember(
   partyId: string,
   fullName: string,
   requestId: string,
+  receptionId?: string,
+  details?: {
+    honorific?: string;
+    side?: string;
+    group?: string;
+    note?: string;
+    phone?: string;
+    email?: string;
+  },
 ) {
-  return api.request(`/weddings/${weddingId}/guest-planning/wedding-guests/${partyId}/members`, {
-    method: "POST",
-    body: { fullName, requestId },
-    schema: z.object({ id: z.uuid(), partyId: z.uuid(), fullName: z.string() }),
-  });
+  return api.request(
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}/members`,
+    {
+      method: "POST",
+      body: { fullName, requestId, ...details },
+      schema: z.object({ id: z.uuid(), partyId: z.uuid(), fullName: z.string() }),
+    },
+  );
 }
 
-export function getParty(api: ApiClient, weddingId: string, partyId: string, signal?: AbortSignal) {
-  return api.request(`${path(weddingId)}/wedding-guests/${partyId}`, {
-    signal,
-    schema: weddingGuestRowSchema,
-  });
+export function getParty(
+  api: ApiClient,
+  weddingId: string,
+  partyId: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}`,
+    {
+      signal,
+      schema: weddingGuestRowSchema,
+    },
+  );
 }
 export type PartyUpdate = Pick<
   WeddingGuestRow,
-  "recipientName" | "honorific" | "side" | "group" | "phone" | "email" | "note" | "leaderGuestId"
-> & { expectedVersion: number; leaderFullName?: string };
+  "recipientName" | "honorific" | "side" | "group" | "phone" | "email" | "note"
+> & { expectedVersion: number; memberId?: string; confirmDuplicate?: boolean };
+export function renameParty(
+  api: ApiClient,
+  weddingId: string,
+  partyId: string,
+  expectedVersion: number,
+  name: string | null,
+  receptionId?: string,
+) {
+  return api.request(
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}/name`,
+    { method: "PUT", body: { expectedVersion, name }, schema: weddingGuestRowSchema },
+  );
+}
+
 export function updateParty(
   api: ApiClient,
   weddingId: string,
   partyId: string,
   input: PartyUpdate,
+  receptionId?: string,
 ) {
-  return api.request(`${path(weddingId)}/wedding-guests/${partyId}`, {
-    method: "PUT",
-    body: input,
-    schema: weddingGuestRowSchema,
-  });
+  return api.request(
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}`,
+    {
+      method: "PUT",
+      body: input,
+      schema: weddingGuestRowSchema,
+    },
+  );
 }
 
 export function removePartyMember(
@@ -776,9 +899,10 @@ export function removePartyMember(
   partyId: string,
   memberId: string,
   expectedVersion: number,
+  receptionId?: string,
 ) {
   return api.request(
-    `${path(weddingId)}/wedding-guests/${partyId}/members/${memberId}?expectedVersion=${expectedVersion}`,
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}/members/${encodeURIComponent(memberId)}?expectedVersion=${expectedVersion}`,
     { method: "DELETE", schema: z.unknown() },
   );
 }
@@ -793,5 +917,132 @@ export function setPartyRsvpLock(
     method: "PUT",
     body: { locked, guestIds: [invitationId] },
     schema: z.unknown(),
+  });
+}
+
+const copyDuplicateCandidateSchema = z.object({
+  partyId: z.string(),
+  guestId: z.string().nullable().optional(),
+  recipientName: z.string(),
+  phone: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  group: groupKind,
+  matchedFields: z.array(z.string()),
+  conflictingFields: z.array(z.string()),
+});
+
+const copyGuestPreviewRowSchema = z.object({
+  sourcePartyId: z.string(),
+  sourceInvitationId: z.string(),
+  recipientName: z.string(),
+  honorific: z.string().nullable().optional(),
+  side: z.string(),
+  sourceGroup: groupKind,
+  effectiveTargetGroup: groupKind,
+  phone: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  sourceExpectedPeople: z.number().int(),
+  targetExpectedPeople: z.number().int(),
+  copiedMembers: z.array(z.string()),
+  status: z.enum(["NEW", "WARNING", "NEED_DECISION", "ERROR"]),
+  reasons: z.array(z.string()),
+  targetDuplicates: z.array(copyDuplicateCandidateSchema),
+  errorCode: z.string().nullable().optional(),
+  errorMessage: z.string().nullable().optional(),
+});
+
+const copyGuestsPreviewSchema = z.object({
+  sourceReceptionId: z.string(),
+  sourceReceptionName: z.string(),
+  targetReceptionId: z.string(),
+  targetReceptionName: z.string(),
+  totalParties: z.number().int(),
+  proposedPlaces: z.number().int(),
+  quotaRemaining: z.number().int().nullable(),
+  targetCapacityRemaining: z.number().int().nullable(),
+  weddingCapacityRemaining: z.number().int().nullable(),
+  rows: z.array(copyGuestPreviewRowSchema),
+});
+
+const copyGuestsResultSchema = z.object({
+  copyBatchId: z.string(),
+  sourceReceptionId: z.string(),
+  targetReceptionId: z.string(),
+  createdPartyCount: z.number().int(),
+  createdPlaceCount: z.number().int(),
+  skippedCount: z.number().int(),
+  createdInvitationIds: z.array(z.string()),
+});
+
+export type CopyGuestDecision = {
+  sourcePartyId: string;
+  action: "CREATE_SEPARATE" | "SKIP";
+};
+
+export type CopyGuestsRequest = {
+  sourceReceptionId: string;
+  partyIds?: string[];
+  copyContacts?: boolean;
+  copyMembers?: boolean;
+  keepExpectedPeople?: boolean;
+  targetGroupOverride?: z.infer<typeof groupKind> | null;
+  decisions?: CopyGuestDecision[];
+};
+
+export type CopyGuestPreviewRow = z.infer<typeof copyGuestPreviewRowSchema>;
+export type CopyGuestsPreview = z.infer<typeof copyGuestsPreviewSchema>;
+export type CopyGuestsResult = z.infer<typeof copyGuestsResultSchema>;
+
+export function previewCopyGuests(
+  api: ApiClient,
+  weddingId: string,
+  targetReceptionId: string,
+  body: CopyGuestsRequest,
+  signal?: AbortSignal,
+) {
+  return api.request(`${path(weddingId, targetReceptionId)}/copy/preview`, {
+    method: "POST",
+    body,
+    signal,
+    schema: copyGuestsPreviewSchema,
+  });
+}
+
+export function copyGuestsFromReception(
+  api: ApiClient,
+  weddingId: string,
+  targetReceptionId: string,
+  body: CopyGuestsRequest,
+  idempotencyKey: string,
+) {
+  return api.request(`${path(weddingId, targetReceptionId)}/copy`, {
+    method: "POST",
+    body,
+    headers: { "Idempotency-Key": idempotencyKey },
+    schema: copyGuestsResultSchema,
+  });
+}
+
+const revokeGuestInvitationTokenResultSchema = z.object({
+  guestId: z.string().uuid(),
+  version: z.number().int().positive(),
+  invitationPath: z.string().min(1),
+  revokedAt: z.string(),
+});
+export type RevokeGuestInvitationTokenResult = z.infer<
+  typeof revokeGuestInvitationTokenResultSchema
+>;
+
+export function revokePlanningGuestToken(
+  api: ApiClient,
+  weddingId: string,
+  guestId: string,
+  expectedVersion: number,
+  receptionId?: string,
+) {
+  return api.request(`${path(weddingId, receptionId)}/guests/${guestId}/revoke-token`, {
+    method: "POST",
+    body: { expectedVersion },
+    schema: revokeGuestInvitationTokenResultSchema,
   });
 }

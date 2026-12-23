@@ -17,9 +17,11 @@ function leafPaths(value: unknown, prefix = ""): string[] {
 }
 
 test("Vietnamese and English dictionaries have matching translation keys", () => {
+  const normalize = (keys: string[]) =>
+    [...new Set(keys.map((key) => key.replace(/_(one|other)$/, "")))].sort();
   for (const namespace of namespaces) {
-    const vietnamese = leafPaths(resources.vi[namespace]).sort();
-    const english = leafPaths(resources.en[namespace]).sort();
+    const vietnamese = normalize(leafPaths(resources.vi[namespace]));
+    const english = normalize(leafPaths(resources.en[namespace]));
     assert.deepEqual(english, vietnamese, `Translation keys differ in ${namespace}`);
   }
 });
