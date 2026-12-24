@@ -1,38 +1,60 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Banknote,
+  BookOpen,
+  CheckCircle2,
+  Gift,
+  PackageCheck,
+  QrCode,
+  Radio,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
 import { usePermission } from "@/shared/components/permission-guard";
 import { PageHeader } from "@/shared/components/page-header";
-import { ConfirmDialog } from "@/shared/feedback/confirm-dialog";
 import { Button } from "@/shared/ui/button";
-import { Input } from "@/shared/ui/input";
 import { cn } from "@/shared/lib/utils";
 import { useLocale } from "@/i18n/language-context";
-import { formatCurrency, formatDate, formatNumber } from "@/i18n/format";
-import { isDemoGiftMessage } from "@/shared/api/demo-workflows.api";
+import { formatNumber } from "@/i18n/format";
 import {
   cancelGift,
   getReceptionGifts,
+  receiveDeclaredGift,
   recordGift,
   searchDeskGuests,
   type ReceptionGift,
   type RecordGiftInput,
 } from "../api/gifts.api";
 import { DemoGiftPanel } from "./demo-gift-panel";
-
-type Method = "CASH" | "ITEM";
-type Giver = { guestId: string; participantId?: string; name: string } | null;
+import { GiftDeskForm, type DeskGiver, type DeskMethod } from "./gift-desk-form";
+import { GiftDeskLedger } from "./gift-desk-ledger";
+import {
+  assignDeskSequenceNumbers,
+  computeDeskStats,
+  countActiveGiftsByGuest,
+  filterDeskGifts,
+  findDuplicateDeskGifts,
+  formatSequenceNumber,
+  isDeclaredPendingItem,
+  playDeskBeep,
+  type DeskFilter,
+} from "../utils/gift-desk-utils";
 
 const deskKey = (weddingId: string, receptionId?: string) =>
   ["gift-desk", weddingId, receptionId] as const;
 
 /**
- * The reception desk: whoever sits there (the couple or a co-host with GIFT_RECORD) writes down each sealed envelope
- * or present handed over at the desk without recording money amounts, and sees what was already written so nothing is entered twice.
+ * The reception gift desk: whoever sits there (the couple or a co-host with GIFT_RECORD) writes down each sealed envelope
+ * or present handed over at the desk without recording money amounts, confirms pre-declared guest presents in one tap,
+ * and sees realtime updates across devices so nothing is entered twice.
  */
 export function GiftDesk({
   weddingId,
@@ -45,54 +67,119 @@ export function GiftDesk({
 }) {
   const { t } = useTranslation("gifts", { keyPrefix: "desk" });
   const { language } = useLocale();
-  const { api } = useRuntime();
+  const { api, realtime } = useRuntime();
   const { can } = usePermission();
   const queryClient = useQueryClient();
   const formId = useId();
   const attemptKey = useRef<string | null>(null);
+  const giverInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [method, setMethod] = useState<Method>("CASH");
-  const [giver, setGiver] = useState<Giver>(null);
+  const [method, setMethod] = useState<DeskMethod>("CASH");
+  const [giver, setGiver] = useState<DeskGiver>(null);
   const [giverName, setGiverName] = useState("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [itemName, setItemName] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<{ text: string; seq?: string } | null>(null);
+  const [lastRecordedId, setLastRecordedId] = useState<string | null>(null);
+
+  const [filter, setFilter] = useState<DeskFilter>("ALL");
+  const [ledgerQuery, setLedgerQuery] = useState("");
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
   const canSearchGuests = Boolean(receptionId) || can("CHECKIN_MANAGE");
   // The gift book owns cancellation. The reception API only records and receives gifts.
   const canCancel = !receptionId && can("GIFT_EDIT");
+  const canViewGiftBook = can("GIFT_VIEW");
+  const canOpenCheckIn = can("CHECKIN_MANAGE");
+
+  // Debounce guest search input for smooth rapid typing at the desk
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (trimmed.length < 2) {
+      const clearTimer = setTimeout(() => setDebouncedSearch(""), 0);
+      return () => clearTimeout(clearTimer);
+    }
+    const timer = setTimeout(() => setDebouncedSearch(trimmed), 280);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  // Auto-clear recent row highlight after 6 seconds
+  useEffect(() => {
+    if (!lastRecordedId) return;
+    const timer = setTimeout(() => setLastRecordedId(null), 6000);
+    return () => clearTimeout(timer);
+  }, [lastRecordedId]);
 
   const gifts = useQuery({
     queryKey: deskKey(weddingId, receptionId),
     queryFn: ({ signal }) => getReceptionGifts(api, weddingId, signal, receptionId),
     refetchInterval: 30_000,
   });
+
+  // Realtime sync across multiple receptionists sharing the same desk
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleRefresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: deskKey(weddingId, receptionId) });
+      }, 250);
+    };
+    const offChange = realtime.onPlanningChange((change) => {
+      if (change.type === "GiftReceived" || change.type === "GiftChanged") {
+        scheduleRefresh();
+      }
+    });
+    const offResync = realtime.onResync(scheduleRefresh);
+    return () => {
+      clearTimeout(timer);
+      offChange();
+      offResync();
+    };
+  }, [queryClient, realtime, receptionId, weddingId]);
+
   const guests = useQuery({
-    queryKey: ["gift-desk-guests", weddingId, receptionId, search.trim()],
-    queryFn: ({ signal }) => searchDeskGuests(api, weddingId, search.trim(), signal, receptionId),
-    enabled: canSearchGuests && !giver && search.trim().length >= 2,
+    queryKey: ["gift-desk-guests", weddingId, receptionId, debouncedSearch],
+    queryFn: ({ signal }) => searchDeskGuests(api, weddingId, debouncedSearch, signal, receptionId),
+    enabled: canSearchGuests && !giver && debouncedSearch.length >= 2,
     staleTime: 30_000,
   });
 
-  const counts = useMemo(() => {
-    const active = (gifts.data ?? []).filter((gift) => gift.status !== "CANCELLED");
-    return {
-      cash: active.filter((gift) => gift.method === "CASH").length,
-      items: active.filter((gift) => gift.method === "ITEM").length,
-      transfers: active.filter((gift) => gift.method === "TRANSFER").length,
-    };
-  }, [gifts.data]);
+  const giftList = useMemo(() => gifts.data ?? [], [gifts.data]);
+  const stats = useMemo(() => computeDeskStats(giftList), [giftList]);
+  const sequenceNumbers = useMemo(() => assignDeskSequenceNumbers(giftList), [giftList]);
+  const guestGiftCounts = useMemo(() => countActiveGiftsByGuest(giftList), [giftList]);
+  const pendingDeclared = useMemo(() => giftList.filter(isDeclaredPendingItem), [giftList]);
+  const filteredGifts = useMemo(
+    () => filterDeskGifts(giftList, filter, ledgerQuery, sequenceNumbers),
+    [filter, giftList, ledgerQuery, sequenceNumbers],
+  );
+  const duplicateMatches = useMemo(
+    () =>
+      findDuplicateDeskGifts(giftList, {
+        guestId: giver?.guestId ?? null,
+        giverName: giver ? giver.name : giverName,
+      }),
+    [giftList, giver, giverName],
+  );
 
-  function resetForm() {
+  function resetForm(focusInput = false) {
     setGiver(null);
     setGiverName("");
     setSearch("");
+    setDebouncedSearch("");
     setItemName("");
     setQuantity("1");
     setErrors({});
     attemptKey.current = null;
+    if (focusInput) {
+      requestAnimationFrame(() => {
+        giverInputRef.current?.focus();
+      });
+    }
   }
 
   const record = useMutation({
@@ -102,8 +189,14 @@ export function GiftDesk({
       return recordGift(api, weddingId, input, attemptKey.current, true, receptionId);
     },
     onSuccess: async (gift) => {
-      setNotice(t(`recorded.${method}`, { name: gift.giverName }));
-      resetForm();
+      const nextLabel = formatSequenceNumber(stats.nextEnvelopeNumber);
+      setNotice({
+        text: t(`recorded.${method}`, { name: gift.giverName }),
+        seq: nextLabel,
+      });
+      setLastRecordedId(gift.id);
+      if (soundEnabled) playDeskBeep();
+      resetForm(true);
       await queryClient.invalidateQueries({ queryKey: deskKey(weddingId, receptionId) });
     },
     onError: (error) => {
@@ -130,14 +223,30 @@ export function GiftDesk({
       setErrors({ form: t("errors.failed") });
     },
   });
+
+  const receiveDeclared = useMutation({
+    mutationFn: (gift: ReceptionGift) => receiveDeclaredGift(api, weddingId, gift.id, receptionId),
+    onSuccess: async (gift) => {
+      setNotice({
+        text: t("ui.declaredReceived", { name: gift.giverName }),
+      });
+      setLastRecordedId(gift.id);
+      if (soundEnabled) playDeskBeep();
+      await queryClient.invalidateQueries({ queryKey: deskKey(weddingId, receptionId) });
+    },
+    onError: () => {
+      setErrors({ form: t("errors.failed") });
+    },
+  });
+
   const cancel = useMutation({
     mutationFn: (giftId: string) => cancelGift(api, weddingId, giftId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: deskKey(weddingId, receptionId) }),
   });
 
-  async function submit(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
-    setNotice("");
+    setNotice(null);
     const next: Record<string, string> = {};
     const who = giver
       ? { guestId: giver.guestId, participantId: giver.participantId }
@@ -164,320 +273,288 @@ export function GiftDesk({
     record.mutate(input);
   }
 
-  const fieldError = (key: string) =>
-    errors[key] ? (
-      <p id={`${formId}-${key}-error`} className="text-sm text-destructive">
-        {errors[key]}
-      </p>
-    ) : null;
-  const describedBy = (key: string) => (errors[key] ? `${formId}-${key}-error` : undefined);
+  const checkInHref = receptionId
+    ? `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/check-in`
+    : `/weddings/${encodeURIComponent(weddingId)}/check-in`;
+  const giftBookHref = `/weddings/${encodeURIComponent(weddingId)}/gifts`;
 
   return (
     <div
-      className="space-y-6"
-      data-reception-saving={record.isPending || cancel.isPending}
+      className="space-y-6 pb-8"
+      data-reception-saving={record.isPending || cancel.isPending || receiveDeclared.isPending}
       data-reception-dirty={Boolean(giver || giverName.trim() || itemName.trim())}
     >
-      {showHeader ? (
+      {showHeader && (
         <PageHeader
           title={t("title")}
           description={
             gifts.data
               ? t("summary", {
-                  cash: formatNumber(counts.cash, language),
-                  items: formatNumber(counts.items, language),
-                  transfers: formatNumber(counts.transfers, language),
+                  cash: formatNumber(stats.cash, language),
+                  items: formatNumber(stats.items, language),
+                  transfers: formatNumber(stats.transfers, language),
                 })
               : t("description")
           }
           action={<DemoGiftPanel weddingId={weddingId} receptionId={receptionId} compact />}
         />
-      ) : (
-        <div className="flex justify-end empty:hidden">
-          <DemoGiftPanel weddingId={weddingId} receptionId={receptionId} compact />
+      )}
+
+      {/* Unified Live Desk Command & KPI Strip */}
+      <section className="rounded-2xl border border-primary/15 bg-gradient-to-br from-card via-card to-rose-50/35 p-4 shadow-2xs dark:to-rose-950/15">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+              <Radio className="size-3 animate-pulse" aria-hidden="true" />
+              <span>{t("ui.liveSync")}</span>
+            </span>
+            <span className="text-xs text-muted-foreground">{t("ui.blindRulePill")}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 rounded-full px-3 text-xs"
+              aria-pressed={soundEnabled}
+              onClick={() => setSoundEnabled((prev) => !prev)}
+            >
+              {soundEnabled ? (
+                <Volume2 className="mr-1.5 size-3.5 text-primary" aria-hidden="true" />
+              ) : (
+                <VolumeX className="mr-1.5 size-3.5 text-muted-foreground" aria-hidden="true" />
+              )}
+              {soundEnabled ? t("ui.soundOn") : t("ui.soundOff")}
+            </Button>
+
+            {canOpenCheckIn && (
+              <Button asChild variant="outline" size="sm" className="h-8 rounded-full px-3 text-xs">
+                <Link href={checkInHref}>
+                  <QrCode className="mr-1.5 size-3.5 text-primary" aria-hidden="true" />
+                  {t("ui.openCheckIn")}
+                </Link>
+              </Button>
+            )}
+
+            {canViewGiftBook && (
+              <Button asChild variant="outline" size="sm" className="h-8 rounded-full px-3 text-xs">
+                <Link href={giftBookHref}>
+                  <BookOpen className="mr-1.5 size-3.5 text-primary" aria-hidden="true" />
+                  {t("ui.openGiftBook")}
+                </Link>
+              </Button>
+            )}
+
+            {!showHeader && (
+              <DemoGiftPanel weddingId={weddingId} receptionId={receptionId} compact />
+            )}
+          </div>
+        </div>
+
+        {/* 4 Live KPI Cards */}
+        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <button
+            type="button"
+            onClick={() => setFilter((prev) => (prev === "CASH" ? "ALL" : "CASH"))}
+            className={cn(
+              "flex items-center justify-between rounded-xl border bg-background/80 px-3.5 py-3 text-left transition hover:border-rose-300",
+              filter === "CASH" ? "border-rose-400 ring-1 ring-rose-200" : "border-border/80",
+            )}
+          >
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                {t("ui.kpi.envelopes")}
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+                {formatNumber(stats.cash, language)}
+              </p>
+            </div>
+            <span className="grid size-9 place-items-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300">
+              <Banknote className="size-4" aria-hidden="true" />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFilter((prev) => (prev === "ITEM" ? "ALL" : "ITEM"))}
+            className={cn(
+              "flex items-center justify-between rounded-xl border bg-background/80 px-3.5 py-3 text-left transition hover:border-violet-300",
+              filter === "ITEM" ? "border-violet-400 ring-1 ring-violet-200" : "border-border/80",
+            )}
+          >
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                {t("ui.kpi.items")}
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+                {formatNumber(stats.items, language)}
+              </p>
+            </div>
+            <span className="grid size-9 place-items-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300">
+              <Gift className="size-4" aria-hidden="true" />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              stats.pendingDeclared > 0
+                ? setFilter((prev) => (prev === "PENDING_DECLARED" ? "ALL" : "PENDING_DECLARED"))
+                : setFilter("ALL")
+            }
+            className={cn(
+              "flex items-center justify-between rounded-xl border px-3.5 py-3 text-left transition",
+              stats.pendingDeclared > 0
+                ? "border-amber-300/90 bg-amber-50/70 hover:border-amber-400 dark:border-amber-800/70 dark:bg-amber-950/25"
+                : "border-border/80 bg-background/80 hover:border-primary/30",
+              filter === "PENDING_DECLARED" && "ring-1 ring-amber-300",
+            )}
+          >
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                {t("ui.kpi.pendingDeclared")}
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+                {formatNumber(stats.pendingDeclared, language)}
+              </p>
+            </div>
+            <span
+              className={cn(
+                "grid size-9 place-items-center rounded-xl",
+                stats.pendingDeclared > 0
+                  ? "bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200"
+                  : "bg-muted text-muted-foreground",
+              )}
+            >
+              <PackageCheck className="size-4" aria-hidden="true" />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFilter("ALL")}
+            className={cn(
+              "flex items-center justify-between rounded-xl border bg-background/80 px-3.5 py-3 text-left transition hover:border-primary/40",
+              filter === "ALL" ? "border-primary/40" : "border-border/80",
+            )}
+          >
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                {t("ui.kpi.totalRecorded")}
+              </p>
+              <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+                {formatNumber(stats.activeTotal, language)}
+              </p>
+            </div>
+            <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary">
+              <Sparkles className="size-4" aria-hidden="true" />
+            </span>
+          </button>
+        </div>
+      </section>
+
+      {/* Instant Confirmation Banner */}
+      {notice && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-100"
+        >
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2
+              className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+              aria-hidden="true"
+            />
+            <span className="font-medium">{notice.text}</span>
+          </div>
+          {notice.seq && (
+            <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 font-mono text-xs font-bold text-white tabular-nums">
+              {t("ui.writeNumberOnEnvelope", { number: notice.seq })}
+            </span>
+          )}
         </div>
       )}
 
-      {notice && (
-        <p role="status" className="rounded-lg bg-success/10 px-4 py-3 text-sm text-foreground">
-          {notice}
-        </p>
-      )}
+      {/* Split-View 2-Column Desk */}
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="lg:col-span-5">
+          <GiftDeskForm
+            formId={formId}
+            giverInputRef={giverInputRef}
+            method={method}
+            giver={giver}
+            giverName={giverName}
+            search={search}
+            itemName={itemName}
+            quantity={quantity}
+            errors={errors}
+            isSaving={record.isPending}
+            canSearchGuests={canSearchGuests}
+            receptionScoped={Boolean(receptionId)}
+            isSearchingGuests={guests.isFetching}
+            guestSuggestions={guests.data ?? []}
+            guestGiftCounts={guestGiftCounts}
+            duplicateMatches={duplicateMatches}
+            nextEnvelopeNumber={stats.nextEnvelopeNumber}
+            onMethodChange={(nextMethod) => {
+              setMethod(nextMethod);
+              setErrors({});
+            }}
+            onSelectGiver={(guest, fullName) => {
+              setGiver({
+                guestId: guest.guestId,
+                participantId: guest.participantId ?? undefined,
+                name: fullName,
+                side: guest.side,
+              });
+              setSearch("");
+              setDebouncedSearch("");
+              setGiverName("");
+              setErrors((prev) => {
+                if (!prev.giver) return prev;
+                const copy = { ...prev };
+                delete copy.giver;
+                return copy;
+              });
+            }}
+            onClearGiver={() => {
+              setGiver(null);
+              requestAnimationFrame(() => giverInputRef.current?.focus());
+            }}
+            onGiverInputChange={(value) => {
+              setSearch(value);
+              setGiverName(value);
+            }}
+            onItemNameChange={setItemName}
+            onQuantityChange={setQuantity}
+            onSubmit={submit}
+          />
+        </div>
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start">
-        <form
-          onSubmit={(event) => void submit(event)}
-          aria-labelledby={`${formId}-title`}
-          className="space-y-5 rounded-xl border border-foreground/10 bg-card p-5 lg:sticky lg:top-6"
-          noValidate
-        >
-          <h2 id={`${formId}-title`} className="text-lg font-semibold">
-            {t("formTitle")}
-          </h2>
-
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium">{t("method")}</legend>
-            <div className="grid grid-cols-2 rounded-lg bg-muted p-1">
-              {(["CASH", "ITEM"] as const).map((value) => (
-                <label
-                  key={value}
-                  className={cn(
-                    "flex h-10 cursor-pointer items-center justify-center rounded-md px-2 text-center text-sm transition-colors",
-                    "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
-                    method === value
-                      ? "bg-background font-medium text-foreground ring-1 ring-foreground/10"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name={`${formId}-method`}
-                    aria-label={t(`methods.${value}`)}
-                    className="sr-only"
-                    checked={method === value}
-                    onChange={() => {
-                      setMethod(value);
-                      setErrors({});
-                    }}
-                  />
-                  {t(`methods.${value}`)}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <div className="space-y-2">
-            <label htmlFor={`${formId}-giver`} className="text-sm font-medium">
-              {t("giver")}
-            </label>
-            {giver ? (
-              <div className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-foreground/15 px-3">
-                <span className="truncate text-sm font-medium">{giver.name}</span>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setGiver(null)}>
-                  {t("changeGiver")}
-                </Button>
-              </div>
-            ) : canSearchGuests ? (
-              <>
-                <Input
-                  id={`${formId}-giver`}
-                  value={search || giverName}
-                  autoComplete="off"
-                  aria-describedby={cn(`${formId}-giver-hint`, describedBy("giver"))}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    setGiverName(event.target.value);
-                  }}
-                />
-                <p id={`${formId}-giver-hint`} className="text-sm text-muted-foreground">
-                  {t(receptionId ? "selectReceptionGuest" : "giverSearchHint")}
-                </p>
-                {guests.data && guests.data.length > 0 && (
-                  <ul className="divide-y divide-foreground/10 rounded-lg border border-foreground/10">
-                    {guests.data.slice(0, 5).map((guest) => {
-                      const name = [guest.honorific, guest.recipientName].filter(Boolean).join(" ");
-                      return (
-                        <li key={guest.participantId ?? guest.guestId}>
-                          <button
-                            type="button"
-                            className="flex min-h-11 w-full items-center justify-between gap-3 px-3 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            onClick={() => {
-                              setGiver({
-                                guestId: guest.guestId,
-                                participantId: guest.participantId ?? undefined,
-                                name,
-                              });
-                              setSearch("");
-                              setGiverName("");
-                            }}
-                          >
-                            <span className="truncate">{name}</span>
-                            <span className="shrink-0 text-xs text-muted-foreground">
-                              {t(`sides.${guest.side}`, { defaultValue: "" })}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </>
-            ) : (
-              <Input
-                id={`${formId}-giver`}
-                value={giverName}
-                autoComplete="off"
-                aria-describedby={describedBy("giver")}
-                onChange={(event) => setGiverName(event.target.value)}
-              />
-            )}
-            {fieldError("giver")}
-          </div>
-
-          {method === "ITEM" ? (
-            <>
-              <div className="space-y-2">
-                <label htmlFor={`${formId}-item`} className="text-sm font-medium">
-                  {t("itemName")}
-                </label>
-                <Input
-                  id={`${formId}-item`}
-                  value={itemName}
-                  maxLength={150}
-                  aria-describedby={describedBy("itemName")}
-                  onChange={(event) => setItemName(event.target.value)}
-                />
-                {fieldError("itemName")}
-              </div>
-              <div className="space-y-2">
-                <label htmlFor={`${formId}-qty`} className="text-sm font-medium">
-                  {t("quantity")}
-                </label>
-                <Input
-                  id={`${formId}-qty`}
-                  inputMode="numeric"
-                  className="max-w-28"
-                  value={quantity}
-                  aria-describedby={describedBy("quantity")}
-                  onChange={(event) => setQuantity(event.target.value.replace(/\D/g, ""))}
-                />
-              </div>
-              {fieldError("quantity")}
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">{t("sealedHint")}</p>
-          )}
-
-          {errors.form && (
-            <p role="alert" className="text-sm text-destructive">
-              {errors.form}
-            </p>
-          )}
-          <Button type="submit" className="w-full" disabled={record.isPending}>
-            {record.isPending ? t("saving") : t(`submit.${method}`)}
-          </Button>
-        </form>
-
-        <section aria-labelledby={`${formId}-list`} className="space-y-3">
-          <h2 id={`${formId}-list`} className="text-lg font-semibold">
-            {t("listTitle")}{" "}
-            <span className="font-normal text-muted-foreground">
-              {gifts.isSuccess ? formatNumber(gifts.data.length, language) : ""}
-            </span>
-          </h2>
-          {gifts.isPending ? (
-            <p className="text-sm text-muted-foreground">{t("loading")}</p>
-          ) : gifts.isError ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-foreground/10 px-4 py-4 text-sm">
-              <span className="text-destructive">{t("errors.load")}</span>
-              <Button variant="outline" size="sm" onClick={() => void gifts.refetch()}>
-                {t("retry")}
-              </Button>
-            </div>
-          ) : gifts.data.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-foreground/15 px-4 py-6 text-sm text-muted-foreground">
-              {t("empty")}
-            </p>
-          ) : (
-            <ul className="divide-y divide-foreground/10 rounded-xl border border-foreground/10 bg-card">
-              {gifts.data.map((gift) => (
-                <DeskRow
-                  key={gift.id}
-                  gift={gift}
-                  canCancel={canCancel}
-                  cancelling={cancel.isPending && cancel.variables === gift.id}
-                  onCancel={() => cancel.mutate(gift.id)}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
+        <div className="lg:col-span-7">
+          <GiftDeskLedger
+            listHeadingId={`${formId}-list`}
+            gifts={giftList}
+            pendingDeclared={pendingDeclared}
+            filteredGifts={filteredGifts}
+            sequenceNumbers={sequenceNumbers}
+            stats={stats}
+            filter={filter}
+            searchQuery={ledgerQuery}
+            isLoading={gifts.isPending}
+            isError={gifts.isError}
+            canCancel={canCancel}
+            cancellingId={cancel.isPending ? (cancel.variables ?? null) : null}
+            receivingId={receiveDeclared.isPending ? (receiveDeclared.variables?.id ?? null) : null}
+            lastRecordedId={lastRecordedId}
+            onFilterChange={setFilter}
+            onSearchQueryChange={setLedgerQuery}
+            onRetry={() => void gifts.refetch()}
+            onCancelGift={(giftId) => cancel.mutate(giftId)}
+            onReceiveDeclared={(gift) => receiveDeclared.mutate(gift)}
+          />
+        </div>
       </div>
     </div>
-  );
-}
-
-function DeskRow({
-  gift,
-  canCancel,
-  cancelling,
-  onCancel,
-}: {
-  gift: ReceptionGift;
-  canCancel: boolean;
-  cancelling: boolean;
-  onCancel: () => void;
-}) {
-  const { t } = useTranslation("gifts", { keyPrefix: "desk" });
-  const { t: tGifts } = useTranslation("gifts");
-  const { language } = useLocale();
-  const amount = gift.amountReceived ?? gift.amountExpected;
-  const cancelled = gift.status === "CANCELLED";
-  const what =
-    gift.method === "ITEM"
-      ? `${gift.itemName ?? t("methods.ITEM")}${gift.itemQuantity && gift.itemQuantity > 1 ? ` × ${gift.itemQuantity}` : ""}`
-      : t(`methods.${gift.method}`, { defaultValue: gift.method });
-  const note = isDemoGiftMessage(gift.message)
-    ? tGifts("demoGifts.demoTag")
-    : gift.message?.trim() || null;
-  return (
-    <li className={cn("flex items-start gap-4 px-4 py-3", cancelled && "text-muted-foreground")}>
-      <div className="min-w-0 flex-1">
-        <p className={cn("truncate font-medium", cancelled && "line-through")}>{gift.giverName}</p>
-        <p className="truncate text-sm text-muted-foreground">
-          {what} ·{" "}
-          {formatDate(gift.createdAt, language, {
-            hour: "2-digit",
-            minute: "2-digit",
-            day: "2-digit",
-            month: "2-digit",
-          })}
-          {note ? ` · ${note}` : ""}
-        </p>
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        <span className="text-sm font-medium tabular-nums">
-          {gift.method === "ITEM"
-            ? gift.itemValue
-              ? formatCurrency(gift.itemValue, language)
-              : "—"
-            : amount
-              ? formatCurrency(amount, language)
-              : t("sealed")}
-        </span>
-        <span
-          className={cn(
-            "inline-flex h-5 flex-none items-center whitespace-nowrap rounded-full px-2 text-xs font-medium",
-            gift.status === "PAID"
-              ? "bg-success/15 text-foreground"
-              : cancelled
-                ? "bg-muted text-muted-foreground"
-                : "bg-primary/10 text-foreground",
-          )}
-        >
-          {t(`status.${gift.status}`, { defaultValue: gift.status })}
-        </span>
-      </div>
-      {canCancel && !cancelled && gift.status !== "PAID" && (
-        <ConfirmDialog
-          trigger={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="shrink-0"
-              disabled={cancelling}
-            >
-              {t("cancel")}
-            </Button>
-          }
-          title={t("cancelTitle")}
-          description={t("cancelDescription", { name: gift.giverName })}
-          cancelLabel={t("keep")}
-          confirmLabel={t("cancel")}
-          onConfirm={onCancel}
-        />
-      )}
-    </li>
   );
 }

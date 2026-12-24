@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  computeChannelBreakdown,
+  filterLedgerByStatus,
+  mapAccountsByRole,
+  mergeWeddingWishes,
+  senderInitials,
+  type GiftLedgerItem,
+} from "../src/features/gifts/lib/gift-hub-utils";
+
+test("computeChannelBreakdown computes accurate percentages across QR, cash and transfer", () => {
+  const breakdown = computeChannelBreakdown({
+    totalReceived: 10_000_000,
+    receivedCount: 10,
+    qrTotal: 5_000_000,
+    qrCount: 5,
+    cashTotal: 3_000_000,
+    cashCount: 3,
+    transferTotal: 2_000_000,
+    transferCount: 2,
+    waiting: 1,
+    claimed: 0,
+    expired: 0,
+    amountMismatches: 0,
+    needsReview: 0,
+    accounts: 2,
+  });
+
+  assert.equal(breakdown[0]?.key, "QR");
+  assert.equal(breakdown[0]?.percent, 50);
+  assert.equal(breakdown[1]?.key, "CASH");
+  assert.equal(breakdown[1]?.percent, 30);
+  assert.equal(breakdown[2]?.key, "TRANSFER");
+  assert.equal(breakdown[2]?.percent, 20);
+});
+
+test("mergeWeddingWishes merges gift wishes and website wishes sorted newest first and excludes demo markers", () => {
+  const gifts: GiftLedgerItem[] = [
+    {
+      id: "g1",
+      guestId: null,
+      giverName: "Anh Tuấn",
+      method: "QR",
+      status: "PAID",
+      confirmation: "WEBHOOK",
+      code: "IM-001",
+      amountExpected: 1_000_000,
+      amountReceived: 1_000_000,
+      amountMismatch: false,
+      message: "Chúc hai bạn trăm năm hạnh phúc!",
+      messagePublic: true,
+      accountId: "a1",
+      createdAt: "2026-12-20T10:00:00Z",
+      claimedAt: null,
+      paidAt: "2026-12-20T10:05:00Z",
+      receptionName: "Tiệc nhà trai",
+    },
+    {
+      id: "g2",
+      guestId: null,
+      giverName: "Demo Guest",
+      method: "CASH",
+      status: "PAID",
+      confirmation: "MANUAL",
+      code: null,
+      amountExpected: 500_000,
+      amountReceived: 500_000,
+      amountMismatch: false,
+      message: "[DEMO_GIFT_V1]",
+      messagePublic: false,
+      accountId: null,
+      createdAt: "2026-12-22T10:00:00Z",
+      claimedAt: null,
+      paidAt: "2026-12-22T10:00:00Z",
+    },
+  ];
+
+  const websiteWishes = [
+    {
+      id: "w1",
+      name: "Chị Lan",
+      message: "Chúc mừng đám cưới thật lung linh!",
+      createdAt: "2026-12-23T08:00:00Z",
+      likeCount: 5,
+      commentCount: 2,
+    },
+  ];
+
+  const merged = mergeWeddingWishes(gifts, websiteWishes);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0]?.source, "WEBSITE");
+  assert.equal(merged[0]?.authorName, "Chị Lan");
+  assert.equal(merged[1]?.source, "GIFT");
+  assert.equal(merged[1]?.authorName, "Anh Tuấn");
+  assert.equal(merged[1]?.giftAmount, 1_000_000);
+});
+
+test("filterLedgerByStatus and mapAccountsByRole and senderInitials handle edge cases", () => {
+  const sample: GiftLedgerItem[] = [
+    {
+      id: "1",
+      guestId: null,
+      giverName: "Nguyễn Minh Khôi",
+      method: "CASH",
+      status: "PENDING",
+      confirmation: null,
+      code: null,
+      amountExpected: null,
+      amountReceived: null,
+      amountMismatch: false,
+      message: null,
+      messagePublic: false,
+      accountId: null,
+      createdAt: "2026-12-20T10:00:00Z",
+      claimedAt: null,
+      paidAt: null,
+    },
+    {
+      id: "2",
+      guestId: null,
+      giverName: "Lê Bảo Ngọc",
+      method: "QR",
+      status: "PAID",
+      confirmation: "WEBHOOK",
+      code: "IM-2",
+      amountExpected: 1_000_000,
+      amountReceived: 900_000,
+      amountMismatch: true,
+      message: null,
+      messagePublic: false,
+      accountId: "a1",
+      createdAt: "2026-12-21T10:00:00Z",
+      claimedAt: null,
+      paidAt: "2026-12-21T10:01:00Z",
+    },
+  ];
+
+  assert.equal(filterLedgerByStatus(sample, "PENDING_ACTION").length, 1);
+  assert.equal(filterLedgerByStatus(sample, "MISMATCH").length, 1);
+  assert.equal(filterLedgerByStatus(sample, "PAID").length, 1);
+  assert.equal(senderInitials("Nguyễn Minh Khôi"), "NK");
+
+  const mapped = mapAccountsByRole([
+    {
+      id: "a1",
+      bankBin: "970422",
+      bankName: "MBBank",
+      accountNumber: "123456789",
+      accountName: "NGUYEN A",
+      label: "Cô dâu",
+      bankHubLinked: true,
+      showInInvitation: true,
+    },
+    {
+      id: "a2",
+      bankBin: "970436",
+      bankName: "Vietcombank",
+      accountNumber: "987654321",
+      accountName: "TRAN B",
+      label: "Chú rể",
+      bankHubLinked: false,
+      showInInvitation: true,
+    },
+  ]);
+  assert.equal(mapped.BRIDE.linked?.id, "a1");
+  assert.equal(mapped.GROOM.unlinked?.id, "a2");
+});

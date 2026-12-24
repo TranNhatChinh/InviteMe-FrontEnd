@@ -204,6 +204,58 @@
       "validation": "Dữ liệu chưa hợp lệ. Tại quầy chỉ ghi nhận phong bì dán kín hoặc quà hiện vật.",
       "network": "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.",
       "load": "Chưa tải được danh sách đã ghi."
+    },
+    "ui": {
+      "liveSync": "Đồng bộ trực tiếp",
+      "blindRulePill": "Tại quầy chỉ ghi phong bì dán kín & quà hiện vật (không ghi tiền)",
+      "soundOn": "Âm báo: Bật",
+      "soundOff": "Âm báo: Tắt",
+      "openCheckIn": "Quầy đón khách",
+      "openGiftBook": "Sổ quà mừng",
+      "kpi": {
+        "envelopes": "Phong bì dán kín",
+        "items": "Quà hiện vật",
+        "pendingDeclared": "Khách báo trước",
+        "totalRecorded": "Tổng đã ghi"
+      },
+      "formSubtitle": "Chọn khách hoặc nhập tên, bấm Enter để ghi liên tục.",
+      "nextNumberHint": "Số thứ tự dự kiến cho món tiếp theo: {{number}}",
+      "fromGuestList": "Trong danh sách khách mời",
+      "giverPlaceholder": "Gõ tên khách mời hoặc người gửi...",
+      "clearInput": "Xoá nội dung",
+      "guestSuggestions": "Gợi ý khách mời",
+      "alreadyRecordedCount": "Đã ghi {{count}}",
+      "useCustomNameHint": "Chưa có trong danh sách — sẽ ghi theo tên “{{name}}”.",
+      "duplicateWarningTitle": "Khách này đã có {{count}} lượt ghi tại quầy",
+      "duplicateWarningDetail": "Gần nhất: {{method}} lúc {{time}}. Kiểm tra lại để tránh ghi trùng (vẫn có thể ghi thêm nếu gửi hộ).",
+      "itemPlaceholder": "Ví dụ: Bộ ấm trà, Vàng 1 chỉ, Rượu vang...",
+      "presets": {
+        "gold": "Vàng / Nhẫn",
+        "teaSet": "Bộ ấm trà",
+        "bedding": "Chăn ga gối",
+        "wine": "Rượu vang",
+        "flowers": "Hoa tươi",
+        "appliance": "Đồ gia dụng"
+      },
+      "decreaseQuantity": "Giảm số lượng",
+      "increaseQuantity": "Tăng số lượng",
+      "envelopeLabelGuide": "Gợi ý đánh số {{number}} lên góc phong bì để khớp với sổ.",
+      "writeNumberOnEnvelope": "Ghi mã {{number}} lên phong bì",
+      "declaredTitle": "Khách báo tặng quà trước ({{count}} chờ nhận)",
+      "declaredSubtitle": "Khách đã khai báo món quà trên thiệp mời — bấm xác nhận khi khách bàn giao tại quầy.",
+      "markReceived": "Xác nhận đã nhận",
+      "declaredReceived": "Đã xác nhận nhận quà của {{name}}.",
+      "awaitingHandover": "Chờ bàn giao",
+      "searchLedgerPlaceholder": "Tìm theo tên khách, món quà hoặc mã #01...",
+      "filters": {
+        "all": "Tất cả",
+        "pendingDeclared": "Chờ nhận",
+        "cancelled": "Đã huỷ"
+      },
+      "emptyHint": "Mỗi món ghi xong sẽ tự động đánh số thứ tự #01, #02… để dễ đối chiếu.",
+      "noFilterResults": "Không có ghi nhận nào khớp bộ lọc hiện tại.",
+      "resetFilters": "Xoá bộ lọc",
+      "justRecorded": "Vừa ghi"
     }
   },
   "bankHub": {
@@ -242,5 +294,151 @@
     "copyContent": "Sao chép nội dung",
     "unavailable": "Chưa tải được mã QR. Bạn có thể dùng thông tin tài khoản bên dưới.",
     "notConfigured": "Hộp quà mừng chưa được cấu hình."
+  },
+  "hub": {
+    "eyebrow": "Sổ mừng cưới & lưu bút",
+    "title": "Quà mừng & lời chúc",
+    "kpiAria": "Thống kê tổng quan quà mừng",
+    "actions": {
+      "recordGift": "Ghi nhận mừng cưới",
+      "devTools": "Công cụ thử nghiệm"
+    },
+    "notices": {
+      "confirmed": "Đã xác nhận khoản mừng cưới.",
+      "recorded": "Đã ghi nhận món mừng cưới mới."
+    },
+    "kpi": {
+      "totalReceived": "Tổng tiền mừng đã nhận",
+      "giftsAndWishes": "Lượt mừng & lời chúc",
+      "wishesSubtitle": "Gồm {{count}} lời chúc đã lưu",
+      "waitingHint": "Phong bì & chuyển khoản chờ duyệt",
+      "reviewHint": "Mục cần kiểm tra hoặc lệch tiền"
+    },
+    "tabs": {
+      "overview": "Tổng quan",
+      "transactions": "Sổ tiền mừng",
+      "wishes": "Sổ lời chúc",
+      "accounts": "Tài khoản & QR"
+    },
+    "methods": {
+      "QR": "VietQR",
+      "CASH": "Phong bì",
+      "TRANSFER": "Chuyển khoản",
+      "ITEM": "Quà hiện vật"
+    },
+    "status": {
+      "mismatch": "Lệch số tiền"
+    },
+    "overview": {
+      "needsActionTitle": "Cần xác nhận ngay",
+      "needsActionSubtitle": "Phong bì dán kín chưa nhập tiền hoặc chuyển khoản chờ duyệt.",
+      "viewAll": "Xem tất cả",
+      "enterEnvelopeAmount": "Nhập tiền phong bì",
+      "recentGiftsTitle": "Tiền mừng gần đây",
+      "recentGiftsSubtitle": "Các khoản mừng đã xác nhận gần nhất. Chạm vào từng dòng để xem chi tiết.",
+      "openFullLedger": "Mở sổ tiền mừng",
+      "emptyGiftsTitle": "Chưa có khoản mừng nào được ghi nhận",
+      "emptyGiftsHint": "Thiết lập tài khoản VietQR hoặc bấm Ghi nhận mừng cưới khi có khách gửi quà.",
+      "recentWishesTitle": "Lời chúc mới nhất",
+      "recentWishesCount": "{{count}} lời chúc yêu thương",
+      "emptyWishesTitle": "Chưa có lời chúc nào",
+      "emptyWishesHint": "Lời chúc khách gửi kèm quà mừng hoặc trên Sổ lưu bút Website sẽ xuất hiện tại đây.",
+      "accountsTitle": "Tài khoản nhận VietQR",
+      "accountsSubtitle": "Hiển thị trong hộp quà trên thiệp và website cưới.",
+      "configureAccounts": "Cấu hình"
+    },
+    "filters": {
+      "allReceptions": "Tất cả tiệc",
+      "unassigned": "Chưa phân loại",
+      "searchPlaceholder": "Tìm tên người gửi, mã đối soát hoặc lời chúc…",
+      "clearSearch": "Xóa từ khóa tìm kiếm",
+      "allMethods": "Tất cả hình thức",
+      "statusLabel": "Lọc theo trạng thái",
+      "allStatuses": "Mọi trạng thái",
+      "pendingAction": "Chờ xác nhận",
+      "needsReview": "Cần đối soát"
+    },
+    "ledger": {
+      "reception": "Buổi tiệc",
+      "emptyHint": "Thử đổi bộ lọc hoặc bấm Ghi nhận mừng cưới để thêm khoản mừng thủ công."
+    },
+    "detail": {
+      "title": "Chi tiết món mừng cưới",
+      "mismatchNotice": "Số tiền thực nhận khác số tiền khách dự kiến gửi.",
+      "expectedVsReceived": "Dự kiến: {{expected}} · Thực nhận: {{received}}",
+      "referenceCode": "Mã giao dịch",
+      "noWish": "Khách chưa để lại lời chúc kèm theo.",
+      "close": "Đóng"
+    },
+    "wishes": {
+      "filterAll": "Tất cả ({{count}})",
+      "filterGift": "Kèm quà mừng ({{count}})",
+      "filterWebsite": "Sổ lưu bút Website ({{count}})",
+      "searchPlaceholder": "Tìm người chúc hoặc nội dung…",
+      "keepsakeModeOn": "Chế độ kỷ niệm: Đang ẩn tiền",
+      "keepsakeModeOff": "Đang hiện số tiền mừng",
+      "emptyTitle": "Chưa có lời chúc phù hợp",
+      "emptyHint": "Khi khách gửi lời chúc qua thiệp mừng cưới hoặc Sổ lưu bút Website, mọi thông điệp sẽ được lưu trang trọng tại đây.",
+      "sourceWebsite": "Website cưới",
+      "sourceGift": "Kèm quà mừng",
+      "deleteWish": "Xóa lời chúc",
+      "deleteTitle": "Xóa lời chúc này khỏi Website?",
+      "deleteDescription": "Lời chúc của {{name}} sẽ bị xóa khỏi Sổ lưu bút công khai.",
+      "deletedNotice": "Đã xóa lời chúc khỏi Sổ lưu bút.",
+      "deleteFailed": "Không thể xóa lời chúc lúc này.",
+      "websiteGuestbook": "Sổ lưu bút Website",
+      "giftCardLabel": "Thiệp mừng cưới"
+    },
+    "accounts": {
+      "trustTitle": "Tiền chuyển thẳng vào tài khoản ngân hàng của hai bạn",
+      "trustDescription": "InviteMe không giữ tiền hộ. Tài khoản liên kết SePay BankHub tự động đối soát 24/7; tài khoản thường hiển thị VietQR để khách quét nhanh và bạn tự xác nhận.",
+      "autoReady": "Đang đối soát tự động",
+      "manualReady": "Đang dùng VietQR thủ công",
+      "notConfigured": "Chưa cấu hình",
+      "linkedTitle": "Tài khoản liên kết SePay BankHub",
+      "linkedEmpty": "Chưa liên kết tài khoản tự động",
+      "linkedHint": "Tiền về tài khoản được ghi nhận tự động vào Sổ tiền mừng ngay lập tức.",
+      "copyStk": "Sao chép STK",
+      "manage": "Quản lý",
+      "linkNow": "Liên kết ngay",
+      "unlinkedTitle": "Tài khoản thủ công (VietQR)",
+      "manualBadge": "Đối soát thủ công",
+      "unlinkedHint": "Khách vẫn quét VietQR bình thường; bạn xác nhận thủ công trong Sổ tiền mừng.",
+      "edit": "Chỉnh sửa",
+      "setup": "Thiết lập",
+      "livePreviewTitle": "Xem trước hộp quà khách thấy",
+      "livePreviewHint": "Đây là thẻ VietQR hiển thị trên thiệp mời và website cưới của bạn.",
+      "emptyPreviewTitle": "Chưa có tài khoản nhận QR",
+      "emptyPreviewHint": "Hãy liên kết hoặc thiết lập ít nhất 1 tài khoản Cô dâu / Chú rể bên trái để xem trước mã VietQR.",
+      "editModalTitle": "Chỉnh sửa tài khoản {{role}}",
+      "setupModalTitle": "Thiết lập tài khoản {{role}}",
+      "saveAccount": "Lưu tài khoản",
+      "manageModalTitle": "Quản lý tài khoản liên kết",
+      "roleLabel": "Vai trò hiển thị trên thiệp"
+    },
+    "record": {
+      "title": "Ghi nhận mừng cưới thủ công",
+      "giverRequired": "Vui lòng nhập tên người gửi.",
+      "receptionLabel": "Gắn với buổi tiệc (tùy chọn)",
+      "receptionOptional": "Không chọn (toàn đám cưới)",
+      "giverLabel": "Tên người gửi",
+      "giverPlaceholder": "Ví dụ: Gia đình chú Hùng",
+      "itemPlaceholder": "Ví dụ: Bộ ấm trà Minh Long",
+      "amountLabel": "Số tiền (VNĐ)"
+    },
+    "devTools": {
+      "title": "Công cụ thử nghiệm & Demo (Chỉ chủ tiệc)",
+      "notice": "Khu vực này dành để kiểm thử luồng đối soát SePay Webhook hoặc sinh dữ liệu demo. Không phát sinh chuyển tiền thật.",
+      "webhookTab": "Mô phỏng Webhook SePay",
+      "demoTab": "Chạy demo quà mừng",
+      "dropQrTitle": "Dán ảnh chụp mã QR (Ctrl+V), kéo thả hoặc chọn tệp",
+      "dropQrHint": "Tự động đọc STK, số tiền và nội dung chuyển khoản từ VietQR.",
+      "pickPending": "Điền nhanh từ giao dịch đang chờ (tùy chọn)",
+      "pickPendingPlaceholder": "-- Chọn giao dịch đang chờ --",
+      "sending": "Đang gửi webhook…",
+      "sendWebhook": "Gửi tín hiệu Webhook",
+      "webhookSuccess": "Webhook SePay BankHub đã xử lý giao dịch và cập nhật sổ tiền mừng.",
+      "webhookFailed": "Gửi webhook thử nghiệm thất bại."
+    }
   }
 }

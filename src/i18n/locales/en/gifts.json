@@ -204,6 +204,58 @@
       "validation": "Invalid gift desk entry. Only sealed envelopes or presents without amounts can be recorded at the desk.",
       "network": "Couldn’t reach the server. Check the connection and try again.",
       "load": "Couldn’t load what was recorded."
+    },
+    "ui": {
+      "liveSync": "Live sync",
+      "blindRulePill": "Desk records sealed envelopes & presents only (no money amounts)",
+      "soundOn": "Beep: On",
+      "soundOff": "Beep: Off",
+      "openCheckIn": "Check-in desk",
+      "openGiftBook": "Gift book",
+      "kpi": {
+        "envelopes": "Sealed envelopes",
+        "items": "Presents",
+        "pendingDeclared": "Pre-declared",
+        "totalRecorded": "Total recorded"
+      },
+      "formSubtitle": "Pick a guest or type a name, then press Enter to keep recording.",
+      "nextNumberHint": "Suggested desk number for the next entry: {{number}}",
+      "fromGuestList": "From guest list",
+      "giverPlaceholder": "Search guest name or type giver name...",
+      "clearInput": "Clear input",
+      "guestSuggestions": "Guest suggestions",
+      "alreadyRecordedCount": "{{count}} recorded",
+      "useCustomNameHint": "Not on the guest list — will record under “{{name}}”.",
+      "duplicateWarningTitle": "This guest already has {{count}} entry at the desk",
+      "duplicateWarningDetail": "Latest: {{method}} at {{time}}. Double-check to avoid duplicates (you can still add another if needed).",
+      "itemPlaceholder": "e.g. Tea set, Gold ring, Wine bottle...",
+      "presets": {
+        "gold": "Gold / Ring",
+        "teaSet": "Tea set",
+        "bedding": "Bedding set",
+        "wine": "Wine",
+        "flowers": "Flowers",
+        "appliance": "Home appliance"
+      },
+      "decreaseQuantity": "Decrease quantity",
+      "increaseQuantity": "Increase quantity",
+      "envelopeLabelGuide": "Tip: write {{number}} on the envelope corner to match this list.",
+      "writeNumberOnEnvelope": "Label envelope {{number}}",
+      "declaredTitle": "Pre-declared presents ({{count}} awaiting handover)",
+      "declaredSubtitle": "Guests declared these presents on their invitation — tap to confirm when handed over.",
+      "markReceived": "Mark received",
+      "declaredReceived": "Marked present from {{name}} as received.",
+      "awaitingHandover": "Awaiting handover",
+      "searchLedgerPlaceholder": "Search guest name, present, or #01...",
+      "filters": {
+        "all": "All",
+        "pendingDeclared": "Awaiting",
+        "cancelled": "Cancelled"
+      },
+      "emptyHint": "Each entry gets a sequential number (#01, #02…) for easy handover counting.",
+      "noFilterResults": "No desk records match your current filter.",
+      "resetFilters": "Reset filters",
+      "justRecorded": "Just added"
     }
   },
   "bankHub": {
@@ -242,5 +294,151 @@
     "copyContent": "Copy reference",
     "unavailable": "The QR image is unavailable. You can use the account details below.",
     "notConfigured": "Wedding gifts have not been configured."
+  },
+  "hub": {
+    "eyebrow": "Gift ledger & guestbook",
+    "title": "Wedding gifts & wishes",
+    "kpiAria": "Gift overview metrics",
+    "actions": {
+      "recordGift": "Record gift",
+      "devTools": "Testing & demo"
+    },
+    "notices": {
+      "confirmed": "Wedding gift confirmed.",
+      "recorded": "New wedding gift recorded."
+    },
+    "kpi": {
+      "totalReceived": "Total received",
+      "giftsAndWishes": "Gifts & wishes",
+      "wishesSubtitle": "Includes {{count}} saved wishes",
+      "waitingHint": "Envelopes & transfers awaiting review",
+      "reviewHint": "Items needing attention or mismatched"
+    },
+    "tabs": {
+      "overview": "Overview",
+      "transactions": "Gift ledger",
+      "wishes": "Wishes book",
+      "accounts": "Accounts & QR"
+    },
+    "methods": {
+      "QR": "VietQR",
+      "CASH": "Envelope",
+      "TRANSFER": "Transfer",
+      "ITEM": "Present"
+    },
+    "status": {
+      "mismatch": "Amount mismatch"
+    },
+    "overview": {
+      "needsActionTitle": "Needs confirmation",
+      "needsActionSubtitle": "Sealed envelopes awaiting amounts or guest-reported transfers.",
+      "viewAll": "View all",
+      "enterEnvelopeAmount": "Enter amount",
+      "recentGiftsTitle": "Recent gifts",
+      "recentGiftsSubtitle": "Latest confirmed wedding gifts. Select any entry for full details.",
+      "openFullLedger": "Open gift ledger",
+      "emptyGiftsTitle": "No wedding gifts recorded yet",
+      "emptyGiftsHint": "Set up a VietQR account or use Record gift as envelopes and transfers arrive.",
+      "recentWishesTitle": "Latest wishes",
+      "recentWishesCount": "{{count}} heartfelt wishes",
+      "emptyWishesTitle": "No wishes yet",
+      "emptyWishesHint": "Wishes sent with wedding gifts or through your website guestbook will appear here.",
+      "accountsTitle": "VietQR accounts",
+      "accountsSubtitle": "Shown inside the gift box on invitations and your wedding website.",
+      "configureAccounts": "Configure"
+    },
+    "filters": {
+      "allReceptions": "All receptions",
+      "unassigned": "Unassigned",
+      "searchPlaceholder": "Search sender name, code, or wish…",
+      "clearSearch": "Clear search",
+      "allMethods": "All methods",
+      "statusLabel": "Filter by status",
+      "allStatuses": "All statuses",
+      "pendingAction": "Awaiting confirmation",
+      "needsReview": "Needs review"
+    },
+    "ledger": {
+      "reception": "Reception",
+      "emptyHint": "Try adjusting your filters or click Record gift to log an envelope manually."
+    },
+    "detail": {
+      "title": "Wedding gift details",
+      "mismatchNotice": "The received amount differs from what the guest planned to send.",
+      "expectedVsReceived": "Expected: {{expected}} · Received: {{received}}",
+      "referenceCode": "Reference code",
+      "noWish": "No wish message was attached.",
+      "close": "Close"
+    },
+    "wishes": {
+      "filterAll": "All ({{count}})",
+      "filterGift": "With gifts ({{count}})",
+      "filterWebsite": "Website guestbook ({{count}})",
+      "searchPlaceholder": "Search author or message…",
+      "keepsakeModeOn": "Keepsake mode: Amounts hidden",
+      "keepsakeModeOff": "Showing gift amounts",
+      "emptyTitle": "No matching wishes yet",
+      "emptyHint": "Messages left with wedding gifts or in your website guestbook will be collected here.",
+      "sourceWebsite": "Wedding website",
+      "sourceGift": "With gift",
+      "deleteWish": "Delete wish",
+      "deleteTitle": "Remove this wish from your website?",
+      "deleteDescription": "The message from {{name}} will be removed from your public guestbook.",
+      "deletedNotice": "Wish removed from the guestbook.",
+      "deleteFailed": "Could not delete this wish right now.",
+      "websiteGuestbook": "Website guestbook",
+      "giftCardLabel": "Wedding gift card"
+    },
+    "accounts": {
+      "trustTitle": "Transfers go directly to your bank account",
+      "trustDescription": "InviteMe never holds funds. SePay BankHub linked accounts reconcile transfers automatically; manual accounts display VietQR for guests and let you confirm entries.",
+      "autoReady": "Auto-reconciling",
+      "manualReady": "Manual VietQR active",
+      "notConfigured": "Not configured",
+      "linkedTitle": "SePay BankHub linked account",
+      "linkedEmpty": "No linked account yet",
+      "linkedHint": "Incoming transfers are confirmed and added to your gift ledger automatically.",
+      "copyStk": "Copy number",
+      "manage": "Manage",
+      "linkNow": "Link now",
+      "unlinkedTitle": "Manual account (VietQR)",
+      "manualBadge": "Manual review",
+      "unlinkedHint": "Guests still scan VietQR easily; you confirm incoming transfers in the ledger.",
+      "edit": "Edit",
+      "setup": "Set up",
+      "livePreviewTitle": "Guest QR card preview",
+      "livePreviewHint": "This is the exact VietQR gift box shown on your invitation and wedding website.",
+      "emptyPreviewTitle": "No QR account configured",
+      "emptyPreviewHint": "Link or add at least one Bride or Groom account on the left to preview the live VietQR card.",
+      "editModalTitle": "Edit {{role}}'s account",
+      "setupModalTitle": "Set up {{role}}'s account",
+      "saveAccount": "Save account",
+      "manageModalTitle": "Manage linked account",
+      "roleLabel": "Invitation display role"
+    },
+    "record": {
+      "title": "Record wedding gift manually",
+      "giverRequired": "Please enter the sender's name.",
+      "receptionLabel": "Assign to reception (optional)",
+      "receptionOptional": "None (wedding-wide)",
+      "giverLabel": "Sender name",
+      "giverPlaceholder": "e.g. Uncle Hung's family",
+      "itemPlaceholder": "e.g. Ceramic tea set",
+      "amountLabel": "Amount (VND)"
+    },
+    "devTools": {
+      "title": "Testing & demo tools (Owner only)",
+      "notice": "Use these tools to test SePay webhook reconciliation or generate demo gift data. No real money is moved.",
+      "webhookTab": "SePay Webhook Simulator",
+      "demoTab": "Run gift demo",
+      "dropQrTitle": "Paste QR screenshot (Ctrl+V), drop, or browse image",
+      "dropQrHint": "Auto-reads account number, amount, and transfer note from VietQR.",
+      "pickPending": "Quick-fill from waiting transaction (optional)",
+      "pickPendingPlaceholder": "-- Select a waiting transaction --",
+      "sending": "Sending webhook…",
+      "sendWebhook": "Send webhook event",
+      "webhookSuccess": "SePay BankHub webhook processed the transfer and updated your gift ledger.",
+      "webhookFailed": "Failed to send test webhook."
+    }
   }
 }

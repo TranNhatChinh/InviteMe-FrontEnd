@@ -935,6 +935,21 @@
     "confirmDescription": "This will record check-in for the {{count}} selected guests. The lookup itself hasn't changed their status.",
     "confirmNamedDescription": "This will record check-in for {{count}} selected guests: {{names}}. Looking them up hasn't changed their status.",
     "goBack": "Go back",
-    "recordCheckIn": "Record check-in"
+    "recordCheckIn": "Record check-in",
+    "deskUi": {
+      "deselectAll": "Clear selection",
+      "selectAllEligible": "Select all remaining ({{count}})",
+      "instantConfirmHint": "Confirmed guests can be checked in with a single click.",
+      "showTableOnMap": "Show table on floor map",
+      "openGiftDesk": "Record gift",
+      "searchAutoHint": "Searches automatically once you type 2+ characters (name or last 4 phone digits).",
+      "idleTitle": "Ready to welcome guests",
+      "idleSubtitle": "Scan an invitation QR code or search by name / phone on the left to view seats and check guests in.",
+      "policyRsvpRequired": "Policy: RSVP required",
+      "policyRsvpOptional": "Policy: Flexible (unconfirmed guests allowed)",
+      "walkInsEnabledBadge": "Walk-ins: Enabled",
+      "walkInsDisabledBadge": "Walk-ins: Disabled",
+      "recentSessionTitle": "Checked in this session"
+    }
   }
 }

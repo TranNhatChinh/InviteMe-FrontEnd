@@ -1,30 +1,31 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { Armchair, BarChart3, CheckCircle2, Gift, Play, QrCode, Square, Users } from "lucide-react";
 import { FinalizeReceptionModal, receptionToolHref } from "@/features/weddings";
 import { Modal } from "@/shared/ui/modal";
-import { useEffect, useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
-import { SharedGuestQuota } from "@/features/plans";
-
+import { PlanEntitlementGate, SharedGuestQuota } from "@/features/plans";
 import { canLeaveReception } from "@/shared/lib/reception-switch";
 import { useLocale } from "@/i18n/language-context";
-import { useRouter } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { formatNumber } from "@/i18n/format";
 import { getReception, receptionKeys, startReception } from "@/shared/api/receptions";
 import { ApiError } from "@/core/api/api-error";
-import { useTranslation } from "react-i18next";
 import { getRsvpSettings, hostRsvpKeys } from "@/features/rsvp";
 import {
   CheckInOverview,
   CheckInPermissionFallback,
   DemoCheckInPanel,
+  getCheckInSummary,
   SeatLookupCounter,
   WalkInDesk,
 } from "@/features/guests";
-import { PlanEntitlementGate } from "@/features/plans";
 import { usePermission } from "@/shared/components/permission-guard";
 import { useRuntime } from "@/core/config/runtime";
 
@@ -33,11 +34,14 @@ type CheckInView = "desk" | "overview";
 function CheckInDeskWorkspace({
   weddingId,
   walkInOnly,
+  giftDeskHref,
 }: {
   weddingId: string;
   walkInOnly: boolean;
+  giftDeskHref?: string;
 }) {
   const { api, realtime } = useRuntime();
+  const { language } = useLocale();
   const router = useRouter();
   const [startOpen, setStartOpen] = useState(false);
   const [allowWalkIns, setAllowWalkIns] = useState(true);
@@ -46,11 +50,20 @@ function CheckInDeskWorkspace({
   const { isOwner, can } = usePermission();
   const cache = useQueryClient();
   const receptionId = scope?.receptionId;
+
   const reception = useQuery({
     queryKey: receptionKeys.detail(weddingId, receptionId ?? ""),
     queryFn: ({ signal }) => getReception(api, weddingId, receptionId ?? "", signal),
     enabled: Boolean(receptionId),
   });
+
+  const liveSummary = useQuery({
+    queryKey: ["check-in-summary", weddingId],
+    queryFn: ({ signal }) => getCheckInSummary(api, weddingId, signal),
+    enabled: can("CHECKIN_MANAGE") || can("RSVP_VIEW"),
+    staleTime: 10_000,
+  });
+
   useEffect(
     () =>
       realtime.onPlanningChange((change) => {
@@ -63,9 +76,20 @@ function CheckInDeskWorkspace({
         ) {
           void cache.invalidateQueries({ queryKey: receptionKeys.detail(weddingId, receptionId) });
         }
+        if (
+          [
+            "GuestCheckedIn",
+            "GuestCheckInVoided",
+            "PlanningWalkInAdded",
+            "ReceptionArrivalChanged",
+          ].includes(change.type)
+        ) {
+          void cache.invalidateQueries({ queryKey: ["check-in-summary", weddingId] });
+        }
       }),
     [cache, realtime, receptionId, weddingId],
   );
+
   const start = useMutation({
     mutationFn: () => {
       if (!receptionId || !reception.data) throw new Error("Reception is unavailable.");
@@ -80,50 +104,138 @@ function CheckInDeskWorkspace({
       ]);
     },
   });
+
   const settings = useQuery({
     queryKey: hostRsvpKeys.settings(weddingId),
     queryFn: ({ signal }) => getRsvpSettings(api, weddingId, signal),
   });
 
+  const arrivedCount = liveSummary.data?.checkedInExpected ?? liveSummary.data?.checkedIn ?? 0;
+  const expectedCount = liveSummary.data?.expectedPlaces ?? 0;
+  const arrivalPct =
+    expectedCount > 0 ? Math.min(100, Math.round((arrivedCount / expectedCount) * 100)) : 0;
+
+  const phase =
+    reception.data?.status === "FINALIZED"
+      ? "finalized"
+      : reception.data?.receptionStartedAt
+        ? "receiving"
+        : "preparing";
+
   return (
-    <div className="space-y-3">
-      {receptionId && reception.data && (
+    <div className="space-y-4">
+      {/* Compact Unified Status & Live Pulse Strip */}
+      {(receptionId && reception.data) || liveSummary.data ? (
         <section
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-white px-4 py-3"
           aria-label="Trạng thái đón khách"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs"
         >
-          <p className="text-sm font-semibold">
-            {reception.data.status === "FINALIZED"
-              ? "Đã kết thúc tiệc"
-              : reception.data.receptionStartedAt
-                ? "Đang đón khách"
-                : "Đang chuẩn bị đón khách"}
-          </p>
-          {isOwner && reception.data.status === "ACTIVE" && !reception.data.receptionStartedAt && (
-            <Button
-              disabled={start.isPending}
-              onClick={() => {
-                start.reset();
-                setStartOpen(true);
-              }}
-            >
-              Bắt đầu đón khách
-            </Button>
-          )}
-          {isOwner && reception.data.receptionStartedAt && reception.data.status === "ACTIVE" && (
-            <Button variant="outline" onClick={() => setFinalizeOpen(true)}>
-              Kết thúc tiệc
-            </Button>
-          )}
-          {reception.data.status === "FINALIZED" && (
-            <Button asChild variant="outline">
-              <Link href={`/weddings/${weddingId}/receptions/${receptionId}/summary`}>
-                Xem tổng kết tiệc
-              </Link>
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-3">
+            {receptionId && reception.data && (
+              <span
+                className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${
+                  phase === "receiving"
+                    ? "bg-emerald-50 text-emerald-800"
+                    : phase === "finalized"
+                      ? "bg-slate-100 text-slate-700"
+                      : "bg-amber-50 text-amber-900"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`size-2 rounded-full ${
+                    phase === "receiving"
+                      ? "animate-pulse bg-emerald-500"
+                      : phase === "finalized"
+                        ? "bg-slate-400"
+                        : "bg-amber-500"
+                  }`}
+                />
+                {phase === "finalized"
+                  ? "Đã kết thúc tiệc"
+                  : phase === "receiving"
+                    ? "Đang đón khách"
+                    : "Đang chuẩn bị đón khách"}
+              </span>
+            )}
+
+            {liveSummary.data && (
+              <div className="flex items-center gap-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-foreground tabular-nums">
+                  <Users className="size-3.5 text-primary" aria-hidden="true" />
+                  {formatNumber(arrivedCount, language)} / {formatNumber(expectedCount, language)}{" "}
+                  đã đến
+                  {expectedCount > 0 && (
+                    <span className="text-muted-foreground">({arrivalPct}%)</span>
+                  )}
+                </span>
+                {expectedCount > 0 && (
+                  <div
+                    className="hidden h-2 w-24 overflow-hidden rounded-full bg-muted sm:block"
+                    aria-hidden="true"
+                  >
+                    <span
+                      className="block h-full rounded-full bg-emerald-500 transition-[width] duration-500"
+                      style={{ width: `${arrivalPct}%` }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <DemoCheckInPanel weddingId={weddingId} receptionId={scope?.receptionId} compact />
+
+            {receptionId &&
+              reception.data &&
+              isOwner &&
+              reception.data.status === "ACTIVE" &&
+              !reception.data.receptionStartedAt && (
+                <Button
+                  size="sm"
+                  className="gap-1.5 rounded-full"
+                  disabled={start.isPending}
+                  onClick={() => {
+                    start.reset();
+                    setStartOpen(true);
+                  }}
+                >
+                  <Play className="size-3.5" aria-hidden="true" />
+                  Bắt đầu đón khách
+                </Button>
+              )}
+            {receptionId &&
+              reception.data &&
+              isOwner &&
+              reception.data.receptionStartedAt &&
+              reception.data.status === "ACTIVE" && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 rounded-full"
+                  onClick={() => setFinalizeOpen(true)}
+                >
+                  <Square className="size-3" aria-hidden="true" />
+                  Kết thúc tiệc
+                </Button>
+              )}
+            {receptionId && reception.data?.status === "FINALIZED" && (
+              <Button asChild size="sm" variant="outline" className="gap-1.5 rounded-full">
+                <Link href={`/weddings/${weddingId}/receptions/${receptionId}/summary`}>
+                  <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden="true" />
+                  Xem tổng kết tiệc
+                </Link>
+              </Button>
+            )}
+          </div>
         </section>
+      ) : (
+        <div className="flex justify-end empty:hidden">
+          <DemoCheckInPanel weddingId={weddingId} receptionId={scope?.receptionId} compact />
+        </div>
       )}
+
       {startOpen && (
         <Modal
           open
@@ -141,6 +253,7 @@ function CheckInDeskWorkspace({
               <label className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
+                  className="size-4 accent-primary"
                   checked={allowWalkIns}
                   onChange={(event) => setAllowWalkIns(event.target.checked)}
                 />
@@ -148,13 +261,13 @@ function CheckInDeskWorkspace({
               </label>
             )}
             {start.isError && (
-              <p role="alert" className="text-sm text-red-800">
+              <p role="alert" className="text-sm text-destructive">
                 {start.error instanceof ApiError
                   ? start.error.message
                   : "Chưa bắt đầu được. Hãy tải lại và thử lại."}
               </p>
             )}
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 pt-1">
               <Button
                 variant="outline"
                 disabled={start.isPending}
@@ -169,6 +282,7 @@ function CheckInDeskWorkspace({
           </div>
         </Modal>
       )}
+
       {finalizeOpen && reception.data && (
         <FinalizeReceptionModal
           weddingId={weddingId}
@@ -179,9 +293,11 @@ function CheckInDeskWorkspace({
           }
         />
       )}
+
       <SeatLookupCounter
         weddingId={weddingId}
         walkInOnly={walkInOnly}
+        giftDeskHref={giftDeskHref}
         arrivalDesk={
           receptionId && can("CHECKIN_MANAGE") ? (
             <WalkInDesk weddingId={weddingId} receptionId={receptionId} />
@@ -225,6 +341,15 @@ export function CheckInWorkspaceClient({
   const currentView: CheckInView =
     canViewOverview && (!canUseDesk || initialView === "overview") ? "overview" : "desk";
 
+  const giftDeskHref =
+    scope && can("GIFT_RECORD")
+      ? receptionToolHref(weddingId, "gift-desk", scope.receptionId)
+      : undefined;
+  const seatingHref =
+    scope && can("SEATING_VIEW")
+      ? receptionToolHref(weddingId, "seating", scope.receptionId)
+      : undefined;
+
   function selectView(view: CheckInView) {
     if (currentView === view || !canLeaveReception(t("receptionTools.discardChanges"))) return;
     const path = `${invitationWorkspaceBase(weddingId, scope)}/check-in`;
@@ -232,15 +357,17 @@ export function CheckInWorkspaceClient({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {scope && showHeader && (
         <section
-          className="rounded-xl border bg-card p-4"
+          className="rounded-2xl border border-border bg-card p-4 shadow-2xs"
           aria-label={t("reception.currentReception")}
         >
-          <p className="text-xs text-muted-foreground">{t("reception.currentReception")}</p>
-          <h2 className="mt-1 text-lg font-semibold">{scope.name ?? "Tiệc cưới"}</h2>
-          <p className="mt-1 break-words text-sm text-muted-foreground">
+          <p className="text-xs font-medium text-muted-foreground">
+            {t("reception.currentReception")}
+          </p>
+          <h2 className="mt-0.5 font-display text-lg font-semibold">{scope.name ?? "Tiệc cưới"}</h2>
+          <p className="mt-0.5 break-words text-xs text-muted-foreground">
             {scope.startsAt && Number.isFinite(Date.parse(scope.startsAt)) && (
               <time dateTime={scope.startsAt}>
                 {new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-US", {
@@ -255,64 +382,84 @@ export function CheckInWorkspaceClient({
           </p>
         </section>
       )}
+
       <SharedGuestQuota weddingId={weddingId} />
-      {(canUseDesk && canViewOverview) || (scope && can("SEATING_VIEW")) ? (
+
+      {/* Top View & Quick Tools Bar */}
+      {(canUseDesk && canViewOverview) || giftDeskHref || seatingHref ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           {canUseDesk && canViewOverview ? (
             <div
               role="tablist"
               aria-label={t("checkIn.viewsLabel")}
-              className="inline-flex max-w-full gap-1 rounded-xl border bg-muted/40 p-1"
+              className="inline-flex max-w-full gap-1 rounded-full border border-border bg-muted/50 p-1"
             >
               {(
                 [
-                  ["desk", t("checkIn.deskTab")],
-                  ["overview", t("checkIn.overviewTab")],
+                  ["desk", t("checkIn.deskTab"), QrCode],
+                  ["overview", t("checkIn.overviewTab"), BarChart3],
                 ] as const
-              ).map(([view, label]) => (
-                <button
-                  key={view}
-                  type="button"
-                  role="tab"
-                  aria-selected={currentView === view}
-                  className={`min-h-10 rounded-lg px-4 text-sm font-medium transition-colors ${
-                    currentView === view
-                      ? "bg-card text-foreground shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                  onClick={() => selectView(view)}
-                >
-                  {label}
-                </button>
-              ))}
+              ).map(([view, label, Icon]) => {
+                const active = currentView === view;
+                return (
+                  <button
+                    key={view}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition sm:text-sm ${
+                      active
+                        ? "bg-primary text-primary-foreground shadow-2xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                    onClick={() => selectView(view)}
+                  >
+                    <Icon className="size-3.5" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
             </div>
           ) : (
             <span />
           )}
+
           <div className="flex flex-wrap items-center gap-2">
-            {scope && can("GIFT_RECORD") && (
-              <Button asChild variant="outline" size="sm">
+            {giftDeskHref && (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="h-9 gap-1.5 rounded-full text-xs"
+              >
                 <Link
-                  href={receptionToolHref(weddingId, "gift-desk", scope.receptionId)}
+                  href={giftDeskHref}
                   onClick={(event) => {
                     if (!canLeaveReception(t("receptionTools.discardChanges")))
                       event.preventDefault();
                   }}
                 >
-                  Quầy ghi quà
+                  <Gift className="size-3.5 text-primary" aria-hidden="true" />
+                  <span>Quầy ghi quà</span>
                 </Link>
               </Button>
             )}
-            {scope && can("SEATING_VIEW") && (
-              <Button asChild variant="outline" size="sm">
+            {seatingHref && (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="h-9 gap-1.5 rounded-full text-xs"
+              >
                 <Link
-                  href={receptionToolHref(weddingId, "seating", scope.receptionId)}
+                  href={seatingHref}
                   onClick={(event) => {
                     if (!canLeaveReception(t("receptionTools.discardChanges")))
                       event.preventDefault();
                   }}
                 >
-                  {t("receptionTools.sections.seating.open")}
+                  <Armchair className="size-3.5 text-primary" aria-hidden="true" />
+                  <span>{t("receptionTools.sections.seating.open")}</span>
                 </Link>
               </Button>
             )}
@@ -324,28 +471,22 @@ export function CheckInWorkspaceClient({
         {currentView === "overview" && canViewOverview ? (
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">
             <div className="space-y-6">
-              <DemoCheckInPanel weddingId={weddingId} receptionId={scope?.receptionId} />
               <CheckInOverview
                 weddingId={weddingId}
                 receptionId={scope?.receptionId}
                 showHeader={showHeader}
-                seatingHref={
-                  scope && can("SEATING_VIEW")
-                    ? receptionToolHref(weddingId, "seating", scope.receptionId)
-                    : undefined
-                }
+                seatingHref={seatingHref}
               />
+              <DemoCheckInPanel weddingId={weddingId} receptionId={scope?.receptionId} />
             </div>
           </PlanEntitlementGate>
         ) : canUseDesk ? (
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">
-            <div className="mb-4 flex justify-end empty:hidden">
-              <DemoCheckInPanel weddingId={weddingId} receptionId={scope?.receptionId} compact />
-            </div>
             <CheckInDeskWorkspace
               key={(scope?.receptionId ?? weddingId) + canManageCheckIn}
               weddingId={weddingId}
               walkInOnly={!canManageCheckIn}
+              giftDeskHref={giftDeskHref}
             />
           </PlanEntitlementGate>
         ) : (

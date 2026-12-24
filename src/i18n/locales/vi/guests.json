@@ -935,6 +935,21 @@
     "confirmDescription": "Sẽ ghi nhận {{count}} khách đã chọn là đã đến. Việc tra cứu trước đó chưa làm thay đổi trạng thái.",
     "confirmNamedDescription": "Sẽ ghi nhận {{count}} khách đã chọn là đã đến: {{names}}. Việc tra cứu trước đó chưa làm thay đổi trạng thái.",
     "goBack": "Quay lại",
-    "recordCheckIn": "Ghi nhận khách đã đến"
+    "recordCheckIn": "Ghi nhận khách đã đến",
+    "deskUi": {
+      "deselectAll": "Bỏ chọn tất cả",
+      "selectAllEligible": "Chọn tất cả chưa đến ({{count}})",
+      "instantConfirmHint": "Khách đã xác nhận hợp lệ có thể check-in nhanh chỉ với 1 chạm.",
+      "showTableOnMap": "Xem vị trí bàn trên sơ đồ",
+      "openGiftDesk": "Ghi quà mừng",
+      "searchAutoHint": "Tự động tìm ngay khi gõ từ 2 ký tự trở lên (tên hoặc 4 số cuối SĐT).",
+      "idleTitle": "Sẵn sàng đón khách",
+      "idleSubtitle": "Quét mã QR trên thiệp mời hoặc nhập tên / số điện thoại bên trái để tra cứu bàn và check-in nhanh.",
+      "policyRsvpRequired": "Chính sách: Bắt buộc đã RSVP",
+      "policyRsvpOptional": "Chính sách: Linh hoạt (cho phép khách chưa RSVP)",
+      "walkInsEnabledBadge": "Khách vãng lai: Đang bật",
+      "walkInsDisabledBadge": "Khách vãng lai: Chưa bật",
+      "recentSessionTitle": "Vừa đón trong phiên này"
+    }
   }
 }
