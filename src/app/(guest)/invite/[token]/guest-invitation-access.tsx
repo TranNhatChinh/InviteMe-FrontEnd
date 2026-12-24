@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Download, QrCode, X } from "lucide-react";
+import { Download, MapPin, QrCode, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useRuntime } from "@/core/config/runtime";
 import { env } from "@/core/config/env";
 import { ApiError } from "@/core/api/api-error";
-import { getGuestSeats } from "@/features/rsvp";
+import { getGuestSeatingMap, getGuestSeats } from "@/features/rsvp";
+import { GuestSeatingMapViewer } from "@/shared/components/guest-seating-map-viewer";
 import { useTranslation } from "react-i18next";
 
 function qrUrl(token: string, download = false) {
@@ -22,6 +23,7 @@ export function GuestInvitationAccess({ token }: { token: string }) {
   const { t } = useTranslation("guests");
   const { api } = useRuntime();
   const [open, setOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
   const [qrFailed, setQrFailed] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -30,6 +32,13 @@ export function GuestInvitationAccess({ token }: { token: string }) {
     queryKey: ["guest-seats", token],
     queryFn: ({ signal }) => getGuestSeats(api, token, signal),
     enabled: open,
+    retry: false,
+    staleTime: 0,
+  });
+  const seatingMap = useQuery({
+    queryKey: ["guest-seating-map", token],
+    queryFn: ({ signal }) => getGuestSeatingMap(api, token, signal),
+    enabled: mapOpen,
     retry: false,
     staleTime: 0,
   });
@@ -206,12 +215,43 @@ export function GuestInvitationAccess({ token }: { token: string }) {
                   {seats.data.seats.every((seat) => seat.status === "UNUSED") && (
                     <p className="text-sm text-muted-foreground">{t("noSeatYet")}</p>
                   )}
+                  <button
+                    type="button"
+                    data-testid="open-guest-seating-map"
+                    onClick={() => {
+                      setOpen(false);
+                      setMapOpen(true);
+                    }}
+                    className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/10 px-4 text-sm font-semibold text-primary transition hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    <MapPin className="size-4" aria-hidden="true" />
+                    {t("seatingMap.openButton")}
+                  </button>
                 </div>
               )}
             </div>
           </section>
         </div>
       )}
+
+      <GuestSeatingMapViewer
+        open={mapOpen}
+        onClose={() => setMapOpen(false)}
+        receptions={seatingMap.data?.published ? seatingMap.data.receptions : []}
+        loading={seatingMap.isPending}
+        error={
+          seatingMap.isError
+            ? seatingMap.error instanceof ApiError && seatingMap.error.status === 404
+              ? t("guestLinkUnavailable")
+              : t("seatingMap.loadError")
+            : null
+        }
+        onRetry={() => void seatingMap.refetch()}
+        onShowQr={() => {
+          setQrFailed(false);
+          setOpen(true);
+        }}
+      />
     </>
   );
 }
