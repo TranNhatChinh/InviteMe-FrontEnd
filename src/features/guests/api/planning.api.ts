@@ -30,6 +30,12 @@ export const planningGuestSchema = z.object({
     .regex(/^\/invite\/[a-f0-9]{64}$/)
     .nullable()
     .optional(),
+  invitationSent: z.boolean().optional(),
+  handDelivered: z.boolean().optional(),
+  handDeliveredAt: z.string().nullable().optional(),
+  deliveryPreference: z.enum(["UNASSIGNED", "ONLINE", "PRINTED", "BOTH"]).optional(),
+  printedExportedAt: z.string().nullable().optional(),
+  linkSharedAt: z.string().nullable().optional(),
 });
 export const planningDetailSchema = planningGuestSchema.extend({
   places: z.array(
@@ -671,6 +677,12 @@ export const weddingGuestReceptionStatusSchema = z.object({
   declinedPartySize: z.number().default(0),
   handDelivered: z.boolean().optional().default(false),
   handDeliveredAt: z.string().nullable().optional().default(null),
+  deliveryPreference: z
+    .enum(["UNASSIGNED", "ONLINE", "PRINTED", "BOTH"])
+    .optional()
+    .default("UNASSIGNED"),
+  printedExportedAt: z.string().nullable().optional().default(null),
+  linkSharedAt: z.string().nullable().optional().default(null),
 });
 export const weddingGuestMemberSchema = z.object({
   key: z.string(),
@@ -1028,6 +1040,7 @@ const revokeGuestInvitationTokenResultSchema = z.object({
   version: z.number().int().positive(),
   invitationPath: z.string().min(1),
   revokedAt: z.string(),
+  hadPrintedCard: z.boolean().optional().default(false),
 });
 export type RevokeGuestInvitationTokenResult = z.infer<
   typeof revokeGuestInvitationTokenResultSchema

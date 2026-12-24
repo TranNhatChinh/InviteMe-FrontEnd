@@ -250,3 +250,65 @@ export function buildFolderZip(
 
   return output;
 }
+
+export const PRINTED_CARDS_MANIFEST_FILE_NAME = "danh-sach-in.csv";
+
+export type PrintedCardManifestEntry = {
+  index: number;
+  honorific: string | null | undefined;
+  recipientName: string;
+  groupLabel: string;
+  expectedPeople: number;
+  onlineSent: boolean;
+  handDelivered: boolean;
+  fileName: string;
+  invitationUrl: string;
+};
+
+function escapeCsvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replaceAll('"', '""')}"`;
+  }
+  return safe;
+}
+
+export function buildPrintedCardsCsvManifest(
+  entries: ReadonlyArray<PrintedCardManifestEntry>,
+): Uint8Array {
+  const header = [
+    "STT",
+    "Danh xưng",
+    "Tên khách mời",
+    "Nhóm",
+    "Số suất",
+    "Đã gửi Online",
+    "Đã trao tay",
+    "Tên file ảnh",
+    "Link thiệp mời",
+  ];
+  const lines = [
+    header.map(escapeCsvCell).join(","),
+    ...entries.map((entry) =>
+      [
+        String(entry.index),
+        entry.honorific?.trim() ?? "",
+        entry.recipientName.trim(),
+        entry.groupLabel,
+        String(entry.expectedPeople),
+        entry.onlineSent ? "Có" : "Chưa",
+        entry.handDelivered ? "Có" : "Chưa",
+        entry.fileName,
+        entry.invitationUrl,
+      ]
+        .map(escapeCsvCell)
+        .join(","),
+    ),
+  ];
+  const utf8Bom = new Uint8Array([0xef, 0xbb, 0xbf]);
+  const bodyBytes = new TextEncoder().encode(lines.join("\r\n") + "\r\n");
+  const combined = new Uint8Array(utf8Bom.byteLength + bodyBytes.byteLength);
+  combined.set(utf8Bom, 0);
+  combined.set(bodyBytes, utf8Bom.byteLength);
+  return combined;
+}

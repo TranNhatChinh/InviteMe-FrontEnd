@@ -6,10 +6,21 @@ export {
   PrintedQrCardsPanel,
   resolveAllowedPrintedCardGroups,
   resolveEffectiveReceptionPublished,
+  type PrintedQrCardsWorkflowStep,
   type ReceptionDesignCheckResult,
 } from "./components/printed-qr-cards-panel";
+export {
+  getInvitationDeliverySummary,
+  invitationDeliveryPreferences,
+  setInvitationDeliveryPreference,
+  setInvitationLinkShared,
+  type InvitationDeliveryPreference,
+  type InvitationDeliverySummary,
+  type PrintedCardDeliveryFilter,
+} from "./api/printed-cards.api";
 export type {
   InvitationBatch,
+  InvitationBatchSummary,
   InvitationChannel,
   InvitationDraft,
   InvitationPreview,

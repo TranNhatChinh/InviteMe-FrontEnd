@@ -7,12 +7,19 @@ import {
   AlertTriangle,
   CalendarClock,
   Check,
+  CheckCircle2,
   Download,
+  Eye,
+  FileSpreadsheet,
+  Layers,
   LoaderCircle,
   MapPin,
+  Printer,
   QrCode,
   Search,
+  Sparkles,
   Undo2,
+  X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
@@ -35,8 +42,11 @@ import { Button } from "@/shared/ui/button";
 import {
   exportPrintedInvitationCards,
   getPrintedInvitationDesignPreview,
+  invitationDeliveryPreferences,
   listReceptionInvitationTargets,
   printedCardDeliveryFilters,
+  setInvitationDeliveryPreference,
+  type InvitationDeliveryPreference,
   type PrintedCardDeliveryFilter,
   type PrintedCardTarget,
 } from "../api/printed-cards.api";
@@ -56,9 +66,12 @@ import {
 } from "../utils/printed-card-canvas";
 import {
   buildFolderZip,
+  buildPrintedCardsCsvManifest,
   formatCardFileName,
   formatCardPageFileName,
+  PRINTED_CARDS_MANIFEST_FILE_NAME,
   sanitizeArchiveSegment,
+  type PrintedCardManifestEntry,
 } from "../utils/printed-card-zip";
 import {
   renderClientWordingPreview,
@@ -179,6 +192,36 @@ function formatScheduleSummary(
   }
 }
 
+function formatShortDate(value: string | null | undefined, language: Language): string | null {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return null;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const locale = language === "vi" ? "vi-VN" : "en-US";
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      day: "2-digit",
+      month: "2-digit",
+      timeZone: "Asia/Ho_Chi_Minh",
+    }).format(parsed);
+  } catch {
+    return new Intl.DateTimeFormat(locale, {
+      day: "2-digit",
+      month: "2-digit",
+      timeZone: "UTC",
+    }).format(parsed);
+  }
+}
+
+function guestInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return (parts[0] ?? "?").slice(0, 2).toUpperCase();
+  const first = parts[0]?.[0] ?? "";
+  const last = parts[parts.length - 1]?.[0] ?? "";
+  return `${first}${last}`.toUpperCase();
+}
+
 export function friendlyPrintedCardError(error: unknown, t: (key: string) => string): string {
   if (!(error instanceof ApiError)) return t("printedCards.errors.generic");
   if (error.backendCode === "INVITATION_NOT_PUBLISHED")
@@ -271,6 +314,8 @@ function PrintedCardPreviewGridSkeleton({
   );
 }
 
+type PreviewViewMode = "both" | "front" | "back";
+
 export function DesignedPrintedCardPreview({
   document: studioDocument,
   wordingPresets,
@@ -278,6 +323,7 @@ export function DesignedPrintedCardPreview({
   guest,
   guestDisplayName,
   language,
+  viewMode = "both",
   labels,
 }: {
   document: PrintedStudioDocument;
@@ -290,6 +336,7 @@ export function DesignedPrintedCardPreview({
   };
   guestDisplayName: string;
   language: Language;
+  viewMode?: PreviewViewMode;
   labels: {
     side1: string;
     side2: string;
@@ -480,34 +527,41 @@ export function DesignedPrintedCardPreview({
     );
   }
 
-  const slots = [
+  const allSlots = [
     {
-      key: "side-1",
+      key: "side-1" as const,
       label: firstLabel,
       url: currentFaces.side1Url,
       width: currentFaces.side1Width,
       height: currentFaces.side1Height,
     },
     {
-      key: "side-2",
+      key: "side-2" as const,
       label: secondLabel,
       url: currentFaces.side2Url,
       width: currentFaces.side2Width,
       height: currentFaces.side2Height,
     },
-  ] as const;
+  ];
+
+  const visibleSlots =
+    viewMode === "front"
+      ? allSlots.slice(0, 1)
+      : viewMode === "back"
+        ? allSlots.slice(1, 2)
+        : allSlots;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {slots.map((slot) => (
-        <div key={slot.key} className="space-y-2">
+    <div className={viewMode === "both" ? "grid gap-3 sm:grid-cols-2" : "mx-auto max-w-[300px]"}>
+      {visibleSlots.map((slot) => (
+        <div key={slot.key} className="space-y-1.5">
           <div className="flex items-center justify-between gap-2 px-0.5">
-            <p className="text-xs font-semibold text-foreground">{slot.label}</p>
-            <span className="text-[11px] text-muted-foreground">
-              {slot.width} × {slot.height} px
+            <p className="text-[11px] font-semibold text-foreground">{slot.label}</p>
+            <span className="text-[10px] tabular-nums text-muted-foreground">
+              {slot.width} × {slot.height}
             </span>
           </div>
-          <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border bg-muted/25 shadow-xs">
+          <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-stone-200/90 bg-white shadow-md ring-1 ring-black/5">
             {/* Blob URLs display the live 1200x1800 canvas PNG preview. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -570,11 +624,17 @@ export function PrintedCardPreview({ model }: { model: PrintedCardDisplayModel }
   );
 }
 
+export type PrintedQrCardsWorkflowStep = "export" | "handover";
+type PrintedCardExportPackage = "FULL" | "FULL_WITH_CSV" | "BACK_ONLY";
+
 export function PrintedQrCardsPanel({
   weddingId,
   isPublished,
   isDesignLoading = false,
   checkReceptionDesign,
+  initialStep = "export",
+  initialDeliveryFilter = "ALL",
+  onGoToDesign,
 }: {
   weddingId: string;
   isPublished: boolean;
@@ -583,6 +643,9 @@ export function PrintedQrCardsPanel({
     receptionId: string,
     signal?: AbortSignal,
   ) => Promise<ReceptionDesignCheckResult>;
+  initialStep?: PrintedQrCardsWorkflowStep;
+  initialDeliveryFilter?: PrintedCardDeliveryFilter;
+  onGoToDesign?: () => void;
 }) {
   const { t, i18n } = useTranslation("invitations");
   const language: Language = isLanguage(i18n.resolvedLanguage)
@@ -598,7 +661,13 @@ export function PrintedQrCardsPanel({
   const [manualReceptionId, setManualReceptionId] = useState("");
   const [search, setSearch] = useState("");
   const [groupFilter, setGroupFilter] = useState("");
-  const [deliveryFilter, setDeliveryFilter] = useState<PrintedCardDeliveryFilter>("ALL");
+  const [workflowStep, setWorkflowStep] = useState<PrintedQrCardsWorkflowStep>(initialStep);
+  const [deliveryFilter, setDeliveryFilter] =
+    useState<PrintedCardDeliveryFilter>(initialDeliveryFilter);
+  const [exportPackage, setExportPackage] = useState<PrintedCardExportPackage>("FULL");
+  const [markAsExported, setMarkAsExported] = useState(true);
+  const [previewViewMode, setPreviewViewMode] = useState<PreviewViewMode>("both");
+  const [pinnedPreviewId, setPinnedPreviewId] = useState<string | null>(null);
   const [selectionState, setSelectionState] = useState<{
     receptionId: string;
     ids: string[];
@@ -729,10 +798,23 @@ export function PrintedQrCardsPanel({
     const normalizedSearch = search.trim().toLowerCase();
     return permittedTargets.filter((target) => {
       if (groupFilter && target.group !== groupFilter) return false;
-      if (deliveryFilter === "NOT_SENT_ANY" && (target.invitationSent || target.handDelivered))
+      const isOnlineSentOrShared = target.invitationSent || Boolean(target.linkSharedAt);
+      const isPrintedExported = Boolean(target.printedExportedAt);
+      const preference = target.deliveryPreference ?? "UNASSIGNED";
+      if (deliveryFilter === "NOT_SENT_ANY" && (isOnlineSentOrShared || target.handDelivered))
         return false;
       if (deliveryFilter === "NOT_DELIVERED" && target.handDelivered) return false;
       if (deliveryFilter === "HAND_DELIVERED" && !target.handDelivered) return false;
+      if (deliveryFilter === "NOT_EXPORTED" && isPrintedExported) return false;
+      if (
+        deliveryFilter === "EXPORTED_NOT_DELIVERED" &&
+        (!isPrintedExported || target.handDelivered)
+      )
+        return false;
+      if (deliveryFilter === "PREFER_PRINTED" && preference !== "PRINTED" && preference !== "BOTH")
+        return false;
+      if (deliveryFilter === "PREFER_ONLINE" && preference !== "ONLINE" && preference !== "BOTH")
+        return false;
       if (!normalizedSearch) return true;
 
       const fullName = target.honorific
@@ -786,7 +868,50 @@ export function PrintedQrCardsPanel({
   const someFilteredSelected =
     !allFilteredSelected && selectableFilteredIds.some((id) => selectedSet.has(id));
 
-  const previewCandidate = selectedTargets[0] ?? filteredTargets[0] ?? null;
+  const pinnedPreviewTarget = pinnedPreviewId
+    ? (targetByInvitationId.get(pinnedPreviewId) ?? null)
+    : null;
+  const previewCandidate = pinnedPreviewTarget ?? selectedTargets[0] ?? filteredTargets[0] ?? null;
+
+  const targetCounts = useMemo(() => {
+    let notExported = 0;
+    let exported = 0;
+    let exportedNotDelivered = 0;
+    let handDelivered = 0;
+    let notDelivered = 0;
+    let notSentAny = 0;
+    let preferPrinted = 0;
+
+    for (const target of permittedTargets) {
+      const isOnlineSent = target.invitationSent || Boolean(target.linkSharedAt);
+      const isExported = Boolean(target.printedExportedAt);
+      const pref = target.deliveryPreference ?? "UNASSIGNED";
+      if (isExported) {
+        exported += 1;
+        if (!target.handDelivered) exportedNotDelivered += 1;
+      } else {
+        notExported += 1;
+      }
+      if (target.handDelivered) {
+        handDelivered += 1;
+      } else {
+        notDelivered += 1;
+      }
+      if (!isOnlineSent && !target.handDelivered) notSentAny += 1;
+      if (pref === "PRINTED" || pref === "BOTH") preferPrinted += 1;
+    }
+
+    return {
+      total: permittedTargets.length,
+      notExported,
+      exported,
+      exportedNotDelivered,
+      handDelivered,
+      notDelivered,
+      notSentAny,
+      preferPrinted,
+    };
+  }, [permittedTargets]);
 
   const previewGuest = useMemo(
     () =>
@@ -849,6 +974,7 @@ export function PrintedQrCardsPanel({
       });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["printed-card-targets", weddingId] }),
+        queryClient.invalidateQueries({ queryKey: ["invitation-delivery-summary", weddingId] }),
         queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
       ]);
     },
@@ -857,6 +983,35 @@ export function PrintedQrCardsPanel({
       if (error instanceof ApiError && error.backendCode === "GUEST_NOT_FOUND") {
         await targetsQuery.refetch();
       }
+    },
+  });
+
+  const preferenceMutation = useMutation({
+    mutationFn: ({
+      receptionId,
+      guestIds,
+      preference,
+    }: {
+      receptionId: string;
+      guestIds: string[];
+      preference: InvitationDeliveryPreference;
+    }) => setInvitationDeliveryPreference(api, weddingId, receptionId, { guestIds, preference }),
+    onSuccess: async (result) => {
+      setFeedback({
+        tone: "success",
+        text: t("preferenceUpdatedSuccess", {
+          count: result.updatedCount,
+          preference: t(`preferences.${result.preference}`),
+        }),
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["printed-card-targets", weddingId] }),
+        queryClient.invalidateQueries({ queryKey: ["invitation-delivery-summary", weddingId] }),
+        queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
+      ]);
+    },
+    onError: (error) => {
+      setFeedback({ tone: "error", text: friendlyPrintedCardError(error, t) });
     },
   });
 
@@ -913,9 +1068,13 @@ export function PrintedQrCardsPanel({
     try {
       const batch = await exportPrintedInvitationCards(api, weddingId, selectedReception.id, {
         guestIds: selectedInvitationIds,
+        ...(markAsExported ? {} : { markAsExported: false }),
       });
 
       const renderedFiles: Array<{ name: string; data: Uint8Array }> = [];
+      const manifestEntries: PrintedCardManifestEntry[] = [];
+      const includeSharedFront = exportPackage !== "BACK_ONLY";
+      const includeCsvManifest = exportPackage === "FULL_WITH_CSV" || exportPackage === "BACK_ONLY";
 
       if (batch.document) {
         const plan = planPrintedStudioLayout(batch.document, {
@@ -924,13 +1083,15 @@ export function PrintedQrCardsPanel({
         });
         const imageCache = await preloadPrintedCardImages(collectPrintedLayoutImageUrls(plan));
 
-        const sharedFrontPages = await renderSharedPrintedFrontPages({
-          plan,
-          language,
-          imageCache,
-        });
-        for (const sharedPage of sharedFrontPages) {
-          renderedFiles.push({ name: sharedPage.fileName, data: sharedPage.data });
+        if (includeSharedFront) {
+          const sharedFrontPages = await renderSharedPrintedFrontPages({
+            plan,
+            language,
+            imageCache,
+          });
+          for (const sharedPage of sharedFrontPages) {
+            renderedFiles.push({ name: sharedPage.fileName, data: sharedPage.data });
+          }
         }
 
         const activeWordingPresets = designPreviewQuery.data?.wordingPresets ?? [];
@@ -973,15 +1134,24 @@ export function PrintedQrCardsPanel({
             imageCache,
           });
 
-          renderedFiles.push({
-            name: formatCardPageFileName(
-              i,
-              batch.cards.length,
-              card.honorific,
-              card.recipientName,
-              backPage.suffix,
-            ),
-            data: backPage.data,
+          const fileName = formatCardPageFileName(
+            i,
+            batch.cards.length,
+            card.honorific,
+            card.recipientName,
+            backPage.suffix,
+          );
+          renderedFiles.push({ name: fileName, data: backPage.data });
+          manifestEntries.push({
+            index: i + 1,
+            honorific: card.honorific,
+            recipientName: card.recipientName,
+            groupLabel: t(`printedCards.groups.${card.group}`),
+            expectedPeople: card.expectedPeople,
+            onlineSent: card.onlineSent,
+            handDelivered: Boolean(card.handDeliveredAt),
+            fileName,
+            invitationUrl: card.invitationUrl,
           });
         }
       } else {
@@ -1003,7 +1173,26 @@ export function PrintedQrCardsPanel({
             card.recipientName,
           );
           renderedFiles.push({ name: fileName, data: pngData });
+          manifestEntries.push({
+            index: i + 1,
+            honorific: card.honorific,
+            recipientName: card.recipientName,
+            groupLabel: t(`printedCards.groups.${card.group}`),
+            expectedPeople: card.expectedPeople,
+            onlineSent: card.onlineSent,
+            handDelivered: Boolean(card.handDeliveredAt),
+            fileName,
+            invitationUrl: card.invitationUrl,
+          });
         }
+      }
+
+      const pngFileCount = renderedFiles.length;
+      if (includeCsvManifest) {
+        renderedFiles.push({
+          name: PRINTED_CARDS_MANIFEST_FILE_NAME,
+          data: buildPrintedCardsCsvManifest(manifestEntries),
+        });
       }
 
       const receptionLabel = resolveReceptionLabel(batch.receptionType);
@@ -1013,11 +1202,24 @@ export function PrintedQrCardsPanel({
 
       setFeedback({
         tone: "success",
-        text: t("printedCards.exportCompleteFiles", {
-          fileCount: renderedFiles.length,
-          guestCount: batch.cards.length,
-        }),
+        text: includeCsvManifest
+          ? t("printedCards.exportCompleteWithCsv", {
+              fileCount: pngFileCount,
+              guestCount: batch.cards.length,
+            })
+          : t("printedCards.exportCompleteFiles", {
+              fileCount: pngFileCount,
+              guestCount: batch.cards.length,
+            }),
       });
+
+      if (markAsExported) {
+        void queryClient.invalidateQueries({ queryKey: ["printed-card-targets", weddingId] });
+        void queryClient.invalidateQueries({
+          queryKey: ["invitation-delivery-summary", weddingId],
+        });
+        void queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
+      }
     } catch (error) {
       setFeedback({
         tone: "error",
@@ -1067,16 +1269,57 @@ export function PrintedQrCardsPanel({
     (!selectedReception.startsAt?.trim() || !selectedReception.venueName?.trim()),
   );
 
+  const totalForProgress = Math.max(1, targetCounts.total);
+  const deliveredPct = Math.min(
+    100,
+    Math.round((targetCounts.handDelivered / totalForProgress) * 100),
+  );
+  const exportedPendingPct = Math.min(
+    100 - deliveredPct,
+    Math.round((targetCounts.exportedNotDelivered / totalForProgress) * 100),
+  );
+
   return (
     <section
-      className="space-y-5 rounded-2xl border bg-card p-5 sm:p-7"
+      className="space-y-5 rounded-2xl border bg-card p-4 shadow-xs sm:p-6"
       aria-labelledby="printed-qr-cards-heading"
     >
-      <header className="space-y-1">
-        <h2 id="printed-qr-cards-heading" className="font-display text-2xl font-semibold">
-          {t("printedCards.title")}
-        </h2>
-        <p className="max-w-2xl text-sm text-muted-foreground">{t("printedCards.description")}</p>
+      <header className="flex flex-col gap-3 border-b pb-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-start gap-3">
+          <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+            <Printer className="size-5" aria-hidden="true" />
+          </div>
+          <div className="space-y-0.5">
+            <h2
+              id="printed-qr-cards-heading"
+              className="font-display text-xl font-semibold sm:text-2xl"
+            >
+              {t("printedCards.title")}
+            </h2>
+            <p className="max-w-2xl text-xs text-muted-foreground sm:text-sm">
+              {t("printedCards.description")}
+            </p>
+          </div>
+        </div>
+
+        {selectedReception && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border bg-muted/30 px-3.5 py-2 text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">{selectedReception.name}</span>
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
+              {formatScheduleSummary(
+                selectedReception.startsAt,
+                selectedReception.timezone,
+                language,
+                t("receptionWorkspace.dateNotSet"),
+              )}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+              {selectedReception.venueName?.trim() || t("receptionWorkspace.venueNotSet")}
+            </span>
+          </div>
+        )}
       </header>
 
       {!canViewGuests ? (
@@ -1115,54 +1358,36 @@ export function PrintedQrCardsPanel({
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="space-y-3">
-            {!scope && activeReceptions.length > 1 && (
-              <div
-                className="flex flex-wrap items-center gap-2"
-                role="group"
-                aria-label={t("printedCards.receptionSelectorLabel")}
-              >
-                {activeReceptions.map((reception) => {
-                  const active = reception.id === selectedReception.id;
-                  return (
-                    <button
-                      key={reception.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => {
-                        setManualReceptionId(reception.id);
-                        setFeedback(null);
-                      }}
-                      className={`rounded-full border px-4 py-1.5 text-sm font-medium transition ${
-                        active
-                          ? "border-primary bg-primary/10 font-semibold text-primary"
-                          : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                      }`}
-                    >
-                      {reception.name}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border bg-muted/25 px-4 py-3 text-xs text-muted-foreground sm:text-sm">
-              <span className="font-semibold text-foreground">{selectedReception.name}</span>
-              <span className="inline-flex items-center gap-1.5">
-                <CalendarClock className="size-4 shrink-0" aria-hidden="true" />
-                {formatScheduleSummary(
-                  selectedReception.startsAt,
-                  selectedReception.timezone,
-                  language,
-                  t("receptionWorkspace.dateNotSet"),
-                )}
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="size-4 shrink-0" aria-hidden="true" />
-                {selectedReception.venueName?.trim() || t("receptionWorkspace.venueNotSet")}
-              </span>
+          {!scope && activeReceptions.length > 1 && (
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="group"
+              aria-label={t("printedCards.receptionSelectorLabel")}
+            >
+              {activeReceptions.map((reception) => {
+                const active = reception.id === selectedReception.id;
+                return (
+                  <button
+                    key={reception.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setManualReceptionId(reception.id);
+                      setPinnedPreviewId(null);
+                      setFeedback(null);
+                    }}
+                    className={`rounded-full border px-4 py-1.5 text-sm font-medium transition ${
+                      active
+                        ? "border-primary bg-primary/10 font-semibold text-primary"
+                        : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                    }`}
+                  >
+                    {reception.name}
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          )}
 
           {missingScheduleDetails && (
             <div
@@ -1187,218 +1412,358 @@ export function PrintedQrCardsPanel({
           {!isCheckingPublication && !effectiveIsPublished && (
             <div
               role="status"
-              className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
             >
-              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
-              <p>{t("printedCards.unpublishedNotice")}</p>
+              <div className="flex items-start gap-3">
+                <AlertTriangle
+                  className="mt-0.5 size-4 shrink-0 text-amber-700"
+                  aria-hidden="true"
+                />
+                <p>{t("printedCards.unpublishedNotice")}</p>
+              </div>
+              {onGoToDesign && (
+                <Button type="button" size="sm" variant="outline" onClick={onGoToDesign}>
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  {t("printedCards.goToDesignTab")}
+                </Button>
+              )}
             </div>
           )}
 
-          {!isCheckingPublication &&
-            effectiveIsPublished &&
-            previewBatchMeta &&
-            (publishedPreviewDocument ||
-              designPreviewQuery.isPending ||
-              designPreviewQuery.isError) && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      {t("printedCards.previewEyebrow")}
-                    </p>
-                    {isMultiPageImportedPreview ? (
-                      <span className="inline-flex items-center rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                        {t("printedCards.previewSharedPagesBadge", {
-                          count: sharedImportedPageCount,
-                        })}
-                      </span>
-                    ) : publishedPreviewDocument ? (
-                      <span className="inline-flex items-center rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                        {t("printedCards.previewSharedFrontBadge")}
-                      </span>
-                    ) : null}
-                  </div>
-                  {!designPreviewQuery.isError && (
-                    <p className="text-xs text-muted-foreground">
-                      {previewCandidate
-                        ? t("printedCards.previewSelectedHint", {
-                            name: previewGuestDisplayName,
-                          })
-                        : t("printedCards.previewSampleHint")}
-                    </p>
-                  )}
-                </div>
-                {publishedPreviewDocument ? (
-                  <DesignedPrintedCardPreview
-                    document={publishedPreviewDocument}
-                    wordingPresets={designPreviewQuery.data?.wordingPresets ?? []}
-                    batchMeta={previewBatchMeta}
-                    guest={previewGuest}
-                    guestDisplayName={previewGuestDisplayName}
-                    language={language}
-                    labels={{
-                      side1: t("printedCards.previewSide1"),
-                      side2: t("printedCards.previewSide2"),
-                      importedPage1: t("printedCards.previewImportedPage1"),
-                      qrSide: t("printedCards.previewQrSide"),
-                      loading: t("printedCards.previewLoading"),
-                    }}
-                  />
-                ) : designPreviewQuery.isError ? (
+          {targetCounts.total > 0 && (
+            <div className="rounded-xl border bg-muted/20 p-3.5 sm:p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-foreground">
+                  {t("printedCards.progressTitle")}
+                </span>
+                <span className="text-muted-foreground">
+                  {t("printedCards.progressStats", {
+                    delivered: targetCounts.handDelivered,
+                    exported: targetCounts.exported,
+                    pending: targetCounts.notExported,
+                  })}
+                </span>
+              </div>
+              <div
+                className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-muted"
+                aria-hidden="true"
+              >
+                {deliveredPct > 0 && (
                   <div
-                    role="alert"
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-                  >
-                    <span>{friendlyPrintedCardError(designPreviewQuery.error, t)}</span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void designPreviewQuery.refetch()}
-                    >
-                      {t("printedCards.retry")}
-                    </Button>
-                  </div>
-                ) : (
-                  <PrintedCardPreviewGridSkeleton
-                    firstLabel={t("printedCards.previewSide1")}
-                    secondLabel={t("printedCards.previewSide2")}
-                    guestDisplayName={previewGuestDisplayName}
-                    loadingText={t("printedCards.previewLoading")}
+                    className="h-full bg-emerald-500 transition-all duration-300"
+                    style={{ width: `${deliveredPct}%` }}
+                  />
+                )}
+                {exportedPendingPct > 0 && (
+                  <div
+                    className="h-full bg-amber-400 transition-all duration-300"
+                    style={{ width: `${exportedPendingPct}%` }}
                   />
                 )}
               </div>
-            )}
-
-          <div className="space-y-3 border-t pt-5">
-            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
-              <div className="relative min-w-[220px] flex-1">
-                <Search
-                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <input
-                  type="search"
-                  aria-label={t("printedCards.searchLabel")}
-                  placeholder={t("printedCards.searchPlaceholder")}
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  className="h-10 w-full rounded-full border border-border bg-background pl-10 pr-4 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  aria-label={t("printedCards.groupFilterLabel")}
-                  value={groupFilter}
-                  onChange={(event) => setGroupFilter(event.target.value)}
-                  className="h-10 rounded-full border border-border bg-background px-3.5 text-sm text-foreground outline-none transition focus:border-primary/50"
-                >
-                  <option value="">{t("printedCards.allGroups")}</option>
-                  {allowedGroups.map((groupId) => (
-                    <option key={groupId} value={groupId}>
-                      {t(`printedCards.groups.${groupId}`)}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label={t("printedCards.deliveryFilterLabel")}
-                  value={deliveryFilter}
-                  onChange={(event) =>
-                    setDeliveryFilter(event.target.value as PrintedCardDeliveryFilter)
-                  }
-                  className="h-10 rounded-full border border-border bg-background px-3.5 text-sm text-foreground outline-none transition focus:border-primary/50"
-                >
-                  {printedCardDeliveryFilters.map((filterKey) => (
-                    <option key={filterKey} value={filterKey}>
-                      {t(`printedCards.deliveryFilters.${filterKey}`)}
-                    </option>
-                  ))}
-                </select>
-              </div>
             </div>
+          )}
 
-            {targetsQuery.isPending ? (
-              <p role="status" className="py-4 text-sm text-muted-foreground">
-                {t("printedCards.loadingTargets")}
-              </p>
-            ) : targetsQuery.isError ? (
+          <div
+            role="tablist"
+            aria-label={t("printedCards.title")}
+            className="grid gap-3 sm:grid-cols-2"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workflowStep === "export"}
+              onClick={() => {
+                setWorkflowStep("export");
+                if (deliveryFilter === "EXPORTED_NOT_DELIVERED") {
+                  setDeliveryFilter("NOT_EXPORTED");
+                }
+              }}
+              className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
+                workflowStep === "export"
+                  ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                  : "border-border bg-background hover:bg-muted/40"
+              }`}
+            >
               <div
-                role="alert"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm"
+                className={`grid size-9 shrink-0 place-items-center rounded-xl ${
+                  workflowStep === "export"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-muted text-muted-foreground"
+                }`}
               >
-                <span>{t("printedCards.targetsLoadFailed")}</span>
-                <Button type="button" variant="outline" onClick={() => void targetsQuery.refetch()}>
-                  {t("retry")}
-                </Button>
+                <Download className="size-4" aria-hidden="true" />
               </div>
-            ) : permittedTargets.length === 0 ? (
-              <p
-                role="status"
-                className="rounded-xl border bg-muted/20 p-4 text-sm text-muted-foreground"
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">
+                  {t("printedCards.stepExport")}
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {t("printedCards.stepExportSub", { count: targetCounts.notExported })}
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workflowStep === "handover"}
+              onClick={() => {
+                setWorkflowStep("handover");
+                if (deliveryFilter === "NOT_EXPORTED") {
+                  setDeliveryFilter("EXPORTED_NOT_DELIVERED");
+                }
+              }}
+              className={`flex items-start gap-3 rounded-2xl border p-4 text-left transition ${
+                workflowStep === "handover"
+                  ? "border-emerald-500 bg-emerald-50/50 ring-1 ring-emerald-500/20"
+                  : "border-border bg-background hover:bg-muted/40"
+              }`}
+            >
+              <div
+                className={`grid size-9 shrink-0 place-items-center rounded-xl ${
+                  workflowStep === "handover"
+                    ? "bg-emerald-600 text-white"
+                    : "bg-muted text-muted-foreground"
+                }`}
               >
-                {t("printedCards.noInvitedGuests")}
-              </p>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={allFilteredSelected}
-                      disabled={selectableFilteredIds.length === 0 || exporting}
-                      ref={(input) => {
-                        if (input) input.indeterminate = someFilteredSelected;
-                      }}
-                      onChange={toggleSelectAllFiltered}
-                      className="size-4 rounded border-border accent-primary"
-                    />
-                    <span>
-                      {t("printedCards.selectAllFiltered", {
-                        count: selectableFilteredIds.length,
-                      })}
+                <CheckCircle2 className="size-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">
+                  {t("printedCards.stepHandover")}
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {t("printedCards.stepHandoverSub", {
+                    count: targetCounts.exportedNotDelivered,
+                  })}
+                </p>
+              </div>
+            </button>
+          </div>
+
+          <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.95fr)]">
+            {/* LEFT COLUMN: Guest Selection, Quick Filters & Sticky Action Dock */}
+            <div className="min-w-0 space-y-3.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(workflowStep === "export"
+                  ? ([
+                      ["ALL", t("printedCards.quickFilters.all"), targetCounts.total],
+                      [
+                        "NOT_EXPORTED",
+                        t("printedCards.quickFilters.notExported"),
+                        targetCounts.notExported,
+                      ],
+                      [
+                        "PREFER_PRINTED",
+                        t("printedCards.quickFilters.preferPrinted"),
+                        targetCounts.preferPrinted,
+                      ],
+                      [
+                        "NOT_SENT_ANY",
+                        t("printedCards.quickFilters.notSentAny"),
+                        targetCounts.notSentAny,
+                      ],
+                    ] as const)
+                  : ([
+                      [
+                        "EXPORTED_NOT_DELIVERED",
+                        t("printedCards.quickFilters.exportedPending"),
+                        targetCounts.exportedNotDelivered,
+                      ],
+                      [
+                        "NOT_DELIVERED",
+                        t("printedCards.deliveryFilters.NOT_DELIVERED"),
+                        targetCounts.notDelivered,
+                      ],
+                      [
+                        "HAND_DELIVERED",
+                        t("printedCards.quickFilters.handDelivered"),
+                        targetCounts.handDelivered,
+                      ],
+                      ["ALL", t("printedCards.quickFilters.all"), targetCounts.total],
+                    ] as const)
+                ).map(([filterKey, label, count]) => (
+                  <button
+                    key={filterKey}
+                    type="button"
+                    onClick={() => setDeliveryFilter(filterKey)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                      deliveryFilter === filterKey
+                        ? "border-primary bg-primary/10 text-primary"
+                        : "border-border bg-background text-muted-foreground hover:bg-muted/50"
+                    }`}
+                  >
+                    <span>{label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
+                        deliveryFilter === filterKey
+                          ? "bg-primary/15 text-primary"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {count}
                     </span>
-                  </label>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span>
-                      {t("printedCards.selectedSummary", {
-                        selected: selectedInvitationIds.length,
-                        total: permittedTargets.length,
-                      })}
-                    </span>
-                    {permittedTargets.length > MAX_PRINTED_CARD_BATCH && (
-                      <span>{t("printedCards.batchCapHint")}</span>
-                    )}
-                  </div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="relative min-w-[200px] flex-1">
+                  <Search
+                    className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    aria-label={t("printedCards.searchLabel")}
+                    placeholder={t("printedCards.searchPlaceholder")}
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    className="h-10 w-full rounded-xl border border-border bg-background pl-10 pr-4 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
+                  />
                 </div>
 
-                {filteredTargets.length === 0 ? (
-                  <p
-                    role="status"
-                    className="rounded-xl border bg-muted/20 p-4 text-sm text-muted-foreground"
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label={t("printedCards.groupFilterLabel")}
+                    value={groupFilter}
+                    onChange={(event) => setGroupFilter(event.target.value)}
+                    className="h-10 rounded-xl border border-border bg-background px-3 text-xs text-foreground outline-none transition focus:border-primary/50 sm:text-sm"
                   >
-                    {t("printedCards.noFilteredMatches")}
-                  </p>
-                ) : (
-                  <div className="max-h-72 overflow-y-auto rounded-xl border bg-background">
-                    <ul className="divide-y" role="list">
-                      {filteredTargets.map((target) => {
-                        const checked = selectedSet.has(target.receptionInvitationId);
-                        const atCap =
-                          !checked && selectedInvitationIds.length >= MAX_PRINTED_CARD_BATCH;
-                        const displayName = target.honorific?.trim()
-                          ? `${target.honorific.trim()} ${target.recipientName}`
-                          : target.recipientName;
+                    <option value="">{t("printedCards.allGroups")}</option>
+                    {allowedGroups.map((groupId) => (
+                      <option key={groupId} value={groupId}>
+                        {t(`printedCards.groups.${groupId}`)}
+                      </option>
+                    ))}
+                  </select>
 
-                        return (
-                          <li key={target.receptionInvitationId}>
-                            <label
-                              className={`flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm transition hover:bg-muted/40 ${
-                                checked ? "bg-primary/5" : ""
-                              } ${atCap ? "cursor-not-allowed opacity-60" : ""}`}
+                  <select
+                    aria-label={t("printedCards.deliveryFilterLabel")}
+                    value={deliveryFilter}
+                    onChange={(event) =>
+                      setDeliveryFilter(event.target.value as PrintedCardDeliveryFilter)
+                    }
+                    className="h-10 rounded-xl border border-border bg-background px-3 text-xs text-foreground outline-none transition focus:border-primary/50 sm:text-sm"
+                  >
+                    {printedCardDeliveryFilters.map((filterKey) => (
+                      <option key={filterKey} value={filterKey}>
+                        {t(`printedCards.deliveryFilters.${filterKey}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {targetsQuery.isPending ? (
+                <p role="status" className="py-6 text-sm text-muted-foreground">
+                  {t("printedCards.loadingTargets")}
+                </p>
+              ) : targetsQuery.isError ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm"
+                >
+                  <span>{t("printedCards.targetsLoadFailed")}</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void targetsQuery.refetch()}
+                  >
+                    {t("retry")}
+                  </Button>
+                </div>
+              ) : permittedTargets.length === 0 ? (
+                <p
+                  role="status"
+                  className="rounded-xl border bg-muted/20 p-5 text-sm text-muted-foreground"
+                >
+                  {t("printedCards.noInvitedGuests")}
+                </p>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/25 px-3.5 py-2.5 text-xs text-muted-foreground">
+                    <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+                      <input
+                        type="checkbox"
+                        checked={allFilteredSelected}
+                        disabled={selectableFilteredIds.length === 0 || exporting}
+                        ref={(input) => {
+                          if (input) input.indeterminate = someFilteredSelected;
+                        }}
+                        onChange={toggleSelectAllFiltered}
+                        className="size-4 rounded border-border accent-primary"
+                      />
+                      <span>
+                        {t("printedCards.selectAllFiltered", {
+                          count: selectableFilteredIds.length,
+                        })}
+                      </span>
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>
+                        {t("printedCards.selectedSummary", {
+                          selected: selectedInvitationIds.length,
+                          total: permittedTargets.length,
+                        })}
+                      </span>
+                      {selectedInvitationIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectionState({ receptionId: selectedReceptionId, ids: [] })
+                          }
+                          className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                        >
+                          <X className="size-3" aria-hidden="true" />
+                          {t("printedCards.clearSelection")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {permittedTargets.length > MAX_PRINTED_CARD_BATCH && (
+                    <p className="text-xs text-muted-foreground">
+                      {t("printedCards.batchCapHint")}
+                    </p>
+                  )}
+
+                  {filteredTargets.length === 0 ? (
+                    <p
+                      role="status"
+                      className="rounded-xl border bg-muted/20 p-6 text-center text-sm text-muted-foreground"
+                    >
+                      {t("printedCards.noFilteredMatches")}
+                    </p>
+                  ) : (
+                    <div className="max-h-[460px] overflow-y-auto rounded-2xl border bg-background">
+                      <ul className="divide-y" role="list">
+                        {filteredTargets.map((target) => {
+                          const checked = selectedSet.has(target.receptionInvitationId);
+                          const isPreviewing =
+                            previewCandidate?.receptionInvitationId ===
+                            target.receptionInvitationId;
+                          const atCap =
+                            !checked && selectedInvitationIds.length >= MAX_PRINTED_CARD_BATCH;
+                          const displayName = target.honorific?.trim()
+                            ? `${target.honorific.trim()} ${target.recipientName}`
+                            : target.recipientName;
+                          const exportedDate = formatShortDate(target.printedExportedAt, language);
+                          const handedDate = formatShortDate(target.handDeliveredAt, language);
+
+                          return (
+                            <li
+                              key={target.receptionInvitationId}
+                              className={`flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3 text-sm transition hover:bg-muted/35 ${
+                                checked ? "bg-primary/[0.06]" : isPreviewing ? "bg-stone-50/80" : ""
+                              } ${atCap ? "opacity-60" : ""}`}
                             >
-                              <div className="flex min-w-0 items-center gap-3">
+                              <label
+                                className={`flex min-w-0 flex-1 cursor-pointer items-center gap-3 ${
+                                  atCap ? "cursor-not-allowed" : ""
+                                }`}
+                              >
                                 <input
                                   type="checkbox"
                                   checked={checked}
@@ -1408,10 +1773,29 @@ export function PrintedQrCardsPanel({
                                   }
                                   className="size-4 shrink-0 rounded border-border accent-primary"
                                 />
-                                <div className="min-w-0">
-                                  <p className="truncate font-medium text-foreground">
-                                    {displayName}
-                                  </p>
+                                <div
+                                  aria-hidden="true"
+                                  className={`grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold ${
+                                    target.handDelivered
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : target.printedExportedAt
+                                        ? "bg-amber-100 text-amber-800"
+                                        : "bg-muted text-muted-foreground"
+                                  }`}
+                                >
+                                  {guestInitials(target.recipientName)}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <p className="truncate font-medium text-foreground">
+                                      {displayName}
+                                    </p>
+                                    {pinnedPreviewId === target.receptionInvitationId && (
+                                      <span className="rounded-full bg-primary/10 px-1.5 py-0.2 text-[10px] font-medium text-primary">
+                                        {t("printedCards.previewingBadge")}
+                                      </span>
+                                    )}
+                                  </div>
                                   <p className="mt-0.5 text-xs text-muted-foreground">
                                     {t(`printedCards.groups.${target.group}`)} ·{" "}
                                     {t("printedCards.expectedPlaces", {
@@ -1420,110 +1804,429 @@ export function PrintedQrCardsPanel({
                                     {target.phone ? ` · ${target.phone}` : ""}
                                   </p>
                                 </div>
-                              </div>
+                              </label>
 
-                              <div className="flex flex-wrap items-center gap-1.5">
+                              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                {target.deliveryPreference &&
+                                  target.deliveryPreference !== "UNASSIGNED" && (
+                                    <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                                      {t(`preferences.${target.deliveryPreference}`)}
+                                    </span>
+                                  )}
+                                {target.printedExportedAt && (
+                                  <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                                    {exportedDate
+                                      ? t("printedCards.exportedOn", { date: exportedDate })
+                                      : t("printedCards.exportedBadge")}
+                                  </span>
+                                )}
                                 {target.invitationSent && (
-                                  <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800">
+                                  <span className="inline-flex items-center rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800">
                                     {t("printedCards.sentOnlineBadge")}
                                   </span>
                                 )}
-                                {target.handDelivered && (
-                                  <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
-                                    {t("printedCards.handDeliveredBadge")}
+                                {target.linkSharedAt && (
+                                  <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-800">
+                                    {t("printedCards.linkSharedBadge")}
                                   </span>
                                 )}
+                                {target.handDelivered && (
+                                  <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                                    {handedDate
+                                      ? `${t("printedCards.handDeliveredBadge")} · ${handedDate}`
+                                      : t("printedCards.handDeliveredBadge")}
+                                  </span>
+                                )}
+
+                                {workflowStep === "handover" && (
+                                  <button
+                                    type="button"
+                                    disabled={exporting || handDeliveryMutation.isPending}
+                                    onClick={() => {
+                                      setFeedback(null);
+                                      handDeliveryMutation.mutate({
+                                        receptionId: selectedReception.id,
+                                        guestIds: [target.receptionInvitationId],
+                                        delivered: !target.handDelivered,
+                                      });
+                                    }}
+                                    className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition disabled:opacity-50 ${
+                                      target.handDelivered
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                        : "border-border bg-background text-foreground hover:border-emerald-400 hover:bg-emerald-50/50"
+                                    }`}
+                                  >
+                                    <Check className="size-3" aria-hidden="true" />
+                                    {target.handDelivered
+                                      ? t("printedCards.quickHandoverDone")
+                                      : t("printedCards.quickHandoverMark")}
+                                  </button>
+                                )}
+
+                                {effectiveIsPublished && (
+                                  <button
+                                    type="button"
+                                    title={t("printedCards.previewThisGuest")}
+                                    aria-label={`${t("printedCards.previewThisGuest")} — ${displayName}`}
+                                    onClick={() => setPinnedPreviewId(target.receptionInvitationId)}
+                                    className={`grid size-7 place-items-center rounded-lg border transition ${
+                                      pinnedPreviewId === target.receptionInvitationId
+                                        ? "border-primary bg-primary/10 text-primary"
+                                        : "border-transparent text-muted-foreground hover:border-border hover:bg-muted/60 hover:text-foreground"
+                                    }`}
+                                  >
+                                    <Eye className="size-3.5" aria-hidden="true" />
+                                  </button>
+                                )}
                               </div>
-                            </label>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {feedback && (
+                <p
+                  role={feedback.tone === "error" ? "alert" : "status"}
+                  className={`rounded-xl px-4 py-3 text-sm ${
+                    feedback.tone === "error"
+                      ? "border border-destructive/30 bg-destructive/10 text-destructive"
+                      : "border border-emerald-200 bg-emerald-50 text-emerald-900"
+                  }`}
+                >
+                  {feedback.text}
+                </p>
+              )}
+
+              {/* Sticky Action Dock */}
+              <div className="sticky bottom-3 z-10 rounded-2xl border bg-card/95 p-3.5 shadow-md backdrop-blur-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <span className="inline-flex items-center rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                    {t("printedCards.selectedCountPill", {
+                      count: selectedInvitationIds.length,
+                    })}
+                  </span>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant={workflowStep === "export" ? "default" : "outline"}
+                      size="sm"
+                      className="h-9"
+                      disabled={
+                        !effectiveIsPublished ||
+                        selectedInvitationIds.length === 0 ||
+                        exporting ||
+                        handDeliveryMutation.isPending
+                      }
+                      onClick={() => void handleExportZip()}
+                    >
+                      {exporting ? (
+                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Download className="size-4" aria-hidden="true" />
+                      )}
+                      {exportProgressText ?? t("printedCards.exportZipButton")}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant={workflowStep === "handover" ? "default" : "outline"}
+                      size="sm"
+                      className="h-9"
+                      disabled={
+                        selectedInvitationIds.length === 0 ||
+                        exporting ||
+                        handDeliveryMutation.isPending
+                      }
+                      onClick={() => {
+                        setFeedback(null);
+                        handDeliveryMutation.mutate({
+                          receptionId: selectedReception.id,
+                          guestIds: selectedInvitationIds,
+                          delivered: true,
+                        });
+                      }}
+                    >
+                      {handDeliveryMutation.isPending &&
+                      handDeliveryMutation.variables?.delivered ? (
+                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Check className="size-4" aria-hidden="true" />
+                      )}
+                      {handDeliveryMutation.isPending && handDeliveryMutation.variables?.delivered
+                        ? t("printedCards.updatingHandDelivery")
+                        : t("printedCards.markHandDeliveredButton")}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9"
+                      disabled={
+                        !hasSelectedHandDelivered || exporting || handDeliveryMutation.isPending
+                      }
+                      onClick={() => {
+                        setFeedback(null);
+                        handDeliveryMutation.mutate({
+                          receptionId: selectedReception.id,
+                          guestIds: selectedInvitationIds,
+                          delivered: false,
+                        });
+                      }}
+                    >
+                      {handDeliveryMutation.isPending &&
+                      !handDeliveryMutation.variables?.delivered ? (
+                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Undo2 className="size-4" aria-hidden="true" />
+                      )}
+                      {handDeliveryMutation.isPending && !handDeliveryMutation.variables?.delivered
+                        ? t("printedCards.updatingHandDelivery")
+                        : t("printedCards.unmarkHandDeliveredButton")}
+                    </Button>
+
+                    <select
+                      aria-label={t("assignPreferenceLabel")}
+                      value=""
+                      disabled={
+                        selectedInvitationIds.length === 0 ||
+                        exporting ||
+                        preferenceMutation.isPending
+                      }
+                      onChange={(event) => {
+                        const pref = event.target.value as InvitationDeliveryPreference | "";
+                        if (!pref) return;
+                        setFeedback(null);
+                        preferenceMutation.mutate({
+                          receptionId: selectedReception.id,
+                          guestIds: selectedInvitationIds,
+                          preference: pref,
+                        });
+                      }}
+                      className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground disabled:opacity-50"
+                    >
+                      <option value="">{t("assignPreferenceLabel")}…</option>
+                      {invitationDeliveryPreferences.map((pref) => (
+                        <option key={pref} value={pref}>
+                          {t(`preferences.${pref}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT COLUMN: Sticky Live Print Studio Preview & Export Options */}
+            <aside className="space-y-4 xl:sticky xl:top-4">
+              {!isCheckingPublication &&
+                effectiveIsPublished &&
+                previewBatchMeta &&
+                (publishedPreviewDocument ||
+                  designPreviewQuery.isPending ||
+                  designPreviewQuery.isError) && (
+                  <div className="space-y-3 rounded-2xl border bg-gradient-to-b from-stone-50/90 to-muted/30 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          {t("printedCards.previewEyebrow")}
+                        </p>
+                        {!designPreviewQuery.isError && (
+                          <p className="mt-0.5 text-xs font-medium text-foreground">
+                            {previewCandidate
+                              ? t("printedCards.previewSelectedHint", {
+                                  name: previewGuestDisplayName,
+                                })
+                              : t("printedCards.previewSampleHint")}
+                          </p>
+                        )}
+                      </div>
+
+                      {publishedPreviewDocument && (
+                        <div
+                          role="group"
+                          aria-label={t("printedCards.previewEyebrow")}
+                          className="inline-flex rounded-lg border bg-background p-0.5 text-[11px]"
+                        >
+                          {(
+                            [
+                              ["both", t("printedCards.previewViewBoth")],
+                              ["front", t("printedCards.previewViewFront")],
+                              ["back", t("printedCards.previewViewBack")],
+                            ] as const
+                          ).map(([mode, label]) => (
+                            <button
+                              key={mode}
+                              type="button"
+                              aria-pressed={previewViewMode === mode}
+                              onClick={() => setPreviewViewMode(mode)}
+                              className={`rounded-md px-2 py-1 font-medium transition ${
+                                previewViewMode === mode
+                                  ? "bg-primary text-primary-foreground"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {isMultiPageImportedPreview ? (
+                      <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
+                        {t("printedCards.previewSharedPagesBadge", {
+                          count: sharedImportedPageCount,
+                        })}
+                      </span>
+                    ) : publishedPreviewDocument ? (
+                      <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
+                        {t("printedCards.previewSharedFrontBadge")}
+                      </span>
+                    ) : null}
+
+                    {publishedPreviewDocument ? (
+                      <DesignedPrintedCardPreview
+                        document={publishedPreviewDocument}
+                        wordingPresets={designPreviewQuery.data?.wordingPresets ?? []}
+                        batchMeta={previewBatchMeta}
+                        guest={previewGuest}
+                        guestDisplayName={previewGuestDisplayName}
+                        language={language}
+                        viewMode={previewViewMode}
+                        labels={{
+                          side1: t("printedCards.previewSide1"),
+                          side2: t("printedCards.previewSide2"),
+                          importedPage1: t("printedCards.previewImportedPage1"),
+                          qrSide: t("printedCards.previewQrSide"),
+                          loading: t("printedCards.previewLoading"),
+                        }}
+                      />
+                    ) : designPreviewQuery.isError ? (
+                      <div
+                        role="alert"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+                      >
+                        <span>{friendlyPrintedCardError(designPreviewQuery.error, t)}</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void designPreviewQuery.refetch()}
+                        >
+                          {t("printedCards.retry")}
+                        </Button>
+                      </div>
+                    ) : (
+                      <PrintedCardPreviewGridSkeleton
+                        firstLabel={t("printedCards.previewSide1")}
+                        secondLabel={t("printedCards.previewSide2")}
+                        guestDisplayName={previewGuestDisplayName}
+                        loadingText={t("printedCards.previewLoading")}
+                      />
+                    )}
                   </div>
                 )}
-              </>
-            )}
 
-            {feedback && (
-              <p
-                role={feedback.tone === "error" ? "alert" : "status"}
-                className={`rounded-xl px-4 py-3 text-sm ${
-                  feedback.tone === "error"
-                    ? "border border-destructive/30 bg-destructive/10 text-destructive"
-                    : "border border-emerald-200 bg-emerald-50 text-emerald-900"
-                }`}
-              >
-                {feedback.text}
-              </p>
-            )}
+              <div className="space-y-3 rounded-2xl border bg-muted/20 p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {t("printedCards.exportModeLabel")}
+                </p>
 
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <Button
-                type="button"
-                disabled={
-                  !effectiveIsPublished ||
-                  selectedInvitationIds.length === 0 ||
-                  exporting ||
-                  handDeliveryMutation.isPending
-                }
-                onClick={() => void handleExportZip()}
-              >
-                {exporting ? (
-                  <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Download className="size-4" aria-hidden="true" />
-                )}
-                {exportProgressText ?? t("printedCards.exportZipButton")}
-              </Button>
+                <div
+                  role="radiogroup"
+                  aria-label={t("printedCards.exportModeLabel")}
+                  className="grid gap-2"
+                >
+                  {(
+                    [
+                      {
+                        id: "FULL",
+                        icon: Layers,
+                        title: t("printedCards.packageFullTitle"),
+                        desc: t("printedCards.packageFullDesc"),
+                      },
+                      {
+                        id: "FULL_WITH_CSV",
+                        icon: FileSpreadsheet,
+                        title: t("printedCards.packageFullCsvTitle"),
+                        desc: t("printedCards.packageFullCsvDesc"),
+                      },
+                      {
+                        id: "BACK_ONLY",
+                        icon: QrCode,
+                        title: t("printedCards.packageBackOnlyTitle"),
+                        desc: t("printedCards.packageBackOnlyDesc"),
+                      },
+                    ] as const
+                  ).map(({ id, icon: Icon, title, desc }) => {
+                    const active = exportPackage === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        disabled={exporting}
+                        onClick={() => setExportPackage(id)}
+                        className={`flex items-start gap-3 rounded-xl border p-3 text-left transition ${
+                          active
+                            ? "border-primary bg-primary/5 ring-1 ring-primary/20"
+                            : "border-border bg-background hover:bg-muted/40"
+                        }`}
+                      >
+                        <div
+                          className={`grid size-8 shrink-0 place-items-center rounded-lg ${
+                            active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
+                          }`}
+                        >
+                          <Icon className="size-4" aria-hidden="true" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-foreground">{title}</p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">{desc}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
 
-              <Button
-                type="button"
-                variant="outline"
-                disabled={
-                  selectedInvitationIds.length === 0 || exporting || handDeliveryMutation.isPending
-                }
-                onClick={() => {
-                  setFeedback(null);
-                  handDeliveryMutation.mutate({
-                    receptionId: selectedReception.id,
-                    guestIds: selectedInvitationIds,
-                    delivered: true,
-                  });
-                }}
-              >
-                {handDeliveryMutation.isPending && handDeliveryMutation.variables?.delivered ? (
-                  <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Check className="size-4" aria-hidden="true" />
-                )}
-                {handDeliveryMutation.isPending && handDeliveryMutation.variables?.delivered
-                  ? t("printedCards.updatingHandDelivery")
-                  : t("printedCards.markHandDeliveredButton")}
-              </Button>
-
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!hasSelectedHandDelivered || exporting || handDeliveryMutation.isPending}
-                onClick={() => {
-                  setFeedback(null);
-                  handDeliveryMutation.mutate({
-                    receptionId: selectedReception.id,
-                    guestIds: selectedInvitationIds,
-                    delivered: false,
-                  });
-                }}
-              >
-                {handDeliveryMutation.isPending && !handDeliveryMutation.variables?.delivered ? (
-                  <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Undo2 className="size-4" aria-hidden="true" />
-                )}
-                {handDeliveryMutation.isPending && !handDeliveryMutation.variables?.delivered
-                  ? t("printedCards.updatingHandDelivery")
-                  : t("printedCards.unmarkHandDeliveredButton")}
-              </Button>
-            </div>
+                <div className="border-t pt-3">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={markAsExported}
+                    disabled={exporting}
+                    onClick={() => setMarkAsExported((v) => !v)}
+                    className="flex w-full items-start gap-2.5 text-left"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
+                        markAsExported
+                          ? "justify-end bg-primary"
+                          : "justify-start bg-muted-foreground/30"
+                      }`}
+                    >
+                      <span className="size-4 rounded-full bg-white shadow-xs" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-xs font-medium text-foreground">
+                        {t("printedCards.markAsExportedLabel")}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                        {t("printedCards.markAsExportedHint")}
+                      </span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </aside>
           </div>
         </div>
       )}

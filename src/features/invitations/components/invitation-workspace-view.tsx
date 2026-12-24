@@ -53,7 +53,12 @@ type PlanQuery = ReturnType<typeof useWeddingPlan>;
 type Quota = { limit: number | null; used: number; remaining: number | null; feature: string };
 type QuotaIssue =
   { channel: InvitationChannel; quota: Quota | null; requested: number } | undefined;
-type Recipient = MessageRecipient & { groupId?: string | null; groupName?: string | null };
+type Recipient = MessageRecipient & {
+  groupId?: string | null;
+  groupName?: string | null;
+  deliveryPreference?: "UNASSIGNED" | "ONLINE" | "PRINTED" | "BOTH";
+};
+export type OnlinePreferenceFilter = "ONLINE_PRIORITY" | "ALL" | "PREFER_ONLINE" | "PREFER_PRINTED";
 type Group = { id: string; name: string };
 type FieldName = "subject" | "content" | "smsContent";
 
@@ -112,6 +117,9 @@ type Props = {
   onRecipientStatusFilterChange: (status: string) => void;
   recipientContactFilter: "ALL" | "ELIGIBLE" | "MISSING";
   onRecipientContactFilterChange: (filter: "ALL" | "ELIGIBLE" | "MISSING") => void;
+  recipientPreferenceFilter?: OnlinePreferenceFilter;
+  onRecipientPreferenceFilterChange?: (filter: OnlinePreferenceFilter) => void;
+  hiddenPrintedCount?: number;
   filteredRecipients: Recipient[];
   recipientsPending: boolean;
   recipientsError: boolean;
@@ -1074,28 +1082,70 @@ export function InvitationWorkspaceView(props: Props) {
                   </select>
                 </div>
               </div>
-              <div>
-                <label
-                  className="mb-1 block text-[11px] font-medium text-muted-foreground"
-                  htmlFor={`guest-contact-filter-${props.weddingId}`}
-                >
-                  {t("filterContact")}
-                </label>
-                <select
-                  id={`guest-contact-filter-${props.weddingId}`}
-                  className="h-9 w-full min-w-0 rounded-lg border bg-background px-2 text-xs"
-                  value={props.recipientContactFilter}
-                  onChange={(event) =>
-                    props.onRecipientContactFilterChange(
-                      event.target.value as "ALL" | "ELIGIBLE" | "MISSING",
-                    )
-                  }
-                >
-                  <option value="ALL">{t("filterAllContacts")}</option>
-                  <option value="ELIGIBLE">{t("filterEligibleContacts")}</option>
-                  <option value="MISSING">{t("filterMissingContacts")}</option>
-                </select>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div>
+                  <label
+                    className="mb-1 block text-[11px] font-medium text-muted-foreground"
+                    htmlFor={`guest-contact-filter-${props.weddingId}`}
+                  >
+                    {t("filterContact")}
+                  </label>
+                  <select
+                    id={`guest-contact-filter-${props.weddingId}`}
+                    className="h-9 w-full min-w-0 rounded-lg border bg-background px-2 text-xs"
+                    value={props.recipientContactFilter}
+                    onChange={(event) =>
+                      props.onRecipientContactFilterChange(
+                        event.target.value as "ALL" | "ELIGIBLE" | "MISSING",
+                      )
+                    }
+                  >
+                    <option value="ALL">{t("filterAllContacts")}</option>
+                    <option value="ELIGIBLE">{t("filterEligibleContacts")}</option>
+                    <option value="MISSING">{t("filterMissingContacts")}</option>
+                  </select>
+                </div>
+                {props.recipientPreferenceFilter && props.onRecipientPreferenceFilterChange && (
+                  <div>
+                    <label
+                      className="mb-1 block text-[11px] font-medium text-muted-foreground"
+                      htmlFor={`guest-preference-filter-${props.weddingId}`}
+                    >
+                      {t("filterPreference")}
+                    </label>
+                    <select
+                      id={`guest-preference-filter-${props.weddingId}`}
+                      className="h-9 w-full min-w-0 rounded-lg border bg-background px-2 text-xs"
+                      value={props.recipientPreferenceFilter}
+                      onChange={(event) =>
+                        props.onRecipientPreferenceFilterChange?.(
+                          event.target.value as OnlinePreferenceFilter,
+                        )
+                      }
+                    >
+                      <option value="ONLINE_PRIORITY">{t("filterPreferenceOnlineDefault")}</option>
+                      <option value="ALL">{t("filterPreferenceAll")}</option>
+                      <option value="PREFER_ONLINE">{t("filterPreferenceOnlineOnly")}</option>
+                      <option value="PREFER_PRINTED">{t("filterPreferencePrintedOnly")}</option>
+                    </select>
+                  </div>
+                )}
               </div>
+              {props.recipientPreferenceFilter === "ONLINE_PRIORITY" &&
+                (props.hiddenPrintedCount ?? 0) > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-2 text-[11px] text-amber-950">
+                    <span>
+                      {t("printedOnlyHiddenNotice", { count: props.hiddenPrintedCount ?? 0 })}
+                    </span>
+                    <button
+                      type="button"
+                      className="font-semibold underline underline-offset-2 hover:text-amber-800"
+                      onClick={() => props.onRecipientPreferenceFilterChange?.("ALL")}
+                    >
+                      {t("showAllPreferences")}
+                    </button>
+                  </div>
+                )}
             </div>
           )}
           {props.activeBatchId &&

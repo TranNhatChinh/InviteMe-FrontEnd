@@ -13,12 +13,15 @@ import { createRuntime, RuntimeContext } from "@/core/config/runtime";
 import {
   exportPrintedCardsInputSchema,
   exportPrintedInvitationCards,
+  getInvitationDeliverySummary,
   getPrintedInvitationDesignPreview,
   invitationHandDeliveryResultSchema as reExportedResultSchema,
   listReceptionInvitationTargets,
   printedCardDeliveryFilters,
   printedInvitationCardBatchSchema,
+  setInvitationDeliveryPreference,
   setInvitationHandDelivery as reExportedSetHandDelivery,
+  setInvitationLinkShared,
 } from "@/features/invitations/api/printed-cards.api";
 import {
   friendlyPrintedCardError,
@@ -33,6 +36,7 @@ import {
 } from "@/features/invitations/utils/printed-card-canvas";
 import {
   buildFolderZip,
+  buildPrintedCardsCsvManifest,
   crc32,
   formatCardFileName,
   sanitizeArchiveSegment,
@@ -525,6 +529,10 @@ test("exportPrintedInvitationCards and setInvitationHandDelivery enforce schemas
     "NOT_DELIVERED",
     "HAND_DELIVERED",
     "NOT_SENT_ANY",
+    "NOT_EXPORTED",
+    "EXPORTED_NOT_DELIVERED",
+    "PREFER_PRINTED",
+    "PREFER_ONLINE",
   ]);
   assert.equal(reExportedSetHandDelivery, setInvitationHandDelivery);
   assert.equal(reExportedResultSchema, invitationHandDeliveryResultSchema);
@@ -736,6 +744,90 @@ test("listReceptionInvitationTargets paginates with pageSize=100 and extracts in
   assert.equal(targets[0]?.handDelivered, false);
   assert.equal(targets[1]?.receptionInvitationId, "inv-groom-2");
   assert.equal(targets[1]?.handDelivered, true);
+});
+
+test("buildPrintedCardsCsvManifest emits UTF-8 BOM, escapes CSV cells, and neutralizes formula prefixes", () => {
+  const bytes = buildPrintedCardsCsvManifest([
+    {
+      index: 1,
+      honorific: "Bác",
+      recipientName: "=Nguyễn, Văn An",
+      groupLabel: "Gia đình",
+      expectedPeople: 2,
+      onlineSent: true,
+      handDelivered: false,
+      fileName: "001-Bac-Nguyen-Van-An-mat-sau-qr.png",
+      invitationUrl: "https://inviteme.vn/invite/abc",
+    },
+  ]);
+
+  assert.equal(bytes[0], 0xef);
+  assert.equal(bytes[1], 0xbb);
+  assert.equal(bytes[2], 0xbf);
+  const text = new TextDecoder("utf-8").decode(bytes.subarray(3));
+  assert.match(
+    text,
+    /^STT,Danh xưng,Tên khách mời,Nhóm,Số suất,Đã gửi Online,Đã trao tay,Tên file ảnh,Link thiệp mời/,
+  );
+  assert.match(
+    text,
+    /1,Bác,"'=Nguyễn, Văn An",Gia đình,2,Có,Chưa,001-Bac-Nguyen-Van-An-mat-sau-qr\.png,https:\/\/inviteme\.vn\/invite\/abc/,
+  );
+});
+
+test("getInvitationDeliverySummary, setInvitationDeliveryPreference, and setInvitationLinkShared validate contracts", async () => {
+  const requests: Array<{ url: string; method: string | undefined; body: unknown }> = [];
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    requests.push({ url, method: init?.method, body });
+
+    if (url.endsWith("/invitations/delivery-summary")) {
+      return Response.json({
+        weddingId: "w-1",
+        receptionId: "r-1",
+        totalInvitations: 20,
+        onlineSentCount: 8,
+        linkSharedCount: 3,
+        onlineTotalCount: 10,
+        printedExportedCount: 6,
+        handDeliveredCount: 4,
+        bothDeliveredCount: 2,
+        notSentAnyCount: 8,
+        preferOnlineCount: 9,
+        preferPrintedCount: 6,
+        preferBothCount: 2,
+        unassignedPreferenceCount: 3,
+      });
+    }
+    if (url.endsWith("/invitations/delivery-preference")) {
+      return Response.json({ updatedCount: 2, preference: "PRINTED" });
+    }
+    return Response.json({
+      updatedCount: 1,
+      shared: true,
+      linkSharedAt: "2026-12-24T05:00:00Z",
+    });
+  };
+
+  const api = createAuthenticatedClient();
+  const summary = await getInvitationDeliverySummary(api, "w-1", "r-1");
+  assert.equal(summary.totalInvitations, 20);
+  assert.equal(summary.onlineTotalCount, 10);
+  assert.equal(summary.printedExportedCount, 6);
+
+  const pref = await setInvitationDeliveryPreference(api, "w-1", "r-1", {
+    guestIds: ["inv-1", "inv-2"],
+    preference: "PRINTED",
+  });
+  assert.deepEqual(pref, { updatedCount: 2, preference: "PRINTED" });
+
+  const link = await setInvitationLinkShared(api, "w-1", "r-1", {
+    guestIds: ["inv-1"],
+    shared: true,
+  });
+  assert.equal(link.shared, true);
+  assert.equal(requests.length, 3);
 });
 
 test("PrintedQrCardsPanel renders multi-reception selector, card preview, unpublished gate, and guest badges", () => {
