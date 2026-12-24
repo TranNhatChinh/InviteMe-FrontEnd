@@ -149,6 +149,7 @@ export function ReceptionForm({
   const initialHasAdvancedValues = Boolean(
     row &&
     ((row.invitationTitle && row.invitationTitle.trim() !== row.name.trim()) ||
+      row.mapUrl ||
       row.endsAt ||
       (row.defaultPartySlots != null && row.defaultPartySlots !== 1) ||
       row.allowExtraSlotRequests === false),
@@ -834,35 +835,6 @@ export function ReceptionForm({
                   className="h-11"
                 />
               </label>
-
-              <label className="grid gap-1.5 text-sm sm:col-span-2">
-                <span className="flex items-center justify-between gap-2 font-medium">
-                  <span>Đường dẫn Google Maps</span>
-                  {validMapLink && (
-                    <a
-                      href={mapUrl.trim()}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                    >
-                      Mở thử bản đồ
-                      <ExternalLink className="size-3" aria-hidden="true" />
-                    </a>
-                  )}
-                </span>
-                <Input
-                  name="mapUrl"
-                  type="url"
-                  maxLength={2048}
-                  value={mapUrl}
-                  onChange={(e) => {
-                    setMapUrl(e.target.value);
-                    markChanged();
-                  }}
-                  placeholder="https://maps.google.com/..."
-                  className="h-11"
-                />
-              </label>
             </div>
 
             <div className="space-y-2.5 border-t pt-4">
@@ -934,7 +906,7 @@ export function ReceptionForm({
                 <div>
                   <p className="text-sm font-semibold text-foreground">Tùy chọn nâng cao</p>
                   <p className="text-xs text-muted-foreground">
-                    Tiêu đề riêng trên thiệp, số suất mặc định cho mỗi khách mời, giờ kết thúc.
+                    Link Google Maps, tiêu đề riêng trên thiệp, số suất mặc định, giờ kết thúc.
                   </p>
                 </div>
               </div>
@@ -947,6 +919,34 @@ export function ReceptionForm({
 
             {showAdvanced && (
               <div className="space-y-4 border-t px-5 py-5 sm:px-6">
+                <label className="grid gap-1.5 text-sm">
+                  <span className="flex items-center justify-between gap-2 font-medium">
+                    <span>Đường dẫn Google Maps (tùy chọn)</span>
+                    {validMapLink && (
+                      <a
+                        href={mapUrl.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      >
+                        Mở thử bản đồ
+                        <ExternalLink className="size-3" aria-hidden="true" />
+                      </a>
+                    )}
+                  </span>
+                  <Input
+                    name="mapUrl"
+                    type="url"
+                    maxLength={2048}
+                    value={mapUrl}
+                    onChange={(e) => {
+                      setMapUrl(e.target.value);
+                      markChanged();
+                    }}
+                    placeholder="https://maps.google.com/..."
+                  />
+                </label>
+
                 <label className="grid gap-1.5 text-sm">
                   <span className="flex items-center justify-between gap-2 font-medium">
                     <span>Tiêu đề hiển thị trên thiệp (nếu muốn khác tên tiệc)</span>
