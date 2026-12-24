@@ -103,6 +103,7 @@ function Workspace({
   initialWording = false,
   wordingPanel,
   backHref,
+  modeTabs,
   backup,
   adminLayout,
   initialDocument,
@@ -739,6 +740,7 @@ function Workspace({
           <h1 className={styles.identityTitle}>{t("header.studioTitle")}</h1>
           {receptionLabel && <p className={styles.identitySubtitle}>{receptionLabel}</p>}
         </div>
+        {modeTabs}
         {adminLayout && <div className={styles.buttons}>{historyButtons}</div>}
       </div>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="status">
@@ -2470,6 +2472,7 @@ export function TemplateStudio({
   initialPreview = false,
   initialWording = false,
   wordingPanel,
+  modeTabs,
   backHref,
   backup,
   adminLayout,
@@ -2520,6 +2523,7 @@ export function TemplateStudio({
             initialPreview={initialPreview}
             initialWording={initialWording}
             wordingPanel={wordingPanel}
+            modeTabs={modeTabs}
             backHref={backHref}
             backup={backup}
             adminLayout={adminLayout}

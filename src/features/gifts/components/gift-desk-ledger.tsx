@@ -22,6 +22,7 @@ import { formatCurrency, formatDate, formatNumber } from "@/i18n/format";
 import { isDemoGiftMessage } from "@/shared/api/demo-workflows.api";
 import type { ReceptionGift } from "../api/gifts.api";
 import {
+  canCancelDeskGift,
   formatSequenceNumber,
   isDeclaredPendingItem,
   type DeskFilter,
@@ -430,7 +431,7 @@ function DeskLedgerRow({
           </Button>
         )}
 
-        {canCancel && !cancelled && gift.status !== "PAID" && (
+        {canCancel && canCancelDeskGift(gift) && (
           <ConfirmDialog
             trigger={
               <Button
@@ -446,7 +447,12 @@ function DeskLedgerRow({
               </Button>
             }
             title={t("cancelTitle")}
-            description={t("cancelDescription", { name: gift.giverName })}
+            description={t(
+              gift.declaredByGuest ? "cancelDeclaredDescription" : "cancelDescription",
+              {
+                name: gift.giverName,
+              },
+            )}
             cancelLabel={t("keep")}
             confirmLabel={t("cancel")}
             onConfirm={onCancel}

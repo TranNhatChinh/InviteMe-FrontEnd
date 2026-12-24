@@ -46,6 +46,7 @@ import {
   type Reception,
 } from "../api/reception.api";
 import { ReceptionForm } from "./reception-form";
+import { chosenTemplateStudio } from "../lib/chosen-template";
 import { receptionPath } from "./reception-selector";
 import { CoHostReceptionList, CoHostReceptionWorkspace } from "./co-host-workspace";
 
@@ -167,7 +168,9 @@ export function ReceptionManagement({
           onCancel={() => setCreating(false)}
           onSaved={(saved) => {
             setCreating(false);
-            router.push(receptionPath(weddingId, saved.id));
+            const base = receptionPath(weddingId, saved.id);
+            const paperTemplate = searchParams.get("paperTemplate") ?? undefined;
+            router.push(chosenTemplateStudio(base, { paperTemplate }) ?? base);
           }}
         />
       )}

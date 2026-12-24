@@ -1,5 +1,8 @@
 export { TemplateStudio } from "./editor/entry";
 export { ImportedStudio } from "./imported/entry";
+export { PrintStudio } from "./print/entry";
+export { PrintCardThumbnail } from "./print/card-thumbnail";
+export type { PrintStudioGuest } from "./print/studio";
 export { templateCatalog, storyTemplateCatalog } from "./templates/catalog";
 export { TemplateThumbnail } from "./components/template-thumbnail";
 export {

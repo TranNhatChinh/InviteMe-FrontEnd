@@ -4,6 +4,7 @@ export { AdminDashboard } from "./components/admin-dashboard";
 export { AdminPlans } from "./components/admin-plans";
 export { AdminPortalShell } from "./components/admin-portal-shell";
 export { AdminTemplates } from "./components/admin-templates";
+export { AdminPrintTemplates } from "./components/admin-print-templates";
 export { adminApi } from "./api/admin.api";
 export { AdminStoryTemplates } from "./components/admin-story-templates";
 export { AdminUsers } from "./components/admin-users";

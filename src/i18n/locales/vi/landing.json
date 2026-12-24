@@ -1,7 +1,7 @@
 {
   "templateEyebrow": "MẪU TRANG CƯỚI",
   "templateHeading": "Khám phá các mẫu thiết kế",
-  "templateDescription": "Chọn mẫu thiệp mời hoặc website đám cưới phù hợp với hai bạn.",
+  "templateDescription": "Chọn mẫu thiệp online, thiệp giấy hoặc website đám cưới phù hợp với hai bạn.",
   "inviteTitle": "Wedding Invite",
   "inviteText": "15 mẫu thiệp với bìa mở, ảnh thay được, lịch, bản đồ và xác nhận tham dự.",
   "storyTitle": "Mẫu website đám cưới",
@@ -116,5 +116,8 @@
     "giftsDescription": "Chia sẻ mã VietQR và theo dõi quà mừng trong cùng không gian quản lý."
   },
   "templatePreviewLoading": "Đang tải mẫu thiệp…",
-  "templatePreviewRetry": "Thử tải lại mẫu thiệp"
+  "templatePreviewRetry": "Thử tải lại mẫu thiệp",
+  "paperTitle": "Thiệp cưới giấy",
+  "paperText": "Mẫu thiệp in với tên từng khách và mã QR check-in riêng, xuất PDF đưa thẳng ra tiệm in.",
+  "viewPaper": "Xem mẫu thiệp giấy"
 }

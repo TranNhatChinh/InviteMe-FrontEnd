@@ -32,6 +32,7 @@ import { resolveReceptionLabel } from "@/shared/api/receptions";
 import { MAX_MESSAGE_RECIPIENTS, missingRecipientContacts } from "@/shared/lib/message-recipients";
 import {
   approveThankYouTemplate,
+  copyThankYouTemplate,
   editThankYouTemplate,
   generateThankYouTemplateOptions,
   generateThankYouSms,
@@ -45,6 +46,18 @@ import {
   retryThankYouBatch,
   type ThankYouTemplate,
 } from "../api/thank-you.api";
+import {
+  COUPLE_MARK,
+  DEFAULT_THANK_YOU_SMS,
+  forFriend,
+  fromFixedWords,
+  fromMarks,
+  GUEST_MARK,
+  guestDisplayName,
+  hasBrokenMark,
+  isNotFriend,
+  toMarks,
+} from "../lib/thank-you-pronouns";
 import { ThankYouRecipientPanel } from "./thank-you-recipient-panel";
 
 type SendAttempt = {
@@ -142,7 +155,6 @@ function deliveryStatusTone(status: string) {
   }
 }
 
-const DEFAULT_THANK_YOU_SMS = "Cảm ơn bạn đã dành tình cảm cho chúng mình!";
 const smsDraftKey = (weddingId: string) => `inviteme:thank-you-sms:${weddingId}`;
 const smsDraftChangeEvent = "inviteme:thank-you-sms-change";
 const thankYouBatchKey = (weddingId: string) => `inviteme:last-thank-you-batch:${weddingId}`;
@@ -284,6 +296,8 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     () =>
       (guests.data ?? []).map((guest) => ({
         ...guest,
+        plainName: guest.recipientName,
+        recipientName: guestDisplayName(guest.honorific, guest.recipientName),
         groupName: guest.group?.name ?? null,
         receptionName: guest.receptionId
           ? (receptionNameById.get(guest.receptionId) ?? null)
@@ -321,7 +335,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     const byKey = new Map<string, string>();
     for (const guest of selectedGuests) {
       parent.set(guest.id, guest.id);
-      const nameKey = normalizeDuplicatePersonName(guest.recipientName);
+      const nameKey = normalizeDuplicatePersonName(guest.plainName);
       const email = guest.email?.trim().toLowerCase() ?? "";
       const phone = (guest.phone ?? "").replace(/\D/g, "");
       const keys: string[] = [];
@@ -372,6 +386,16 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   const content =
     edits && edits.id === activeTemplate?.id ? edits.content : (activeTemplate?.content ?? "");
   const dirty = Boolean(activeTemplate && content !== activeTemplate.content);
+  const brokenMark =
+    hasBrokenMark(content) || (sendChannels.includes("SMS") && hasBrokenMark(smsContent));
+  // A letter written with a fixed "bạn" reads wrongly once an older guest is on the list.
+  const fixedLetter =
+    selectedGuests.some((guest) => isNotFriend(guest.honorific)) &&
+    fromFixedWords(content) !== content;
+  const fixedSms =
+    selectedGuests.some((guest) => isNotFriend(guest.honorific)) &&
+    fromFixedWords(smsContent) !== smsContent;
+  const guestsWithoutHonorific = selectedGuests.filter((guest) => !guest.honorific?.trim()).length;
   const previewGuests = selectedGuests.length ? selectedGuests : recipients;
   const effectiveSmsGuest = previewGuests.some((guest) => guest.id === smsGuestId)
     ? smsGuestId
@@ -465,16 +489,35 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     },
     onError: showError,
   });
+  const personalize = useMutation({
+    mutationFn: (input: { template: ThankYouTemplate; value: string }) =>
+      copyThankYouTemplate(api, weddingId, input.template.id, input.value),
+    onSuccess: async (copy) => {
+      await refreshTemplates();
+      setActiveTemplateId(copy.id);
+      setEdits(null);
+      setPreviewContent(null);
+      setError("");
+    },
+    onError: showError,
+  });
   const preview = useMutation({
-    mutationFn: ({ template, guestId }: { template: ThankYouTemplate; guestId: string }) =>
-      previewThankYouTemplate(api, weddingId, template.id, guestId),
+    mutationFn: ({
+      template,
+      guestId,
+      draft,
+    }: {
+      template: ThankYouTemplate;
+      guestId: string;
+      draft?: string;
+    }) => previewThankYouTemplate(api, weddingId, template.id, guestId, draft),
     onSuccess: (result, input) => {
       setPreviewContent({
         templateId: input.template.id,
         version: input.template.version,
         guestId: input.guestId,
         content: result.renderedContent,
-        kind: "saved",
+        kind: input.draft === undefined ? "saved" : "draft",
       });
       setError("");
     },
@@ -524,6 +567,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
     generate.isPending ||
     generateSms.isPending ||
     save.isPending ||
+    personalize.isPending ||
     preparingSend ||
     send.isPending;
   const locked = busy || Boolean(uncertainSend);
@@ -552,6 +596,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
   );
   const canSend =
     Boolean(activeTemplate) &&
+    !brokenMark &&
     !conflict &&
     !locked &&
     guests.isSuccess &&
@@ -617,6 +662,53 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
       setPreparingSend(false);
     }
   }
+  function personalizeLetter() {
+    if (!activeTemplate) return;
+    const value = fromFixedWords(content);
+    if (activeTemplate.status === "DRAFT") {
+      setEdits({ id: activeTemplate.id, content: value });
+      setPreviewContent(null);
+    } else personalize.mutate({ template: activeTemplate, value });
+  }
+  const pronounNotices = (
+    <>
+      {brokenMark && (
+        <p
+          role="alert"
+          className="rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-xs leading-relaxed text-destructive"
+        >
+          {t("pronouns.broken", { guest: GUEST_MARK, couple: COUPLE_MARK })}
+        </p>
+      )}
+      {(fixedLetter || (sendChannels.includes("SMS") && fixedSms)) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-950">
+          <p className="min-w-0 flex-1 basis-56 leading-relaxed">{t("pronouns.fixedWarning")}</p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="shrink-0 border-amber-300 bg-white text-amber-950 hover:bg-amber-100"
+            disabled={locked || conflict}
+            onClick={() => {
+              if (fixedLetter) personalizeLetter();
+              if (fixedSms) {
+                updateSmsContent(fromFixedWords(smsContent));
+                setSmsShownPreview(null);
+              }
+            }}
+          >
+            {personalize.isPending && <LoaderCircle className="animate-spin" />}
+            {t("pronouns.fix")}
+          </Button>
+        </div>
+      )}
+      {guestsWithoutHonorific > 0 && (
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t("pronouns.missingHonorific", { count: guestsWithoutHonorific })}
+        </p>
+      )}
+    </>
+  );
   async function reloadTemplate() {
     if (dirty && !window.confirm(t("discardEdits"))) return;
     const result = await templates.refetch();
@@ -903,11 +995,11 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                               1,
                               Math.min(12, part.split("\n").length + Math.floor(part.length / 90)),
                             )}
-                            value={part}
+                            value={toMarks(part)}
                             readOnly={activeTemplate.status === "APPROVED" || locked}
                             onChange={(event) => {
                               const next = [...parts];
-                              next[index] = event.target.value;
+                              next[index] = fromMarks(event.target.value);
                               setEdits({ id: activeTemplate.id, content: next.join("") });
                               setPreviewContent(null);
                             }}
@@ -919,6 +1011,10 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                     <span>{t("personalizationHint")}</span>
                     <span>{content.length}/3.000</span>
                   </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {t("pronouns.hint", { guest: GUEST_MARK, couple: COUPLE_MARK })}
+                  </p>
+                  {pronounNotices}
                   {activeTemplate.includesGiftAmount && (
                     <p className="rounded-xl bg-muted p-3 text-xs leading-relaxed text-muted-foreground">
                       {t("giftPlaceholderHint")}
@@ -929,7 +1025,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                       <Button
                         type="button"
                         variant="outline"
-                        disabled={!dirty || locked || conflict}
+                        disabled={!dirty || locked || conflict || hasBrokenMark(content)}
                         onClick={() => save.mutate({ template: activeTemplate, value: content })}
                       >
                         {save.isPending ? <LoaderCircle className="animate-spin" /> : <Save />}
@@ -969,25 +1065,27 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                       <Button
                         type="button"
                         variant="outline"
-                        disabled={locked || preview.isPending || (!dirty && conflict)}
+                        disabled={
+                          locked ||
+                          preview.isPending ||
+                          hasBrokenMark(content) ||
+                          (!dirty && conflict)
+                        }
                         onClick={() => {
-                          if (effectivePreviewGuest && !dirty) {
+                          if (effectivePreviewGuest) {
                             preview.mutate({
                               template: activeTemplate,
                               guestId: effectivePreviewGuest,
+                              draft: dirty ? content : undefined,
                             });
                           } else {
-                            const guestName = effectivePreviewGuest
-                              ? (recipientById.get(effectivePreviewGuest)?.recipientName ??
-                                t("illustrativeGuest"))
-                              : t("illustrativeGuest");
                             setPreviewContent({
                               templateId: activeTemplate.id,
                               version: activeTemplate.version,
                               guestId: effectivePreviewGuest,
                               kind: dirty ? "draft" : "sample",
-                              content: content
-                                .replaceAll("{{GuestName}}", guestName)
+                              content: forFriend(content)
+                                .replaceAll("{{GuestName}}", t("illustrativeGuest"))
                                 .replaceAll(
                                   "{{GiftThanks}}",
                                   activeTemplate.includesGiftAmount ? t("giftThanksPreview") : "",
@@ -1052,7 +1150,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                           })}
                         </span>
                         <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-muted-foreground">
-                          {template.content
+                          {toMarks(template.content)
                             .replaceAll("{{GuestName}}", t("guestNameLabel"))
                             .replaceAll("{{GiftThanks}}", t("giftThanksLabel"))}
                         </span>
@@ -1124,19 +1222,23 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                 </label>
                 <textarea
                   id="thank-you-sms"
-                  value={smsContent}
+                  value={toMarks(smsContent)}
                   maxLength={500}
                   disabled={locked}
                   onChange={(event) => {
-                    updateSmsContent(event.target.value);
+                    updateSmsContent(fromMarks(event.target.value));
                     setSmsShownPreview(null);
                   }}
                   className="min-h-24 w-full rounded-xl border bg-background p-3 text-sm"
                 />
                 <p className="text-right text-xs text-muted-foreground">
-                  {t("smsDraftLength", { count: smsContent.length })}
+                  {t("smsDraftLength", { count: toMarks(smsContent).length })}
                 </p>
                 <p className="text-xs text-muted-foreground">{t("smsHint")}</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {t("pronouns.hint", { guest: GUEST_MARK, couple: COUPLE_MARK })}
+                </p>
+                {pronounNotices}
                 <div className="border-t pt-4">
                   <h3 className="flex items-center gap-2 text-sm font-medium">
                     <Eye className="size-4 text-primary-hover" />
@@ -1204,7 +1306,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
                             </p>
                           )}
                           {item?.content ??
-                            `${t("illustrativeGuest")} ${t("smsIllustrativeGreeting")} ${smsContent}\n— ${t("smsWeddingTitle")}`}{" "}
+                            `${t("illustrativeGuest")} ${t("smsIllustrativeGreeting")} ${forFriend(smsContent)}\n— ${t("smsWeddingTitle")}`}{" "}
                           {item && (
                             <p className="mt-2 text-xs">
                               {item.encoding} · {item.units} ·{" "}
@@ -1370,13 +1472,14 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
           <p className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950">
             {t("flow.confirmOnceWarning")}
           </p>
+          {pronounNotices}
           {sendChannels.includes("EMAIL") && (
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">
                 {t("flow.confirmEmailPreview")}
               </p>
               <div className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded-xl border bg-muted/25 p-4 text-sm leading-7">
-                {content
+                {toMarks(content)
                   .replaceAll("{{GuestName}}", t("illustrativeGuest"))
                   .replaceAll("{{GiftThanks}}", t("giftThanksPreview"))}
               </div>

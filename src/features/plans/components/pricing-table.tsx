@@ -20,6 +20,7 @@ import { useRuntime } from "@/core/config/runtime";
 import { Button } from "@/shared/ui/button";
 import { formatCurrency } from "@/i18n/format";
 import { getPublicPlans, type PlanDto } from "../api/plans.api";
+import { COMPARISON_ROWS, durationCell, type ComparisonCell } from "../lib/plan-comparison";
 
 // Dữ liệu dự phòng trong trường hợp đang kết nối hoặc tải thông tin
 const FALLBACK_PLANS: PlanDto[] = [
@@ -100,50 +101,8 @@ const FALLBACK_PLANS: PlanDto[] = [
   },
 ];
 
-type ComparisonCell = boolean | string;
-
-// Labels are translation keys under pricing.comparison.* in the "plans" namespace.
-const COMPARISON_ROWS: {
-  category: string;
-  items: { name: string; free: ComparisonCell; basic: ComparisonCell; premium: ComparisonCell }[];
-}[] = [
-  {
-    category: "scale",
-    items: [
-      { name: "guestPlaces", free: "guests50", basic: "guests300", premium: "guests1000" },
-      { name: "photos", free: "photos10", basic: "photos60", premium: "photos200" },
-      { name: "retention", free: "retention7d", basic: "retention6m", premium: "retention2y" },
-      { name: "customSlug", free: false, basic: true, premium: true },
-      { name: "removeBranding", free: false, basic: true, premium: true },
-    ],
-  },
-  {
-    category: "invitations",
-    items: [
-      {
-        name: "templates",
-        free: "templatesStandard",
-        basic: "templatesAllPremium",
-        premium: "templatesAllPremium",
-      },
-      { name: "emailInvites", free: "email50", basic: "email600", premium: "email2000" },
-      { name: "smsInvites", free: "none", basic: "sms100", premium: "sms500" },
-      { name: "reminders", free: "none", basic: "reminders2", premium: "unlimited" },
-      { name: "aiThankYou", free: "none", basic: "ai1", premium: "ai5" },
-    ],
-  },
-  {
-    category: "reception",
-    items: [
-      { name: "seating", free: "tablesMax5", basic: "tablesUnlimited", premium: "tablesUnlimited" },
-      { name: "seatLookup", free: false, basic: true, premium: true },
-      { name: "checkin", free: false, basic: true, premium: true },
-      { name: "coHosts", free: "ownerOnly", basic: "coHosts2", premium: "coHosts10" },
-      { name: "giftQr", free: false, basic: true, premium: true },
-      { name: "giftExport", free: false, basic: true, premium: true },
-    ],
-  },
-];
+const planAccent = (code: string) =>
+  code === "BASIC" ? "text-primary" : code === "PREMIUM" ? "text-amber-600" : "";
 
 const FAQ_KEYS = ["billing", "upgrade", "payment", "retention"] as const;
 
@@ -180,6 +139,8 @@ export function PricingTable({
           name: t(`pricing.fallbackName.${plan.code}`, { defaultValue: plan.name }),
         }));
 
+  const cellText = (cell: { key: string; count?: number }) =>
+    t(`pricing.comparison.values.${cell.key}`, { count: cell.count });
   const renderCell = (value: ComparisonCell, checkClassName: string) =>
     typeof value === "boolean" ? (
       value ? (
@@ -188,7 +149,7 @@ export function PricingTable({
         <Minus className="size-4 text-muted-foreground/40 mx-auto" />
       )
     ) : (
-      t(`pricing.comparison.values.${value}`, { defaultValue: value })
+      cellText(value)
     );
 
   // GSAP animation khi phần bảng giá cuộn vào tầm nhìn
@@ -371,14 +332,14 @@ export function PricingTable({
                   </span>
                 </li>
 
-                {plan.limits.smsInvites ? (
+                {plan.limits.smsInvites !== 0 ? (
                   <li className="flex items-start gap-3 text-foreground">
                     <Check className="size-4 shrink-0 text-primary mt-0.5" />
                     <span>
                       <Trans
                         t={t}
                         i18nKey="pricing.card.smsInvites"
-                        values={{ value: plan.limits.smsInvites }}
+                        values={{ value: plan.limits.smsInvites ?? t("pricing.card.unlimited") }}
                         components={{ strong: <strong /> }}
                       />
                     </span>
@@ -390,14 +351,14 @@ export function PricingTable({
                   </li>
                 )}
 
-                {plan.limits.coHosts ? (
+                {plan.limits.coHosts !== 0 ? (
                   <li className="flex items-start gap-3 text-foreground">
                     <Check className="size-4 shrink-0 text-primary mt-0.5" />
                     <span>
                       <Trans
                         t={t}
                         i18nKey="pricing.card.coHosts"
-                        values={{ value: plan.limits.coHosts }}
+                        values={{ value: plan.limits.coHosts ?? t("pricing.card.unlimited") }}
                         components={{ strong: <strong /> }}
                       />
                     </span>
@@ -414,7 +375,7 @@ export function PricingTable({
                   <span>
                     {t("pricing.card.seatingLabel")}{" "}
                     <strong>
-                      {plan.limits.seatingTables
+                      {plan.limits.seatingTables !== null
                         ? t("pricing.card.seatingTables", { count: plan.limits.seatingTables })
                         : t("pricing.card.seatingUnlimited")}
                     </strong>
@@ -442,6 +403,16 @@ export function PricingTable({
                   )}
                   <span>{t("pricing.card.giftQr")}</span>
                 </li>
+                <li
+                  className={`flex items-start gap-3 ${plan.limits.giftExport ? "text-foreground" : "text-muted-foreground/60 line-through"}`}
+                >
+                  {plan.limits.giftExport ? (
+                    <Check className="size-4 shrink-0 text-primary mt-0.5" />
+                  ) : (
+                    <Minus className="size-4 shrink-0 text-muted-foreground/40 mt-0.5" />
+                  )}
+                  <span>{t("pricing.card.giftExport")}</span>
+                </li>
 
                 <li
                   className={`flex items-start gap-3 ${plan.limits.customSlug ? "text-foreground" : "text-muted-foreground/60 line-through"}`}
@@ -459,11 +430,7 @@ export function PricingTable({
                   <span>
                     {t("pricing.card.retentionLabel")}{" "}
                     <strong>
-                      {plan.limits.publicLinkDaysAfterWedding === 7
-                        ? t("pricing.card.retention7d")
-                        : plan.limits.publicLinkDaysAfterWedding === 183
-                          ? t("pricing.card.retention6m")
-                          : t("pricing.card.retention2y")}
+                      {cellText(durationCell(plan.limits.publicLinkDaysAfterWedding))}
                     </strong>
                   </span>
                 </li>
@@ -535,15 +502,14 @@ export function PricingTable({
                   <th className="py-3 px-4 font-semibold w-2/5">
                     {t("pricing.comparison.feature")}
                   </th>
-                  <th className="py-3 px-4 font-semibold text-center w-1/5">
-                    {t("pricing.fallbackName.FREE")}
-                  </th>
-                  <th className="py-3 px-4 font-semibold text-center w-1/5 text-primary">
-                    {t("pricing.fallbackName.BASIC")}
-                  </th>
-                  <th className="py-3 px-4 font-semibold text-center w-1/5 text-amber-600">
-                    {t("pricing.fallbackName.PREMIUM")}
-                  </th>
+                  {plans.map((plan) => (
+                    <th
+                      key={plan.code}
+                      className={`py-3 px-4 font-semibold text-center w-1/5 ${planAccent(plan.code)}`}
+                    >
+                      {plan.name}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -551,7 +517,7 @@ export function PricingTable({
                   <Fragment key={section.category}>
                     <tr>
                       <td
-                        colSpan={4}
+                        colSpan={plans.length + 1}
                         className="bg-muted/40 font-semibold px-4 py-2.5 text-xs uppercase tracking-wider text-muted-foreground"
                       >
                         {t(`pricing.comparison.categories.${section.category}`)}
@@ -565,15 +531,21 @@ export function PricingTable({
                         <td className="py-3 px-4 text-foreground font-medium">
                           {t(`pricing.comparison.rows.${row.name}`)}
                         </td>
-                        <td className="py-3 px-4 text-center text-muted-foreground">
-                          {renderCell(row.free, "text-emerald-600")}
-                        </td>
-                        <td className="py-3 px-4 text-center font-medium text-foreground">
-                          {renderCell(row.basic, "text-primary")}
-                        </td>
-                        <td className="py-3 px-4 text-center font-semibold text-foreground">
-                          {renderCell(row.premium, "text-amber-600")}
-                        </td>
+                        {plans.map((plan) => (
+                          <td
+                            key={plan.code}
+                            className={`py-3 px-4 text-center ${
+                              plan.code === "FREE"
+                                ? "text-muted-foreground"
+                                : "font-medium text-foreground"
+                            }`}
+                          >
+                            {renderCell(
+                              row.cell(plan.limits),
+                              planAccent(plan.code) || "text-emerald-600",
+                            )}
+                          </td>
+                        ))}
                       </tr>
                     ))}
                   </Fragment>

@@ -23,6 +23,7 @@ const completeNavigation: (NavigationGroup & { permission: string })[] = [
       { href: "/admin/users", label: "Users", icon: "users" },
       { href: "/admin/weddings", label: "Weddings", icon: "weddings" },
       { href: "/admin/templates", label: "Templates", icon: "templates" },
+      { href: "/admin/print-templates", label: "Paper Templates", icon: "invitations" },
       { href: "/admin/story-templates", label: "Story Templates", icon: "templates" },
       { href: "/admin/music", label: "Music", icon: "music" },
       { href: "/admin/plans", label: "Plans", icon: "plans" },
@@ -43,6 +44,7 @@ const itemPermissions: Record<string, string> = {
   "/admin/users": "ADMIN_USERS_VIEW",
   "/admin/weddings": "ADMIN_WEDDINGS_VIEW",
   "/admin/templates": "ADMIN_TEMPLATES_VIEW",
+  "/admin/print-templates": "ADMIN_TEMPLATES_VIEW",
   "/admin/story-templates": "ADMIN_TEMPLATES_VIEW",
   "/admin/music": "ADMIN_MUSIC_VIEW",
   "/admin/plans": "ADMIN_PLANS_MANAGE",
@@ -78,7 +80,7 @@ export function AdminPortalShell({
     });
   }, [permissions.data]);
   const firstDestination = navigation.flatMap((group) => group.items)[0]?.href;
-  const isTemplateStudio = /^\/admin\/templates\/[^/]+\/studio\/?$/.test(pathname);
+  const isTemplateStudio = /^\/admin\/(?:print-)?templates\/[^/]+\/studio\/?$/.test(pathname);
   const requiredPermission = isTemplateStudio
     ? "ADMIN_TEMPLATES_MANAGE"
     : itemPermissions[pathname];

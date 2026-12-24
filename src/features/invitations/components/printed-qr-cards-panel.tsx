@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -10,12 +10,9 @@ import {
   CheckCircle2,
   Download,
   Eye,
-  FileSpreadsheet,
-  Layers,
   LoaderCircle,
   MapPin,
   Printer,
-  QrCode,
   Search,
   Sparkles,
   Undo2,
@@ -28,20 +25,12 @@ import type { WeddingAccess } from "@/core/auth/auth.types";
 import { useRuntime } from "@/core/config/runtime";
 import { defaultLanguage, isLanguage, type Language } from "@/i18n/config";
 import { setInvitationHandDelivery } from "@/shared/api/invitation-hand-delivery";
-import {
-  getReception,
-  listReceptions,
-  receptionKeys,
-  resolveReceptionLabel,
-} from "@/shared/api/receptions";
+import { getReception, listReceptions, receptionKeys } from "@/shared/api/receptions";
 import { usePermission } from "@/shared/components/permission-guard";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
-import { useWorkspaceContext } from "@/shared/layout/workspace-context";
 import { groupKind } from "@/shared/lib/planning-groups";
 import { Button } from "@/shared/ui/button";
 import {
-  exportPrintedInvitationCards,
-  getPrintedInvitationDesignPreview,
   invitationDeliveryPreferences,
   listReceptionInvitationTargets,
   printedCardDeliveryFilters,
@@ -50,46 +39,8 @@ import {
   type PrintedCardDeliveryFilter,
   type PrintedCardTarget,
 } from "../api/printed-cards.api";
-import {
-  DESIGNED_PRINTED_CARD_HEIGHT,
-  DESIGNED_PRINTED_CARD_WIDTH,
-  formatPrintedCardModel,
-  preloadPrintedCardImages,
-  renderGuestPrintedBackCardPage,
-  renderPrintedCardPng,
-  renderSharedPrintedFrontPages,
-  type PrintedCardBatchMeta,
-  type PrintedCardDisplayModel,
-  type PrintedCardGuestMeta,
-  type PrintedImageCache,
-  type RenderedSharedPrintedPage,
-} from "../utils/printed-card-canvas";
-import {
-  buildFolderZip,
-  buildPrintedCardsCsvManifest,
-  formatCardFileName,
-  formatCardPageFileName,
-  PRINTED_CARDS_MANIFEST_FILE_NAME,
-  sanitizeArchiveSegment,
-  type PrintedCardManifestEntry,
-} from "../utils/printed-card-zip";
-import {
-  renderClientWordingPreview,
-  type PrintedStudioDocument,
-  type PrintedWordingPreset,
-} from "../utils/printed-studio-document";
-import {
-  collectPrintedLayoutImageUrls,
-  planPrintedStudioLayout,
-  type PlannedPrintedInvitation,
-} from "../utils/printed-studio-layout";
-
-const SAMPLE_PREVIEW_QR_SVG = [
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges">',
-  '<rect width="29" height="29" fill="#FFFFFF"/>',
-  '<path fill="#111111" d="M2 2h7v7H2V2zm1 1v5h5V3H3zm1 1h3v3H4V4zm16-2h7v7h-7V2zm1 1v5h5V3h-5zm1 1h3v3h-3V4zM2 20h7v7H2v-7zm1 1v5h5v-5H3zm1 1h3v3H4v-3zm7-19h2v2h-2V3zm4 1h2v3h-2V4zm-3 4h3v2h-3V8zm5 0h1v2h-1V8zM3 11h3v2H3v-2zm5 0h2v3H8v-3zm4 1h5v2h-5v-2zm7-1h3v2h-3v-2zm5 1h2v3h-2v-3zM4 15h3v2H4v-2zm6 1h2v2h-2v-2zm4 0h3v3h-3v-3zm5-1h2v2h-2v-2zm4 2h3v2h-3v-2zm-12 3h2v3h-2v-3zm4 0h5v5h-5v-5zm1 1v3h3v-3h-3zm1 1h1v1h-1v-1zm5 0h3v2h-3v-2zm-11 3h3v2h-3v-2zm8 2h5v2h-5v-2z"/>',
-  "</svg>",
-].join("");
+import { PrintDesignExport } from "./print-design-export";
+import { PrintDesignPreview, useActivePrintDesign } from "./print-design-preview";
 
 const MAX_PRINTED_CARD_BATCH = 500;
 
@@ -239,393 +190,7 @@ export function friendlyPrintedCardError(error: unknown, t: (key: string) => str
   return t("printedCards.errors.generic");
 }
 
-function pngBytesToObjectUrl(pngBytes: Uint8Array): string {
-  const buffer = new ArrayBuffer(pngBytes.byteLength);
-  new Uint8Array(buffer).set(pngBytes);
-  return URL.createObjectURL(new Blob([buffer], { type: "image/png" }));
-}
-
-function triggerZipDownload(folderName: string, zipBytes: Uint8Array): void {
-  const buffer = new ArrayBuffer(zipBytes.byteLength);
-  new Uint8Array(buffer).set(zipBytes);
-  const blob = new Blob([buffer], { type: "application/zip" });
-  const objectUrl = URL.createObjectURL(blob);
-  try {
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = `${folderName}.zip`;
-    link.style.display = "none";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  } finally {
-    const revokeTimer: unknown = globalThis.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-    if (
-      typeof revokeTimer === "object" &&
-      revokeTimer !== null &&
-      "unref" in revokeTimer &&
-      typeof revokeTimer.unref === "function"
-    ) {
-      revokeTimer.unref();
-    }
-  }
-}
-
-function PrintedCardPreviewGridSkeleton({
-  firstLabel,
-  secondLabel,
-  guestDisplayName,
-  loadingText,
-}: {
-  firstLabel: string;
-  secondLabel: string;
-  guestDisplayName: string;
-  loadingText: string;
-}) {
-  const slots = [
-    { key: "side-1", label: firstLabel },
-    { key: "side-2", label: secondLabel },
-  ] as const;
-
-  return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {slots.map((slot) => (
-        <div key={slot.key} className="space-y-2">
-          <div className="flex items-center justify-between gap-2 px-0.5">
-            <p className="text-xs font-semibold text-foreground">{slot.label}</p>
-            <span className="text-[11px] text-muted-foreground">
-              {DESIGNED_PRINTED_CARD_WIDTH} × {DESIGNED_PRINTED_CARD_HEIGHT} px
-            </span>
-          </div>
-          <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border bg-muted/25 shadow-xs">
-            <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center">
-              <LoaderCircle
-                className="size-5 animate-spin text-muted-foreground"
-                aria-hidden="true"
-              />
-              <p className="text-xs font-semibold text-foreground">{slot.label}</p>
-              <p className="text-sm font-medium text-foreground/90">{guestDisplayName}</p>
-              <p className="text-xs text-muted-foreground">{loadingText}</p>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-type PreviewViewMode = "both" | "front" | "back";
-
-export function DesignedPrintedCardPreview({
-  document: studioDocument,
-  wordingPresets,
-  batchMeta,
-  guest,
-  guestDisplayName,
-  language,
-  viewMode = "both",
-  labels,
-}: {
-  document: PrintedStudioDocument;
-  wordingPresets: ReadonlyArray<PrintedWordingPreset>;
-  batchMeta: PrintedCardBatchMeta;
-  guest: {
-    honorific: string | null;
-    recipientName: string;
-    expectedPeople: number;
-  };
-  guestDisplayName: string;
-  language: Language;
-  viewMode?: PreviewViewMode;
-  labels: {
-    side1: string;
-    side2: string;
-    importedPage1: string;
-    qrSide: string;
-    loading: string;
-  };
-}) {
-  const plan = useMemo<PlannedPrintedInvitation>(
-    () =>
-      planPrintedStudioLayout(studioDocument, {
-        venueName: batchMeta.venueName,
-        venueAddress: batchMeta.venueAddress,
-      }),
-    [batchMeta.venueAddress, batchMeta.venueName, studioDocument],
-  );
-
-  const previewWording = useMemo(
-    () =>
-      renderClientWordingPreview(wordingPresets, {
-        recipientName: guest.recipientName,
-        honorific: guest.honorific,
-      }),
-    [guest.honorific, guest.recipientName, wordingPresets],
-  );
-
-  const cardMeta = useMemo<PrintedCardGuestMeta>(
-    () => ({
-      honorific: guest.honorific,
-      recipientName: guest.recipientName,
-      expectedPeople: guest.expectedPeople,
-      wordingContent: previewWording.content,
-      recipientLabel: previewWording.recipientLabel,
-    }),
-    [
-      guest.expectedPeople,
-      guest.honorific,
-      guest.recipientName,
-      previewWording.content,
-      previewWording.recipientLabel,
-    ],
-  );
-
-  const previewImagePlan = useMemo<PlannedPrintedInvitation>(
-    () =>
-      plan.kind === "IMPORTED" && plan.sharedArtworkMode
-        ? { ...plan, pages: plan.pages.slice(0, 1) }
-        : plan,
-    [plan],
-  );
-
-  const imageUrls = useMemo(
-    () => collectPrintedLayoutImageUrls(previewImagePlan),
-    [previewImagePlan],
-  );
-  const imageUrlsKey = useMemo(() => imageUrls.join("\n"), [imageUrls]);
-
-  const imageCacheRef = useRef<{
-    key: string;
-    promise: Promise<PrintedImageCache>;
-  } | null>(null);
-  const sharedFrontRef = useRef<{
-    plan: PlannedPrintedInvitation;
-    language: "vi" | "en";
-    promise: Promise<RenderedSharedPrintedPage | undefined>;
-  } | null>(null);
-  const activeUrlsRef = useRef<string[]>([]);
-  const [renderedFaces, setRenderedFaces] = useState<{
-    plan: PlannedPrintedInvitation;
-    side1Url: string;
-    side1Width: number;
-    side1Height: number;
-    side2Url: string;
-    side2Width: number;
-    side2Height: number;
-  } | null>(null);
-
-  useEffect(() => {
-    return () => {
-      for (const url of activeUrlsRef.current) {
-        URL.revokeObjectURL(url);
-      }
-      activeUrlsRef.current = [];
-    };
-  }, []);
-
-  useEffect(() => {
-    if (typeof document === "undefined") {
-      return;
-    }
-    let cancelled = false;
-
-    async function renderPreviewFaces() {
-      let cacheEntry = imageCacheRef.current;
-      if (!cacheEntry || cacheEntry.key !== imageUrlsKey) {
-        cacheEntry = {
-          key: imageUrlsKey,
-          promise: preloadPrintedCardImages(imageUrls),
-        };
-        imageCacheRef.current = cacheEntry;
-      }
-
-      const imageCache = await cacheEntry.promise;
-      if (cancelled) return;
-
-      let sharedFrontEntry = sharedFrontRef.current;
-      if (
-        !sharedFrontEntry ||
-        sharedFrontEntry.plan !== previewImagePlan ||
-        sharedFrontEntry.language !== language
-      ) {
-        sharedFrontEntry = {
-          plan: previewImagePlan,
-          language,
-          promise: renderSharedPrintedFrontPages({
-            plan: previewImagePlan,
-            language,
-            imageCache,
-          }).then((pages) => pages[0]),
-        };
-        sharedFrontRef.current = sharedFrontEntry;
-      }
-
-      const [firstPage, secondPage] = await Promise.all([
-        sharedFrontEntry.promise,
-        renderGuestPrintedBackCardPage({
-          plan,
-          batch: batchMeta,
-          card: cardMeta,
-          qrSvg: SAMPLE_PREVIEW_QR_SVG,
-          language,
-          imageCache,
-        }),
-      ]);
-
-      if (cancelled || !firstPage) {
-        return;
-      }
-
-      const side1Url = pngBytesToObjectUrl(firstPage.data);
-      const side2Url = pngBytesToObjectUrl(secondPage.data);
-
-      if (cancelled) {
-        URL.revokeObjectURL(side1Url);
-        URL.revokeObjectURL(side2Url);
-        return;
-      }
-
-      const previousUrls = activeUrlsRef.current;
-      activeUrlsRef.current = [side1Url, side2Url];
-      for (const oldUrl of previousUrls) {
-        URL.revokeObjectURL(oldUrl);
-      }
-
-      setRenderedFaces({
-        plan,
-        side1Url,
-        side1Width: firstPage.width,
-        side1Height: firstPage.height,
-        side2Url,
-        side2Width: secondPage.width,
-        side2Height: secondPage.height,
-      });
-    }
-
-    void renderPreviewFaces().catch(() => {
-      // Keep clean placeholder frames visible if offscreen canvas rendering is unavailable.
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [batchMeta, cardMeta, imageUrls, imageUrlsKey, language, plan, previewImagePlan]);
-
-  const isSharedArtwork = plan.kind === "IMPORTED" && plan.sharedArtworkMode;
-  const firstLabel = isSharedArtwork ? labels.importedPage1 : labels.side1;
-  const secondLabel = isSharedArtwork ? labels.qrSide : labels.side2;
-  const currentFaces = renderedFaces?.plan === plan ? renderedFaces : null;
-
-  if (!currentFaces) {
-    return (
-      <PrintedCardPreviewGridSkeleton
-        firstLabel={firstLabel}
-        secondLabel={secondLabel}
-        guestDisplayName={guestDisplayName}
-        loadingText={labels.loading}
-      />
-    );
-  }
-
-  const allSlots = [
-    {
-      key: "side-1" as const,
-      label: firstLabel,
-      url: currentFaces.side1Url,
-      width: currentFaces.side1Width,
-      height: currentFaces.side1Height,
-    },
-    {
-      key: "side-2" as const,
-      label: secondLabel,
-      url: currentFaces.side2Url,
-      width: currentFaces.side2Width,
-      height: currentFaces.side2Height,
-    },
-  ];
-
-  const visibleSlots =
-    viewMode === "front"
-      ? allSlots.slice(0, 1)
-      : viewMode === "back"
-        ? allSlots.slice(1, 2)
-        : allSlots;
-
-  return (
-    <div className={viewMode === "both" ? "grid gap-3 sm:grid-cols-2" : "mx-auto max-w-[300px]"}>
-      {visibleSlots.map((slot) => (
-        <div key={slot.key} className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2 px-0.5">
-            <p className="text-[11px] font-semibold text-foreground">{slot.label}</p>
-            <span className="text-[10px] tabular-nums text-muted-foreground">
-              {slot.width} × {slot.height}
-            </span>
-          </div>
-          <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-stone-200/90 bg-white shadow-md ring-1 ring-black/5">
-            {/* Blob URLs display the live 1200x1800 canvas PNG preview. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={slot.url}
-              alt={`${slot.label} — ${guestDisplayName}`}
-              decoding="async"
-              className="h-full w-full object-contain"
-            />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function PrintedCardPreview({ model }: { model: PrintedCardDisplayModel }) {
-  return (
-    <div className="relative overflow-hidden rounded-xl border-2 border-[#C8B28E] bg-[#FCF9F4] p-3 text-[#2F1E18] shadow-xs sm:p-4">
-      <div className="rounded-lg border border-[#E5D9C5] p-4 sm:p-6">
-        <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_12.5rem] md:items-center">
-          <div className="min-w-0 space-y-3">
-            <p className="font-serif text-base font-semibold text-[#5C3D2E] sm:text-lg">
-              {model.weddingTitle}
-            </p>
-            <div>
-              <span className="inline-flex items-center rounded-full border border-[#C8B28E] bg-[#F3ECE0] px-3 py-1 text-xs font-semibold text-[#6B4F35]">
-                {model.receptionLabel}
-              </span>
-            </div>
-            <div className="pt-1">
-              <p className="text-xs font-semibold tracking-wider text-[#8C6D46]">
-                {model.invitationHeading}
-              </p>
-              <p className="mt-1 break-words font-serif text-xl font-bold leading-snug text-[#2F1E18] sm:text-2xl">
-                {model.guestDisplayName}
-              </p>
-            </div>
-            <div className="h-[1.5px] w-16 bg-[#C8B28E]" aria-hidden="true" />
-            <div className="space-y-1.5 text-xs sm:text-sm">
-              <p className="font-semibold text-[#3B2820]">{model.timeLabel}</p>
-              <p className="font-semibold text-[#2F1E18]">{model.venueNameLabel}</p>
-              {model.venueAddressLabel && (
-                <p className="leading-relaxed text-[#634F43]">{model.venueAddressLabel}</p>
-              )}
-            </div>
-            <p className="pt-1 text-xs font-semibold text-[#7A5F42]">{model.expectedPeopleLabel}</p>
-          </div>
-
-          <div className="flex flex-col items-center justify-center border-t border-[#E5D9C5] pt-4 md:border-l md:border-t-0 md:pl-5 md:pt-0">
-            <div className="grid size-36 place-items-center rounded-xl border border-[#E5D9C5] bg-white p-3 sm:size-40">
-              <QrCode className="size-24 text-[#2F1E18] sm:size-28" strokeWidth={1.5} />
-            </div>
-            <p className="mt-2.5 text-center text-xs font-semibold leading-snug text-[#5C4738]">
-              {model.qrCaption}
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export type PrintedQrCardsWorkflowStep = "export" | "handover";
-type PrintedCardExportPackage = "FULL" | "FULL_WITH_CSV" | "BACK_ONLY";
 
 export function PrintedQrCardsPanel({
   weddingId,
@@ -654,7 +219,6 @@ export function PrintedQrCardsPanel({
   const { api } = useRuntime();
   const queryClient = useQueryClient();
   const scope = useReceptionScope();
-  const { wedding } = useWorkspaceContext();
   const { access, can, isOwner } = usePermission();
   const canViewGuests = can("GUEST_VIEW");
 
@@ -664,15 +228,11 @@ export function PrintedQrCardsPanel({
   const [workflowStep, setWorkflowStep] = useState<PrintedQrCardsWorkflowStep>(initialStep);
   const [deliveryFilter, setDeliveryFilter] =
     useState<PrintedCardDeliveryFilter>(initialDeliveryFilter);
-  const [exportPackage, setExportPackage] = useState<PrintedCardExportPackage>("FULL");
-  const [markAsExported, setMarkAsExported] = useState(true);
-  const [previewViewMode, setPreviewViewMode] = useState<PreviewViewMode>("both");
   const [pinnedPreviewId, setPinnedPreviewId] = useState<string | null>(null);
   const [selectionState, setSelectionState] = useState<{
     receptionId: string;
     ids: string[];
   }>({ receptionId: "", ids: [] });
-  const [exportProgressText, setExportProgressText] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ tone: "success" | "error"; text: string } | null>(
     null,
   );
@@ -765,15 +325,6 @@ export function PrintedQrCardsPanel({
     if (receptionDesignQuery.isError) return isPublished;
     return false;
   }, [checkReceptionDesign, isPublished, receptionDesignQuery.data, receptionDesignQuery.isError]);
-
-  const designPreviewQuery = useQuery({
-    queryKey: ["printed-card-design-preview", weddingId, selectedReceptionId, effectiveIsPublished],
-    queryFn: ({ signal }) =>
-      getPrintedInvitationDesignPreview(api, weddingId, selectedReceptionId, signal),
-    enabled: Boolean(
-      canViewGuests && selectedReceptionId && effectiveIsPublished && !isCheckingPublication,
-    ),
-  });
 
   const allowedGroups = useMemo<GuestGroupId[]>(
     () => resolveAllowedPrintedCardGroups(access),
@@ -913,44 +464,11 @@ export function PrintedQrCardsPanel({
     };
   }, [permittedTargets]);
 
-  const previewGuest = useMemo(
-    () =>
-      previewCandidate
-        ? {
-            honorific: previewCandidate.honorific,
-            recipientName: previewCandidate.recipientName,
-            expectedPeople: previewCandidate.expectedPeople,
-          }
-        : {
-            honorific: t("printedCards.sampleHonorific"),
-            recipientName: t("printedCards.sampleRecipientName"),
-            expectedPeople: 2,
-          },
-    [previewCandidate, t],
+  const activePrintDesign = useActivePrintDesign(
+    weddingId,
+    selectedReceptionId,
+    Boolean(selectedReceptionId) && can("INVITATION_SEND"),
   );
-
-  const previewBatchMeta = useMemo<PrintedCardBatchMeta | null>(() => {
-    if (!selectedReception) return null;
-    const weddingTitle = wedding?.id === weddingId ? wedding.name : "";
-    return {
-      weddingTitle,
-      receptionType: selectedReception.invitationTitle?.trim() || selectedReception.name,
-      startsAt: selectedReception.startsAt,
-      endsAt: selectedReception.endsAt,
-      timezone: selectedReception.timezone || "Asia/Ho_Chi_Minh",
-      venueName: selectedReception.venueName,
-      venueAddress: selectedReception.venueAddress,
-    };
-  }, [selectedReception, wedding, weddingId]);
-
-  const previewGuestDisplayName = useMemo(() => {
-    const cleanHonorific = previewGuest.honorific?.trim() ?? "";
-    const cleanRecipient = previewGuest.recipientName.trim();
-    if (cleanHonorific && cleanRecipient) {
-      return `${cleanHonorific} ${cleanRecipient}`;
-    }
-    return cleanHonorific || cleanRecipient || t("printedCards.sampleRecipientName");
-  }, [previewGuest.honorific, previewGuest.recipientName, t]);
 
   const handDeliveryMutation = useMutation({
     mutationFn: ({
@@ -1015,8 +533,6 @@ export function PrintedQrCardsPanel({
     },
   });
 
-  const exporting = exportProgressText !== null;
-
   function updateSelectedIds(updater: (current: string[]) => string[]) {
     const next = updater(selectedInvitationIds).slice(0, MAX_PRINTED_CARD_BATCH);
     setSelectionState({
@@ -1053,197 +569,6 @@ export function PrintedQrCardsPanel({
     });
   }
 
-  async function handleExportZip() {
-    if (
-      !selectedReception ||
-      !effectiveIsPublished ||
-      selectedInvitationIds.length === 0 ||
-      exporting
-    ) {
-      return;
-    }
-    setFeedback(null);
-    setExportProgressText(t("printedCards.exportPreparing"));
-
-    try {
-      const batch = await exportPrintedInvitationCards(api, weddingId, selectedReception.id, {
-        guestIds: selectedInvitationIds,
-        ...(markAsExported ? {} : { markAsExported: false }),
-      });
-
-      const renderedFiles: Array<{ name: string; data: Uint8Array }> = [];
-      const manifestEntries: PrintedCardManifestEntry[] = [];
-      const includeSharedFront = exportPackage !== "BACK_ONLY";
-      const includeCsvManifest = exportPackage === "FULL_WITH_CSV" || exportPackage === "BACK_ONLY";
-
-      if (batch.document) {
-        const plan = planPrintedStudioLayout(batch.document, {
-          venueName: batch.venueName,
-          venueAddress: batch.venueAddress,
-        });
-        const imageCache = await preloadPrintedCardImages(collectPrintedLayoutImageUrls(plan));
-
-        if (includeSharedFront) {
-          const sharedFrontPages = await renderSharedPrintedFrontPages({
-            plan,
-            language,
-            imageCache,
-          });
-          for (const sharedPage of sharedFrontPages) {
-            renderedFiles.push({ name: sharedPage.fileName, data: sharedPage.data });
-          }
-        }
-
-        const activeWordingPresets = designPreviewQuery.data?.wordingPresets ?? [];
-
-        for (let i = 0; i < batch.cards.length; i++) {
-          const card = batch.cards[i];
-          if (!card) continue;
-
-          setExportProgressText(
-            t("printedCards.exportProgress", {
-              current: i + 1,
-              total: batch.cards.length,
-            }),
-          );
-
-          if (i > 0 && i % 4 === 0) {
-            await new Promise<void>((resolve) => globalThis.setTimeout(resolve, 0));
-          }
-
-          const fallbackWording =
-            card.wordingContent.trim() && card.recipientLabel.trim()
-              ? null
-              : renderClientWordingPreview(activeWordingPresets, {
-                  recipientName: card.recipientName,
-                  honorific: card.honorific,
-                });
-
-          const backPage = await renderGuestPrintedBackCardPage({
-            plan,
-            batch,
-            card: {
-              honorific: card.honorific,
-              recipientName: card.recipientName,
-              expectedPeople: card.expectedPeople,
-              wordingContent: card.wordingContent.trim() || fallbackWording?.content || "",
-              recipientLabel: card.recipientLabel.trim() || fallbackWording?.recipientLabel || "",
-            },
-            qrSvg: card.qrSvg,
-            language,
-            imageCache,
-          });
-
-          const fileName = formatCardPageFileName(
-            i,
-            batch.cards.length,
-            card.honorific,
-            card.recipientName,
-            backPage.suffix,
-          );
-          renderedFiles.push({ name: fileName, data: backPage.data });
-          manifestEntries.push({
-            index: i + 1,
-            honorific: card.honorific,
-            recipientName: card.recipientName,
-            groupLabel: t(`printedCards.groups.${card.group}`),
-            expectedPeople: card.expectedPeople,
-            onlineSent: card.onlineSent,
-            handDelivered: Boolean(card.handDeliveredAt),
-            fileName,
-            invitationUrl: card.invitationUrl,
-          });
-        }
-      } else {
-        for (let i = 0; i < batch.cards.length; i++) {
-          const card = batch.cards[i];
-          if (!card) continue;
-          setExportProgressText(
-            t("printedCards.exportProgress", {
-              current: i + 1,
-              total: batch.cards.length,
-            }),
-          );
-          const cardModel = formatPrintedCardModel(batch, card, language);
-          const pngData = await renderPrintedCardPng(cardModel, card.qrSvg);
-          const fileName = formatCardFileName(
-            i,
-            batch.cards.length,
-            card.honorific,
-            card.recipientName,
-          );
-          renderedFiles.push({ name: fileName, data: pngData });
-          manifestEntries.push({
-            index: i + 1,
-            honorific: card.honorific,
-            recipientName: card.recipientName,
-            groupLabel: t(`printedCards.groups.${card.group}`),
-            expectedPeople: card.expectedPeople,
-            onlineSent: card.onlineSent,
-            handDelivered: Boolean(card.handDeliveredAt),
-            fileName,
-            invitationUrl: card.invitationUrl,
-          });
-        }
-      }
-
-      const pngFileCount = renderedFiles.length;
-      if (includeCsvManifest) {
-        renderedFiles.push({
-          name: PRINTED_CARDS_MANIFEST_FILE_NAME,
-          data: buildPrintedCardsCsvManifest(manifestEntries),
-        });
-      }
-
-      const receptionLabel = resolveReceptionLabel(batch.receptionType);
-      const folderName = sanitizeArchiveSegment(`Thiep-moi-QR-${receptionLabel}`);
-      const zipBytes = buildFolderZip(folderName, renderedFiles);
-      triggerZipDownload(folderName, zipBytes);
-
-      setFeedback({
-        tone: "success",
-        text: includeCsvManifest
-          ? t("printedCards.exportCompleteWithCsv", {
-              fileCount: pngFileCount,
-              guestCount: batch.cards.length,
-            })
-          : t("printedCards.exportCompleteFiles", {
-              fileCount: pngFileCount,
-              guestCount: batch.cards.length,
-            }),
-      });
-
-      if (markAsExported) {
-        void queryClient.invalidateQueries({ queryKey: ["printed-card-targets", weddingId] });
-        void queryClient.invalidateQueries({
-          queryKey: ["invitation-delivery-summary", weddingId],
-        });
-        void queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
-      }
-    } catch (error) {
-      setFeedback({
-        tone: "error",
-        text: friendlyPrintedCardError(error, t),
-      });
-      if (error instanceof ApiError && error.backendCode === "GUEST_NOT_FOUND") {
-        await targetsQuery.refetch();
-      }
-      if (error instanceof ApiError && error.backendCode === "INVITATION_NOT_PUBLISHED") {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: ["invitation-design", weddingId] }),
-          queryClient.invalidateQueries({
-            queryKey: ["printed-card-reception-design", weddingId, selectedReception.id],
-          }),
-          queryClient.invalidateQueries({
-            queryKey: ["printed-card-design-preview", weddingId, selectedReception.id],
-          }),
-        ]);
-      }
-    } finally {
-      setExportProgressText(null);
-    }
-  }
-
   const loadingReceptions = scope
     ? !scopedReceptionFromContext && scopedReceptionQuery.isPending
     : receptionsQuery.isPending;
@@ -1251,21 +576,8 @@ export function PrintedQrCardsPanel({
     ? !scopedReceptionFromContext && scopedReceptionQuery.isError
     : receptionsQuery.isError;
 
-  const publishedPreviewDocument =
-    effectiveIsPublished && designPreviewQuery.data?.published
-      ? (designPreviewQuery.data.document ?? null)
-      : null;
-
-  const isMultiPageImportedPreview =
-    publishedPreviewDocument?.kind === "IMPORTED" &&
-    (publishedPreviewDocument.pages?.length ?? 0) >= 2;
-  const sharedImportedPageCount = isMultiPageImportedPreview
-    ? (publishedPreviewDocument?.pages?.length ?? 0)
-    : 0;
-
   const missingScheduleDetails = Boolean(
     selectedReception &&
-    publishedPreviewDocument?.kind === "IMPORTED" &&
     (!selectedReception.startsAt?.trim() || !selectedReception.venueName?.trim()),
   );
 
@@ -1389,7 +701,7 @@ export function PrintedQrCardsPanel({
             </div>
           )}
 
-          {missingScheduleDetails && (
+          {activePrintDesign && missingScheduleDetails && (
             <div
               role="status"
               className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm text-amber-900"
@@ -1542,7 +854,23 @@ export function PrintedQrCardsPanel({
             </button>
           </div>
 
-          <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.95fr)]">
+          {workflowStep === "export" && selectedReceptionId && can("INVITATION_SEND") && (
+            <PrintDesignExport
+              key={selectedReceptionId}
+              weddingId={weddingId}
+              receptionId={selectedReceptionId}
+              selectedIds={selectedInvitationIds}
+              availableIds={permittedTargets.map((target) => target.receptionInvitationId)}
+              onSelect={(ids) => updateSelectedIds(() => ids)}
+              onGoToDesign={onGoToDesign}
+            />
+          )}
+
+          <div
+            className={`grid min-w-0 items-start gap-5 ${
+              activePrintDesign ? "xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,0.95fr)]" : ""
+            }`}
+          >
             {/* LEFT COLUMN: Guest Selection, Quick Filters & Sticky Action Dock */}
             <div className="min-w-0 space-y-3.5">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1688,7 +1016,7 @@ export function PrintedQrCardsPanel({
                       <input
                         type="checkbox"
                         checked={allFilteredSelected}
-                        disabled={selectableFilteredIds.length === 0 || exporting}
+                        disabled={selectableFilteredIds.length === 0}
                         ref={(input) => {
                           if (input) input.indeterminate = someFilteredSelected;
                         }}
@@ -1767,7 +1095,7 @@ export function PrintedQrCardsPanel({
                                 <input
                                   type="checkbox"
                                   checked={checked}
-                                  disabled={atCap || exporting}
+                                  disabled={atCap}
                                   onChange={() =>
                                     toggleTargetSelection(target.receptionInvitationId)
                                   }
@@ -1841,7 +1169,7 @@ export function PrintedQrCardsPanel({
                                 {workflowStep === "handover" && (
                                   <button
                                     type="button"
-                                    disabled={exporting || handDeliveryMutation.isPending}
+                                    disabled={handDeliveryMutation.isPending}
                                     onClick={() => {
                                       setFeedback(null);
                                       handDeliveryMutation.mutate({
@@ -1863,7 +1191,7 @@ export function PrintedQrCardsPanel({
                                   </button>
                                 )}
 
-                                {effectiveIsPublished && (
+                                {activePrintDesign && (
                                   <button
                                     type="button"
                                     title={t("printedCards.previewThisGuest")}
@@ -1913,34 +1241,11 @@ export function PrintedQrCardsPanel({
                   <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
-                      variant={workflowStep === "export" ? "default" : "outline"}
-                      size="sm"
-                      className="h-9"
-                      disabled={
-                        !effectiveIsPublished ||
-                        selectedInvitationIds.length === 0 ||
-                        exporting ||
-                        handDeliveryMutation.isPending
-                      }
-                      onClick={() => void handleExportZip()}
-                    >
-                      {exporting ? (
-                        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Download className="size-4" aria-hidden="true" />
-                      )}
-                      {exportProgressText ?? t("printedCards.exportZipButton")}
-                    </Button>
-
-                    <Button
-                      type="button"
                       variant={workflowStep === "handover" ? "default" : "outline"}
                       size="sm"
                       className="h-9"
                       disabled={
-                        selectedInvitationIds.length === 0 ||
-                        exporting ||
-                        handDeliveryMutation.isPending
+                        selectedInvitationIds.length === 0 || handDeliveryMutation.isPending
                       }
                       onClick={() => {
                         setFeedback(null);
@@ -1967,9 +1272,7 @@ export function PrintedQrCardsPanel({
                       variant="outline"
                       size="sm"
                       className="h-9"
-                      disabled={
-                        !hasSelectedHandDelivered || exporting || handDeliveryMutation.isPending
-                      }
+                      disabled={!hasSelectedHandDelivered || handDeliveryMutation.isPending}
                       onClick={() => {
                         setFeedback(null);
                         handDeliveryMutation.mutate({
@@ -1993,11 +1296,7 @@ export function PrintedQrCardsPanel({
                     <select
                       aria-label={t("assignPreferenceLabel")}
                       value=""
-                      disabled={
-                        selectedInvitationIds.length === 0 ||
-                        exporting ||
-                        preferenceMutation.isPending
-                      }
+                      disabled={selectedInvitationIds.length === 0 || preferenceMutation.isPending}
                       onChange={(event) => {
                         const pref = event.target.value as InvitationDeliveryPreference | "";
                         if (!pref) return;
@@ -2022,211 +1321,22 @@ export function PrintedQrCardsPanel({
               </div>
             </div>
 
-            {/* RIGHT COLUMN: Sticky Live Print Studio Preview & Export Options */}
-            <aside className="space-y-4 xl:sticky xl:top-4">
-              {!isCheckingPublication &&
-                effectiveIsPublished &&
-                previewBatchMeta &&
-                (publishedPreviewDocument ||
-                  designPreviewQuery.isPending ||
-                  designPreviewQuery.isError) && (
-                  <div className="space-y-3 rounded-2xl border bg-gradient-to-b from-stone-50/90 to-muted/30 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                          {t("printedCards.previewEyebrow")}
-                        </p>
-                        {!designPreviewQuery.isError && (
-                          <p className="mt-0.5 text-xs font-medium text-foreground">
-                            {previewCandidate
-                              ? t("printedCards.previewSelectedHint", {
-                                  name: previewGuestDisplayName,
-                                })
-                              : t("printedCards.previewSampleHint")}
-                          </p>
-                        )}
-                      </div>
-
-                      {publishedPreviewDocument && (
-                        <div
-                          role="group"
-                          aria-label={t("printedCards.previewEyebrow")}
-                          className="inline-flex rounded-lg border bg-background p-0.5 text-[11px]"
-                        >
-                          {(
-                            [
-                              ["both", t("printedCards.previewViewBoth")],
-                              ["front", t("printedCards.previewViewFront")],
-                              ["back", t("printedCards.previewViewBack")],
-                            ] as const
-                          ).map(([mode, label]) => (
-                            <button
-                              key={mode}
-                              type="button"
-                              aria-pressed={previewViewMode === mode}
-                              onClick={() => setPreviewViewMode(mode)}
-                              className={`rounded-md px-2 py-1 font-medium transition ${
-                                previewViewMode === mode
-                                  ? "bg-primary text-primary-foreground"
-                                  : "text-muted-foreground hover:text-foreground"
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {isMultiPageImportedPreview ? (
-                      <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
-                        {t("printedCards.previewSharedPagesBadge", {
-                          count: sharedImportedPageCount,
-                        })}
-                      </span>
-                    ) : publishedPreviewDocument ? (
-                      <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
-                        {t("printedCards.previewSharedFrontBadge")}
-                      </span>
-                    ) : null}
-
-                    {publishedPreviewDocument ? (
-                      <DesignedPrintedCardPreview
-                        document={publishedPreviewDocument}
-                        wordingPresets={designPreviewQuery.data?.wordingPresets ?? []}
-                        batchMeta={previewBatchMeta}
-                        guest={previewGuest}
-                        guestDisplayName={previewGuestDisplayName}
-                        language={language}
-                        viewMode={previewViewMode}
-                        labels={{
-                          side1: t("printedCards.previewSide1"),
-                          side2: t("printedCards.previewSide2"),
-                          importedPage1: t("printedCards.previewImportedPage1"),
-                          qrSide: t("printedCards.previewQrSide"),
-                          loading: t("printedCards.previewLoading"),
-                        }}
-                      />
-                    ) : designPreviewQuery.isError ? (
-                      <div
-                        role="alert"
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-                      >
-                        <span>{friendlyPrintedCardError(designPreviewQuery.error, t)}</span>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void designPreviewQuery.refetch()}
-                        >
-                          {t("printedCards.retry")}
-                        </Button>
-                      </div>
-                    ) : (
-                      <PrintedCardPreviewGridSkeleton
-                        firstLabel={t("printedCards.previewSide1")}
-                        secondLabel={t("printedCards.previewSide2")}
-                        guestDisplayName={previewGuestDisplayName}
-                        loadingText={t("printedCards.previewLoading")}
-                      />
-                    )}
-                  </div>
-                )}
-
-              <div className="space-y-3 rounded-2xl border bg-muted/20 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {t("printedCards.exportModeLabel")}
-                </p>
-
-                <div
-                  role="radiogroup"
-                  aria-label={t("printedCards.exportModeLabel")}
-                  className="grid gap-2"
-                >
-                  {(
-                    [
-                      {
-                        id: "FULL",
-                        icon: Layers,
-                        title: t("printedCards.packageFullTitle"),
-                        desc: t("printedCards.packageFullDesc"),
-                      },
-                      {
-                        id: "FULL_WITH_CSV",
-                        icon: FileSpreadsheet,
-                        title: t("printedCards.packageFullCsvTitle"),
-                        desc: t("printedCards.packageFullCsvDesc"),
-                      },
-                      {
-                        id: "BACK_ONLY",
-                        icon: QrCode,
-                        title: t("printedCards.packageBackOnlyTitle"),
-                        desc: t("printedCards.packageBackOnlyDesc"),
-                      },
-                    ] as const
-                  ).map(({ id, icon: Icon, title, desc }) => {
-                    const active = exportPackage === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        disabled={exporting}
-                        onClick={() => setExportPackage(id)}
-                        className={`flex items-start gap-3 rounded-xl border p-3 text-left transition ${
-                          active
-                            ? "border-primary bg-primary/5 ring-1 ring-primary/20"
-                            : "border-border bg-background hover:bg-muted/40"
-                        }`}
-                      >
-                        <div
-                          className={`grid size-8 shrink-0 place-items-center rounded-lg ${
-                            active ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
-                          }`}
-                        >
-                          <Icon className="size-4" aria-hidden="true" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-foreground">{title}</p>
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">{desc}</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="border-t pt-3">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={markAsExported}
-                    disabled={exporting}
-                    onClick={() => setMarkAsExported((v) => !v)}
-                    className="flex w-full items-start gap-2.5 text-left"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
-                        markAsExported
-                          ? "justify-end bg-primary"
-                          : "justify-start bg-muted-foreground/30"
-                      }`}
-                    >
-                      <span className="size-4 rounded-full bg-white shadow-xs" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-xs font-medium text-foreground">
-                        {t("printedCards.markAsExportedLabel")}
-                      </span>
-                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                        {t("printedCards.markAsExportedHint")}
-                      </span>
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </aside>
+            {/* RIGHT COLUMN: the paper card of the chosen guest */}
+            {activePrintDesign && (
+              <aside className="xl:sticky xl:top-4">
+                <PrintDesignPreview
+                  key={activePrintDesign.design.id}
+                  active={activePrintDesign}
+                  guest={
+                    previewCandidate && {
+                      id: previewCandidate.receptionInvitationId,
+                      honorific: previewCandidate.honorific,
+                      recipientName: previewCandidate.recipientName,
+                    }
+                  }
+                />
+              </aside>
+            )}
           </div>
         </div>
       )}

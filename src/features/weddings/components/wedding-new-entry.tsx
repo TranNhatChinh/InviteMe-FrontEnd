@@ -6,10 +6,15 @@ import { useRouter } from "next/navigation";
 import { useCurrentUser } from "@/features/auth";
 import { SessionLoading } from "@/shared/feedback/session-loading";
 import { useWeddingWorkspace } from "../hooks/use-wedding-workspace";
+import {
+  chosenTemplateStudio,
+  withChosenTemplate,
+  type ChosenTemplate,
+} from "../lib/chosen-template";
 import { shouldRequireWeddingOnboarding } from "../lib/wedding-onboarding";
 import { WeddingSetupForm } from "./wedding-setup-form";
 
-export function WeddingNewEntry({ invitationTemplate }: { invitationTemplate?: string }) {
+export function WeddingNewEntry({ invitationTemplate, paperTemplate }: ChosenTemplate) {
   const router = useRouter();
   const { user } = useCurrentUser();
   const accountKey = user?.id ?? user?.email ?? "";
@@ -20,15 +25,17 @@ export function WeddingNewEntry({ invitationTemplate }: { invitationTemplate?: s
   useEffect(() => {
     if (!ownedWedding) return;
     const needsOnboarding = shouldRequireWeddingOnboarding(ownedWedding);
+    const base = `/weddings/${encodeURIComponent(ownedWedding.id)}`;
+    const chosen = { invitationTemplate, paperTemplate };
     const target = needsOnboarding
-      ? `/weddings/${encodeURIComponent(ownedWedding.id)}/onboarding`
-      : `/weddings/${encodeURIComponent(ownedWedding.id)}/overview`;
+      ? withChosenTemplate(`${base}/onboarding`, chosen)
+      : (chosenTemplateStudio(base, chosen) ?? `${base}/overview`);
     router.replace(target);
-  }, [ownedWedding, router]);
+  }, [invitationTemplate, ownedWedding, paperTemplate, router]);
 
   if (!accountKey || workspace.isPending || ownedWedding) {
     return <SessionLoading />;
   }
 
-  return <WeddingSetupForm invitationTemplate={invitationTemplate} />;
+  return <WeddingSetupForm invitationTemplate={invitationTemplate} paperTemplate={paperTemplate} />;
 }

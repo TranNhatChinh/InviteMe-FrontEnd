@@ -21,6 +21,8 @@ export type TemplateStudioProps = {
   initialWording?: boolean;
   wordingPanel?: StudioWordingPanel;
   backHref?: string;
+  /** Switches between the online invitation and the paper card. */
+  modeTabs?: ReactNode;
   backup?: { scope: string; title?: string };
   adminLayout?: {
     backLabel: string;

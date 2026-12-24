@@ -104,7 +104,18 @@
     "previewSample": "This preview uses sample information.",
     "previewViewport": "Preview viewport",
     "desktop": "Desktop",
-    "mobile": "Mobile"
+    "mobile": "Mobile",
+    "titlePaper": "Printed wedding card templates",
+    "paperTab": "Printed cards",
+    "paperHelp": "Made for print in three kinds: flat, single fold and three-panel fold.",
+    "loadingPaper": "Loading printed card templates…",
+    "paperLoadError": "Could not load printed card templates.",
+    "noPaper": "No printed card templates yet.",
+    "paperSize": "Card type and size",
+    "paperCover": "Front cover",
+    "paperInside": "Inside",
+    "paperWeddingHelp": "Choose a wedding to make printed cards with this template, or create a new wedding.",
+    "paperPermissionRequired": "You need wedding editing permission to make printed cards for this wedding."
   },
   "storyTemplates": {
     "actionFailed": "Action failed.",

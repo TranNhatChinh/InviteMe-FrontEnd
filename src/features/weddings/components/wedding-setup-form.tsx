@@ -16,6 +16,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { ConfirmDialog } from "@/shared/feedback/confirm-dialog";
+import { chosenTemplateStudio, type ChosenTemplate } from "../lib/chosen-template";
 import { weddingKeys } from "../api/wedding.keys";
 import {
   createWedding,
@@ -137,17 +138,18 @@ function WeddingSetupSkeleton() {
 export function WeddingSetupForm({
   weddingId,
   invitationTemplate,
+  paperTemplate,
 }: {
   weddingId?: string;
-  invitationTemplate?: string;
-}) {
+} & ChosenTemplate) {
   const { t } = useTranslation("weddings");
   const isEdit = Boolean(weddingId);
   const router = useRouter();
   const createdDestination = (id: string) =>
-    invitationTemplate
-      ? `/weddings/${encodeURIComponent(id)}/studio?template=${encodeURIComponent(invitationTemplate)}`
-      : `/weddings/${encodeURIComponent(id)}/overview?created=1`;
+    chosenTemplateStudio(`/weddings/${encodeURIComponent(id)}`, {
+      invitationTemplate,
+      paperTemplate,
+    }) ?? `/weddings/${encodeURIComponent(id)}/overview?created=1`;
   const { api } = useRuntime();
   const cache = useQueryClient();
   const { can } = usePermission();

@@ -1,8 +1,15 @@
 "use client";
 
+import { PaperTemplateGallery, usePaperTemplates } from "./paper-template-gallery";
 import { TemplateCatalog } from "@/features/public";
 import { useCurrentUser } from "@/features/auth";
-import { getWeddings, getWeddingAccess } from "@/features/weddings";
+import {
+  chosenTemplateStudio,
+  getWeddings,
+  getWeddingAccess,
+  shouldRequireWeddingOnboarding,
+  withChosenTemplate,
+} from "@/features/weddings";
 import { useRuntime } from "@/core/config/runtime";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -21,7 +28,7 @@ export function PublicTemplateCatalog({
   category,
   initialTemplate,
 }: {
-  category?: "invite" | "story";
+  category?: "invite" | "print" | "story";
   initialTemplate?: string;
 }) {
   const { t } = useTranslation("ui", { keyPrefix: "catalog" });
@@ -29,12 +36,21 @@ export function PublicTemplateCatalog({
   const auth = useCurrentUser();
   const router = useRouter();
   const [selected, setSelected] = useState<string | null>(initialTemplate ?? null);
+  // Paper cards open the paper studio, everything else the online one.
+  const [paper, setPaper] = useState(category === "print");
+  const showPaper = !category || category === "print";
+  const paperTemplates = usePaperTemplates(undefined, showPaper);
+  const chosen = paper
+    ? { paperTemplate: selected ?? undefined }
+    : { invitationTemplate: selected ?? undefined };
   const [page, setPage] = useState(1);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const catalogPath = category ? `/templates/${category}` : "/templates";
-  const returnPath = (template: string) =>
-    `${catalogPath}?useTemplate=${encodeURIComponent(template)}`;
+  const catalogPath = paper
+    ? "/templates/print"
+    : category
+      ? `/templates/${category}`
+      : "/templates";
   useEffect(() => {
     if (selected && auth.isRestored && !auth.isAuthenticated) {
       const target = `${catalogPath}?useTemplate=${encodeURIComponent(selected)}`;
@@ -46,21 +62,34 @@ export function PublicTemplateCatalog({
     queryFn: ({ signal }) => getWeddings(api, { page, pageSize: 10 }, signal),
     enabled: Boolean(selected) && auth.isAuthenticated,
   });
-  async function chooseWedding(weddingId: string) {
+  /** Visitors are sent to sign in by the effect above and come back to the same template. */
+  function choose(id: string, onPaper: boolean) {
+    setPage(1);
+    setError("");
+    setPaper(onPaper);
+    setSelected(id);
+  }
+  async function chooseWedding(
+    wedding: Parameters<typeof shouldRequireWeddingOnboarding>[0] & { id: string },
+  ) {
     if (!selected || busy) return;
     setBusy(true);
     setError("");
     try {
-      const access = await getWeddingAccess(api, weddingId);
+      const access = await getWeddingAccess(api, wedding.id);
       if (
         !access.permissions.includes("WEDDING_EDIT") ||
-        !access.permissions.includes("INVITATION_SEND")
+        (!paper && !access.permissions.includes("INVITATION_SEND"))
       ) {
-        setError(t("invitationPermissionRequired"));
+        setError(t(paper ? "paperPermissionRequired" : "invitationPermissionRequired"));
         return;
       }
+      const base = `/weddings/${encodeURIComponent(wedding.id)}`;
+      // A paper card needs a reception, which a wedding that was never set up does not have yet.
       router.push(
-        `/weddings/${encodeURIComponent(weddingId)}/studio?template=${encodeURIComponent(selected)}`,
+        paper && shouldRequireWeddingOnboarding(wedding)
+          ? withChosenTemplate(`${base}/onboarding`, chosen)
+          : (chosenTemplateStudio(base, chosen) ?? base),
       );
     } catch {
       setError(t("weddingSelectionFailed"));
@@ -72,15 +101,15 @@ export function PublicTemplateCatalog({
     <>
       <TemplateCatalog
         category={category}
-        onUseTemplate={(template) => {
-          if (!auth.isAuthenticated) {
-            router.push(`/login?returnTo=${encodeURIComponent(returnPath(template.id))}`);
-            return;
-          }
-          setPage(1);
-          setError("");
-          setSelected(template.id);
-        }}
+        onUseTemplate={(template) => choose(template.id, false)}
+        paperTemplates={
+          showPaper
+            ? {
+                count: paperTemplates.data?.length,
+                gallery: <PaperTemplateGallery onUse={(id) => choose(id, true)} />,
+              }
+            : undefined
+        }
         renderPreview={(configurationJson) => {
           try {
             return (
@@ -100,7 +129,7 @@ export function PublicTemplateCatalog({
           if (!busy) setSelected(null);
         }}
         title={t("chooseWedding")}
-        description={t("invitationWeddingHelp")}
+        description={t(paper ? "paperWeddingHelp" : "invitationWeddingHelp")}
         size="small"
       >
         <div className="space-y-4">
@@ -121,7 +150,7 @@ export function PublicTemplateCatalog({
                 variant="outline"
                 className="h-auto justify-start whitespace-normal px-4 py-3 text-left"
                 disabled={busy}
-                onClick={() => void chooseWedding(wedding.id)}
+                onClick={() => void chooseWedding(wedding)}
               >
                 {wedding.title}
               </Button>
@@ -161,7 +190,7 @@ export function PublicTemplateCatalog({
               onClick={(event) => {
                 if (busy) event.preventDefault();
               }}
-              href={`/weddings/new?invitationTemplate=${encodeURIComponent(selected ?? "")}`}
+              href={withChosenTemplate("/weddings/new", chosen)}
             >
               {t("createWeddingForTemplate")}
             </Link>

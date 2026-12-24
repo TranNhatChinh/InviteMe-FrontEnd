@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildCheckInSeatingMapReceptions,
+  declinedPeople,
   eligibleUncheckedPlaceIds,
   filterArrivalsByTab,
   requiresExtraConfirmation,
+  undecidedPlaceIds,
 } from "../src/features/guests/utils/check-in-counter";
 import type { SeatLookup } from "../src/features/guests/api/seat-lookup.api";
 import type { Arrival } from "../src/features/guests/api/reception-arrivals.api";
@@ -163,4 +165,75 @@ test("buildCheckInSeatingMapReceptions highlights checked-in guest table for flo
   assert.equal(rec.tables.length, 1); // Reserve unopened table excluded
   assert.equal(rec.tables[0]?.isMyTable, true);
   assert.deepEqual(rec.tables[0]?.mySeatNumbers, [3]);
+});
+
+test("undecidedPlaceIds offers late or not coming only for absent people of a group that is here", () => {
+  const seat = (placeId: string, more: Partial<SeatLookup["seats"][number]> = {}) => ({
+    placeId,
+    position: Number(placeId.slice(1)),
+    participantId: placeId,
+    personName: placeId,
+    status: "USED" as const,
+    table: "Bàn 01",
+    seatNumber: Number(placeId.slice(1)),
+    checkedInAt: null,
+    checkInKind: null,
+    checkInMethod: null,
+    originalRsvpStatus: "ATTENDING" as const,
+    ...more,
+  });
+  const guest = (seats: SeatLookup["seats"]): SeatLookup => ({
+    guestId: "g1",
+    recipientName: "Gia đình bác An",
+    honorific: "Bác",
+    published: true,
+    rsvpCheckInPolicy: "REQUIRED",
+    allowWalkIns: true,
+    seats,
+  });
+  const four = guest([seat("p1"), seat("p2"), seat("p3"), seat("p4")]);
+
+  assert.deepEqual(undecidedPlaceIds(four, ["p1", "p2"], true), ["p3", "p4"]);
+  assert.deepEqual(undecidedPlaceIds(four, ["p1", "p2", "p3", "p4"], true), []);
+  assert.deepEqual(undecidedPlaceIds(four, [], true), []);
+  assert.deepEqual(undecidedPlaceIds(four, ["p1"], false), []);
+  assert.deepEqual(undecidedPlaceIds(null, [], true), []);
+
+  const partlyHere = guest([
+    seat("p1", { checkedInAt: "2026-12-25T10:00:00Z" }),
+    seat("p2"),
+    seat("p3", { status: "UNUSED" }),
+    seat("p4", { seatReleasedAt: "2026-12-25T10:05:00Z", table: null, seatNumber: null }),
+  ]);
+  assert.deepEqual(undecidedPlaceIds(partlyHere, [], true), ["p2"]);
+});
+
+test("declinedPeople tells one person who declined apart from a whole invitation that did", () => {
+  const seat = (
+    position: number,
+    status: "USED" | "UNUSED",
+    checkedInAt: string | null = null,
+  ) => ({
+    placeId: `p${position}`,
+    position,
+    participantId: null,
+    personName: position === 3 ? null : `Người ${position}`,
+    status,
+    table: null,
+    seatNumber: null,
+    checkedInAt,
+    checkInKind: null,
+    checkInMethod: null,
+    originalRsvpStatus: null,
+  });
+  assert.deepEqual(declinedPeople([seat(1, "USED"), seat(2, "USED")]), { seats: [], all: false });
+
+  const some = declinedPeople([seat(1, "USED"), seat(2, "UNUSED"), seat(3, "UNUSED")]);
+  assert.deepEqual(
+    some.seats.map((item) => item.placeId),
+    ["p2", "p3"],
+  );
+  assert.equal(some.all, false);
+  assert.equal(declinedPeople([seat(1, "UNUSED"), seat(2, "UNUSED")]).all, true);
+  assert.equal(declinedPeople([seat(1, "UNUSED", "2026-12-25T10:00:00Z")]).seats.length, 0);
 });

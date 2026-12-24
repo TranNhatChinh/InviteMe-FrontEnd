@@ -9,7 +9,7 @@ export default async function TemplateCategoryPage({
   searchParams: Promise<{ useTemplate?: string }>;
 }) {
   const { category } = await params;
-  if (category !== "invite" && category !== "story") notFound();
+  if (category !== "invite" && category !== "print" && category !== "story") notFound();
   const { useTemplate } = await searchParams;
   return <PublicTemplateCatalog category={category} initialTemplate={useTemplate} />;
 }

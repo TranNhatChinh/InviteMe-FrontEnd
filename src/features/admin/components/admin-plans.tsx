@@ -3,22 +3,23 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { CreditCard, Edit, Filter, Gift, Loader2, Package, Receipt, Search, X } from "lucide-react";
+import { CreditCard, Filter, Gift, Loader2, Package, Receipt, Search } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { formatCurrency, formatDate } from "@/i18n/format";
-import { adminApi, type AdminPlan, type AdminPlanOrder, type PlanLimits } from "../api/admin.api";
+import { adminApi, type AdminPlanOrder } from "../api/admin.api";
+import { AdminPlanCatalog } from "./admin-plan-catalog";
+
+/** Still waiting for money; an overdue one can be approved when the transfer came late. */
+const isOpenOrder = (status: string) => ["PENDING", "UNDERPAID", "EXPIRED"].includes(status);
 
 export function AdminPlans() {
   const { api } = useRuntime();
   const { t } = useTranslation("plans");
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<"plans" | "orders" | "payments" | "grant">("plans");
-
-  // Edit plan modal state
-  const [editingPlan, setEditingPlan] = useState<AdminPlan | null>(null);
 
   // Orders filter & pagination
   const [orderStatus, setOrderStatus] = useState<string>("");
@@ -133,7 +134,9 @@ export function AdminPlans() {
         code: plan.code,
         name: plan.name,
         details: `${plan.price === 0 ? t("admin.free") : formatCurrency(plan.price, "vi")}${
-          "status" in plan ? ` · ${plan.status}` : ""
+          "status" in plan
+            ? ` · ${t(`admin.planStatus.${plan.status}`, { defaultValue: plan.status })}`
+            : ""
         }`,
       }))
     : [];
@@ -156,17 +159,6 @@ export function AdminPlans() {
       : t("admin.planCatalogApiError");
 
   // Mutations
-  const updatePlanMutation = useMutation({
-    mutationFn: (vars: {
-      code: string;
-      body: { name: string; price: number; status: string; limits: PlanLimits };
-    }) => adminApi.updatePlan(api, vars.code, vars.body),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["admin-plans"] });
-      setEditingPlan(null);
-    },
-  });
-
   const approveOrderMutation = useMutation({
     mutationFn: (vars: { orderId: string; note?: string }) =>
       adminApi.approvePlanOrder(api, vars.orderId, vars.note),
@@ -324,88 +316,7 @@ export function AdminPlans() {
               {t("admin.plansError")}
             </div>
           ) : (
-            <div className="grid gap-6 md:grid-cols-3">
-              {plansQuery.data?.map((plan) => (
-                <div
-                  key={plan.code}
-                  className="relative flex flex-col justify-between rounded-3xl border border-border bg-card p-6 shadow-sm transition-all hover:border-primary/40 hover:shadow-md"
-                >
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-bold uppercase tracking-wider text-primary">
-                        {plan.code}
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          plan.status === "ACTIVE"
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                            : "bg-muted text-muted-foreground"
-                        }`}
-                      >
-                        {plan.status}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h2 className="font-serif text-xl font-normal text-foreground">
-                        {plan.name}
-                      </h2>
-                      <div className="mt-2 text-2xl font-bold tracking-tight text-foreground font-serif">
-                        {plan.price === 0 ? t("admin.free") : formatCurrency(plan.price, "vi")}
-                      </div>
-                    </div>
-
-                    <div className="rounded-2xl bg-muted/40 p-4 text-xs space-y-2">
-                      <div className="flex justify-between text-muted-foreground">
-                        <span>{t("admin.activeWeddings")}</span>
-                        <span className="font-semibold text-foreground">{plan.activeWeddings}</span>
-                      </div>
-                      <div className="flex justify-between text-muted-foreground">
-                        <span>{t("admin.guestPlaces")}</span>
-                        <span className="font-semibold text-foreground">
-                          {plan.limits.guestPlaces
-                            ? t("admin.guestCount", { count: plan.limits.guestPlaces })
-                            : t("admin.unlimited")}
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-muted-foreground">
-                        <span>{t("admin.mediaImages")}</span>
-                        <span className="font-semibold text-foreground">
-                          {plan.limits.mediaImages
-                            ? t("admin.photoCount", { count: plan.limits.mediaImages })
-                            : t("admin.unlimited")}
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-muted-foreground">
-                        <span>{t("admin.premiumTemplates")}</span>
-                        <span className="font-semibold text-foreground">
-                          {plan.limits.premiumTemplates ? t("admin.yes") : t("admin.no")}
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-muted-foreground">
-                        <span>{t("admin.brandingBadge")}</span>
-                        <span className="font-semibold text-foreground">
-                          {plan.limits.brandingBadge
-                            ? t("admin.badgeShown")
-                            : t("admin.badgeRemoved")}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-6 pt-4 border-t border-border/50">
-                    <Button
-                      variant="outline"
-                      className="w-full gap-2 text-xs"
-                      onClick={() => setEditingPlan(plan)}
-                    >
-                      <Edit className="size-3.5" />
-                      <span>{t("admin.editLimits")}</span>
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <AdminPlanCatalog plans={plansQuery.data} />
           )}
         </section>
       )}
@@ -439,10 +350,11 @@ export function AdminPlans() {
                 className="rounded-md border border-input bg-background p-2 text-sm text-foreground"
               >
                 <option value="">{t("admin.orderStatus.all")}</option>
-                <option value="PENDING">{t("admin.orderStatus.PENDING")}</option>
-                <option value="COMPLETED">{t("admin.orderStatus.COMPLETED")}</option>
-                <option value="CANCELLED">{t("admin.orderStatus.CANCELLED")}</option>
-                <option value="EXPIRED">{t("admin.orderStatus.EXPIRED")}</option>
+                {["PENDING", "UNDERPAID", "PAID", "EXPIRED", "CANCELLED"].map((status) => (
+                  <option key={status} value={status}>
+                    {t(`admin.orderStatus.${status}`)}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -495,18 +407,25 @@ export function AdminPlans() {
                         </td>
                         <td className="py-3 px-4 font-semibold">
                           {formatCurrency(order.amount, "vi")}
+                          {order.status === "UNDERPAID" && (
+                            <div className="text-xs font-normal text-muted-foreground">
+                              {t("admin.received", {
+                                amount: formatCurrency(order.paidAmount, "vi"),
+                              })}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4">
                           <span
                             className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-                              order.status === "COMPLETED"
+                              order.status === "PAID"
                                 ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-                                : order.status === "PENDING"
+                                : isOpenOrder(order.status)
                                   ? "bg-amber-500/20 text-amber-700 dark:text-amber-300"
                                   : "bg-muted text-muted-foreground"
                             }`}
                           >
-                            {order.status}
+                            {t(`admin.orderStatus.${order.status}`, { defaultValue: order.status })}
                           </span>
                         </td>
                         <td className="py-3 px-4 text-xs text-muted-foreground">
@@ -516,7 +435,7 @@ export function AdminPlans() {
                           })}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          {order.status === "PENDING" && (
+                          {isOpenOrder(order.status) && (
                             <div className="flex justify-end gap-1">
                               <Button
                                 size="sm"
@@ -605,9 +524,8 @@ export function AdminPlans() {
               className="rounded-md border border-input bg-background p-2 text-sm text-foreground"
             >
               <option value="">{t("admin.paymentStatus.all")}</option>
-              <option value="MATCHED">{t("admin.paymentStatus.MATCHED")}</option>
-              <option value="ACTIVATED">{t("admin.paymentStatus.ACTIVATED")}</option>
-              <option value="UNMATCHED">{t("admin.paymentStatus.UNMATCHED")}</option>
+              <option value="APPLIED">{t("admin.paymentStatus.APPLIED")}</option>
+              <option value="REVIEW">{t("admin.paymentStatus.REVIEW")}</option>
             </select>
           </div>
 
@@ -659,13 +577,22 @@ export function AdminPlans() {
                         <td className="py-3 px-4">
                           <span
                             className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-                              payment.status === "MATCHED" || payment.status === "ACTIVATED"
+                              payment.status === "APPLIED"
                                 ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
                                 : "bg-amber-500/20 text-amber-700 dark:text-amber-300"
                             }`}
                           >
-                            {payment.status}
+                            {t(`admin.paymentStatus.${payment.status}`, {
+                              defaultValue: payment.status,
+                            })}
                           </span>
+                          {payment.reason && (
+                            <div className="mt-1 text-xs text-muted-foreground">
+                              {t(`admin.paymentReason.${payment.reason}`, {
+                                defaultValue: payment.reason,
+                              })}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-xs text-muted-foreground">
                           {formatDate(payment.receivedAt, "vi", {
@@ -1012,91 +939,6 @@ export function AdminPlans() {
                 <p className="text-xs text-muted-foreground">{t("admin.manualWeddingIdHint")}</p>
               )}
             </section>
-          </div>
-        </div>
-      )}
-
-      {/* EDIT PLAN MODAL */}
-      {editingPlan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="font-serif text-xl font-semibold">
-                {t("admin.editTitle", { code: editingPlan.code })}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditingPlan(null)}
-                className="rounded-full p-1 text-muted-foreground hover:bg-muted"
-                aria-label={t("admin.close")}
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const form = e.currentTarget;
-                const name = (form.elements.namedItem("name") as HTMLInputElement).value;
-                const price = Number((form.elements.namedItem("price") as HTMLInputElement).value);
-                const status = (form.elements.namedItem("status") as HTMLSelectElement).value;
-
-                updatePlanMutation.mutate({
-                  code: editingPlan.code,
-                  body: {
-                    name,
-                    price,
-                    status,
-                    limits: editingPlan.limits,
-                  },
-                });
-              }}
-              className="space-y-4 text-sm"
-            >
-              <div>
-                <label className="font-medium text-xs text-muted-foreground uppercase">
-                  {t("admin.displayName")}
-                </label>
-                <Input name="name" defaultValue={editingPlan.name} required className="mt-1" />
-              </div>
-
-              <div>
-                <label className="font-medium text-xs text-muted-foreground uppercase">
-                  {t("admin.price")}
-                </label>
-                <Input
-                  name="price"
-                  type="number"
-                  defaultValue={editingPlan.price}
-                  required
-                  className="mt-1 font-semibold"
-                />
-              </div>
-
-              <div>
-                <label className="font-medium text-xs text-muted-foreground uppercase">
-                  {t("admin.status")}
-                </label>
-                <select
-                  name="status"
-                  defaultValue={editingPlan.status}
-                  className="mt-1 w-full rounded-md border border-input bg-background p-2 text-sm"
-                >
-                  <option value="ACTIVE">{t("admin.planStatus.ACTIVE")}</option>
-                  <option value="INACTIVE">{t("admin.planStatus.INACTIVE")}</option>
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-border">
-                <Button type="button" variant="outline" onClick={() => setEditingPlan(null)}>
-                  {t("admin.cancel")}
-                </Button>
-                <Button type="submit" disabled={updatePlanMutation.isPending}>
-                  {updatePlanMutation.isPending ? t("admin.saving") : t("admin.save")}
-                </Button>
-              </div>
-            </form>
           </div>
         </div>
       )}

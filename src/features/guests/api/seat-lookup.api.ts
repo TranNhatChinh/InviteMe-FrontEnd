@@ -21,6 +21,7 @@ export const seatLookupSchema = z.object({
       checkInKind: z.enum(["INVITED", "INVITED_COMPANION", "WALK_IN"]).nullable(),
       checkInMethod: z.enum(["NORMAL", "COUNTER_VERIFIED"]).nullable(),
       originalRsvpStatus: z.enum(["ATTENDING", "MAYBE", "DECLINED", "NOT_RESPONDED"]).nullable(),
+      seatReleasedAt: z.string().nullish(),
     }),
   ),
 });
@@ -38,6 +39,7 @@ const receptionSeatSchema = z.object({
   checkInKind: z.enum(["INVITED", "INVITED_COMPANION", "WALK_IN"]).nullable(),
   checkInMethod: z.enum(["NORMAL", "COUNTER_VERIFIED"]).nullable(),
   originalRsvpStatus: z.enum(["ATTENDING", "MAYBE", "DECLINED", "NOT_RESPONDED"]).nullable(),
+  seatReleasedAt: z.string().nullish(),
 });
 
 export const receptionGuestSchema = z.object({
@@ -127,6 +129,23 @@ export function checkInGuestPlaces(
     },
     schema: checkInResultSchema,
   });
+}
+
+/** People who did not come lose their seat and capacity; their RSVP answer stays. */
+export function releaseAbsentSeats(
+  api: ApiClient,
+  weddingId: string,
+  guestId: string,
+  placeIds: string[],
+) {
+  return api.request(
+    `/weddings/${encodeURIComponent(weddingId)}/guest-planning/guests/${encodeURIComponent(guestId)}/release-seats`,
+    {
+      method: "POST",
+      body: { placeIds },
+      schema: z.object({ guestId: z.string(), seats: z.array(receptionSeatSchema) }),
+    },
+  );
 }
 
 export function voidCheckInPlace(

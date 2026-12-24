@@ -45,6 +45,8 @@ import viUi from "./locales/vi/ui.json";
 import enUi from "./locales/en/ui.json";
 import viNotifications from "./locales/vi/notifications.json";
 import enNotifications from "./locales/en/notifications.json";
+import viPrintCard from "./locales/vi/printCard.json";
+import enPrintCard from "./locales/en/printCard.json";
 
 export const resources = {
   vi: {
@@ -63,6 +65,7 @@ export const resources = {
     gifts: viGifts,
     cohost: viCohost,
     invitations: viInvitations,
+    printCard: viPrintCard,
     thankYou: viThankYou,
     guestPlanning: viGuestPlanning,
     templateStudio: viTemplateStudio,
@@ -88,6 +91,7 @@ export const resources = {
     gifts: enGifts,
     cohost: enCohost,
     invitations: enInvitations,
+    printCard: enPrintCard,
     thankYou: enThankYou,
     guestPlanning: enGuestPlanning,
     templateStudio: enTemplateStudio,

@@ -66,6 +66,7 @@ import {
   type OnboardingReceptionDraft,
   type StarterReceptionModel,
 } from "../lib/wedding-onboarding";
+import { chosenTemplateStudio, type ChosenTemplate } from "../lib/chosen-template";
 
 type OnboardingDraftStorage = {
   step: 1 | 2 | 3;
@@ -169,10 +170,18 @@ function buildInitialDraft(weddingId: string, server: WeddingSetup): OnboardingD
   };
 }
 
-export function WeddingOnboardingWizard({ weddingId }: { weddingId: string }) {
+export function WeddingOnboardingWizard({
+  weddingId,
+  invitationTemplate,
+  paperTemplate,
+}: { weddingId: string } & ChosenTemplate) {
   const router = useRouter();
   const { isOwner } = usePermission();
   const setup = useWeddingSetup(weddingId, isOwner);
+  const templateStudio = chosenTemplateStudio(`/weddings/${encodeURIComponent(weddingId)}`, {
+    invitationTemplate,
+    paperTemplate,
+  });
 
   // Redirect non-owners or already-completed weddings straight into the main hub.
   useEffect(() => {
@@ -182,9 +191,9 @@ export function WeddingOnboardingWizard({ weddingId }: { weddingId: string }) {
     }
     if (setup.data?.setupCompleted) {
       clearDraftStorage(weddingId);
-      router.replace(`/weddings/${encodeURIComponent(weddingId)}/overview`);
+      router.replace(templateStudio ?? `/weddings/${encodeURIComponent(weddingId)}/overview`);
     }
-  }, [isOwner, router, setup.data?.setupCompleted, weddingId]);
+  }, [isOwner, router, setup.data?.setupCompleted, templateStudio, weddingId]);
 
   if (!isOwner || setup.isPending) return <SessionLoading />;
   if (setup.isError || !setup.data) {
@@ -197,6 +206,7 @@ export function WeddingOnboardingWizard({ weddingId }: { weddingId: string }) {
       key={setup.data.id}
       weddingId={weddingId}
       currentWedding={setup.data}
+      templateStudio={templateStudio}
       onRefetchSetup={() => void setup.refetch()}
     />
   );
@@ -205,10 +215,13 @@ export function WeddingOnboardingWizard({ weddingId }: { weddingId: string }) {
 function WeddingOnboardingWizardBody({
   weddingId,
   currentWedding,
+  templateStudio,
   onRefetchSetup,
 }: {
   weddingId: string;
   currentWedding: WeddingSetup;
+  /** Where to continue when a template was chosen before the wedding was set up. */
+  templateStudio: string | null;
   onRefetchSetup: () => void;
 }) {
   const { t } = useTranslation("weddings");
@@ -475,7 +488,9 @@ function WeddingOnboardingWizardBody({
         cache.invalidateQueries({ queryKey: weddingKeys.lists() }),
         cache.invalidateQueries({ queryKey: receptionKeys.list(weddingId) }),
       ]);
-      router.replace(`/weddings/${encodeURIComponent(weddingId)}/overview?welcome=1`);
+      router.replace(
+        templateStudio ?? `/weddings/${encodeURIComponent(weddingId)}/overview?welcome=1`,
+      );
     } catch (error) {
       const message = mapSubmitError(error, t);
       setStepError(message);

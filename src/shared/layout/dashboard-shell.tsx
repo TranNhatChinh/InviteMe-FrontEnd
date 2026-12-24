@@ -120,6 +120,7 @@ function localizeNavigationLabel(label: string, t: (key: string) => string) {
     Users: t("users"),
     Templates: t("templates"),
     Music: t("musicLibrary"),
+    "Paper Templates": t("printTemplates"),
     "Story Templates": t("storyTemplates"),
     Plans: t("plans"),
     "Roles & permissions": t("rolesPermissions"),

@@ -1,4 +1,4 @@
-import type { ReceptionGift } from "../api/gifts.api";
+import type { ReceptionGift, RecordGiftInput } from "../api/gifts.api";
 
 export type DeskFilter = "ALL" | "CASH" | "ITEM" | "PENDING_DECLARED" | "CANCELLED";
 
@@ -60,29 +60,43 @@ export function computeDeskStats(gifts: readonly ReceptionGift[]): DeskStats {
     pendingDeclared,
     activeTotal,
     cancelled,
-    nextEnvelopeNumber: activeTotal + 1,
+    nextEnvelopeNumber: Math.max(0, ...gifts.map((gift) => gift.deskNumber ?? 0)) + 1,
   };
 }
 
-/**
- * Assigns stable 1-based desk sequence numbers (#01, #02...) ordered chronologically (oldest recorded = #1)
- * for active handed-over desk records so staff can write matching numbers onto physical envelopes/presents.
- */
+/** Numbers the server gave each desk record; staff write them on the envelope, so they never move. */
 export function assignDeskSequenceNumbers(gifts: readonly ReceptionGift[]): Map<string, number> {
-  const numbered = gifts
-    .filter((gift) => gift.status !== "CANCELLED" && !isDeclaredPendingItem(gift))
-    .slice()
-    .sort((a, b) => {
-      const diff = Date.parse(a.createdAt) - Date.parse(b.createdAt);
-      if (Number.isFinite(diff) && diff !== 0) return diff;
-      return a.id.localeCompare(b.id);
-    });
-
   const map = new Map<string, number>();
-  numbered.forEach((gift, index) => {
-    map.set(gift.id, index + 1);
-  });
+  for (const gift of gifts) if (gift.deskNumber) map.set(gift.id, gift.deskNumber);
   return map;
+}
+
+export type DeskAttempt = { signature: string; key: string };
+
+/** A retry of the same gift keeps its key; any other gift gets a new one, so it can never be taken for the previous guest's. */
+export function attemptKeyFor(
+  previous: DeskAttempt | null,
+  input: RecordGiftInput,
+  newKey: () => string,
+): DeskAttempt {
+  const signature = JSON.stringify(input);
+  return previous?.signature === signature ? previous : { signature, key: newKey() };
+}
+
+/** Counted money stays; an envelope or present written down by mistake can be taken back. */
+export function canCancelDeskGift(gift: ReceptionGift): boolean {
+  if (gift.status === "CANCELLED" || isDeclaredPendingItem(gift)) return false;
+  return gift.status !== "PAID" || gift.method === "ITEM";
+}
+
+function foldSearch(value: string): string {
+  return value
+    .toLocaleLowerCase("vi")
+    .replace(/đ/g, "d")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function formatSequenceNumber(seq: number): string {
@@ -125,7 +139,7 @@ export function filterDeskGifts(
   query: string,
   sequenceNumbers: ReadonlyMap<string, number>,
 ): ReceptionGift[] {
-  const trimmed = query.trim().toLocaleLowerCase("vi");
+  const trimmed = foldSearch(query);
   const numericNeedle = trimmed.startsWith("#") ? trimmed.slice(1) : trimmed;
 
   return gifts.filter((gift) => {
@@ -139,12 +153,12 @@ export function filterDeskGifts(
     if (filter === "ALL" && pendingDeclared) return false;
 
     if (!trimmed) return true;
-    if (gift.giverName.toLocaleLowerCase("vi").includes(trimmed)) return true;
-    if (gift.itemName && gift.itemName.toLocaleLowerCase("vi").includes(trimmed)) return true;
+    if (foldSearch(gift.giverName).includes(trimmed)) return true;
+    if (gift.itemName && foldSearch(gift.itemName).includes(trimmed)) return true;
 
     const seq = sequenceNumbers.get(gift.id);
     if (seq !== undefined) {
-      const formatted = formatSequenceNumber(seq).toLocaleLowerCase("vi");
+      const formatted = formatSequenceNumber(seq);
       if (formatted.includes(trimmed) || String(seq) === numericNeedle) return true;
     }
     return false;

@@ -66,6 +66,7 @@ const thankYouGuestPageSchema = z.object({
       thankYouIdentityId: z.string().nullable().optional(),
       thankYouSendStatus: z.string().nullable().optional(),
       recipientName: z.string(),
+      honorific: z.string().nullable().optional(),
       side: z.string(),
       group: z
         .union([groupKind, z.object({ name: z.string() })])
@@ -171,6 +172,20 @@ export function editThankYouTemplate(
   });
 }
 
+/** Starts a new draft from a letter, which may be approved and locked, with revised wording. */
+export function copyThankYouTemplate(
+  api: ApiClient,
+  weddingId: string,
+  id: string,
+  content: string,
+) {
+  return api.request(`${templateBase(weddingId)}/${encodeURIComponent(id)}/copy`, {
+    method: "POST",
+    body: { content },
+    schema: thankYouTemplateSchema,
+  });
+}
+
 export function approveThankYouTemplate(
   api: ApiClient,
   weddingId: string,
@@ -189,11 +204,12 @@ export function previewThankYouTemplate(
   weddingId: string,
   id: string,
   guestId: string,
-  receptionId?: string,
+  /** Unsaved wording to preview in place of the stored letter. */
+  content?: string,
 ) {
   return api.request(`${templateBase(weddingId)}/${encodeURIComponent(id)}/preview`, {
     method: "POST",
-    body: { weddingGuestId: guestId, receptionId },
+    body: { weddingGuestId: guestId, content },
     schema: z.object({
       templateId: z.string(),
       weddingGuestId: z.string(),

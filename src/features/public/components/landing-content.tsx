@@ -24,13 +24,21 @@ const templates = [
     id: "invite" as const,
     titleKey: "inviteTitle",
     textKey: "inviteText",
+    actionKey: "viewInvitations",
+  },
+  {
+    id: "print" as const,
+    titleKey: "paperTitle",
+    textKey: "paperText",
+    actionKey: "viewPaper",
   },
   {
     id: "story" as const,
     titleKey: "storyTitle",
     textKey: "storyText",
+    actionKey: "viewStories",
   },
-];
+] as const;
 
 function SectionBotanicals() {
   return (
@@ -73,9 +81,11 @@ const questions = [
 export function LandingContent({
   pricingSection,
   invitationPreview,
+  paperPreview,
 }: {
   pricingSection?: ReactNode;
   invitationPreview: ReactNode;
+  paperPreview: ReactNode;
 }) {
   const { t } = useTranslation("landing");
   return (
@@ -87,19 +97,24 @@ export function LandingContent({
           <h2 id="template-title">{t("templateHeading")}</h2>
           <p>{t("templateDescription")}</p>
         </div>
-        <div className="landing-template-grid">
+        <div className="landing-template-grid landing-template-grid--three">
           {templates.map((template) => (
             <article className="landing-template landing-template--category" key={template.id}>
               <div className="landing-template__preview">
-                {template.id === "story" ? <StoryCover /> : invitationPreview}
+                {template.id === "story" ? (
+                  <StoryCover />
+                ) : template.id === "print" ? (
+                  paperPreview
+                ) : (
+                  invitationPreview
+                )}
               </div>
               <div className="landing-template__body">
                 <h3>{t(template.titleKey)}</h3>
                 <p>{t(template.textKey)}</p>
                 <div className="landing-actions">
                   <Link className="landing-button" href={`/templates/${template.id}`}>
-                    {template.id === "invite" ? t("viewInvitations") : t("viewStories")}{" "}
-                    <ArrowRight size={16} />
+                    {t(template.actionKey)} <ArrowRight size={16} />
                   </Link>
                 </div>
               </div>

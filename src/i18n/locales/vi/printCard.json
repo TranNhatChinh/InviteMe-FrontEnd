@@ -1,0 +1,346 @@
+{
+  "title": "Thiết kế thiệp giấy",
+  "back": "Quay lại",
+  "undo": "Hoàn tác",
+  "redo": "Làm lại",
+  "save": "Lưu nháp",
+  "saving": "Đang lưu…",
+  "finalize": "Chốt bản in",
+  "finalizing": "Đang chốt…",
+  "goExport": "Tải file in",
+  "type": "Loại thiệp",
+  "size": "Khổ thiệp",
+  "previewAs": "Xem với khách",
+  "sampleGuest": "Khách mẫu",
+  "longestGuest": "Khách có tên dài nhất",
+  "guides": "Đường cắt và gấp",
+  "zoom": "Phóng to",
+  "copyFrom": "Chép từ tiệc khác",
+  "side": "Mặt thiệp",
+  "stage": "Tờ thiệp đang thiết kế",
+  "sampleWording": "Trân trọng kính mời Bác đến chung vui cùng gia đình chúng tôi.",
+  "confirmReplace": "Thay đổi chưa lưu sẽ mất. Bạn vẫn muốn chép thiết kế khác vào?",
+  "confirmLeave": "Thay đổi chưa lưu ở khổ này sẽ mất. Bạn vẫn muốn đổi?",
+  "savedMessage": "Đã lưu nháp.",
+  "finalizedMessage": "Đã chốt bản in. Bạn có thể tải file in.",
+  "copiedMessage": "Đã chép thiết kế.",
+  "outdated": "Thông tin tiệc, link thiệp hoặc tài khoản mừng cưới đã đổi sau khi chốt. Hãy mở thiết kế kiểm tra và chốt lại trước khi in.",
+  "unfinalized": "Bản bạn đang sửa khác bản đã chốt. File in vẫn dùng bản đã chốt cho đến khi bạn chốt lại.",
+  "selectHint": "Bấm vào một khối trên thiệp để chỉnh. Phím mũi tên dịch 0,5 mm, giữ Shift dịch 5 mm.",
+  "giftNotConfigured": "Chưa có tài khoản nhận mừng. Hãy liên kết ở mục Quà mừng để thêm mã.",
+  "guideLegend": "Đỏ: đường cắt. Xanh lá: vùng an toàn. Xanh dương: đường gấp. Các đường này không được in ra.",
+  "modes": {
+    "label": "Loại thiệp",
+    "online": "Thiệp online",
+    "print": "Thiệp giấy"
+  },
+  "picker": {
+    "title": "Chọn tiệc để làm thiệp giấy",
+    "description": "Mỗi tiệc có giờ, địa điểm và danh sách khách riêng nên thiệp giấy được làm theo từng tiệc.",
+    "empty": "Chưa có tiệc nào đang hoạt động.",
+    "create": "Tạo tiệc"
+  },
+  "types": {
+    "FLAT": "Thiệp phẳng",
+    "BIFOLD": "Gấp đôi",
+    "TRIFOLD": "Gấp ba"
+  },
+  "sides": {
+    "flat": {
+      "shared": "Mặt trước",
+      "personal": "Mặt sau"
+    },
+    "folded": {
+      "shared": "Mặt ngoài",
+      "personal": "Mặt trong"
+    }
+  },
+  "panels": {
+    "front": "Bìa trước",
+    "back": "Bìa sau",
+    "flap": "Nắp gập",
+    "inside": "Mặt sau",
+    "insideLeft": "Trong, trái",
+    "insideRight": "Trong, phải"
+  },
+  "blocks": {
+    "title": "Thêm nội dung",
+    "text": "Chữ",
+    "image": "Ảnh",
+    "line": "Đường kẻ",
+    "frame": "Khung",
+    "newText": "Nhập nội dung",
+    "auto": "Tự lấy từ thông tin tiệc",
+    "couple": "Tên cô dâu chú rể",
+    "dateTime": "Ngày giờ",
+    "venueName": "Tên địa điểm",
+    "venueAddress": "Địa chỉ",
+    "guest": "Riêng từng khách",
+    "guestHint": "Mã check-in và mã mừng cưới chỉ đặt ở mặt trong. Mở mặt trong để thêm.",
+    "guestName": "Tên khách",
+    "wording": "Lời mời",
+    "checkInQr": "Mã check-in",
+    "giftQr": "Mã mừng cưới",
+    "ellipse": "Hình tròn",
+    "autoHelp": "Nội dung tự lấy từ thông tin tiệc và danh sách khách.",
+    "calendar": "Lịch tháng cưới",
+    "families": "Cha mẹ hai bên",
+    "announcement": "Lời báo tin",
+    "ceremony": "Giờ làm lễ",
+    "lunarDate": "Ngày âm lịch"
+  },
+  "itemTypes": {
+    "text": "Chữ",
+    "field": "Thông tin tiệc",
+    "image": "Ảnh",
+    "shape": "Hình",
+    "guestName": "Tên khách",
+    "wording": "Lời mời",
+    "checkInQr": "Mã check-in",
+    "giftQr": "Mã mừng cưới"
+  },
+  "item": {
+    "title": "Chỉnh khối",
+    "duplicate": "Nhân đôi",
+    "forward": "Đưa lên trên",
+    "backward": "Đưa xuống dưới",
+    "delete": "Xóa khối",
+    "text": "Nội dung",
+    "font": "Phông chữ",
+    "fontSize": "Cỡ chữ (pt)",
+    "lineHeight": "Giãn dòng",
+    "bold": "Đậm",
+    "italic": "Nghiêng",
+    "uppercase": "IN HOA",
+    "align": "Căn chữ",
+    "aligns": {
+      "left": "Trái",
+      "center": "Giữa",
+      "right": "Phải"
+    },
+    "color": "Màu chữ",
+    "replaceImage": "Đổi ảnh",
+    "fit": "Cách đặt ảnh",
+    "fits": {
+      "cover": "Phủ kín khung",
+      "contain": "Hiện trọn ảnh"
+    },
+    "shape": "Dáng ảnh",
+    "shapes": {
+      "rect": "Chữ nhật",
+      "arch": "Vòm",
+      "ellipse": "Bầu dục"
+    },
+    "flip": "Lật ngang",
+    "fill": "Màu nền",
+    "stroke": "Màu viền",
+    "strokeWidth": "Độ dày viền (mm)",
+    "giftAccount": "Tài khoản nhận",
+    "qrSize": "Cỡ mã (mm)",
+    "qrHint": "Mã nhỏ nhất 25 mm và luôn có nền trắng để dễ quét.",
+    "width": "Rộng (mm)",
+    "height": "Cao (mm)",
+    "x": "Cách trái (mm)",
+    "y": "Cách trên (mm)",
+    "rotation": "Xoay (độ)",
+    "opacity": "Độ rõ",
+    "fillPanel": "Phủ kín phần thiệp này",
+    "guestOnTop": "Khối riêng từng khách luôn in trên cùng.",
+    "auto": {
+      "field": "Nội dung tự lấy từ thông tin tiệc.",
+      "guestName": "Mỗi thiệp tự điền tên một khách. Tên dài sẽ tự thu nhỏ.",
+      "wording": "Lời mời lấy theo từng khách. Lời dài sẽ tự thu nhỏ."
+    }
+  },
+  "role": {
+    "BRIDE": "Cô dâu",
+    "GROOM": "Chú rể"
+  },
+  "background": {
+    "title": "Nền mặt thiệp",
+    "color": "Màu nền",
+    "image": "Chọn ảnh nền",
+    "remove": "Bỏ ảnh nền",
+    "help": "Đổi nền của mặt thiệp đang mở."
+  },
+  "library": {
+    "title": "Chọn ảnh",
+    "description": "Dùng ảnh đã tải lên hoặc tải ảnh mới. Ảnh càng nét in càng đẹp.",
+    "upload": "Tải ảnh lên",
+    "loading": "Đang tải ảnh…",
+    "use": "Dùng ảnh này",
+    "replaces": "Bấm một ảnh để thay ảnh đang chọn.",
+    "adds": "Bấm một ảnh để thêm vào thiệp.",
+    "uploads": "Ảnh đã tải lên",
+    "artwork": "Họa tiết có sẵn"
+  },
+  "checks": {
+    "title": "Kiểm tra trước khi in",
+    "blocking_one": "{{count}} lỗi cần sửa",
+    "blocking_other": "{{count}} lỗi cần sửa",
+    "ok": "Bố cục in được",
+    "notPublished": "Thiệp online chưa xuất bản nên mã check-in chưa dùng được.",
+    "missingDetails": "Tiệc chưa có đủ ngày giờ và địa điểm.",
+    "failedImages_one": "{{count}} ảnh không tải được.",
+    "failedImages_other": "{{count}} ảnh không tải được."
+  },
+  "issues": {
+    "MISSING_CHECKIN_QR": "Thiếu mã check-in.",
+    "DUPLICATE_QR": "Có mã bị trùng.",
+    "MISSING_GUEST_NAME": "Thiếu tên khách.",
+    "GUEST_BLOCK_ON_SHARED_SIDE": "Mã QR chỉ đặt ở mặt trong, để người ngoài không quét được.",
+    "QR_TOO_SMALL": "Mã nhỏ hơn 25 mm.",
+    "QR_ROTATED": "Mã đang bị xoay.",
+    "QR_OUTSIDE_SAFE_AREA": "Mã quá sát mép cắt hoặc đường gấp.",
+    "QR_OVERLAPPED": "Có khối đè lên mã.",
+    "TEXT_CROSSES_FOLD": "Chữ nằm trên đường gấp.",
+    "TEXT_OUTSIDE_SAFE_AREA": "Chữ quá sát mép cắt.",
+    "TEXT_OVERFLOW": "Chữ không vừa khung.",
+    "SMALL_TEXT": "Chữ quá nhỏ, khó đọc khi in.",
+    "LOW_RESOLUTION": "Ảnh không đủ nét ở cỡ này.",
+    "IMAGE_NOT_IN_BLEED": "Ảnh dừng ngay mép cắt, dễ hở viền trắng. Hãy kéo ảnh ra ngoài mép 3 mm.",
+    "PLACEHOLDER_TEXT": "Còn chỗ trống [trong ngoặc] chưa điền. Bấm vào đây để điền, hoặc xóa khối nếu không dùng."
+  },
+  "errors": {
+    "generic": "Chưa thực hiện được. Hãy thử lại.",
+    "upload": "Chưa tải ảnh lên được.",
+    "PRINT_DESIGN_CONFLICT": "Có người khác vừa lưu thiết kế này. Hãy tải lại trang để xem bản mới.",
+    "INVITATION_NOT_PUBLISHED": "Hãy xuất bản thiệp online trước khi chốt bản in.",
+    "RECEPTION_DETAILS_REQUIRED": "Hãy điền đủ ngày giờ và địa điểm tiệc.",
+    "PRINT_DESIGN_INVALID": "Thiết kế còn lỗi cần sửa trước khi chốt.",
+    "GIFT_QR_UNAVAILABLE": "Tài khoản mừng cưới trên thiệp không còn dùng được. Hãy liên kết lại hoặc xóa mã.",
+    "INVITATION_MEDIA_NOT_OWNED": "Có ảnh không thuộc đám cưới này. Hãy chọn ảnh khác.",
+    "PRINT_DESIGN_NOT_FOUND": "Tiệc kia chưa có thiết kế ở loại và khổ này.",
+    "PRINT_TEMPLATE_CONFLICT": "Có người khác vừa sửa mẫu này. Hãy tải lại trang để xem bản mới.",
+    "PRINT_TEMPLATE_INVALID": "Tên mẫu hoặc bố cục chưa hợp lệ.",
+    "PRINT_TEMPLATE_MEDIA_NOT_SHARED": "Có ảnh không dùng chung được. Hãy tải ảnh đó lên ở mục Ảnh rồi thay lại."
+  },
+  "export": {
+    "title": "File in từ thiết kế của bạn",
+    "active": "{{type}}, {{size}} cm. Tên khách và mã được in sẵn trên từng thiệp.",
+    "none": "Bạn chưa chốt thiết kế thiệp giấy nào.",
+    "loadFailed": "Chưa tải được thiết kế thiệp giấy.",
+    "retry": "Thử lại",
+    "reprint_one": "{{count}} khách có thông tin đổi sau khi in, cần in lại.",
+    "reprint_other": "{{count}} khách có thông tin đổi sau khi in, cần in lại.",
+    "selectReprint": "Chọn các khách này",
+    "mode": "Cách xuất file",
+    "modes": {
+      "COMBINED": {
+        "title": "Một file cho cả danh sách",
+        "hint": "In hai mặt liền một lượt cho cả danh sách."
+      },
+      "PER_GUEST": {
+        "title": "Mỗi khách một PDF",
+        "hint": "Mỗi file 2 trang, tên khách kèm xưng hô ở cả bìa và bên trong. Nên dùng cách này."
+      },
+      "SPLIT": {
+        "title": "Tách mặt ngoài và mặt trong",
+        "hint": "Hai file, thứ tự khách giống nhau. In đúng thứ tự để tên hai mặt khớp nhau."
+      }
+    },
+    "download_one": "Tải file in ({{count}} khách)",
+    "download_other": "Tải file in ({{count}} khách)",
+    "test": "Tải 1 thiệp in thử",
+    "preparing": "Đang chuẩn bị…",
+    "progress": "Đang tạo thiệp {{current}}/{{total}}",
+    "cancel": "Dừng",
+    "cancelled": "Đã dừng. Các khách này chưa bị đánh dấu là đã xuất.",
+    "testDone": "Đã tải thiệp in thử. Hãy in ở 100% và quét thử cả hai mã.",
+    "done_one": "Đã tạo file in cho {{count}} khách.",
+    "done_other": "Đã tạo file in cho {{count}} khách.",
+    "errors": {
+      "generic": "Chưa tạo được file in. Hãy thử lại.",
+      "IMAGES": "Có ảnh trong thiết kế không tải được nên chưa tạo file. Hãy thử lại hoặc đổi ảnh.",
+      "TEXT_OVERFLOW": "Tên hoặc lời mời quá dài so với khung: {{names}}. Hãy nới khung trong thiết kế.",
+      "NO_DESIGN": "Chưa có thiết kế đã chốt.",
+      "MISSING_QR": "Thiếu mã của khách {{names}}. Hãy kiểm tra lại link hoặc tài khoản mừng cưới.",
+      "PRINT_DESIGN_OUTDATED": "Thông tin đã đổi sau khi chốt. Hãy chốt lại thiết kế.",
+      "PRINT_DESIGN_NOT_FINALIZED": "Hãy chốt thiết kế trước khi tải file in.",
+      "INVITATION_NOT_PUBLISHED": "Hãy xuất bản thiệp online trước.",
+      "GIFT_QR_UNAVAILABLE": "Tài khoản mừng cưới trên thiệp không còn dùng được. Hãy chốt lại thiết kế.",
+      "GUEST_NOT_FOUND": "Có khách không còn trong danh sách. Hãy tải lại trang."
+    },
+    "sheet": {
+      "title": "Hướng dẫn in thiệp",
+      "size": "Khổ thiệp mở phẳng sau khi cắt: {{open}} mm. Trang PDF đã gồm 3 mm bù xén mỗi cạnh: {{bleed}} mm.",
+      "cut": "Cắt theo đường đỏ (TrimBox trong PDF).",
+      "fold_one": "Cấn gấp {{count}} đường theo nét đứt xanh.",
+      "fold_other": "Cấn gấp {{count}} đường theo nét đứt xanh.",
+      "flip": "In hai mặt, lật theo cạnh dọc (lật trái sang phải). Mặt 2 của mỗi khách nằm ngay sau mặt 1.",
+      "scale": "In ở 100%, không chọn Fit to page.",
+      "quantity_one": "Số lượng: {{count}} thiệp, mỗi thiệp một khách. Không nhân bản.",
+      "quantity_other": "Số lượng: {{count}} thiệp, mỗi thiệp một khách. Không nhân bản.",
+      "colour": "File dùng hệ màu RGB. Nhờ tiệm chuyển CMYK và xem màu trước khi in hết.",
+      "test": "In thử một thiệp, cắt gấp, rồi quét cả mã check-in và mã mừng cưới trước khi in toàn bộ."
+    },
+    "goDesign": "Mở tab Thiết kế thiệp",
+    "noHonorific_one": "{{count}} khách chưa có xưng hô nên chỉ in tên: {{names}}. Thêm xưng hô ở danh sách khách nếu cần.",
+    "noHonorific_other": "{{count}} khách chưa có xưng hô nên chỉ in tên: {{names}}. Thêm xưng hô ở danh sách khách nếu cần."
+  },
+  "formatHelp": "Chọn loại và khổ giấy. Mỗi khổ giữ một bản thiết kế riêng.",
+  "fromOnline": "Từ thiệp online",
+  "fromOnlineText": "Bấm để đặt câu chữ này lên thiệp giấy.",
+  "useTemplate": "Dùng mẫu này",
+  "currentOnline": "Thiệp online đang dùng",
+  "confirmTemplate": "Mẫu mới sẽ thay toàn bộ nội dung đang sửa ở khổ này. Bạn vẫn muốn đổi?",
+  "layersHelp": "Các khối trên mặt đang mở, khối trên cùng ở đầu danh sách.",
+  "summary": {
+    "title": "Thiệp giấy",
+    "description": "Dùng chung mẫu, chữ và ảnh với thiệp online, có tên khách và mã riêng trên từng thiệp.",
+    "none": "Chưa thiết kế",
+    "draft": "Bản nháp, chưa chốt",
+    "ready": "Đã chốt, sẵn sàng in",
+    "changed": "Có chỉnh sửa chưa chốt",
+    "outdated": "Cần chốt lại",
+    "create": "Thiết kế thiệp giấy",
+    "edit": "Chỉnh sửa thiệp giấy",
+    "export": "Tải file in"
+  },
+  "arrangement": {
+    "title": "Kiểu xếp mặt trong",
+    "PARTY": {
+      "title": "Mời tiệc",
+      "hint": "Lễ thành hôn một bên, lời mời và tên hai bạn thật to một bên, cha mẹ ở cuối."
+    },
+    "ANNOUNCEMENT": {
+      "title": "Báo tin",
+      "hint": "Cha mẹ hai bên và lời báo tin trước, rồi đến lời mời tiệc."
+    }
+  },
+  "preview": {
+    "title": "Xem trước thiệp giấy",
+    "guest": "Thiệp của {{name}}. Bấm biểu tượng con mắt ở danh sách để xem khách khác.",
+    "sampleGuest": "Bác Nguyễn Văn An",
+    "unfinalized": "Bạn có chỉnh sửa chưa chốt. Hình này là bản đang sửa, còn file in vẫn theo bản đã chốt gần nhất.",
+    "failed": "Chưa tải đủ hình của thiệp. Tải lại trang để xem lại.",
+    "sampleCodes": "Mã QR ở đây là mã mẫu. File in dùng mã riêng của từng khách."
+  },
+  "paperTemplates": {
+    "title": "Mẫu thiệp giấy",
+    "help": "Mẫu làm riêng cho giấy in. Tên, ngày giờ và địa điểm của bạn được điền sẵn; cha mẹ và giờ lễ đã nhập vẫn giữ khi đổi mẫu.",
+    "empty": "Chưa có mẫu nào cho khổ này.",
+    "used": "Đang dùng",
+    "inside": "{{name}}, mặt trong"
+  },
+  "onlineTemplate": {
+    "title": "Theo thiệp online của bạn",
+    "help": "Lấy màu, ảnh và họa tiết của thiệp online để hai thiệp thành một bộ."
+  },
+  "catalogue": {
+    "studioTitle": "Sửa mẫu thiệp giấy",
+    "name": "Tên mẫu",
+    "sampleData": "Đang xem với thông tin cưới mẫu",
+    "publish": "Xuất bản",
+    "publishing": "Đang xuất bản…",
+    "publishedMessage": "Đã xuất bản. Cặp đôi thấy mẫu này ở các khổ đã có bố cục.",
+    "formatHelp": "Mỗi khổ giấy có một bố cục riêng. Khổ chưa có bố cục sẽ không hiện mẫu này với cặp đôi. Giữ nguyên phần [trong ngoặc] để cặp đôi điền.",
+    "noLayout": "chưa có",
+    "status": {
+      "neverPublished": "Chưa xuất bản",
+      "changed": "Có thay đổi chưa xuất bản",
+      "visible": "Đang hiển thị",
+      "hidden": "Đã ẩn"
+    }
+  }
+}

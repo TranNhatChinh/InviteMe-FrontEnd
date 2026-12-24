@@ -1,5 +1,6 @@
 "use client";
 import { SeatingInsights } from "./seating-insights";
+import { changesSeatingCheckIn, seatingCheckedInCount } from "../utils/seating-check-in";
 
 import {
   useEffect,
@@ -32,6 +33,7 @@ import { ArrowLeft, Eye, PanelLeft, Pencil, Plus, UsersRound, X } from "lucide-r
 import { BrandLogo } from "@/shared/components/brand-logo";
 import { GuestSeatingMapViewer } from "@/shared/components/guest-seating-map-viewer";
 import type { GuestMapReception } from "@/shared/lib/guest-seating-map";
+import { getReception, receptionKeys } from "@/shared/api/receptions";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { canLeaveReception } from "@/shared/lib/reception-switch";
 import { useRuntime } from "@/core/config/runtime";
@@ -290,6 +292,11 @@ export function PlanningSeating({
     enabled: can("SEATING_VIEW"),
     refetchOnWindowFocus: true,
   });
+  const receptionQuery = useQuery({
+    queryKey: receptionKeys.detail(weddingId, receptionId ?? ""),
+    queryFn: ({ signal }) => getReception(api, weddingId, receptionId ?? "", signal),
+    enabled: can("SEATING_VIEW") && Boolean(receptionId),
+  });
   const publication = useQuery({
     queryKey: seatingPublicationKey(weddingId, receptionId),
     queryFn: ({ signal }) => getSeatingPublication(api, weddingId, signal, receptionId),
@@ -418,6 +425,9 @@ export function PlanningSeating({
         change.type === "PlanningSeatingUnpublished"
       )
         invalidatePublication();
+      if (changesSeatingCheckIn(change.type)) invalidate();
+      if (change.type === "ReceptionStarted" && receptionId && change.entityId === receptionId)
+        void cache.invalidateQueries({ queryKey: receptionKeys.detail(weddingId, receptionId) });
     });
     const stopResync = realtime.onResync((since) => {
       const predicate = staleForResync(since);
@@ -442,6 +452,10 @@ export function PlanningSeating({
   const activeMessage = isStaleConnectionError ? "" : message;
 
   const plan = generationDraft?.plan ?? preview ?? planQuery.data;
+  const checkedInCount = seatingCheckedInCount(
+    planQuery.data?.places ?? [],
+    receptionQuery.data?.receptionStartedAt,
+  );
   const hasUnsavedCanvasOptions =
     objects !== null ||
     plan?.tables.some(({ id }) => {
@@ -1221,6 +1235,7 @@ export function PlanningSeating({
                   receptionId={receptionId}
                   receptionLabel={receptionName || t("seating.headerTitle")}
                   plan={planQuery.data}
+                  checkedInCount={checkedInCount}
                   hasDraft={Boolean(generationDraft)}
                   canManageReserve={isWeddingWide("SEATING_EDIT")}
                   onLocateReserve={(id) => locateInsightTable(id, false)}
@@ -1231,6 +1246,11 @@ export function PlanningSeating({
 
             return (
               <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-2.5 text-xs">
+                {checkedInCount !== null && (
+                  <span className="font-semibold tabular-nums">
+                    {t("seating.checkedInCount", { count: checkedInCount })}
+                  </span>
+                )}
                 {publicationControls}
               </div>
             );

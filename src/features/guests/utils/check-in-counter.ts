@@ -27,6 +27,28 @@ export function eligibleUncheckedPlaceIds(guest: SeatLookup | ReceptionGuest | n
     .map((seat) => seat.placeId);
 }
 
+/** Who declined and is not here; `all` when nobody else is left on the invitation. */
+export function declinedPeople(seats: SeatLookup["seats"]) {
+  const declined = seats.filter((seat) => seat.status === "UNUSED" && !seat.checkedInAt);
+  return { seats: declined, all: declined.length > 0 && declined.length === seats.length };
+}
+
+/** People the desk may mark as late or not coming: only once part of the group is here or being checked in. */
+export function undecidedPlaceIds(
+  guest: SeatLookup | ReceptionGuest | null,
+  selectedIds: readonly string[],
+  receiving: boolean,
+): string[] {
+  if (!guest || !receiving) return [];
+  if (selectedIds.length === 0 && !guest.seats.some((seat) => seat.checkedInAt)) return [];
+  const released = new Set(
+    guest.seats.filter((seat) => seat.seatReleasedAt).map((seat) => seat.placeId),
+  );
+  return eligibleUncheckedPlaceIds(guest).filter(
+    (id) => !selectedIds.includes(id) && !released.has(id),
+  );
+}
+
 export function requiresExtraConfirmation(input: {
   selectedPending: boolean;
   capacityOverride: boolean;

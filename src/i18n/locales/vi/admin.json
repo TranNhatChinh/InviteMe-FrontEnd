@@ -288,7 +288,11 @@
   "coHostScopeNote": "Chủ tiệc cấp quyền Co-host trong từng đám cưới và có thể giới hạn theo nhóm khách. Quyền check-in luôn áp dụng toàn đám cưới.",
   "accessDeniedTitle": "Bạn không có quyền mở mục này",
   "accessDeniedDescription": "Tài khoản Admin của bạn chưa có quyền cần thiết cho trang này. Hãy liên hệ Admin có quyền quản lý phân quyền.",
-  "accessScopes": { "PLATFORM": "Nền tảng", "WEDDING": "Đám cưới", "TOKEN": "Token" },
+  "accessScopes": {
+    "PLATFORM": "Nền tảng",
+    "WEDDING": "Đám cưới",
+    "TOKEN": "Token"
+  },
   "accessRoles": {
     "COUPLE": {
       "name": "Chủ tiệc",
@@ -330,5 +334,24 @@
   "platformAuditTitle": "Lịch sử hoạt động nền tảng",
   "platformAuditDescription": "Theo dõi các thay đổi quan trọng do quản trị viên và InviteMe thực hiện.",
   "templateManagementTitle": "Mẫu thiệp",
-  "templateManagementDescription": "Quản lý danh mục mẫu thiệp. Ẩn mẫu không làm mất các thiệp hiện có."
+  "templateManagementDescription": "Quản lý danh mục mẫu thiệp. Ẩn mẫu không làm mất các thiệp hiện có.",
+  "printTemplates": {
+    "title": "Mẫu thiệp giấy",
+    "description": "Kho mẫu để cặp đôi chọn khi làm thiệp giấy. Ẩn mẫu không làm mất thiệp đã làm từ mẫu đó.",
+    "create": "Tạo mẫu",
+    "createHelp": "Chọn mẫu để bắt đầu rồi sửa tiếp trong studio. Mẫu mới chưa hiện với cặp đôi cho đến khi bạn xuất bản.",
+    "createAndOpen": "Tạo và mở studio",
+    "search": "Tìm theo tên mẫu",
+    "statusFilter": "Trạng thái hiển thị",
+    "status": {
+      "visible": "Đang hiển thị",
+      "hidden": "Đã ẩn",
+      "neverPublished": "Chưa xuất bản"
+    },
+    "layouts_one": "{{count}} khổ giấy",
+    "layouts_other": "{{count}} khổ giấy",
+    "duplicate": "Nhân bản",
+    "copyName": "{{name}} (bản sao)",
+    "changeFailed": "Chưa đổi được. Nếu đang xuất bản, hãy mở mẫu kiểm tra lỗi ở từng khổ rồi thử lại."
+  }
 }

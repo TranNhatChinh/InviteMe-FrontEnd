@@ -17,7 +17,6 @@
         "retention": "Website retention",
         "customSlug": "Custom website link (with your names)",
         "removeBranding": "Remove the InviteMe logo from invitations",
-        "templates": "Invitation & love story templates",
         "emailInvites": "Email invitation sends",
         "smsInvites": "SMS invitation sends",
         "reminders": "Automatic RSVP reminder rounds",
@@ -27,35 +26,25 @@
         "checkin": "Welcome desk & QR check-in at the venue",
         "coHosts": "People who can help manage the wedding",
         "giftQr": "Gift QR code & gift tracking",
-        "giftExport": "Download the gift book (Excel spreadsheet)"
+        "giftExport": "Download the gift book (Excel spreadsheet)",
+        "receptions": "Receptions"
       },
       "values": {
-        "guests50": "50 guests",
-        "guests300": "300 guests",
-        "guests1000": "1,000 guests",
-        "photos10": "10 photos",
-        "photos60": "60 photos",
-        "photos200": "200 photos",
-        "retention7d": "7 days after the wedding",
-        "retention6m": "6 months after the wedding",
-        "retention2y": "2 years after the wedding",
-        "templatesStandard": "Standard templates",
-        "templatesAllPremium": "All premium templates",
-        "email50": "50 sends",
-        "email600": "600 sends",
-        "email2000": "2,000 sends",
+        "guests": "{{count, number}} guests",
+        "receptions": "Receptions: {{count, number}}",
+        "photos": "{{count, number}} photos",
+        "days": "Days after the wedding: {{count, number}}",
+        "months": "Months after the wedding: {{count, number}}",
+        "years": "Years after the wedding: {{count, number}}",
+        "sends": "{{count, number}} sends",
         "none": "—",
-        "sms100": "100 SMS",
-        "sms500": "500 SMS",
-        "reminders2": "2 rounds",
+        "sms": "{{count, number}} SMS",
+        "rounds": "Rounds: {{count, number}}",
         "unlimited": "Unlimited",
-        "ai1": "1 run",
-        "ai5": "5 runs",
-        "tablesMax5": "Up to 5 tables",
-        "tablesUnlimited": "Unlimited tables",
+        "runs": "Runs: {{count, number}}",
+        "tables": "Up to {{count, number}} tables",
         "ownerOnly": "Owner only",
-        "coHosts2": "2 co-hosts",
-        "coHosts10": "10 co-hosts"
+        "coHosts": "Co-hosts: {{count, number}}"
       },
       "title": "Detailed feature comparison",
       "subtitle": "See the full limits and benefits of each plan.",
@@ -78,7 +67,7 @@
       },
       "retention": {
         "q": "Are the website and photos deleted after the wedding?",
-        "a": "Your memories are kept safe according to your plan: Free keeps them for 7 days after the wedding, Basic for 6 months and Premium for up to 2 years, so you can look back and download your gift book."
+        "a": "How long guests can open your wedding website depends on your plan; see “Website retention” in the comparison table. Download your gift book before that time runs out."
       },
       "title": "Plan FAQs"
     },
@@ -107,15 +96,13 @@
       "coHosts": "<strong>{{value}}</strong> co-hosts to help manage",
       "noCoHosts": "Add co-hosts",
       "seatingLabel": "Seating chart:",
-      "seatingTables": "{{count}} tables",
+      "seatingTables": "{{count, number}} tables",
       "seatingUnlimited": "Unlimited tables",
       "checkin": "Welcome desk & QR check-in at the venue",
-      "giftQr": "QR gifts & gift book download",
+      "giftQr": "Wedding gifts by QR",
+      "giftExport": "Gift book download",
       "customSlug": "Custom website link with your names",
       "retentionLabel": "Website kept online:",
-      "retention7d": "7 days after the wedding",
-      "retention6m": "6 months after the wedding",
-      "retention2y": "2 years after the wedding",
       "startFree": "Start for free",
       "goToWorkspace": "Go to workspace",
       "choosePlan": "Choose {{name}}"
@@ -230,7 +217,7 @@
     "grantPlanNotFound": "The selected plan was not found. Reload the plan list.",
     "grantInvalidInput": "The wedding ID or plan information is invalid.",
     "title": "Plans & revenue",
-    "subtitle": "Set plan prices, review VietQR payment orders and monitor platform transactions.",
+    "subtitle": "Set the price and limits of each plan, review payment orders and check bank transfers.",
     "tabs": {
       "plans": "Plan catalog ({{count}})",
       "orders": "Plan orders",
@@ -239,26 +226,15 @@
     },
     "plansError": "Could not load plans. Please check your admin permissions.",
     "free": "Free",
-    "activeWeddings": "Weddings using it:",
-    "guestPlaces": "Guests:",
-    "guestCount": "{{count}} guests",
-    "mediaImages": "Photo library:",
-    "photoCount": "{{count}} photos",
     "unlimited": "Unlimited",
-    "premiumTemplates": "Premium templates:",
-    "yes": "Yes",
-    "no": "No",
-    "brandingBadge": "InviteMe badge:",
-    "badgeShown": "Shown",
-    "badgeRemoved": "Removed",
-    "editLimits": "Edit settings",
     "orderSearch": "Search order code (IM...), email, wedding name...",
     "orderStatus": {
       "all": "All statuses",
-      "PENDING": "PENDING - Awaiting payment",
-      "COMPLETED": "COMPLETED - Completed",
-      "CANCELLED": "CANCELLED - Cancelled",
-      "EXPIRED": "EXPIRED - Expired"
+      "PENDING": "Awaiting payment",
+      "UNDERPAID": "Underpaid",
+      "PAID": "Paid",
+      "EXPIRED": "Expired",
+      "CANCELLED": "Cancelled"
     },
     "ordersError": "Could not load orders.",
     "col": {
@@ -283,10 +259,9 @@
     "prev": "Previous",
     "next": "Next",
     "paymentStatus": {
-      "all": "All webhook transactions",
-      "MATCHED": "MATCHED - Matched to an order",
-      "ACTIVATED": "ACTIVATED - Plan activated",
-      "UNMATCHED": "UNMATCHED - Not matched"
+      "all": "All transactions",
+      "APPLIED": "Matched to an order",
+      "REVIEW": "Needs review"
     },
     "paymentsError": "Could not load transactions.",
     "noPayments": "No webhook transactions recorded yet.",
@@ -324,17 +299,124 @@
     "grantReplaceNotice": "This replaces the wedding’s active plan and cancels its unpaid plan orders.",
     "grantConfirmWarning": "Grant {{plan}} to “{{wedding}}”? The active plan will be replaced and unpaid orders will be cancelled.",
     "confirmGrant": "Confirm grant",
-    "editTitle": "Edit plan {{code}}",
+    "editTitle": "Edit the {{name}} plan",
     "close": "Close",
     "displayName": "Display name",
     "price": "Price (VND)",
-    "status": "Status",
     "planStatus": {
-      "ACTIVE": "ACTIVE - On sale",
-      "INACTIVE": "INACTIVE - Hidden"
+      "ACTIVE": "On sale",
+      "INACTIVE": "Off sale"
     },
     "saving": "Saving...",
-    "save": "Save changes"
+    "save": "Save changes",
+    "catalogLabel": "Plan limits table",
+    "limit": "Limit",
+    "edit": "Edit plan",
+    "usedBy": "Weddings on this plan: {{count}}",
+    "on": "Yes",
+    "off": "No",
+    "notIncluded": "Not included",
+    "unlimitedFor": "Unlimited: {{name}}",
+    "editDescription": "Weddings on this plan: {{count}}. Changes apply as soon as you save.",
+    "group": {
+      "sale": "Sales",
+      "scale": "Wedding size",
+      "sending": "Invitations and thank-you notes",
+      "website": "Wedding website",
+      "reception": "Guest welcome and gifts"
+    },
+    "limits": {
+      "receptions": {
+        "label": "Receptions",
+        "hint": "Every wedding has at least 1 reception."
+      },
+      "guestPlaces": {
+        "label": "Guests",
+        "hint": "Shared by all receptions of a wedding."
+      },
+      "seatingTables": {
+        "label": "Tables",
+        "hint": "Shared by all receptions of a wedding."
+      },
+      "coHosts": {
+        "label": "Co-hosts",
+        "hint": "Includes pending invitations. Enter 0 for the owner only."
+      },
+      "mediaImages": {
+        "label": "Photos",
+        "hint": "All photos uploaded for a wedding."
+      },
+      "emailInvites": {
+        "label": "Invitation emails",
+        "hint": "Failed sends count too."
+      },
+      "smsInvites": {
+        "label": "Invitation SMS",
+        "hint": "Failed sends count too. Enter 0 to turn SMS off."
+      },
+      "reminderRounds": {
+        "label": "RSVP reminder rounds",
+        "hint": "0 also turns automatic reminders off."
+      },
+      "aiThankYouRuns": {
+        "label": "AI thank-you runs",
+        "hint": "Each request to the AI counts as one run."
+      },
+      "publicLinkDaysAfterWedding": {
+        "label": "Days the website stays open",
+        "hint": "After this, guests cannot open the wedding website."
+      },
+      "customSlug": {
+        "label": "Custom website link",
+        "hint": "The couple choose a link with their names."
+      },
+      "publicSeatLookup": {
+        "label": "Guests see their seat",
+        "hint": "Allows publishing the seating plan on the invitation."
+      },
+      "brandingBadge": {
+        "label": "Show the InviteMe logo",
+        "hint": "When on, invitations and the website carry the InviteMe logo."
+      },
+      "checkin": {
+        "label": "Check-in at the venue",
+        "hint": "Scan guest QR codes at the welcome desk."
+      },
+      "giftQr": {
+        "label": "Gifts by QR",
+        "hint": "Guests transfer or declare a gift on the invitation."
+      },
+      "giftExport": {
+        "label": "Gift book download",
+        "hint": "Export the gift list to Excel."
+      }
+    },
+    "onSale": "On sale",
+    "onSaleHint": "When off, nobody can buy it; weddings already on it keep the plan.",
+    "freeLocked": "The free plan is always open and costs 0₫.",
+    "fieldError": {
+      "required": "Enter a value.",
+      "wholeNumber": "Use a whole number, without separators or letters.",
+      "atLeastOne": "Must be 1 or more.",
+      "tooLarge": "This number is too large.",
+      "paidPrice": "A paid plan must cost more than 0₫."
+    },
+    "fixErrors": "Some fields need attention. Check the ones marked in red.",
+    "tighterWarning": "Weddings that lose benefits right away: {{count}} ({{limits}}). Existing data is kept, but a wedding over the new limit cannot add more.",
+    "ordersWarning": "Changing the price or sale status cancels this plan’s unpaid orders.",
+    "saveError": "Could not save. Check your connection and try again.",
+    "saveForbidden": "This account does not have the plan management permission.",
+    "discardConfirm": "Discard unsaved changes?",
+    "reset": "Undo changes",
+    "saved": "The {{name}} plan was saved.",
+    "received": "Received {{amount}}",
+    "paymentReason": {
+      "UNKNOWN_CODE": "No order has this code",
+      "ORDER_CLOSED": "The order is closed",
+      "WRONG_ACCOUNT": "Wrong receiving account",
+      "ORDER_EXPIRED": "The order has expired",
+      "PRICE_CHANGED": "The plan price has changed"
+    }
   },
   "meta": {
     "pricingTitle": "Pricing & plans — InviteMe",
