@@ -1,6 +1,7 @@
 import type { ApiClient } from "@/core/api/api-client";
 import { z } from "zod";
 import {
+  completeWeddingSetupInputSchema,
   weddingCreateInputSchema,
   weddingSetupSchema,
   weddingSlugAvailabilitySchema,
@@ -8,6 +9,7 @@ import {
   weddingUpdateInputSchema,
   weddingListSchema,
   weddingSummarySchema,
+  type CompleteWeddingSetupInput,
   type WeddingCreateInput,
   type WeddingSetup,
   type WeddingUpdateInput,
@@ -90,6 +92,18 @@ export function updateWeddingSetup(api: ApiClient, weddingId: string, input: Wed
   return api.request(`/weddings/${encodeURIComponent(weddingId)}`, {
     method: "PUT",
     body: weddingUpdateInputSchema.parse(input),
+    schema: weddingSetupSchema,
+  });
+}
+
+export function completeWeddingSetup(
+  api: ApiClient,
+  weddingId: string,
+  input: CompleteWeddingSetupInput,
+) {
+  return api.request(`/weddings/${encodeURIComponent(weddingId)}/complete-setup`, {
+    method: "POST",
+    body: completeWeddingSetupInputSchema.parse(input),
     schema: weddingSetupSchema,
   });
 }

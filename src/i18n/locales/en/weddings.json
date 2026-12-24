@@ -302,7 +302,8 @@
     "slugMin": "The URL must contain at least 3 characters.",
     "slugMax": "The URL must be no more than 80 characters.",
     "slugPattern": "Use lowercase unaccented letters, numbers, and single hyphens only.",
-    "slugReserved": "This URL can't be used."
+    "slugReserved": "This URL can't be used.",
+    "slugTemporary": "Please choose a custom wedding URL instead of the temporary default."
   },
   "slug": {
     "current": "This is the current URL.",
@@ -320,6 +321,7 @@
     "coverTooLarge": "The image exceeds the 5 MB limit.",
     "coverUnsupported": "Use a JPEG, PNG, or WebP image.",
     "slugTaken": "This URL is already in use. Choose another one.",
+    "weddingAlreadyExists": "This account already owns an active wedding workspace. You can create a new one only after deleting the current wedding.",
     "conflict": "Wedding details changed elsewhere. Reload the latest version before continuing.",
     "forbidden": "You don't have permission to perform this action.",
     "sessionExpired": "Your session expired. Please sign in again.",
@@ -330,5 +332,104 @@
     "detailsSavedCoverFailed": "Wedding details were saved, but the cover image couldn't upload. Your selected image is still here; press Save changes to try again. {{error}}"
   },
   "receptionSetupHint": "Set the date and venue for each reception. Edit website events in Website Builder.",
-  "configureReceptions": "Set up receptions"
+  "configureReceptions": "Set up receptions",
+  "profile": {
+    "sectionTitle": "Couple & family profile",
+    "sectionDescription": "The groom, bride, and welcome message automatically populate your invitation templates and wedding website.",
+    "groomName": "Groom's name",
+    "groomPlaceholder": "e.g. Minh Khoi Nguyen",
+    "brideName": "Bride's name",
+    "bridePlaceholder": "e.g. Bao Ngoc Tran",
+    "welcomeMessage": "Short welcome message",
+    "welcomePlaceholder": "Share a warm note welcoming guests to your celebration…",
+    "groomParents": "Groom's parents",
+    "groomParentsPlaceholder": "e.g. Mr. & Mrs. Nguyen",
+    "brideParents": "Bride's parents",
+    "brideParentsPlaceholder": "e.g. Mr. & Mrs. Tran",
+    "contactPhone": "Contact phone / Zalo",
+    "contactPhonePlaceholder": "e.g. 0909 123 456"
+  },
+  "onboarding": {
+    "eyebrow": "Wedding workspace setup",
+    "title": "Personalize your wedding details",
+    "subtitle": "Take less than a minute to set your couple names, custom website URL, and optional starter receptions before entering the management hub.",
+    "stepsAria": "Wedding setup steps",
+    "optionalBadge": "Optional",
+    "groomFallback": "Groom",
+    "brideFallback": "Bride",
+    "couplePlaceholder": "Groom & Bride",
+    "steps": {
+      "step1": "1. Couple & URL",
+      "step2": "2. Cover & Greeting",
+      "step3": "3. Starter Receptions"
+    },
+    "step1": {
+      "kicker": "Step 1 · Required",
+      "title": "Couple identity & website URL",
+      "description": "Your couple names and custom address make invitations and your wedding page ready from day one.",
+      "expectedDateLabel": "Expected wedding date (optional)",
+      "expectedDateHint": "You can adjust dates anytime inside individual reception schedules."
+    },
+    "step2": {
+      "kicker": "Step 2 · Optional",
+      "title": "Cover photo & welcome message",
+      "description": "Add a cover photo and greeting to personalize your workspace and invitation previews.",
+      "sampleChip": "Greeting idea {{index}}",
+      "familyToggle": "Parents & contact information (optional)"
+    },
+    "step3": {
+      "kicker": "Step 3 · Quick start",
+      "title": "How many receptions are you planning?",
+      "description": "Pick a starter layout so we create your initial reception(s), or skip and add them later.",
+      "skipSummary": "Create receptions later inside the hub",
+      "countSummary": "Create {{count}} starter reception(s)",
+      "receptionCardLabel": "Reception {{index}}",
+      "receptionName": "Reception name",
+      "receptionDate": "Date",
+      "receptionTime": "Start time",
+      "venueName": "Venue name",
+      "venuePlaceholder": "e.g. White Palace — Pearl Hall",
+      "capacity": "Expected guest capacity",
+      "capacityQuota": "Current plan limit: up to {{limit}} places",
+      "models": {
+        "skip": {
+          "title": "Create later",
+          "description": "Go straight into your hub and add receptions whenever you're ready."
+        },
+        "single": {
+          "title": "1 joint reception",
+          "description": "Best when both families host one shared wedding reception."
+        },
+        "dual": {
+          "title": "2 separate receptions",
+          "description": "Creates Groom's and Bride's receptions with separate schedules and guest lists.",
+          "planNote": "Your current plan supports up to {{limit}} reception(s). You can upgrade later in the hub."
+        }
+      }
+    },
+    "actions": {
+      "nextStep2": "Continue: Cover & greeting",
+      "nextStep3": "Continue: Receptions",
+      "back": "Back",
+      "finish": "Complete setup & enter hub",
+      "completing": "Completing setup…"
+    },
+    "preview": {
+      "noCoverYet": "No cover photo yet",
+      "badge": "Wedding workspace preview",
+      "titleFallback": "Your wedding name",
+      "checklistTitle": "Setup progress",
+      "checkIdentity": "Couple names & custom URL",
+      "checkMedia": "Cover photo or greeting (optional)"
+    },
+    "validation": {
+      "groomRequired": "Please enter the groom's name.",
+      "brideRequired": "Please enter the bride's name.",
+      "receptionNameRequired": "Please enter a name for each selected reception.",
+      "capacityPlanLimit": "Expected capacity cannot exceed your plan limit of {{limit}} places."
+    },
+    "errors": {
+      "planLimit": "Requested receptions or capacity exceed your current plan limits."
+    }
+  }
 }

@@ -19,22 +19,26 @@ export function WeddingSlugField({
   weddingId,
   initialSlug,
   error,
+  allowInitialCustomSlug = false,
 }: {
   value: string;
   onChange: (value: string) => void;
   weddingId?: string;
   initialSlug?: string;
   error?: string;
+  allowInitialCustomSlug?: boolean;
 }) {
   const { t } = useTranslation("weddings");
   const { t: tPlans } = useTranslation("plans");
   const { api } = useRuntime();
   const { isOwner } = usePermission();
-  const plan = useWeddingPlan(weddingId ?? "", Boolean(weddingId));
+  const plan = useWeddingPlan(weddingId ?? "", Boolean(weddingId) && !allowInitialCustomSlug);
   const slugGate =
     plan.data && !plan.isError ? planEntitlementState(plan.data, "customSlug") : null;
   const customSlugBlocked = Boolean(
-    weddingId && (plan.isPending || plan.isError || !plan.data || slugGate?.locked),
+    weddingId &&
+    !allowInitialCustomSlug &&
+    (plan.isPending || plan.isError || !plan.data || slugGate?.locked),
   );
   const slugSchema = useMemo(
     () =>
@@ -113,7 +117,7 @@ export function WeddingSlugField({
       <p id="wedding-slug-help" className="text-xs leading-5 text-muted-foreground">
         {t("slug.help")}
       </p>
-      {weddingId && plan.isError && (
+      {weddingId && !allowInitialCustomSlug && plan.isError && (
         <FeatureLimitNotice
           status="unavailable"
           title={tPlans("gate.unknownTitle")}
@@ -122,7 +126,7 @@ export function WeddingSlugField({
           onRetry={() => void plan.refetch()}
         />
       )}
-      {slugGate?.locked && plan.data && !plan.isError && (
+      {!allowInitialCustomSlug && slugGate?.locked && plan.data && !plan.isError && (
         <FeatureLimitNotice
           title={tPlans("gate.notIncludedTitle", {
             feature: tPlans("gate.features.customSlug"),
