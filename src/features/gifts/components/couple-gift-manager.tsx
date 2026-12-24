@@ -1,21 +1,42 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Landmark, Link2, Plus, QrCode, Send, User } from "lucide-react";
-import { decodeVietQrImage } from "../utils/parse-vietqr";
+import {
+  AlertTriangle,
+  Banknote,
+  Clock,
+  Download,
+  FlaskConical,
+  Gift,
+  Heart,
+  Landmark,
+  LayoutGrid,
+  ListChecks,
+  MessageSquareHeart,
+  Plus,
+  QrCode,
+  Wallet,
+} from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
 import { ApiError } from "@/core/api/api-error";
-import { isDemoGiftMessage } from "@/shared/api/demo-workflows.api";
 import { BankHubLinkDialog } from "./bank-hub-link-dialog";
+import { GiftOverviewTab } from "./gift-overview-tab";
+import { GiftLedgerTab } from "./gift-ledger-tab";
+import { GiftWishesTab } from "./gift-wishes-tab";
+import { GiftAccountsTab } from "./gift-accounts-tab";
+import { GiftRecordModal } from "./gift-record-modal";
+import { GiftDevToolsModal } from "./gift-dev-tools-modal";
 import { DemoGiftPanel } from "./demo-gift-panel";
 import {
   addGiftAccount,
   confirmGift,
+  deleteHostStoryWish,
   exportGiftsExcel,
   getGiftAccounts,
   getGiftBanks,
@@ -23,33 +44,28 @@ import {
   getGiftSummary,
   linkGiftBankHub,
   listGiftReceptions,
+  listHostStoryWishes,
   recordGift,
   removeGiftAccount,
+  setGiftAccountDisplay,
   syncGiftBankHub,
   unlinkGiftBankHub,
-  setGiftAccountDisplay,
   type GiftBankAccount,
+  type RecordGiftInput,
 } from "../api/gifts.api";
+import {
+  computeChannelBreakdown,
+  mergeWeddingWishes,
+  type GiftAccountRole,
+  type GiftLedgerItem,
+  type GiftStatusFilter,
+} from "../lib/gift-hub-utils";
 import { useLocale } from "@/i18n/language-context";
-import { formatCurrency, formatDate, formatNumber } from "@/i18n/format";
+import { formatCurrency, formatNumber } from "@/i18n/format";
 // eslint-disable-next-line architecture/boundaries -- Gift management renders the wedding plan's QR entitlement notice beside its existing ledger.
 import { FeatureLimitNotice, planEntitlementState, useWeddingPlan } from "@/features/plans";
 
-type GiftManagerTab = "overview" | "transactions" | "accounts";
-type Role = "BRIDE" | "GROOM";
-
-function matchRole(account: GiftBankAccount): Role | null {
-  const text = (account.label ?? "").toLowerCase();
-  if (text.includes("gái") || text.includes("dâu") || text === "bride") return "BRIDE";
-  if (text.includes("trai") || text.includes("rể") || text === "groom") return "GROOM";
-  return null;
-}
-
-function maskAccountNumber(accountNumber: string) {
-  const clean = accountNumber.trim();
-  if (clean.length <= 4) return clean;
-  return `•••• ${clean.slice(-4)}`;
-}
+type GiftManagerTab = "overview" | "transactions" | "wishes" | "accounts";
 
 export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
   const { t } = useTranslation("gifts");
@@ -65,61 +81,40 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
     weddingPlan.data && !weddingPlan.isError
       ? planEntitlementState(weddingPlan.data, "giftQr")
       : null;
-
-  const [activeTab, setActiveTab] = useState<GiftManagerTab>("overview");
   const giftExportGate =
     weddingPlan.data && !weddingPlan.isError
       ? planEntitlementState(weddingPlan.data, "giftExport")
       : null;
   const canExport = hasWeddingWideGiftView && giftExportGate?.locked === false;
+
+  const [activeTab, setActiveTab] = useState<GiftManagerTab>("overview");
   const [receptionFilter, setReceptionFilter] = useState<string>("ALL");
   const [methodFilter, setMethodFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useState<GiftStatusFilter>("ALL");
   const [pageNumber, setPageNumber] = useState(1);
   const [search, setSearch] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [exporting, setExporting] = useState(false);
+
+  const [selectedGift, setSelectedGift] = useState<GiftLedgerItem | null>(null);
   const [confirmingEnvelope, setConfirmingEnvelope] = useState<{
     id: string;
     giverName: string;
   } | null>(null);
   const [confirmAmountInput, setConfirmAmountInput] = useState("");
   const [confirmAmountError, setConfirmAmountError] = useState("");
+  const [recordOpen, setRecordOpen] = useState(false);
+  const [devToolsOpen, setDevToolsOpen] = useState(false);
 
-  async function handleExportExcel() {
-    if (!canExport || exporting) return;
-    setExporting(true);
-    setError("");
-    try {
-      const blob = await exportGiftsExcel(api, weddingId, {
-        search,
-        method: methodFilter !== "ALL" ? methodFilter : undefined,
-        receptionId:
-          receptionFilter !== "ALL" && receptionFilter !== "UNASSIGNED"
-            ? receptionFilter
-            : undefined,
-        unassignedOnly: receptionFilter === "UNASSIGNED" ? true : undefined,
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "SoQuaMung.xlsx";
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      setError(t("exportFailed"));
-    } finally {
-      setExporting(false);
-    }
-  }
-  const [notice, setNotice] = useState("");
   const [hub, setHub] = useState<{
     url: string;
     mode: "link" | "unlink";
     accountId: string | null;
   } | null>(null);
 
-  // Modal states for Tài khoản nhận mừng
-  const [unlinkedModalRole, setUnlinkedModalRole] = useState<Role | null>(null);
+  // Account modals
+  const [unlinkedModalRole, setUnlinkedModalRole] = useState<GiftAccountRole | null>(null);
   const [editingUnlinkedAccount, setEditingUnlinkedAccount] = useState<GiftBankAccount | null>(
     null,
   );
@@ -127,48 +122,9 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
   const [accountNumber, setAccountNumber] = useState("");
   const [accountName, setAccountName] = useState("");
   const [managingLinked, setManagingLinked] = useState<{
-    role: Role;
+    role: GiftAccountRole;
     account: GiftBankAccount;
   } | null>(null);
-
-  // Modal state for Chuyển tiền (call real POST /api/webhooks/sepay-bankhub)
-  const [transferOpen, setTransferOpen] = useState(false);
-  const [transferAccountId, setTransferAccountId] = useState("");
-  const [transferContent, setTransferContent] = useState("");
-  const [transferAmount, setTransferAmount] = useState("500000");
-  const [qrScanStatus, setQrScanStatus] = useState<{ ok: boolean; text: string } | null>(null);
-
-  // Modal state for Ghi nhận thủ công
-  const [recordOpen, setRecordOpen] = useState(false);
-  const [recordMethod, setRecordMethod] = useState<"CASH" | "TRANSFER">("CASH");
-  const [recordGiverName, setRecordGiverName] = useState("");
-  const [recordAmount, setRecordAmount] = useState("");
-
-  async function handleQrFile(file: File | Blob) {
-    try {
-      const parsed = await decodeVietQrImage(file);
-      const matched = (accounts.data ?? []).find(
-        (acc) =>
-          parsed.accountNumber &&
-          acc.accountNumber === parsed.accountNumber &&
-          (!parsed.bankBin || acc.bankBin === parsed.bankBin),
-      );
-      if (matched) setTransferAccountId(matched.id);
-      if (parsed.content) setTransferContent(parsed.content);
-      if (parsed.amount) setTransferAmount(parsed.amount);
-      setQrScanStatus({
-        ok: true,
-        text: `Đã đọc QR${matched ? ` · ${matched.bankName} ${matched.accountNumber}` : ""}${
-          parsed.content ? ` · Nội dung: ${parsed.content}` : ""
-        }${parsed.amount ? ` · ${parsed.amount}đ` : ""}`,
-      });
-    } catch (err) {
-      setQrScanStatus({
-        ok: false,
-        text: err instanceof Error ? err.message : "Không đọc được mã QR từ ảnh.",
-      });
-    }
-  }
 
   const accounts = useQuery({
     queryKey: ["gift-accounts", weddingId],
@@ -202,6 +158,11 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
         unassignedOnly: receptionFilter === "UNASSIGNED" ? true : undefined,
       }),
   });
+  const storyWishes = useQuery({
+    queryKey: ["host-story-wishes", weddingId],
+    queryFn: ({ signal }) => listHostStoryWishes(api, weddingId, signal),
+    retry: false,
+  });
 
   const refresh = async () => {
     await Promise.all([
@@ -209,8 +170,36 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
       queryClient.invalidateQueries({ queryKey: ["gift-summary", weddingId] }),
       queryClient.invalidateQueries({ queryKey: ["gift-ledger-overview", weddingId] }),
       queryClient.invalidateQueries({ queryKey: ["gift-ledger", weddingId] }),
+      queryClient.invalidateQueries({ queryKey: ["host-story-wishes", weddingId] }),
     ]);
   };
+
+  async function handleExportExcel() {
+    if (!canExport || exporting) return;
+    setExporting(true);
+    setError("");
+    try {
+      const blob = await exportGiftsExcel(api, weddingId, {
+        search,
+        method: methodFilter !== "ALL" ? methodFilter : undefined,
+        receptionId:
+          receptionFilter !== "ALL" && receptionFilter !== "UNASSIGNED"
+            ? receptionFilter
+            : undefined,
+        unassignedOnly: receptionFilter === "UNASSIGNED" ? true : undefined,
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "SoQuaMung.xlsx";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError(t("exportFailed"));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   const saveUnlinked = useMutation({
     mutationFn: async () => {
@@ -339,7 +328,6 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
     },
   });
 
-  // Auto-sync once when opening the accounts tab in case a prior SePay link completed slightly late
   useEffect(() => {
     if (activeTab !== "accounts" || !editable || autoSyncedRef.current) return;
     autoSyncedRef.current = true;
@@ -361,21 +349,49 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
       setConfirmingEnvelope(null);
       setConfirmAmountInput("");
       setConfirmAmountError("");
+      setNotice(t("hub.notices.confirmed"));
       await refresh();
     },
     onError: () => setError(t("confirmGiftFailed")),
   });
 
+  const recordManual = useMutation({
+    mutationFn: async ({
+      input,
+      receptionId,
+    }: {
+      input: RecordGiftInput;
+      receptionId?: string;
+    }) => {
+      const key =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      return recordGift(api, weddingId, input, key, false, receptionId);
+    },
+    onSuccess: async () => {
+      setError("");
+      setNotice(t("hub.notices.recorded"));
+      setRecordOpen(false);
+      await refresh();
+    },
+    onError: (err) => {
+      setError(err instanceof Error ? err.message : t("desk.errors.failed"));
+    },
+  });
+
   const sendWebhookTransfer = useMutation({
-    mutationFn: async () => {
-      const targetAccount = (accounts.data ?? []).find((a) => a.id === transferAccountId);
-      if (!targetAccount) {
-        throw new Error("Vui lòng chọn tài khoản nhận.");
-      }
-      const amount = Number(transferAmount);
-      if (!Number.isFinite(amount) || amount <= 0) {
-        throw new Error("Số tiền không hợp lệ.");
-      }
+    mutationFn: async ({
+      accountId,
+      content,
+      amount,
+    }: {
+      accountId: string;
+      content: string;
+      amount: number;
+    }) => {
+      const targetAccount = (accounts.data ?? []).find((a) => a.id === accountId);
+      if (!targetAccount) throw new Error(t("chooseAccount"));
       const apiOrigin = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5043").replace(
         /\/api\/?$/,
         "",
@@ -393,7 +409,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
           transaction_date: new Date().toISOString(),
           account_number: targetAccount.accountNumber,
           bank_account_xid: targetAccount.id,
-          content: transferContent.trim(),
+          content,
           transfer_type: "credit",
           amount,
           reference_code: `SP${Date.now()}`,
@@ -403,105 +419,42 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
               : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         }),
       });
-      if (!response.ok) {
-        throw new Error(`Webhook trả về HTTP ${response.status}`);
-      }
+      if (!response.ok) throw new Error(`Webhook HTTP ${response.status}`);
       return response.json();
     },
     onSuccess: async () => {
       setError("");
-      setNotice("Webhook SePay BankHub đã xử lý giao dịch và cập nhật số tiền.");
-      setTransferOpen(false);
-      setTransferContent("");
+      setNotice(t("hub.devTools.webhookSuccess"));
+      setDevToolsOpen(false);
       await refresh();
     },
     onError: (err) => {
-      setError(err instanceof Error ? err.message : "Gọi webhook thất bại.");
+      setError(err instanceof Error ? err.message : t("hub.devTools.webhookFailed"));
     },
   });
 
-  const recordManual = useMutation({
-    mutationFn: async () => {
-      const amount = Number(recordAmount);
-      if (!Number.isFinite(amount) || amount <= 0) {
-        throw new Error("Số tiền không hợp lệ.");
-      }
-      const key =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      return recordGift(
-        api,
-        weddingId,
-        {
-          method: recordMethod,
-          giverName: recordGiverName.trim(),
-          amount,
-        },
-        key,
-        false,
-      );
-    },
+  const deleteWish = useMutation({
+    mutationFn: (wishId: string) => deleteHostStoryWish(api, weddingId, wishId),
     onSuccess: async () => {
       setError("");
-      setNotice("Đã ghi nhận tiền mừng thủ công.");
-      setRecordOpen(false);
-      setRecordGiverName("");
-      setRecordAmount("");
-      await refresh();
+      setNotice(t("hub.wishes.deletedNotice"));
+      await queryClient.invalidateQueries({ queryKey: ["host-story-wishes", weddingId] });
     },
-    onError: (err) => {
-      setError(err instanceof Error ? err.message : "Không ghi nhận được tiền mừng.");
-    },
+    onError: () => setError(t("hub.wishes.deleteFailed")),
   });
 
-  // Map accounts into BRIDE / GROOM slots for both linked and unlinked
-  const roleAccounts = useMemo(() => {
-    const list = accounts.data ?? [];
-    const result: Record<Role, { linked?: GiftBankAccount; unlinked?: GiftBankAccount }> = {
-      BRIDE: {},
-      GROOM: {},
-    };
-    const unassignedLinked: GiftBankAccount[] = [];
-    const unassignedUnlinked: GiftBankAccount[] = [];
-
-    for (const acc of list) {
-      const role = matchRole(acc);
-      if (role) {
-        if (acc.bankHubLinked && !result[role].linked) result[role].linked = acc;
-        else if (!acc.bankHubLinked && !result[role].unlinked) result[role].unlinked = acc;
-        else if (acc.bankHubLinked) unassignedLinked.push(acc);
-        else unassignedUnlinked.push(acc);
-      } else if (acc.bankHubLinked) {
-        unassignedLinked.push(acc);
-      } else {
-        unassignedUnlinked.push(acc);
-      }
+  function triggerConfirmGift(gift: GiftLedgerItem) {
+    setError("");
+    if (gift.method !== "ITEM" && gift.amountExpected == null && gift.amountReceived == null) {
+      setConfirmingEnvelope({ id: gift.id, giverName: gift.giverName });
+      setConfirmAmountInput("");
+      setConfirmAmountError("");
+      return;
     }
+    confirm.mutate({ id: gift.id });
+  }
 
-    for (const acc of unassignedLinked) {
-      if (!result.BRIDE.linked) result.BRIDE.linked = acc;
-      else if (!result.GROOM.linked) result.GROOM.linked = acc;
-    }
-    for (const acc of unassignedUnlinked) {
-      if (!result.BRIDE.unlinked) result.BRIDE.unlinked = acc;
-      else if (!result.GROOM.unlinked) result.GROOM.unlinked = acc;
-    }
-
-    return result;
-  }, [accounts.data]);
-
-  const incomingTransactions = useMemo(
-    () =>
-      (overviewLedger.data?.items ?? []).filter(
-        (gift) => gift.status === "PAID" || (gift.amountReceived ?? 0) > 0,
-      ),
-    [overviewLedger.data?.items],
-  );
-
-  const filteredLedgerItems = useMemo(() => ledger.data?.items ?? [], [ledger.data?.items]);
-
-  function openUnlinkedModal(role: Role, existing?: GiftBankAccount) {
+  function openUnlinkedModal(role: GiftAccountRole, existing?: GiftBankAccount) {
     setError("");
     setUnlinkedModalRole(role);
     setEditingUnlinkedAccount(existing ?? null);
@@ -511,61 +464,92 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
   }
 
   const data = summary.data;
+  const breakdown = useMemo(() => computeChannelBreakdown(data), [data]);
+  const allWishes = useMemo(
+    () => mergeWeddingWishes(overviewLedger.data?.items ?? [], storyWishes.data ?? []),
+    [overviewLedger.data?.items, storyWishes.data],
+  );
+  const pendingWebhookGifts = useMemo(
+    () =>
+      (overviewLedger.data?.items ?? []).filter(
+        (g) => Boolean(g.code) && ["PENDING", "CLAIMED"].includes(g.status),
+      ),
+    [overviewLedger.data?.items],
+  );
+
+  const exportTooltip = !hasWeddingWideGiftView
+    ? t("exportScopeRequired")
+    : giftExportGate?.locked
+      ? t("exportPlanRequired")
+      : undefined;
+
+  const waitingTotal = (data?.waiting ?? 0) + (data?.claimed ?? 0);
+  const reviewTotal = (data?.needsReview ?? 0) + (data?.amountMismatches ?? 0);
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Quản lý tiền mừng</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t("ledgerDescription")}</p>
+    <div className="space-y-6 pb-10">
+      {/* Header */}
+      <header className="flex flex-col gap-4 rounded-3xl border border-primary/15 bg-gradient-to-br from-card via-card to-rose-50/40 p-5 shadow-2xs sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+            <Heart className="size-3 fill-current" aria-hidden="true" />
+            <span>{t("hub.eyebrow")}</span>
+          </div>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+            {t("hub.title")}
+          </h1>
+          <p className="max-w-2xl text-sm text-muted-foreground">{t("ledgerDescription")}</p>
         </div>
-        {editable && (
+
+        <div className="flex flex-wrap items-center gap-2">
+          {editable && (
+            <Button
+              type="button"
+              className="rounded-full shadow-xs"
+              onClick={() => {
+                setError("");
+                setRecordOpen(true);
+              }}
+            >
+              <Plus className="mr-1.5 size-4" aria-hidden="true" />
+              {t("hub.actions.recordGift")}
+            </Button>
+          )}
           <Button
             type="button"
+            variant="outline"
             size="sm"
-            onClick={() => {
-              setError("");
-              setQrScanStatus(null);
-              setTransferAccountId("");
-              setTransferOpen(true);
-            }}
+            className="h-9 rounded-full"
+            disabled={exporting || !canExport}
+            title={exportTooltip}
+            onClick={() => void handleExportExcel()}
           >
-            <Send size={15} className="mr-1.5" />
-            Chuyển tiền
+            <Download className="mr-1.5 size-3.5" aria-hidden="true" />
+            {exporting ? t("exporting") : t("exportExcel")}
           </Button>
-        )}
+          <Button asChild variant="outline" size="sm" className="h-9 rounded-full">
+            <Link href={`/weddings/${encodeURIComponent(weddingId)}/gift-desk`}>
+              <Gift className="mr-1.5 size-3.5 text-primary" aria-hidden="true" />
+              {t("desk.title")}
+            </Link>
+          </Button>
+          <DemoGiftPanel weddingId={weddingId} compact />
+          {isOwner && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-9 rounded-full text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setDevToolsOpen(true)}
+            >
+              <FlaskConical className="mr-1.5 size-3.5" aria-hidden="true" />
+              {t("hub.actions.devTools")}
+            </Button>
+          )}
+        </div>
       </header>
 
-      {/* Tabs navigation */}
-      <nav
-        aria-label="Quản lý tiền mừng"
-        className="flex gap-6 border-b border-border text-sm font-medium"
-      >
-        {(
-          [
-            { key: "overview", label: "Tổng quan" },
-            { key: "transactions", label: "Giao dịch" },
-            { key: "accounts", label: "Tài khoản nhận mừng" },
-          ] as const
-        ).map((tab) => {
-          const active = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`-mb-px border-b-2 pb-2.5 transition-colors ${
-                active
-                  ? "border-[#c05870] text-[#c05870]"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </nav>
-
+      {/* Plan Gates & Feedback Banners */}
       {weddingPlan.isError && (
         <FeatureLimitNotice
           status="unavailable"
@@ -591,496 +575,344 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
         />
       )}
       {error && (
-        <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+        <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </p>
       )}
       {notice && (
         <p
           role="status"
-          className="rounded-lg bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300"
+          className="rounded-xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300"
         >
           {notice}
         </p>
       )}
 
-      {/* TAB 1: TỔNG QUAN */}
-      {activeTab === "overview" && (
-        <div className="space-y-6">
-          <DemoGiftPanel weddingId={weddingId} />
-          {summary.isError && (
-            <p role="alert" className="text-sm text-destructive">
-              {t("loadSummaryFailed")}
-            </p>
-          )}
-          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              [t("received"), data?.totalReceived],
-              [t("receivedCount"), data?.receivedCount],
-              [t("waiting"), data?.waiting],
-              [t("needsReview"), data?.needsReview],
-            ].map(([title, value]) => (
-              <article key={String(title)} className="rounded-xl border bg-card p-4">
-                <p className="text-sm text-muted-foreground">{title}</p>
-                <p className="mt-1 text-2xl font-semibold">
-                  {typeof value === "number" && title === t("received")
-                    ? formatCurrency(value, language)
-                    : typeof value === "number"
-                      ? formatNumber(value, language)
-                      : (value ?? "—")}
-                </p>
-              </article>
-            ))}
-          </section>
-
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="font-semibold">Giao dịch tiền vào</h2>
-                <p className="text-sm text-muted-foreground">
-                  Toàn bộ các giao dịch tiền mừng đã ghi nhận vào tài khoản.
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setActiveTab("transactions")}
-              >
-                Xem tất cả giao dịch
-              </Button>
-            </div>
-
-            {overviewLedger.isPending ? (
-              <p role="status">{t("loadingLedger")}</p>
-            ) : overviewLedger.isError ? (
-              <p role="alert" className="text-destructive">
-                {t("loadGiftsFailed")}
-              </p>
-            ) : (
-              <div className="overflow-x-auto rounded-xl border">
-                <table className="w-full min-w-[680px] text-left text-sm">
-                  <thead className="bg-muted">
-                    <tr>
-                      {[
-                        t("sender"),
-                        t("method"),
-                        t("status"),
-                        t("amount"),
-                        t("wish"),
-                        t("time"),
-                      ].map((heading) => (
-                        <th key={heading} className="px-3 py-2 font-medium">
-                          {heading}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {incomingTransactions.map((gift) => (
-                      <tr key={gift.id} className="border-t">
-                        <td className="px-3 py-3 font-medium">{gift.giverName}</td>
-                        <td className="px-3 py-3">{gift.method}</td>
-                        <td className="px-3 py-3">
-                          <span className="inline-flex rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                            {gift.status === "PAID" ? t("paid") : gift.status}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3 font-medium">
-                          {formatCurrency(
-                            gift.amountReceived ?? gift.amountExpected ?? 0,
-                            language,
-                          )}
-                          {gift.amountMismatch && (
-                            <span className="ml-1 text-amber-700">{t("mismatch")}</span>
-                          )}
-                        </td>
-                        <td className="max-w-56 truncate px-3 py-3">
-                          {isDemoGiftMessage(gift.message)
-                            ? t("demoGifts.demoTag")
-                            : gift.message || "—"}
-                        </td>
-                        <td className="px-3 py-3">
-                          {formatDate(gift.paidAt || gift.createdAt, language, {
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          })}
-                        </td>
-                      </tr>
-                    ))}
-                    {incomingTransactions.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="px-3 py-8 text-center text-muted-foreground">
-                          Chưa có giao dịch tiền vào.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* TAB 2: GIAO DỊCH */}
-      {activeTab === "transactions" && (
-        <section className="space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+      {/* KPI Hero Row + Channel Breakdown */}
+      <section
+        aria-label={t("hub.kpiAria")}
+        className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-12"
+      >
+        {/* Hero Total Received Card (5 cols) */}
+        <article className="flex flex-col justify-between rounded-2xl border border-primary/20 bg-gradient-to-br from-[#fffaf6] via-card to-rose-50/60 p-5 shadow-2xs sm:col-span-2 xl:col-span-5">
+          <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold">Giao dịch quà mừng</h2>
-              <p className="text-sm text-muted-foreground">Theo dõi và đối soát tiền mừng cưới.</p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {t("hub.kpi.totalReceived")}
+              </p>
+              <p className="mt-1.5 font-display text-3xl font-bold tabular-nums text-foreground">
+                {data ? formatCurrency(data.totalReceived, language) : "—"}
+              </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="rounded-full"
-                disabled={exporting || !canExport}
-                title={
-                  !hasWeddingWideGiftView
-                    ? t("exportScopeRequired")
-                    : giftExportGate?.locked
-                      ? t("exportPlanRequired")
-                      : undefined
-                }
-                onClick={() => void handleExportExcel()}
-              >
-                <Download size={15} className="mr-1" />
-                {exporting ? t("exporting") : t("exportExcel")}
-              </Button>
-              {editable && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="rounded-full"
-                  onClick={() => {
-                    setError("");
-                    setRecordOpen(true);
-                  }}
-                >
-                  <Plus size={15} className="mr-1" />
-                  Ghi nhận
-                </Button>
+            <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
+              <Wallet className="size-5" aria-hidden="true" />
+            </span>
+          </div>
+
+          {/* Channel Breakdown Bar */}
+          <div className="mt-4 space-y-2">
+            <div className="flex h-2 overflow-hidden rounded-full bg-muted">
+              {breakdown.map((item) =>
+                item.percent > 0 ? (
+                  <span
+                    key={item.key}
+                    style={{ width: `${item.percent}%` }}
+                    className={
+                      item.key === "QR"
+                        ? "bg-rose-500"
+                        : item.key === "CASH"
+                          ? "bg-amber-500"
+                          : "bg-sky-500"
+                    }
+                  />
+                ) : null,
               )}
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-2">
-            <div
-              data-testid="gift-reception-filter"
-              className="flex flex-wrap gap-4 text-sm font-medium"
-            >
-              {[
-                { key: "ALL", label: "Tất cả tiệc" },
-                ...(receptions.data ?? [])
-                  .filter((r) => r.status !== "DELETING")
-                  .map((r) => ({ key: r.id, label: r.name })),
-                { key: "UNASSIGNED", label: "Chưa phân loại" },
-              ].map((item) => {
-                const active = receptionFilter === item.key;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      setReceptionFilter(item.key);
-                      setPageNumber(1);
-                    }}
-                    className={`-mb-2.5 border-b-2 pb-2 transition-colors ${
-                      active
-                        ? "border-[#c05870] text-foreground"
-                        : "border-transparent text-muted-foreground hover:text-foreground"
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+              {breakdown.map((item) => (
+                <span key={item.key} className="inline-flex items-center gap-1.5">
+                  <span
+                    className={`size-2 rounded-full ${
+                      item.key === "QR"
+                        ? "bg-rose-500"
+                        : item.key === "CASH"
+                          ? "bg-amber-500"
+                          : "bg-sky-500"
                     }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <select
-              data-testid="gift-method-filter"
-              aria-label="Lọc theo hình thức mừng"
-              value={methodFilter}
-              onChange={(event) => {
-                setMethodFilter(event.target.value);
-                setPageNumber(1);
-              }}
-              className="h-9 rounded-full border bg-background px-3 text-xs font-medium"
-            >
-              <option value="ALL">Tất cả hình thức</option>
-              <option value="QR">QR</option>
-              <option value="CASH">Phong bì / Tiền mặt</option>
-              <option value="TRANSFER">Chuyển khoản</option>
-              <option value="ITEM">Quà hiện vật</option>
-            </select>
-          </div>
-
-          <input
-            aria-label={t("searchTransaction")}
-            className="w-full rounded-full border bg-background px-4 py-2 text-sm"
-            placeholder="Tìm tên người gửi, khách mời hoặc mã giao dịch..."
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              setPageNumber(1);
-            }}
-          />
-          {ledger.isPending ? (
-            <p role="status">{t("loadingLedger")}</p>
-          ) : ledger.isError ? (
-            <p role="alert" className="text-destructive">
-              {t("loadGiftsFailed")}
-            </p>
-          ) : (
-            <div className="overflow-x-auto rounded-xl border">
-              <table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="bg-muted">
-                  <tr>
-                    {[
-                      t("sender"),
-                      "Buổi tiệc",
-                      t("method"),
-                      t("status"),
-                      t("amount"),
-                      t("wish"),
-                      t("time"),
-                      "",
-                    ].map((x) => (
-                      <th key={x} className="px-3 py-2 font-medium">
-                        {x}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredLedgerItems.map((gift) => (
-                    <tr key={gift.id} className="border-t">
-                      <td className="px-3 py-3">{gift.giverName}</td>
-                      <td className="px-3 py-3 text-xs text-muted-foreground">
-                        {gift.receptionName || "Chưa phân loại"}
-                      </td>
-                      <td className="px-3 py-3">{gift.method}</td>
-                      <td className="px-3 py-3">
-                        {gift.status === "PAID"
-                          ? t("paid")
-                          : gift.status === "CLAIMED"
-                            ? t("transferClaimed")
-                            : gift.status === "PENDING"
-                              ? t("waitingTransfer")
-                              : gift.status}
-                      </td>
-                      <td className="px-3 py-3">
-                        {gift.method === "ITEM"
-                          ? gift.itemName
-                            ? `${gift.itemName}${gift.itemQuantity && gift.itemQuantity > 1 ? ` × ${gift.itemQuantity}` : ""}`
-                            : "—"
-                          : gift.amountReceived == null && gift.amountExpected == null
-                            ? t("desk.sealed")
-                            : formatCurrency(
-                                gift.amountReceived ?? gift.amountExpected ?? 0,
-                                language,
-                              )}
-                        {gift.amountMismatch && (
-                          <span className="ml-1 text-amber-700">{t("mismatch")}</span>
-                        )}
-                      </td>
-                      <td className="max-w-56 truncate px-3 py-3">
-                        {isDemoGiftMessage(gift.message)
-                          ? t("demoGifts.demoTag")
-                          : gift.message || "—"}
-                      </td>
-                      <td className="px-3 py-3">
-                        {formatDate(gift.paidAt || gift.createdAt, language, {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
-                      </td>
-                      <td className="px-3 py-3">
-                        {editable && ["PENDING", "CLAIMED"].includes(gift.status) && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={confirm.isPending}
-                            onClick={() => {
-                              setError("");
-                              if (
-                                gift.method !== "ITEM" &&
-                                gift.amountExpected == null &&
-                                gift.amountReceived == null
-                              ) {
-                                setConfirmingEnvelope({
-                                  id: gift.id,
-                                  giverName: gift.giverName,
-                                });
-                                setConfirmAmountInput("");
-                                setConfirmAmountError("");
-                                return;
-                              }
-                              confirm.mutate({ id: gift.id });
-                            }}
-                          >
-                            {t("confirmReceived")}
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                  {filteredLedgerItems.length === 0 && (
-                    <tr>
-                      <td colSpan={8} className="px-3 py-8 text-center text-muted-foreground">
-                        {t("noTransactions")}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {ledger.data && (
-            <div className="flex items-center justify-between text-sm">
-              <span>
-                {t("transactionCount", { count: formatNumber(ledger.data.totalCount, language) })}
-              </span>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pageNumber <= 1}
-                  onClick={() => setPageNumber((n) => n - 1)}
-                >
-                  {t("previous")}
-                </Button>
-                <span className="px-2 py-2">
-                  {t("page", { page: formatNumber(pageNumber, language) })}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {t(`hub.methods.${item.key}`)}:{" "}
+                    <strong className="font-semibold text-foreground">
+                      {formatCurrency(item.total, language)}
+                    </strong>
+                  </span>
                 </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pageNumber * ledger.data.pageSize >= ledger.data.totalCount}
-                  onClick={() => setPageNumber((n) => n + 1)}
-                >
-                  {t("next")}
-                </Button>
-              </div>
+              ))}
             </div>
-          )}
-        </section>
+          </div>
+        </article>
+
+        {/* Received Count & Wishes */}
+        <button
+          type="button"
+          onClick={() => setActiveTab("wishes")}
+          className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 text-left shadow-2xs transition hover:border-primary/40 xl:col-span-3"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              {t("hub.kpi.giftsAndWishes")}
+            </p>
+            <MessageSquareHeart className="size-4 text-rose-500" aria-hidden="true" />
+          </div>
+          <div className="mt-3">
+            <p className="text-2xl font-bold tabular-nums text-foreground">
+              {data ? formatNumber(data.receivedCount, language) : "—"}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("hub.kpi.wishesSubtitle", { count: allWishes.length })}
+            </p>
+          </div>
+        </button>
+
+        {/* Waiting / Pending Confirmation */}
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("PENDING_ACTION");
+            setActiveTab("transactions");
+          }}
+          className="flex flex-col justify-between rounded-2xl border border-border bg-card p-5 text-left shadow-2xs transition hover:border-primary/40 xl:col-span-2"
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              {t("waiting")}
+            </p>
+            <Clock className="size-4 text-sky-600" aria-hidden="true" />
+          </div>
+          <div className="mt-3">
+            <p className="text-2xl font-bold tabular-nums text-foreground">
+              {data ? formatNumber(waitingTotal, language) : "—"}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{t("hub.kpi.waitingHint")}</p>
+          </div>
+        </button>
+
+        {/* Needs Review */}
+        <button
+          type="button"
+          onClick={() => {
+            setStatusFilter("MISMATCH");
+            setActiveTab("transactions");
+          }}
+          className={`flex flex-col justify-between rounded-2xl border p-5 text-left shadow-2xs transition xl:col-span-2 ${
+            reviewTotal > 0
+              ? "border-amber-300 bg-amber-50/70 hover:border-amber-400"
+              : "border-border bg-card hover:border-primary/40"
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              {t("needsReview")}
+            </p>
+            <AlertTriangle
+              className={`size-4 ${reviewTotal > 0 ? "text-amber-700" : "text-muted-foreground"}`}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="mt-3">
+            <p
+              className={`text-2xl font-bold tabular-nums ${
+                reviewTotal > 0 ? "text-amber-950" : "text-foreground"
+              }`}
+            >
+              {data ? formatNumber(reviewTotal, language) : "—"}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{t("hub.kpi.reviewHint")}</p>
+          </div>
+        </button>
+      </section>
+
+      {/* 4-Tab Navigation */}
+      <nav
+        aria-label={t("hub.title")}
+        className="flex flex-wrap gap-1.5 border-b border-border pb-3 text-sm font-medium"
+      >
+        {(
+          [
+            { key: "overview" as const, icon: LayoutGrid, label: t("hub.tabs.overview") },
+            {
+              key: "transactions" as const,
+              icon: ListChecks,
+              label: t("hub.tabs.transactions"),
+              badge: ledger.data?.totalCount,
+            },
+            {
+              key: "wishes" as const,
+              icon: MessageSquareHeart,
+              label: t("hub.tabs.wishes"),
+              badge: allWishes.length,
+            },
+            {
+              key: "accounts" as const,
+              icon: QrCode,
+              label: t("hub.tabs.accounts"),
+              badge: accounts.data?.length,
+            },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+                active
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              <Icon className="size-4" aria-hidden="true" />
+              <span>{tab.label}</span>
+              {"badge" in tab && typeof tab.badge === "number" && tab.badge > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.2 text-[11px] tabular-nums ${
+                    active ? "bg-white/20 text-white" : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* TAB 1: OVERVIEW */}
+      {activeTab === "overview" && (
+        <GiftOverviewTab
+          ledgerItems={overviewLedger.data?.items ?? []}
+          ledgerPending={overviewLedger.isPending}
+          ledgerError={overviewLedger.isError}
+          wishes={allWishes}
+          accounts={accounts.data ?? []}
+          editable={editable}
+          confirmPending={confirm.isPending}
+          onConfirmGift={triggerConfirmGift}
+          onSelectGift={(gift) => {
+            setSelectedGift(gift);
+            setActiveTab("transactions");
+          }}
+          onOpenTransactions={(status = "ALL") => {
+            setStatusFilter(status);
+            setActiveTab("transactions");
+          }}
+          onOpenWishes={() => setActiveTab("wishes")}
+          onOpenAccounts={() => setActiveTab("accounts")}
+        />
       )}
 
-      {/* TAB 3: TÀI KHOẢN NHẬN MỪNG */}
+      {/* TAB 2: TRANSACTIONS & RECONCILIATION */}
+      {activeTab === "transactions" && (
+        <GiftLedgerTab
+          items={ledger.data?.items ?? []}
+          totalCount={ledger.data?.totalCount ?? 0}
+          pageNumber={pageNumber}
+          pageSize={ledger.data?.pageSize ?? 25}
+          isPending={ledger.isPending}
+          isError={ledger.isError}
+          receptions={receptions.data ?? []}
+          receptionFilter={receptionFilter}
+          methodFilter={methodFilter}
+          statusFilter={statusFilter}
+          search={search}
+          editable={editable}
+          canExport={canExport}
+          exporting={exporting}
+          exportTooltip={exportTooltip}
+          confirmPending={confirm.isPending}
+          selectedGift={selectedGift}
+          onReceptionFilterChange={(value) => {
+            setReceptionFilter(value);
+            setPageNumber(1);
+          }}
+          onMethodFilterChange={(value) => {
+            setMethodFilter(value);
+            setPageNumber(1);
+          }}
+          onStatusFilterChange={setStatusFilter}
+          onSearchChange={(value) => {
+            setSearch(value);
+            setPageNumber(1);
+          }}
+          onPageChange={setPageNumber}
+          onExport={() => void handleExportExcel()}
+          onOpenRecord={() => {
+            setError("");
+            setRecordOpen(true);
+          }}
+          onConfirmGift={triggerConfirmGift}
+          onSelectGift={setSelectedGift}
+        />
+      )}
+
+      {/* TAB 3: WISHES BOOK */}
+      {activeTab === "wishes" && (
+        <GiftWishesTab
+          wishes={allWishes}
+          isPending={overviewLedger.isPending && storyWishes.isPending}
+          isOwner={isOwner}
+          deletingWishId={deleteWish.isPending ? (deleteWish.variables ?? null) : null}
+          onDeleteWebsiteWish={(wishId) => deleteWish.mutate(wishId)}
+        />
+      )}
+
+      {/* TAB 4: ACCOUNTS & QR STUDIO */}
       {activeTab === "accounts" && (
-        <section className="space-y-4">
-          {(["BRIDE", "GROOM"] as const).map((role) => {
-            const roleLabel = role === "BRIDE" ? t("bride") : t("groom");
-            const linked = roleAccounts[role].linked;
-            const unlinked = roleAccounts[role].unlinked;
-
-            return (
-              <article key={role} className="rounded-xl border bg-card p-5">
-                <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <User size={16} className="text-[#c05870]" />
-                  <span>{roleLabel}</span>
-                </div>
-
-                <div className="divide-y divide-border">
-                  {/* Tài khoản liên kết */}
-                  <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium text-foreground">Tài khoản liên kết</p>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Link2 size={14} className="shrink-0" />
-                        <span>
-                          {linked
-                            ? `${linked.bankName} · ${maskAccountNumber(linked.accountNumber)}`
-                            : "Chưa liên kết tài khoản"}
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted-foreground">Tự động đối soát giao dịch</p>
-                    </div>
-                    {editable && (
-                      <div>
-                        {linked ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setManagingLinked({ role, account: linked })}
-                          >
-                            Quản lý
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={openHub.isPending || sync.isPending}
-                            onClick={() => openHub.mutate(null)}
-                          >
-                            {openHub.isPending && openHub.variables === null
-                              ? t("bankHub.opening")
-                              : sync.isPending
-                                ? t("bankHub.syncing")
-                                : "Liên kết"}
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Tài khoản không liên kết */}
-                  <div className="flex flex-wrap items-center justify-between gap-4 pt-4">
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium text-foreground">
-                        Tài khoản không liên kết
-                      </p>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Landmark size={14} className="shrink-0" />
-                        <span>
-                          {unlinked
-                            ? `${unlinked.bankName} · ${maskAccountNumber(unlinked.accountNumber)}`
-                            : "Chưa cấu hình"}
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Nhận chuyển khoản, đối soát thủ công
-                      </p>
-                    </div>
-                    {editable && (
-                      <div>
-                        {unlinked ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openUnlinkedModal(role, unlinked)}
-                          >
-                            Chỉnh sửa
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => openUnlinkedModal(role)}
-                          >
-                            Thiết lập
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </section>
+        <GiftAccountsTab
+          accounts={accounts.data ?? []}
+          editable={editable}
+          openingHub={openHub.isPending && openHub.variables === null}
+          syncingHub={sync.isPending}
+          savingDisplay={display.isPending}
+          onLinkBankHub={() => openHub.mutate(null)}
+          onManageLinked={(role, account) => setManagingLinked({ role, account })}
+          onOpenUnlinkedModal={openUnlinkedModal}
+          onToggleDisplay={(account, nextShow) =>
+            display.mutate({
+              id: account.id,
+              showInInvitation: nextShow,
+              label: account.label,
+            })
+          }
+        />
       )}
 
-      {/* Modal thiết lập / chỉnh sửa tài khoản không liên kết */}
+      {/* Modal: Record Manual Gift */}
+      <GiftRecordModal
+        open={recordOpen}
+        receptions={receptions.data ?? []}
+        pending={recordManual.isPending}
+        onClose={() => setRecordOpen(false)}
+        onSubmit={(payload) => recordManual.mutate(payload)}
+      />
+
+      {/* Modal: Owner Dev & Demo Tools */}
+      {isOwner && (
+        <GiftDevToolsModal
+          open={devToolsOpen}
+          weddingId={weddingId}
+          accounts={accounts.data ?? []}
+          pendingGifts={pendingWebhookGifts}
+          sendingWebhook={sendWebhookTransfer.isPending}
+          onClose={() => setDevToolsOpen(false)}
+          onSendWebhook={(payload) => sendWebhookTransfer.mutate(payload)}
+        />
+      )}
+
+      {/* Modal: Setup / Edit Unlinked Account */}
       <Modal
         open={!!unlinkedModalRole}
         onClose={() => {
@@ -1089,9 +921,14 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
         }}
         title={
           unlinkedModalRole
-            ? `${editingUnlinkedAccount ? "Chỉnh sửa" : "Thiết lập"} tài khoản ${
-                unlinkedModalRole === "BRIDE" ? "cô dâu" : "chú rể"
-              }`
+            ? t(
+                editingUnlinkedAccount
+                  ? "hub.accounts.editModalTitle"
+                  : "hub.accounts.setupModalTitle",
+                {
+                  role: unlinkedModalRole === "BRIDE" ? t("bride") : t("groom"),
+                },
+              )
             : ""
         }
       >
@@ -1105,7 +942,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">{t("chooseBank")}</span>
             <select
-              className="rounded-md border bg-background px-3 py-2 text-sm"
+              className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
               value={bankBin}
               onChange={(event) => setBankBin(event.target.value)}
               required
@@ -1121,7 +958,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">{t("accountNumber")}</span>
             <input
-              className="rounded-md border bg-background px-3 py-2 text-sm"
+              className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
               placeholder={t("accountNumber")}
               value={accountNumber}
               onChange={(event) => setAccountNumber(event.target.value)}
@@ -1132,7 +969,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
           <label className="grid gap-1.5 text-sm">
             <span className="font-medium">{t("accountName")}</span>
             <input
-              className="rounded-md border bg-background px-3 py-2 text-sm"
+              className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
               placeholder={t("accountName")}
               value={accountName}
               onChange={(event) => setAccountName(event.target.value)}
@@ -1164,35 +1001,38 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
                   setEditingUnlinkedAccount(null);
                 }}
               >
-                Hủy
+                {t("confirmEnvelopeCancel")}
               </Button>
               <Button type="submit" size="sm" disabled={saveUnlinked.isPending}>
-                {saveUnlinked.isPending ? t("saving") : "Lưu tài khoản"}
+                {saveUnlinked.isPending ? t("saving") : t("hub.accounts.saveAccount")}
               </Button>
             </div>
           </div>
         </form>
       </Modal>
 
-      {/* Modal quản lý tài khoản liên kết */}
+      {/* Modal: Manage Linked SePay Account */}
       <Modal
         open={!!managingLinked}
         onClose={() => setManagingLinked(null)}
-        title="Quản lý tài khoản liên kết"
+        title={t("hub.accounts.manageModalTitle")}
       >
         {managingLinked && (
           <div className="space-y-4 text-sm">
-            <div className="rounded-lg border bg-muted/40 p-3 space-y-1">
-              <p className="font-medium">{managingLinked.account.bankName}</p>
+            <div className="space-y-1 rounded-xl border border-border bg-muted/40 p-3.5">
+              <p className="flex items-center gap-2 font-semibold text-foreground">
+                <Landmark className="size-4 text-primary" aria-hidden="true" />
+                {managingLinked.account.bankName}
+              </p>
               <p className="text-muted-foreground">
                 {managingLinked.account.accountName} · {managingLinked.account.accountNumber}
               </p>
             </div>
 
             <label className="grid gap-1.5">
-              <span className="font-medium">Vai trò nhận mừng</span>
+              <span className="font-medium">{t("hub.accounts.roleLabel")}</span>
               <select
-                className="rounded-md border bg-background px-3 py-2 text-sm"
+                className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
                 value={managingLinked.account.label ?? ""}
                 disabled={display.isPending}
                 onChange={(event) => {
@@ -1248,220 +1088,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
         }}
       />
 
-      {/* Modal chuyển tiền gọi API webhook thật /api/webhooks/sepay-bankhub */}
-      <Modal
-        open={transferOpen}
-        onClose={() => setTransferOpen(false)}
-        title="Chuyển tiền (SePay BankHub Webhook)"
-      >
-        <form
-          className="space-y-4"
-          onPaste={(event) => {
-            const imageItem = Array.from(event.clipboardData.items).find((item) =>
-              item.type.startsWith("image/"),
-            );
-            const file = imageItem?.getAsFile();
-            if (file) {
-              event.preventDefault();
-              void handleQrFile(file);
-            }
-          }}
-          onSubmit={(event) => {
-            event.preventDefault();
-            sendWebhookTransfer.mutate();
-          }}
-        >
-          {/* QR Screenshot Dropzone / Paste */}
-          <label
-            className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border bg-muted/30 p-3 text-center text-xs text-muted-foreground hover:border-[#c05870] hover:bg-muted/50"
-            onDragOver={(event) => event.preventDefault()}
-            onDrop={(event) => {
-              event.preventDefault();
-              const file = event.dataTransfer.files?.[0];
-              if (file) void handleQrFile(file);
-            }}
-          >
-            <QrCode size={18} className="text-[#c05870]" />
-            <span className="font-medium text-foreground">
-              Dán ảnh chụp mã QR (Ctrl+V), kéo thả hoặc bấm chọn ảnh
-            </span>
-            <span>Tự động đọc STK, số tiền và nội dung chuyển khoản từ VietQR</span>
-            <input
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void handleQrFile(file);
-                event.target.value = "";
-              }}
-            />
-          </label>
-          {qrScanStatus && (
-            <p
-              className={`rounded-md px-3 py-2 text-xs ${
-                qrScanStatus.ok
-                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                  : "bg-destructive/10 text-destructive"
-              }`}
-            >
-              {qrScanStatus.text}
-            </p>
-          )}
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Tài khoản nhận</span>
-            <select
-              className="rounded-md border bg-background px-3 py-2 text-sm"
-              value={transferAccountId}
-              onChange={(event) => setTransferAccountId(event.target.value)}
-              required
-            >
-              <option value="">-- Chọn tài khoản nhận --</option>
-              {(accounts.data ?? []).map((acc) => (
-                <option key={acc.id} value={acc.id}>
-                  {acc.bankName} · {acc.accountNumber} ({acc.label || acc.accountName})
-                  {acc.bankHubLinked ? " · SePay" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          {(overviewLedger.data?.items ?? []).some(
-            (g) => g.code && ["PENDING", "CLAIMED"].includes(g.status),
-          ) && (
-            <label className="grid gap-1.5 text-sm">
-              <span className="font-medium">Chọn nhanh mã khách đang chờ (tuỳ chọn)</span>
-              <select
-                className="rounded-md border bg-background px-3 py-2 text-sm"
-                defaultValue=""
-                onChange={(event) => {
-                  const selected = (overviewLedger.data?.items ?? []).find(
-                    (g) => g.id === event.target.value,
-                  );
-                  if (!selected) return;
-                  if (selected.code) setTransferContent(selected.code);
-                  if (selected.amountExpected) setTransferAmount(String(selected.amountExpected));
-                }}
-              >
-                <option value="">-- Chọn giao dịch đang chờ để điền nhanh --</option>
-                {(overviewLedger.data?.items ?? [])
-                  .filter((g) => g.code && ["PENDING", "CLAIMED"].includes(g.status))
-                  .map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.giverName} · {g.code}
-                      {g.amountExpected ? ` · ${formatCurrency(g.amountExpected, language)}` : ""}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
-
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Nội dung chuyển tiền</span>
-            <input
-              className="rounded-md border bg-background px-3 py-2 text-sm"
-              placeholder="Dán nội dung chuyển khoản / mã guest"
-              value={transferContent}
-              onChange={(event) => setTransferContent(event.target.value)}
-              required
-            />
-          </label>
-
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Số tiền (VNĐ)</span>
-            <input
-              type="number"
-              min={1000}
-              step={1000}
-              className="rounded-md border bg-background px-3 py-2 text-sm"
-              value={transferAmount}
-              onChange={(event) => setTransferAmount(event.target.value)}
-              required
-            />
-          </label>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setTransferOpen(false)}
-            >
-              Hủy
-            </Button>
-            <Button
-              type="submit"
-              size="sm"
-              disabled={sendWebhookTransfer.isPending || (accounts.data ?? []).length === 0}
-            >
-              {sendWebhookTransfer.isPending ? "Đang gửi webhook..." : "Gửi tiền qua Webhook"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Modal ghi nhận thủ công */}
-      <Modal
-        open={recordOpen}
-        onClose={() => setRecordOpen(false)}
-        title="Ghi nhận tiền mừng thủ công"
-      >
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            recordManual.mutate();
-          }}
-        >
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Hình thức</span>
-            <select
-              className="rounded-md border bg-background px-3 py-2 text-sm"
-              value={recordMethod}
-              onChange={(event) => setRecordMethod(event.target.value as "CASH" | "TRANSFER")}
-            >
-              <option value="CASH">Tiền mặt (Phong bì)</option>
-              <option value="TRANSFER">Chuyển khoản</option>
-            </select>
-          </label>
-
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Tên người gửi</span>
-            <input
-              className="rounded-md border bg-background px-3 py-2 text-sm"
-              placeholder="Nhập tên người gửi"
-              value={recordGiverName}
-              onChange={(event) => setRecordGiverName(event.target.value)}
-              required
-              maxLength={120}
-            />
-          </label>
-
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Số tiền (VNĐ)</span>
-            <input
-              type="number"
-              min={1000}
-              step={1000}
-              className="rounded-md border bg-background px-3 py-2 text-sm"
-              placeholder="Nhập số tiền"
-              value={recordAmount}
-              onChange={(event) => setRecordAmount(event.target.value)}
-              required
-            />
-          </label>
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => setRecordOpen(false)}>
-              Hủy
-            </Button>
-            <Button type="submit" size="sm" disabled={recordManual.isPending}>
-              {recordManual.isPending ? "Đang lưu..." : "Ghi nhận"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
+      {/* Modal: Confirm Sealed Envelope Amount */}
       <Modal
         open={confirmingEnvelope !== null}
         onClose={() => {
@@ -1492,11 +1119,14 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
           </p>
 
           <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">{t("confirmEnvelopeAmountLabel")}</span>
+            <span className="flex items-center gap-1.5 font-medium">
+              <Banknote className="size-4 text-amber-700" aria-hidden="true" />
+              {t("confirmEnvelopeAmountLabel")}
+            </span>
             <input
               type="text"
               inputMode="numeric"
-              className="rounded-md border bg-background px-3 py-2 text-sm"
+              className="h-10 rounded-xl border border-border bg-background px-3 text-sm tabular-nums"
               placeholder={t("confirmEnvelopeAmountPlaceholder")}
               value={confirmAmountInput}
               onChange={(event) => {

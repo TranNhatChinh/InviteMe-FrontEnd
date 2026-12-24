@@ -225,6 +225,7 @@ export function getGuestGiftPage(api: ApiClient, token: string, signal?: AbortSi
 export const receptionGiftSchema = z.object({
   id: z.string(),
   guestId: z.string().nullable(),
+  participantId: z.string().nullish(),
   giverName: z.string(),
   method: z.string(),
   status: z.string(),
@@ -237,6 +238,7 @@ export const receptionGiftSchema = z.object({
   itemQuantity: z.number().nullable().optional(),
   itemValue: z.number().nullable().optional(),
   hasProof: z.boolean().optional(),
+  declaredByGuest: z.boolean().optional().default(false),
 });
 export type ReceptionGift = z.infer<typeof receptionGiftSchema>;
 
@@ -311,6 +313,28 @@ export function cancelGift(api: ApiClient, weddingId: string, giftId: string) {
   });
 }
 
+/** Marks a present previously declared by a guest on their invitation as physically received at the desk. */
+export function receiveDeclaredGift(
+  api: ApiClient,
+  weddingId: string,
+  giftId: string,
+  receptionId?: string,
+) {
+  return api.request(`${desk(weddingId, receptionId)}/${encodeURIComponent(giftId)}/receive`, {
+    method: "POST",
+    schema: receptionGiftSchema,
+  });
+}
+
+export const deskGuestSearchSchema = z.object({
+  guestId: z.string(),
+  participantId: z.string().nullish(),
+  recipientName: z.string(),
+  honorific: z.string().nullable(),
+  side: z.string(),
+});
+export type DeskGuestSearchResult = z.infer<typeof deskGuestSearchSchema>;
+
 /** Invitations found at the desk (needs CHECKIN_MANAGE); contact details are never returned. */
 export function searchDeskGuests(
   api: ApiClient,
@@ -324,15 +348,7 @@ export function searchDeskGuests(
     : `/weddings/${encodeURIComponent(weddingId)}/guest-planning/reception/search`;
   return api.request(`${path}?${new URLSearchParams({ q: query })}`, {
     signal,
-    schema: z.array(
-      z.object({
-        guestId: z.string(),
-        participantId: z.string().nullish(),
-        recipientName: z.string(),
-        honorific: z.string().nullable(),
-        side: z.string(),
-      }),
-    ),
+    schema: z.array(deskGuestSearchSchema),
   });
 }
 
@@ -357,4 +373,31 @@ export function exportGiftsExcel(
   if (filter?.unassignedOnly) query.set("unassignedOnly", "true");
   const qs = query.toString();
   return api.download(`${host(weddingId)}/export.xlsx${qs ? `?${qs}` : ""}`);
+}
+
+export const hostStoryWishSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  message: z.string(),
+  createdAt: z.string(),
+  likeCount: z.number().int().nonnegative().optional().default(0),
+  commentCount: z.number().int().nonnegative().optional().default(0),
+});
+export type HostStoryWish = z.infer<typeof hostStoryWishSchema>;
+
+export function listHostStoryWishes(api: ApiClient, weddingId: string, signal?: AbortSignal) {
+  return api.request(`/weddings/${encodeURIComponent(weddingId)}/website/wishes`, {
+    signal,
+    schema: z.array(hostStoryWishSchema),
+  });
+}
+
+export function deleteHostStoryWish(api: ApiClient, weddingId: string, wishId: string) {
+  return api.request(
+    `/weddings/${encodeURIComponent(weddingId)}/website/wishes/${encodeURIComponent(wishId)}`,
+    {
+      method: "DELETE",
+      schema: z.undefined(),
+    },
+  );
 }

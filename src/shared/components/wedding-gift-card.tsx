@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Copy, Heart, ImageDown, Landmark } from "lucide-react";
+import { Check, Copy, Heart, ImageDown, Landmark } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 export type WeddingGiftAccount = {
@@ -88,11 +88,21 @@ function GiftAccountDetails({ account }: { account: WeddingGiftAccount }) {
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState("");
   const [copyError, setCopyError] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
   async function copy(value: string, field: string) {
     setCopyError(false);
     try {
       await navigator.clipboard.writeText(value);
       setCopied(field);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(""), 2200);
     } catch {
       setCopyError(true);
     }
@@ -101,12 +111,12 @@ function GiftAccountDetails({ account }: { account: WeddingGiftAccount }) {
     <div data-gift-qr-account={account.id}>
       <p className="mt-2 font-serif text-xl font-semibold">{account.label}</p>
       {account.qrUrl && !failed ? (
-        <div className="mx-auto mt-2 w-full max-w-[192px] overflow-hidden rounded-xl border border-[#f0e4d9] bg-white p-3">
+        <div className="mx-auto mt-2.5 w-full max-w-[208px] overflow-hidden rounded-2xl border border-[#ecd8c8] bg-white p-3 shadow-2xs">
           <Image
             src={account.qrUrl}
             alt={t("giftQrAlt")}
-            width={192}
-            height={192}
+            width={200}
+            height={200}
             unoptimized
             onError={() => setFailed(true)}
             className="h-auto max-h-[30dvh] w-full object-contain"
@@ -121,26 +131,28 @@ function GiftAccountDetails({ account }: { account: WeddingGiftAccount }) {
         </p>
       )}
       {(account.bankName || account.accountName || account.accountNumber) && (
-        <div className="mt-2 space-y-1 break-words text-sm">
+        <div className="mt-3 space-y-1 break-words text-sm">
           {account.bankName && (
             <p className="flex items-center justify-center gap-2 font-medium">
-              <Landmark className="size-4 shrink-0" aria-hidden="true" />
+              <Landmark className="size-4 shrink-0 text-[#9d604c]" aria-hidden="true" />
               {account.bankName}
             </p>
           )}
           {account.accountName && <p className="font-semibold">{account.accountName}</p>}
           {account.accountNumber && (
-            <p className="select-all break-all font-mono tracking-wider">{account.accountNumber}</p>
+            <p className="select-all break-all font-mono text-base font-medium tracking-wider">
+              {account.accountNumber}
+            </p>
           )}
         </div>
       )}
-      <div className="mt-2 grid gap-2">
+      <div className="mt-3 grid gap-2">
         {account.qrUrl && !failed && (
           <a
             href={account.qrUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#b7684e] px-4 text-sm font-semibold text-white hover:bg-[#9a543d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a45c44]"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#b7684e] px-4 text-sm font-semibold text-white shadow-2xs transition hover:bg-[#9a543d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a45c44]"
           >
             <ImageDown className="size-4" aria-hidden="true" />
             {t("qrPresentation.openImage")}
@@ -150,27 +162,46 @@ function GiftAccountDetails({ account }: { account: WeddingGiftAccount }) {
           <button
             type="button"
             onClick={() => void copy(account.accountNumber ?? "", "account")}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#d8af98] bg-white/50 px-4 text-sm font-medium hover:bg-[#f8e9db] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a45c44]"
+            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-4 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a45c44] ${
+              copied === "account"
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                : "border-[#d8af98] bg-white/70 hover:bg-[#f8e9db]"
+            }`}
           >
-            <Copy className="size-4" aria-hidden="true" />
+            {copied === "account" ? (
+              <Check className="size-4" aria-hidden="true" />
+            ) : (
+              <Copy className="size-4" aria-hidden="true" />
+            )}
             {copied === "account" ? t("copied") : t("qrPresentation.copyAccount")}
           </button>
         )}
       </div>
       {account.transferContent && (
-        <div className="mt-2 rounded-xl border border-[#ecdbce] bg-white/60 p-3 text-sm">
+        <div className="mt-2.5 rounded-xl border border-[#ecdbce] bg-white/75 p-3 text-sm">
           <p className="text-xs text-[#795f51]">{t("qrPresentation.transferContent")}</p>
-          <p className="mt-1 select-all break-all font-mono">{account.transferContent}</p>
+          <p className="mt-1 select-all break-all font-mono font-medium">
+            {account.transferContent}
+          </p>
           <button
             type="button"
             onClick={() => void copy(account.transferContent ?? "", "content")}
-            className="mt-2 min-h-9 underline underline-offset-4"
+            className={`mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+              copied === "content"
+                ? "bg-emerald-50 text-emerald-800"
+                : "text-[#9d604c] underline underline-offset-4 hover:bg-[#f8e9db]"
+            }`}
           >
+            {copied === "content" ? (
+              <Check className="size-3.5" aria-hidden="true" />
+            ) : (
+              <Copy className="size-3.5" aria-hidden="true" />
+            )}
             {copied === "content" ? t("copied") : t("qrPresentation.copyContent")}
           </button>
         </div>
       )}
-      <p role="status" className="mt-2 text-xs text-[#79503e]">
+      <p role="status" className="mt-2 min-h-4 text-xs text-[#79503e]">
         {copyError ? t("copyFailed") : copied ? t("copied") : ""}
       </p>
     </div>
