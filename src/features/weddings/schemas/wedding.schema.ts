@@ -42,6 +42,45 @@ export function createWeddingSlugSchema(messages: WeddingSlugMessages = defaultS
 
 export const weddingSlugSchema = createWeddingSlugSchema();
 
+export const weddingProfileSchema = z.object({
+  groomName: z.string().trim().max(120).nullable().optional(),
+  brideName: z.string().trim().max(120).nullable().optional(),
+  welcomeMessage: z.string().trim().max(1000).nullable().optional(),
+  groomParents: z.string().trim().max(200).nullable().optional(),
+  brideParents: z.string().trim().max(200).nullable().optional(),
+  contactPhone: z.string().trim().max(40).nullable().optional(),
+  setupCompletedAt: z.iso.datetime({ offset: true }).nullable().optional(),
+});
+export type WeddingProfile = z.infer<typeof weddingProfileSchema>;
+
+export const onboardingReceptionInputSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  startsAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  welcomeAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  venueName: z.string().trim().max(200).nullable().optional(),
+  venueAddress: z.string().trim().max(2000).nullable().optional(),
+  maxCapacity: z.number().int().positive().nullable().optional(),
+});
+export type OnboardingReceptionInput = z.infer<typeof onboardingReceptionInputSchema>;
+
+export const completeWeddingSetupInputSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  slug: weddingSlugSchema.refine((value) => !isTemporaryWeddingSlug(value), {
+    message: "weddings:validation.slugTemporary",
+  }),
+  groomName: z.string().trim().min(1).max(120),
+  brideName: z.string().trim().min(1).max(120),
+  eventDateTime: z.iso.datetime({ offset: true }).nullable().optional(),
+  welcomeMessage: z.string().trim().max(1000).nullable().optional(),
+  groomParents: z.string().trim().max(200).nullable().optional(),
+  brideParents: z.string().trim().max(200).nullable().optional(),
+  contactPhone: z.string().trim().max(40).nullable().optional(),
+  coverImageUrl: z.string().nullable().optional(),
+  expectedVersion: z.number().int().positive(),
+  receptions: z.array(onboardingReceptionInputSchema).max(3).optional(),
+});
+export type CompleteWeddingSetupInput = z.infer<typeof completeWeddingSetupInputSchema>;
+
 export const weddingSetupSchema = z.object({
   id: z.string().uuid(),
   name: z.string(),
@@ -57,6 +96,9 @@ export const weddingSetupSchema = z.object({
   version: z.number().int().positive(),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
+  setupCompleted: z.boolean().optional(),
+  canEditSlugInitially: z.boolean().optional(),
+  profile: weddingProfileSchema.nullable().optional(),
 });
 export type WeddingSetup = z.infer<typeof weddingSetupSchema>;
 
@@ -97,6 +139,7 @@ export const weddingUpdateInputSchema = weddingInputShape
   .extend({
     coverImageUrl: z.string().nullable(),
     expectedVersion: z.number().int().positive(),
+    profile: weddingProfileSchema.nullable().optional(),
   })
   .superRefine(deadlineMustNotFollowEvent);
 export type WeddingCreateInput = z.infer<typeof weddingCreateInputSchema>;
@@ -118,6 +161,7 @@ export const weddingSummarySchema = z.object({
   slug: z.string(),
   isOwner: z.boolean().default(false),
   activePlanName: z.string().nullable().default(null),
+  setupCompleted: z.boolean().optional(),
 });
 export const weddingListSchema = z.object({
   items: z.array(weddingSummarySchema),
@@ -130,6 +174,10 @@ export type WeddingSummary = z.infer<typeof weddingSummarySchema>;
 
 export function normalizeWeddingSlug(value: string) {
   return value.trim().toLowerCase();
+}
+
+export function isTemporaryWeddingSlug(value: string | null | undefined) {
+  return Boolean(value && /^khong-gian-cuoi-[0-9a-f]{12}$/i.test(value.trim()));
 }
 
 export function slugFromWeddingName(value: string) {

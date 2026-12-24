@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Flower2, Sparkles } from "lucide-react";
+import { ArrowLeft, Check, Flower2, Heart, Sparkles } from "lucide-react";
 import { z } from "zod";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -47,18 +47,36 @@ function createFormSchema(t: (key: string) => string) {
   return z.object({
     name: z.string().trim().min(1, t("validation.nameRequired")).max(200, t("validation.nameMax")),
     slug: slugSchema,
+    groomName: z.string().trim().max(120).optional(),
+    brideName: z.string().trim().max(120).optional(),
+    welcomeMessage: z.string().trim().max(1000).optional(),
+    groomParents: z.string().trim().max(200).optional(),
+    brideParents: z.string().trim().max(200).optional(),
+    contactPhone: z.string().trim().max(40).optional(),
   });
 }
 type FormValues = z.infer<ReturnType<typeof createFormSchema>>;
 const EMPTY_VALUES: FormValues = {
   name: "",
   slug: "",
+  groomName: "",
+  brideName: "",
+  welcomeMessage: "",
+  groomParents: "",
+  brideParents: "",
+  contactPhone: "",
 };
 
 function formValuesFrom(wedding: WeddingSetup): FormValues {
   return {
     name: wedding.name,
     slug: wedding.slug,
+    groomName: wedding.profile?.groomName ?? "",
+    brideName: wedding.profile?.brideName ?? "",
+    welcomeMessage: wedding.profile?.welcomeMessage ?? "",
+    groomParents: wedding.profile?.groomParents ?? "",
+    brideParents: wedding.profile?.brideParents ?? "",
+    contactPhone: wedding.profile?.contactPhone ?? "",
   };
 }
 
@@ -68,6 +86,7 @@ function errorMessage(error: unknown, t: (key: string) => string) {
     return t("errors.coverTooLarge");
   if (error.backendCode === "WEDDING_COVER_UNSUPPORTED") return t("errors.coverUnsupported");
   if (error.backendCode === "PLAN_LIMIT_REACHED") return t("errors.coverQuotaReached");
+  if (error.backendCode === "WEDDING_ALREADY_EXISTS") return t("errors.weddingAlreadyExists");
   if (error.backendCode === "WEDDING_SLUG_ALREADY_EXISTS") return t("errors.slugTaken");
   if (error.backendCode === "WEDDING_CONCURRENCY_CONFLICT") return t("errors.conflict");
   if (error.backendCode === "WEDDING_ACCESS_DENIED" || error.status === 403)
@@ -246,6 +265,14 @@ export function WeddingSetupForm({
       setServerError(coverValidation);
       return;
     }
+    const profilePayload = {
+      groomName: values.groomName?.trim() || null,
+      brideName: values.brideName?.trim() || null,
+      welcomeMessage: values.welcomeMessage?.trim() || null,
+      groomParents: values.groomParents?.trim() || null,
+      brideParents: values.brideParents?.trim() || null,
+      contactPhone: values.contactPhone?.trim() || null,
+    };
     const commonInput = {
       name: values.name,
       slug: values.slug.trim().toLowerCase(),
@@ -261,6 +288,7 @@ export function WeddingSetupForm({
             ...commonInput,
             coverImageUrl: setup.data.coverImageUrl,
             expectedVersion: setup.data.version,
+            profile: profilePayload,
           });
           weddingDetailsSaved = true;
           reset(formValuesFrom(latest));
@@ -274,10 +302,14 @@ export function WeddingSetupForm({
         }
         router.push(`/weddings/${encodeURIComponent(weddingId)}/overview?updated=1`);
       } else {
-        const newWedding = await createWedding(api, { ...commonInput, coverImageUrl: null });
+        const newWedding = await createWedding(api, {
+          ...commonInput,
+          coverImageUrl: null,
+        });
         createdDuringSubmit = newWedding;
         setCreated(newWedding);
         cache.setQueryData(weddingKeys.detail(newWedding.id), newWedding);
+        void cache.invalidateQueries({ queryKey: ["wedding-workspace"] });
         void refreshList();
         if (pendingCover) {
           await uploadCover(newWedding, pendingCover);
@@ -549,9 +581,114 @@ export function WeddingSetupForm({
                 }}
                 weddingId={weddingId}
                 initialSlug={initial?.slug}
+                allowInitialCustomSlug={Boolean(initial?.canEditSlugInitially)}
                 error={form.formState.errors.slug?.message}
               />
             </section>
+
+            {isEdit && (
+              <section
+                className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"
+                aria-labelledby="wedding-profile-heading"
+              >
+                <div className="flex items-start gap-3 border-b border-border pb-4">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-primary-hover">
+                    <Heart className="size-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h2 id="wedding-profile-heading" className="font-display text-xl">
+                      {t("profile.sectionTitle")}
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {t("profile.sectionDescription")}
+                    </p>
+                  </div>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField control={form.control} name="groomName" label={t("profile.groomName")}>
+                    {(field) => (
+                      <Input
+                        {...field}
+                        value={String(field.value ?? "")}
+                        maxLength={120}
+                        placeholder={t("profile.groomPlaceholder")}
+                      />
+                    )}
+                  </FormField>
+                  <FormField control={form.control} name="brideName" label={t("profile.brideName")}>
+                    {(field) => (
+                      <Input
+                        {...field}
+                        value={String(field.value ?? "")}
+                        maxLength={120}
+                        placeholder={t("profile.bridePlaceholder")}
+                      />
+                    )}
+                  </FormField>
+                </div>
+                <FormField
+                  control={form.control}
+                  name="welcomeMessage"
+                  label={t("profile.welcomeMessage")}
+                >
+                  {(field) => (
+                    <textarea
+                      {...field}
+                      rows={3}
+                      value={String(field.value ?? "")}
+                      maxLength={1000}
+                      placeholder={t("profile.welcomePlaceholder")}
+                      className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  )}
+                </FormField>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField
+                    control={form.control}
+                    name="groomParents"
+                    label={t("profile.groomParents")}
+                  >
+                    {(field) => (
+                      <Input
+                        {...field}
+                        value={String(field.value ?? "")}
+                        maxLength={200}
+                        placeholder={t("profile.groomParentsPlaceholder")}
+                      />
+                    )}
+                  </FormField>
+                  <FormField
+                    control={form.control}
+                    name="brideParents"
+                    label={t("profile.brideParents")}
+                  >
+                    {(field) => (
+                      <Input
+                        {...field}
+                        value={String(field.value ?? "")}
+                        maxLength={200}
+                        placeholder={t("profile.brideParentsPlaceholder")}
+                      />
+                    )}
+                  </FormField>
+                </div>
+                <FormField
+                  control={form.control}
+                  name="contactPhone"
+                  label={t("profile.contactPhone")}
+                >
+                  {(field) => (
+                    <Input
+                      {...field}
+                      value={String(field.value ?? "")}
+                      maxLength={40}
+                      placeholder={t("profile.contactPhonePlaceholder")}
+                      className="max-w-xs"
+                    />
+                  )}
+                </FormField>
+              </section>
+            )}
 
             <section
               className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6"

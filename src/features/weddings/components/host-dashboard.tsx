@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import Image from "next/image";
@@ -22,8 +23,10 @@ import { useWeddingWorkspace } from "../hooks/use-wedding-workspace";
 import { useDashboardReception } from "../hooks/use-dashboard-reception";
 import { receptionDisplayName } from "../api/reception.api";
 import { ErrorState } from "@/shared/feedback/error-state";
+import { SessionLoading } from "@/shared/feedback/session-loading";
 import { Button } from "@/shared/ui/button";
 import { resolveWeddingMediaUrl } from "./wedding-cover-uploader";
+import { shouldRequireWeddingOnboarding } from "../lib/wedding-onboarding";
 import { formatDate } from "@/i18n/format";
 import { useLocale } from "@/i18n/language-context";
 
@@ -66,6 +69,7 @@ interface HostDashboardProps {
 export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
   const { t } = useTranslation("weddingEditor");
   const { language } = useLocale();
+  const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
   const accountKey = user?.id ?? user?.email ?? "";
   const workspace = useWeddingWorkspace(accountKey || undefined);
@@ -74,9 +78,17 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
 
   const weddings = workspace.workspaces;
   const primaryWedding = workspace.primaryWedding;
+  const hasOwnedWedding = weddings.some((w) => w.isOwner);
+  const needsOnboarding = Boolean(primaryWedding && shouldRequireWeddingOnboarding(primaryWedding));
   const coverUrl = primaryWedding?.coverImageUrl
     ? resolveWeddingMediaUrl(primaryWedding.coverImageUrl)
     : null;
+
+  useEffect(() => {
+    if (needsOnboarding && primaryWedding) {
+      router.replace(`/weddings/${encodeURIComponent(primaryWedding.id)}/onboarding`);
+    }
+  }, [needsOnboarding, primaryWedding, router]);
 
   // Time-aware greeting & live clock via useSyncExternalStore
   const greeting = useSyncExternalStore(subscribeToClock, getGreetingSnapshot, () => "hello");
@@ -105,6 +117,7 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
 
   // GSAP entrance animation
   useEffect(() => {
+    if (needsOnboarding) return;
     const ctx = gsap.context(() => {
       gsap.from(".dash-fade-in", {
         opacity: 0,
@@ -115,7 +128,11 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
       });
     }, containerRef);
     return () => ctx.revert();
-  }, [isPending]);
+  }, [isPending, needsOnboarding]);
+
+  if (needsOnboarding) {
+    return <SessionLoading />;
+  }
 
   return (
     <div ref={containerRef} className="space-y-8 pb-12">
@@ -164,15 +181,29 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
               </>
             )}
             {primaryWedding && !primaryWedding.isOwner && (
-              <Button
-                asChild
-                className="rounded-full px-6 py-5 font-medium shadow-md shadow-primary/20 gap-2"
-              >
-                <Link href={`/weddings/${primaryWedding.id}/receptions`}>
-                  <CalendarHeart className="size-4" />
-                  <span>Mở không gian được mời</span>
-                </Link>
-              </Button>
+              <>
+                <Button
+                  asChild
+                  className="rounded-full px-6 py-5 font-medium shadow-md shadow-primary/20 gap-2"
+                >
+                  <Link href={`/weddings/${primaryWedding.id}/receptions`}>
+                    <CalendarHeart className="size-4" />
+                    <span>Mở không gian được mời</span>
+                  </Link>
+                </Button>
+                {!hasOwnedWedding && (
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="rounded-full px-6 py-5 font-medium gap-2"
+                  >
+                    <Link href="/weddings/new">
+                      <Plus className="size-4" />
+                      <span>Tạo đám cưới của bạn</span>
+                    </Link>
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </div>

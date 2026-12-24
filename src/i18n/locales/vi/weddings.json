@@ -302,7 +302,8 @@
     "slugMin": "Đường dẫn cần có ít nhất 3 ký tự.",
     "slugMax": "Đường dẫn không được dài quá 80 ký tự.",
     "slugPattern": "Chỉ dùng chữ thường không dấu, số và dấu gạch ngang đơn.",
-    "slugReserved": "Đường dẫn này không thể sử dụng."
+    "slugReserved": "Đường dẫn này không thể sử dụng.",
+    "slugTemporary": "Vui lòng chọn đường dẫn riêng cho đám cưới thay vì đường dẫn tạm mặc định."
   },
   "slug": {
     "current": "Đây là đường dẫn hiện tại.",
@@ -320,6 +321,7 @@
     "coverTooLarge": "Ảnh vượt quá dung lượng tối đa 5 MB.",
     "coverUnsupported": "Ảnh không đúng định dạng JPEG, PNG hoặc WebP.",
     "slugTaken": "Đường dẫn này đã được sử dụng. Vui lòng chọn đường dẫn khác.",
+    "weddingAlreadyExists": "Tài khoản này đã có một không gian cưới đang hoạt động. Bạn chỉ có thể tạo mới sau khi xóa đám cưới hiện tại.",
     "conflict": "Thông tin lễ cưới đã được thay đổi ở nơi khác. Vui lòng tải lại dữ liệu mới nhất.",
     "forbidden": "Bạn không có quyền thực hiện thao tác này.",
     "sessionExpired": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
@@ -330,5 +332,104 @@
     "detailsSavedCoverFailed": "Thông tin đã lưu nhưng ảnh chưa tải lên được. Ảnh vẫn được giữ; nhấn Lưu thay đổi để thử lại. {{error}}"
   },
   "receptionSetupHint": "Thiết lập thời gian và địa điểm trong từng tiệc. Nội dung sự kiện trên website được chỉnh trong Website Builder.",
-  "configureReceptions": "Thiết lập tiệc"
+  "configureReceptions": "Thiết lập tiệc",
+  "profile": {
+    "sectionTitle": "Hồ sơ cặp đôi & gia đình",
+    "sectionDescription": "Tên chú rể, cô dâu và lời chào sẽ được tự động đồng bộ vào mẫu thiệp và website đám cưới.",
+    "groomName": "Tên chú rể",
+    "groomPlaceholder": "Ví dụ: Nguyễn Minh Khôi",
+    "brideName": "Tên cô dâu",
+    "bridePlaceholder": "Ví dụ: Trần Bảo Ngọc",
+    "welcomeMessage": "Lời chào ngắn gửi khách mời",
+    "welcomePlaceholder": "Chia sẻ một lời nhắn ấm áp mở đầu hành trình ngày cưới…",
+    "groomParents": "Song thân nhà trai",
+    "groomParentsPlaceholder": "Ví dụ: Ông Nguyễn Văn A & Bà Lê Thị B",
+    "brideParents": "Song thân nhà gái",
+    "brideParentsPlaceholder": "Ví dụ: Ông Trần Văn C & Bà Phạm Thị D",
+    "contactPhone": "Số điện thoại / Zalo liên hệ",
+    "contactPhonePlaceholder": "Ví dụ: 0909 123 456"
+  },
+  "onboarding": {
+    "eyebrow": "Thiết lập không gian cưới",
+    "title": "Hoàn tất thông tin đám cưới của bạn",
+    "subtitle": "Chỉ mất chưa đầy 1 phút để cá nhân hóa tên cặp đôi, đường dẫn website và lịch tiệc trước khi mở sảnh quản lý.",
+    "stepsAria": "Các bước thiết lập đám cưới",
+    "optionalBadge": "Tùy chọn",
+    "groomFallback": "Chú rể",
+    "brideFallback": "Cô dâu",
+    "couplePlaceholder": "Chú rể & Cô dâu",
+    "steps": {
+      "step1": "1. Cặp đôi & Đường dẫn",
+      "step2": "2. Ảnh bìa & Lời chào",
+      "step3": "3. Lịch tiệc đầu tiên"
+    },
+    "step1": {
+      "kicker": "Bước 1 · Bắt buộc",
+      "title": "Danh tính cặp đôi & đường dẫn website",
+      "description": "Tên chú rể, cô dâu và đường dẫn đẹp giúp thiệp mời và trang cưới của bạn sẵn sàng ngay lập tức.",
+      "expectedDateLabel": "Ngày trọng đại dự kiến (tùy chọn)",
+      "expectedDateHint": "Có thể thay đổi lại bất cứ lúc nào khi chốt lịch từng buổi tiệc."
+    },
+    "step2": {
+      "kicker": "Bước 2 · Tùy chọn",
+      "title": "Ảnh bìa & lời chào cặp đôi",
+      "description": "Thêm ảnh bìa đại diện và lời chào để không gian quản lý cùng thiệp cưới trở nên trọn vẹn hơn.",
+      "sampleChip": "Gợi ý lời chào {{index}}",
+      "familyToggle": "Thông tin song thân hai họ & số liên hệ (tùy chọn)"
+    },
+    "step3": {
+      "kicker": "Bước 3 · Khởi tạo nhanh",
+      "title": "Bạn dự kiến tổ chức mấy buổi tiệc?",
+      "description": "Chọn nhanh mô hình tổ chức để hệ thống tạo sẵn khung tiệc, hoặc bỏ qua để thiết lập sau trong sảnh quản lý.",
+      "skipSummary": "Tạo lịch tiệc sau trong sảnh quản lý",
+      "countSummary": "Khởi tạo sẵn {{count}} buổi tiệc",
+      "receptionCardLabel": "Buổi tiệc {{index}}",
+      "receptionName": "Tên buổi tiệc",
+      "receptionDate": "Ngày tổ chức",
+      "receptionTime": "Giờ khai tiệc",
+      "venueName": "Tên nhà hàng / địa điểm",
+      "venuePlaceholder": "Ví dụ: White Palace — Sảnh Pearl",
+      "capacity": "Số khách dự kiến",
+      "capacityQuota": "Gói hiện tại: tối đa {{limit}} suất",
+      "models": {
+        "skip": {
+          "title": "Tạo tiệc sau",
+          "description": "Vào thẳng sảnh quản lý ngay; bạn có thể thêm tiệc bất cứ lúc nào."
+        },
+        "single": {
+          "title": "1 tiệc chung",
+          "description": "Phù hợp khi hai gia đình tổ chức chung một lễ tiệc."
+        },
+        "dual": {
+          "title": "2 tiệc nhà trai & nhà gái",
+          "description": "Tạo sẵn Tiệc nhà trai và Tiệc nhà gái với lịch và danh sách khách riêng.",
+          "planNote": "Gói hiện tại hỗ trợ tối đa {{limit}} tiệc. Bạn có thể nâng cấp gói sau trong sảnh."
+        }
+      }
+    },
+    "actions": {
+      "nextStep2": "Tiếp tục: Ảnh bìa & lời chào",
+      "nextStep3": "Tiếp tục: Lịch tiệc",
+      "back": "Quay lại",
+      "finish": "Hoàn tất & Vào sảnh quản lý",
+      "completing": "Đang hoàn tất thiết lập…"
+    },
+    "preview": {
+      "noCoverYet": "Chưa chọn ảnh bìa",
+      "badge": "Xem trước không gian cưới",
+      "titleFallback": "Tên đám cưới của bạn",
+      "checklistTitle": "Tiến độ thiết lập",
+      "checkIdentity": "Tên cặp đôi & đường dẫn riêng",
+      "checkMedia": "Ảnh bìa hoặc lời chào (tùy chọn)"
+    },
+    "validation": {
+      "groomRequired": "Vui lòng nhập tên chú rể.",
+      "brideRequired": "Vui lòng nhập tên cô dâu.",
+      "receptionNameRequired": "Vui lòng nhập tên cho các buổi tiệc đã chọn.",
+      "capacityPlanLimit": "Số khách dự kiến không được vượt quá giới hạn {{limit}} suất của gói hiện tại."
+    },
+    "errors": {
+      "planLimit": "Số lượng tiệc hoặc sức chứa vượt quá giới hạn của gói hiện tại."
+    }
+  }
 }
