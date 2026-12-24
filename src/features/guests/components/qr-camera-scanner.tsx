@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Camera, CameraOff, QrCode } from "lucide-react";
+import { Camera, CameraOff, QrCode, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/shared/ui/button";
-import styles from "./seat-lookup-counter.module.css";
+import { playCheckInBeep } from "../utils/check-in-counter";
 
 type DetectedCode = { rawValue: string };
 type BarcodeDetectorInstance = {
@@ -25,12 +25,19 @@ export function QrCameraScanner({
 }) {
   const { t } = useTranslation("guests", { keyPrefix: "reception.camera" });
   const [active, setActive] = useState(autoStart);
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const [error, setError] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const onDetectedRef = useRef(onDetected);
+  const soundRef = useRef(soundEnabled);
+
   useEffect(() => {
     onDetectedRef.current = onDetected;
   }, [onDetected]);
+
+  useEffect(() => {
+    soundRef.current = soundEnabled;
+  }, [soundEnabled]);
 
   useEffect(() => {
     if (!active) return;
@@ -79,6 +86,7 @@ export function QrCameraScanner({
           try {
             const result = (await detector.detect(video)).find((item) => item.rawValue.trim());
             if (result) {
+              if (soundRef.current) playCheckInBeep();
               setActive(false);
               onDetectedRef.current(result.rawValue);
               return;
@@ -102,41 +110,76 @@ export function QrCameraScanner({
   }, [active, t]);
 
   return (
-    <div className={`${styles.cameraScanner} ${className ?? ""}`}>
-      <div className={styles.cameraViewport} data-active={active}>
+    <div className={`space-y-3 ${className ?? ""}`}>
+      <div
+        className={`relative aspect-[4/3] w-full overflow-hidden rounded-2xl border transition ${
+          active
+            ? "border-emerald-400/70 bg-stone-950 shadow-inner"
+            : "border-border bg-gradient-to-br from-stone-50 via-card to-rose-50/40"
+        }`}
+        data-active={active}
+      >
         {active ? (
           <video
             ref={videoRef}
-            className={styles.cameraVideo}
+            className="h-full w-full object-cover"
             muted
             playsInline
             aria-label={t("videoAria")}
           />
         ) : (
-          <div className={styles.cameraIdle}>
-            <QrCode aria-hidden="true" />
-            <p>{t("idle")}</p>
+          <div className="flex h-full flex-col items-center justify-center gap-2.5 p-6 text-center">
+            <span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+              <QrCode className="size-7" aria-hidden="true" />
+            </span>
+            <p className="max-w-xs text-sm font-medium text-foreground">{t("idle")}</p>
+            <p className="max-w-xs text-xs text-muted-foreground">{t("hint")}</p>
           </div>
         )}
+
         {active && (
-          <div className={styles.scanFrame} aria-hidden="true">
-            <span data-corner="top-left" />
-            <span data-corner="top-right" />
-            <span data-corner="bottom-left" />
-            <span data-corner="bottom-right" />
-            <span className={styles.scanLine} />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 grid place-items-center"
+          >
+            <div className="relative size-48 rounded-2xl border-2 border-white/30 shadow-[0_0_0_999px_rgba(0,0,0,0.32)]">
+              <span className="absolute -left-0.5 -top-0.5 size-6 rounded-tl-xl border-l-4 border-t-4 border-emerald-400" />
+              <span className="absolute -right-0.5 -top-0.5 size-6 rounded-tr-xl border-r-4 border-t-4 border-emerald-400" />
+              <span className="absolute -bottom-0.5 -left-0.5 size-6 rounded-bl-xl border-b-4 border-l-4 border-emerald-400" />
+              <span className="absolute -bottom-0.5 -right-0.5 size-6 rounded-br-xl border-b-4 border-r-4 border-emerald-400" />
+              <span className="absolute inset-x-3 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-emerald-400/90 shadow-[0_0_12px_rgba(52,211,153,0.9)]" />
+            </div>
           </div>
         )}
-        <span className={styles.cameraStatus} data-active={active}>
-          <span aria-hidden="true" />
-          {active ? t("active") : t("ready")}
-        </span>
+
+        <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xs">
+          <span
+            aria-hidden="true"
+            className={`size-2 rounded-full ${active ? "animate-pulse bg-emerald-400" : "bg-stone-400"}`}
+          />
+          <span>{active ? t("active") : t("ready")}</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setSoundEnabled((prev) => !prev)}
+          aria-pressed={soundEnabled}
+          title={soundEnabled ? "Tắt âm thanh bíp" : "Bật âm thanh bíp"}
+          className="absolute right-3 top-3 grid size-8 place-items-center rounded-full bg-black/65 text-white backdrop-blur-xs transition hover:bg-black/80"
+        >
+          {soundEnabled ? (
+            <Volume2 className="size-3.5" aria-hidden="true" />
+          ) : (
+            <VolumeX className="size-3.5 text-stone-300" aria-hidden="true" />
+          )}
+        </button>
       </div>
-      <div className={styles.cameraControls}>
+
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           type="button"
           variant={active ? "outline" : "default"}
-          className={styles.cameraToggle}
+          className="h-11 flex-1 gap-2 rounded-xl"
           disabled={disabled}
           onClick={() => {
             setError("");
@@ -144,13 +187,17 @@ export function QrCameraScanner({
           }}
           aria-pressed={active}
         >
-          {active ? <CameraOff aria-hidden="true" /> : <Camera aria-hidden="true" />}
-          {active ? t("off") : t("on")}
+          {active ? (
+            <CameraOff className="size-4" aria-hidden="true" />
+          ) : (
+            <Camera className="size-4" aria-hidden="true" />
+          )}
+          <span>{active ? t("off") : t("on")}</span>
         </Button>
-        <p className={styles.cameraHint}>{t("hint")}</p>
       </div>
+
       {error && (
-        <p role="alert" className={styles.cameraError}>
+        <p role="alert" className="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-950">
           {error}
         </p>
       )}

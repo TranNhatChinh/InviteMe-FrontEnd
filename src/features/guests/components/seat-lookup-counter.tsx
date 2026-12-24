@@ -1,51 +1,44 @@
 "use client";
-import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   AlertCircle,
-  ArrowLeft,
-  Check,
-  CircleCheck,
-  CircleDashed,
-  ChevronDown,
+  Armchair,
+  CheckCircle2,
+  Clock,
   QrCode,
   Search,
-  UserRoundCheck,
+  ShieldCheck,
+  Sparkles,
   UserPlus,
+  UserRoundCheck,
   X,
 } from "lucide-react";
+import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { ApiError } from "@/core/api/api-error";
 import { useRuntime } from "@/core/config/runtime";
-import { ConfirmDialog } from "@/shared/feedback/confirm-dialog";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { useLocale } from "@/i18n/language-context";
 import { usePermission } from "@/shared/components/permission-guard";
-import styles from "./seat-lookup-counter.module.css";
 import {
   addReceptionWalkIn,
   checkInGuestPlaces,
   lookupGuestSeats,
   searchReceptionGuests,
   voidCheckInPlace,
-  type ReceptionGuest,
   type CheckInResult,
+  type ReceptionGuest,
   type SeatLookup,
   type WalkInInput,
 } from "../api/seat-lookup.api";
 import { QrCameraScanner } from "./qr-camera-scanner";
+import { CheckInGuestCard } from "./check-in-guest-card";
+import { CheckInResultBanner, type CounterDisplayResult } from "./check-in-result-banner";
+import { playCheckInBeep, type RecentCheckInEntry } from "../utils/check-in-counter";
 
 type CheckInOutcome = CheckInResult["places"][number]["result"];
-type CounterDisplayResult = {
-  recipientName: string;
-  honorific: string | null;
-  places: CheckInResult["places"];
-  walkIn: boolean;
-  overCapacity: boolean;
-};
-
 const COUNTER_DISPLAY_SECONDS = 8;
 
 function apiErrorMessage(
@@ -90,34 +83,6 @@ function apiErrorMessage(
   return t(`reception.errors.${actionKey}.generic`);
 }
 
-function attendanceLabel(
-  seat: SeatLookup["seats"][number],
-  latestOutcome: CheckInOutcome | undefined,
-  t: (key: string) => string,
-) {
-  if (latestOutcome === "CHECKED_IN" && seat.checkInMethod === "COUNTER_VERIFIED")
-    return t("reception.status.counterVerified");
-  if (latestOutcome === "CHECKED_IN") return t("reception.status.checkedIn");
-  if (
-    (latestOutcome === "ALREADY_CHECKED_IN" || seat.checkedInAt) &&
-    seat.checkInMethod === "COUNTER_VERIFIED"
-  )
-    return t("reception.status.counterVerified");
-  if (latestOutcome === "ALREADY_CHECKED_IN" || seat.checkedInAt)
-    return t("reception.status.alreadyCheckedIn");
-  return t("reception.status.notCheckedIn");
-}
-
-function friendlyTime(value: string, language: "vi" | "en") {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : new Intl.DateTimeFormat(language === "en" ? "en-US" : "vi-VN", {
-        dateStyle: "short",
-        timeStyle: "short",
-      }).format(date);
-}
-
 function guestInitials(value: string) {
   return value
     .trim()
@@ -139,6 +104,16 @@ function normalizeGuestName(value: string) {
     .trim();
 }
 
+function shortTime(value: string, language: "vi" | "en") {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? ""
+    : new Intl.DateTimeFormat(language === "en" ? "en-US" : "vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(date);
+}
+
 export function SeatLookupCounter({
   weddingId,
   walkInSettings,
@@ -147,19 +122,24 @@ export function SeatLookupCounter({
   walkInOnly = false,
   arrivalDesk,
   receiving = false,
+  giftDeskHref,
+  waitingWalkInCount = 0,
 }: {
   weddingId: string;
   walkInSettings: { rsvpCheckInPolicy: "REQUIRED" | "OPTIONAL"; allowWalkIns: boolean } | null;
   walkInSettingsLoading?: boolean;
   walkInSettingsFailed?: boolean;
   walkInOnly?: boolean;
-  arrivalDesk?: import("react").ReactNode;
+  arrivalDesk?: ReactNode;
   receiving?: boolean;
+  giftDeskHref?: string;
+  waitingWalkInCount?: number;
 }) {
   const { t } = useTranslation("guests");
   const { language } = useLocale();
   const { api, realtime } = useRuntime();
   const { can, isOwner } = usePermission();
+
   const mayCreateWalkIn = isOwner || can("WALK_IN_MANAGE");
   const allowWalkIns = walkInSettings?.allowWalkIns ?? false;
   const canCreateWalkIn =
@@ -169,6 +149,7 @@ export function SeatLookupCounter({
     walkInSettings !== null &&
     !walkInSettingsLoading &&
     !walkInSettingsFailed;
+
   const walkInGateMessage = walkInSettingsLoading
     ? t("reception.walkInSettingsLoading")
     : walkInSettingsFailed || walkInSettings === null
@@ -176,6 +157,7 @@ export function SeatLookupCounter({
       : !mayCreateWalkIn
         ? t("reception.walkInPermissionRequired")
         : t("reception.walkInsDisabled");
+
   const [mode, setMode] = useState<"QR" | "SEARCH" | "WALK_IN">(walkInOnly ? "WALK_IN" : "QR");
   const [code, setCode] = useState("");
   const [lookupCode, setLookupCode] = useState<string | null>(null);
@@ -185,15 +167,16 @@ export function SeatLookupCounter({
   const [searchResults, setSearchResults] = useState<ReceptionGuest[]>([]);
   const [searchPending, setSearchPending] = useState(false);
   const [activeSearchQuery, setActiveSearchQuery] = useState<string | null>(null);
+
   const [walkInGuestId, setWalkInGuestId] = useState<string | null>(null);
   const [walkInName, setWalkInName] = useState("");
   const [walkInHonorific, setWalkInHonorific] = useState("");
   const [walkInSide, setWalkInSide] = useState<NonNullable<WalkInInput["side"]>>("UNSPECIFIED");
   const [walkInPeople, setWalkInPeople] = useState("1");
   const [walkInNames, setWalkInNames] = useState("");
-  const [showWalkInDetails, setShowWalkInDetails] = useState(false);
   const [walkInPending, setWalkInPending] = useState(false);
   const walkInAttempt = useRef<{ signature: string; key: string } | null>(null);
+
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [outcomes, setOutcomes] = useState<Record<string, CheckInOutcome>>({});
   const [voidReason, setVoidReason] = useState("");
@@ -204,6 +187,8 @@ export function SeatLookupCounter({
   const [counterDisplay, setCounterDisplay] = useState<CounterDisplayResult | null>(null);
   const [returnCountdown, setReturnCountdown] = useState(COUNTER_DISPLAY_SECONDS);
   const [returnPaused, setReturnPaused] = useState(false);
+  const [recentFeed, setRecentFeed] = useState<RecentCheckInEntry[]>([]);
+
   const [capacityAttempt, setCapacityAttempt] = useState<{
     signature: string;
     details: ApiError["capacity"];
@@ -212,11 +197,13 @@ export function SeatLookupCounter({
   const selectionSignature = JSON.stringify([guest?.guestId, [...selectedIds].sort()]);
   const capacityReview =
     capacityAttempt?.signature === selectionSignature ? capacityAttempt.details : undefined;
+
   const [resumeCameraOnReturn, setResumeCameraOnReturn] = useState(false);
   const [autoStartCamera, setAutoStartCamera] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [forbidden, setForbidden] = useState(false);
+
   const searchInput = useRef<HTMLInputElement>(null);
   const guestHeading = useRef<HTMLHeadingElement>(null);
   const modeTabs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -282,7 +269,7 @@ export function SeatLookupCounter({
         setMessage(t("reception.realtimeGuestUpdated", { count: staleSelectionCount }));
       }
     } catch {
-      // The current screen remains usable; a fresh lookup can be requested manually.
+      /* Keep current view usable if resync fails temporarily. */
     }
   }, [activeSearchQuery, api, guest, lookupCode, selectedIds, t, weddingId]);
 
@@ -302,6 +289,43 @@ export function SeatLookupCounter({
     };
   }, [guest?.guestId, realtime, reloadCurrentGuestSnapshot]);
 
+  // Debounced auto-search when typing >= 2 chars in SEARCH mode.
+  const runSearchQuery = useCallback(
+    async (query: string) => {
+      const clean = query.trim();
+      if (clean.length < 2 || checkInPending || walkInPending) return;
+      setSearchPending(true);
+      setSearchQuery(clean);
+      setError("");
+      setForbidden(false);
+      try {
+        const result = await searchReceptionGuests(api, weddingId, clean);
+        setSearchResults(result);
+        setMessage(
+          result.length
+            ? t("reception.searchResults", { count: result.length })
+            : t("reception.noSearchResults"),
+        );
+      } catch (cause) {
+        setError(apiErrorMessage(cause, "search", t));
+        if (cause instanceof ApiError && cause.status === 403) setForbidden(true);
+      } finally {
+        setSearchPending(false);
+      }
+    },
+    [api, checkInPending, t, walkInPending, weddingId],
+  );
+
+  useEffect(() => {
+    if (mode !== "SEARCH") return;
+    const clean = searchText.trim();
+    if (clean.length < 2) return;
+    const timer = window.setTimeout(() => {
+      void runSearchQuery(clean);
+    }, 320);
+    return () => window.clearTimeout(timer);
+  }, [mode, runSearchQuery, searchText]);
+
   async function findGuest(value: string) {
     const normalized = value.trim();
     if (!normalized || lookupBusy.current || checkInPending) return;
@@ -311,6 +335,7 @@ export function SeatLookupCounter({
     }
     lookupBusy.current = true;
     setLookupPending(true);
+    setCounterDisplay(null);
     setGuest(null);
     setLookupCode(null);
     setActiveSearchQuery(null);
@@ -327,6 +352,7 @@ export function SeatLookupCounter({
       setActiveSearchQuery(null);
       setMessage(t("reception.lookupOnly"));
       setCode("");
+      window.setTimeout(() => guestHeading.current?.focus(), 0);
     } catch (cause) {
       setError(apiErrorMessage(cause, "lookup", t));
       if (cause instanceof ApiError && cause.status === 403) setForbidden(true);
@@ -355,6 +381,22 @@ export function SeatLookupCounter({
     );
   }
 
+  function recordRecentCheckIn(result: CheckInResult, walkIn: boolean) {
+    const tables = [...new Set(result.places.map((p) => p.table).filter(Boolean) as string[])];
+    setRecentFeed((prev) => [
+      {
+        id: `${result.guestId}-${Date.now()}`,
+        recipientName: result.recipientName,
+        honorific: result.honorific,
+        count: result.places.length,
+        tables,
+        checkedInAt: new Date().toISOString(),
+        walkIn,
+      },
+      ...prev.slice(0, 5),
+    ]);
+  }
+
   async function confirmCheckIn() {
     if (
       !guest ||
@@ -376,6 +418,8 @@ export function SeatLookupCounter({
         selectedIds,
         capacityReview?.canOverride ? capacityReason.trim() : undefined,
       );
+      playCheckInBeep();
+      recordRecentCheckIn(result, false);
       setCounterDisplay({
         recipientName: result.recipientName,
         honorific: result.honorific,
@@ -384,6 +428,7 @@ export function SeatLookupCounter({
         overCapacity: false,
       });
       setReturnCountdown(COUNTER_DISPLAY_SECONDS);
+      setReturnPaused(false);
       const resultById = Object.fromEntries(
         result.places.map((place) => [place.placeId, place.result]),
       ) as Record<string, CheckInOutcome>;
@@ -431,38 +476,13 @@ export function SeatLookupCounter({
     }
   }
 
-  async function findReceptionGuests(event: FormEvent<HTMLFormElement>) {
+  function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const query = searchText.trim();
-    if (query.length < 2 || searchPending || checkInPending || walkInPending) return;
-    setSearchPending(true);
-    setSearchQuery(query);
-    setSearchResults([]);
-    setGuest(null);
-    setLookupCode(null);
-    setActiveSearchQuery(null);
-    setSelectedIds([]);
-    setOutcomes({});
-    setError("");
-    setMessage("");
-    setForbidden(false);
-    try {
-      const result = await searchReceptionGuests(api, weddingId, query);
-      setSearchResults(result);
-      setMessage(
-        result.length
-          ? t("reception.searchResults", { count: result.length })
-          : t("reception.noSearchResults"),
-      );
-    } catch (cause) {
-      setError(apiErrorMessage(cause, "search", t));
-      if (cause instanceof ApiError && cause.status === 403) setForbidden(true);
-    } finally {
-      setSearchPending(false);
-    }
+    void runSearchQuery(searchText);
   }
 
   function selectReceptionGuest(result: ReceptionGuest) {
+    setCounterDisplay(null);
     setGuest(result);
     setLookupCode(null);
     setActiveSearchQuery(searchQuery);
@@ -523,7 +543,6 @@ export function SeatLookupCounter({
     setWalkInSide("UNSPECIFIED");
     setWalkInPeople("1");
     setWalkInNames("");
-    setShowWalkInDetails(false);
     setError("");
     setMode("WALK_IN");
   }
@@ -603,6 +622,8 @@ export function SeatLookupCounter({
     try {
       const result = await addReceptionWalkIn(api, weddingId, input, walkInAttempt.current.key);
       walkInAttempt.current = null;
+      playCheckInBeep();
+      recordRecentCheckIn(result, true);
       setCounterDisplay({
         recipientName: result.recipientName,
         honorific: result.honorific,
@@ -611,34 +632,7 @@ export function SeatLookupCounter({
         overCapacity: result.overCapacity,
       });
       setReturnCountdown(COUNTER_DISPLAY_SECONDS);
-      const seats = result.places.map((place) => ({
-        placeId: place.placeId,
-        position: place.position,
-        participantId: null,
-        personName: place.personName,
-        status: place.status,
-        table: place.table,
-        seatNumber: place.seatNumber,
-        checkedInAt: place.checkedInAt,
-        checkInKind: place.kind,
-        checkInMethod: place.checkInMethod,
-        originalRsvpStatus: place.originalRsvpStatus,
-      }));
-      const walkInGuest: ReceptionGuest = {
-        guestId: result.guestId,
-        recipientName: result.recipientName,
-        honorific: result.honorific,
-        side: walkInSide,
-        places: seats.length,
-        checkedIn: seats.length,
-        rsvpCheckInPolicy: walkInSettings?.rsvpCheckInPolicy ?? "REQUIRED",
-        allowWalkIns: walkInSettings?.allowWalkIns ?? false,
-        tables: [...new Set(seats.flatMap((seat) => (seat.table ? [seat.table] : [])))],
-        seats,
-      };
-      setGuest(walkInGuest);
-      setLookupCode(null);
-      setActiveSearchQuery(null);
+      setReturnPaused(false);
       setSelectedIds([]);
       setOutcomes(Object.fromEntries(result.places.map((place) => [place.placeId, place.result])));
       setMessage(
@@ -649,188 +643,16 @@ export function SeatLookupCounter({
     } catch (cause) {
       setError(apiErrorMessage(cause, "walk-in", t));
       if (cause instanceof ApiError && cause.status === 403) setForbidden(true);
-      if (cause instanceof ApiError && cause.backendCode === "WALK_IN_OVER_CAPACITY") {
-        setShowWalkInDetails(true);
-      }
     } finally {
       setWalkInPending(false);
     }
   }
 
-  const selectedPending =
-    guest?.seats.some((seat) => selectedIds.includes(seat.placeId) && seat.status === "PENDING") ??
-    false;
-
-  if (counterDisplay) {
-    const newlyCheckedIn = counterDisplay.places.filter(
-      (place) => place.result === "CHECKED_IN",
-    ).length;
-    const previouslyCheckedIn = counterDisplay.places.length - newlyCheckedIn;
-    const allAlreadyCheckedIn = newlyCheckedIn === 0 && previouslyCheckedIn > 0;
-
-    return (
-      <section
-        aria-labelledby="counter-result-heading"
-        role="region"
-        className={styles.resultScreen}
-        data-result={allAlreadyCheckedIn ? "already-checked-in" : "recorded"}
-      >
-        <div className={styles.resultContent}>
-          <div className={styles.resultMark} aria-hidden="true">
-            {allAlreadyCheckedIn ? <AlertCircle /> : <CircleCheck />}
-          </div>
-          <div className={styles.resultHeading}>
-            <p>
-              {allAlreadyCheckedIn
-                ? t("reception.resultAlreadyCheckedIn")
-                : counterDisplay.walkIn
-                  ? t("reception.resultWalkIn")
-                  : t("reception.resultSuccess")}
-            </p>
-            <h1
-              ref={displayHeading}
-              id="counter-result-heading"
-              tabIndex={-1}
-              className={styles.resultName}
-            >
-              {counterDisplay.honorific ? `${counterDisplay.honorific} ` : ""}
-              {counterDisplay.recipientName}
-            </h1>
-            <p className={styles.resultSummary}>
-              {newlyCheckedIn > 0
-                ? t("reception.resultCounts", {
-                    newly: newlyCheckedIn,
-                    already: previouslyCheckedIn,
-                  })
-                : t("reception.resultAlreadyCount", { count: previouslyCheckedIn })}
-            </p>
-          </div>
-
-          <ul aria-label={t("reception.resultList")} className={styles.resultList}>
-            {counterDisplay.places.map((place) => {
-              const alreadyCheckedIn = place.result === "ALREADY_CHECKED_IN";
-              return (
-                <li
-                  key={place.placeId}
-                  className={styles.resultRow}
-                  data-result={alreadyCheckedIn ? "already-checked-in" : "recorded"}
-                >
-                  <span className={styles.resultRowMark} aria-hidden="true">
-                    {alreadyCheckedIn ? <AlertCircle /> : <CircleCheck />}
-                  </span>
-                  <div className={styles.resultPerson}>
-                    <p>{place.personName ?? t("guestNumber", { number: place.position })}</p>
-                    <span>
-                      {alreadyCheckedIn
-                        ? t("reception.status.alreadyCheckedIn")
-                        : place.checkInMethod === "COUNTER_VERIFIED"
-                          ? t("reception.status.counterVerified")
-                          : t("reception.status.justCheckedIn")}
-                    </span>
-                    <small>{friendlyTime(place.checkedInAt, language)}</small>
-                  </div>
-                  <div className={styles.resultTable}>
-                    <span>{t("reception.tableNumber")}</span>
-                    <strong>{place.table ?? t("reception.notAssigned")}</strong>
-                    {place.table && place.seatNumber !== null && (
-                      <small>{t("reception.seatNumber", { number: place.seatNumber })}</small>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className={styles.resultActions}>
-            <Button type="button" onClick={returnToScanner} className={styles.nextGuestButton}>
-              {t("reception.nextGuest")}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setReturnPaused((current) => !current)}
-            >
-              {t(returnPaused ? "reception.resumeReturn" : "reception.pauseReturn")}
-            </Button>
-            <p aria-live="off">
-              {returnPaused
-                ? t("reception.returnPaused")
-                : t("reception.returnCountdown", { count: returnCountdown })}
-            </p>
-            <div className={styles.returnProgress} aria-hidden="true">
-              <span style={{ width: `${(returnCountdown / COUNTER_DISPLAY_SECONDS) * 100}%` }} />
-            </div>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  const selectedPeople =
-    guest?.seats
-      .filter((seat) => selectedIds.includes(seat.placeId))
-      .map((seat) => seat.personName ?? t("guestNumber", { number: seat.position })) ?? [];
-  const selectedNames =
-    selectedPeople.length > 3
-      ? selectedPeople.slice(0, 3).join(", ") +
-        " " +
-        t("reception.andMore", { count: selectedPeople.length - 3 })
-      : selectedPeople.join(", ");
-
-  function renderCheckInConfirmation(buttonClassName: string) {
-    const confirmationDescription = t("reception.confirmNamedDescription", {
-      names: selectedNames,
-      count: selectedIds.length,
-    });
-
-    return (
-      <ConfirmDialog
-        trigger={
-          <Button
-            type="button"
-            className={buttonClassName}
-            disabled={
-              selectedIds.length === 0 ||
-              checkInPending ||
-              (capacityReview?.canOverride === true && !capacityReason.trim())
-            }
-          >
-            <Check aria-hidden="true" />
-            {checkInPending
-              ? t("reception.recording")
-              : t(
-                  selectedPending
-                    ? "reception.verifiedCheckInAction"
-                    : "reception.normalCheckInAction",
-                )}
-          </Button>
-        }
-        title={t("reception.confirmTitle")}
-        description={confirmationDescription}
-        contentClassName={styles.confirmationDialog}
-        notice={
-          <>
-            {selectedPending && (
-              <p className={styles.confirmationNotice}>{t("reception.policyOptionalPending")}</p>
-            )}
-            {capacityReview?.canOverride && (
-              <p className={styles.confirmationNotice}>
-                {t("reception.capacityReason")}: {capacityReason.trim()}
-              </p>
-            )}
-          </>
-        }
-        cancelLabel={t("reception.goBack")}
-        confirmLabel={t("reception.recordCheckIn")}
-        confirmClassName={styles.confirmationAction}
-        onConfirm={() => void confirmCheckIn()}
-      />
-    );
-  }
+  const isFullWidthWalkIn = mode === "WALK_IN" && Boolean(arrivalDesk);
 
   return (
     <section
-      className={styles.counter}
+      className="space-y-4 pb-16 md:pb-6"
       data-reception-saving={checkInPending || walkInPending || voidPending}
       data-reception-dirty={Boolean(
         selectedIds.length ||
@@ -840,38 +662,36 @@ export function SeatLookupCounter({
         capacityAttempt,
       )}
     >
-      <header className={styles.pageHeader}>
-        <div>
-          <h1 className={styles.pageTitle}>{t("reception.title")}</h1>
-          <p className={styles.pageDescription}>{t("reception.description")}</p>
-        </div>
-      </header>
-
-      <div className={styles.workspace}>
-        {!walkInOnly && (
-          <div role="tablist" aria-label={t("reception.modesLabel")} className={styles.modeTabs}>
-            {(
-              [
-                ["QR", t("reception.scanQr"), QrCode],
-                ["SEARCH", t("reception.searchGuest"), Search],
-                ["WALK_IN", t("reception.walkIn"), UserPlus],
-              ] as const
-            ).map(([value, label, Icon], index) => (
+      {/* Mode Switcher Bar */}
+      {!walkInOnly && (
+        <div
+          role="tablist"
+          aria-label={t("reception.modesLabel")}
+          className="grid grid-cols-3 gap-1.5 rounded-2xl border border-border bg-muted/40 p-1.5"
+        >
+          {(
+            [
+              ["QR", t("reception.scanQr"), QrCode],
+              ["SEARCH", t("reception.searchGuest"), Search],
+              ["WALK_IN", t("reception.walkIn"), UserPlus],
+            ] as const
+          ).map(([value, label, Icon], index) => {
+            const active = mode === value;
+            return (
               <button
                 key={value}
                 ref={(element) => {
                   modeTabs.current[index] = element;
                 }}
-                id={"check-in-tab-" + value.toLowerCase()}
+                id={`check-in-tab-${value.toLowerCase()}`}
                 type="button"
                 role="tab"
-                aria-selected={mode === value}
-                tabIndex={mode === value ? 0 : -1}
+                aria-selected={active}
+                tabIndex={active ? 0 : -1}
                 onKeyDown={(event) => {
-                  const currentIndex = index;
-                  let nextIndex = currentIndex;
-                  if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % 3;
-                  else if (event.key === "ArrowLeft") nextIndex = (currentIndex + 2) % 3;
+                  let nextIndex = index;
+                  if (event.key === "ArrowRight") nextIndex = (index + 1) % 3;
+                  else if (event.key === "ArrowLeft") nextIndex = (index + 2) % 3;
                   else if (event.key === "Home") nextIndex = 0;
                   else if (event.key === "End") nextIndex = 2;
                   else return;
@@ -892,642 +712,548 @@ export function SeatLookupCounter({
                   setResumeCameraOnReturn(false);
                   setAutoStartCamera(false);
                 }}
-                className={styles.modeTab}
-                data-active={mode === value}
+                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition sm:text-sm ${
+                  active
+                    ? "bg-card text-primary shadow-xs"
+                    : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
+                }`}
               >
-                <Icon aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-        {mode === "QR" && (
-          <div
-            id="check-in-panel-qr"
-            role="tabpanel"
-            aria-labelledby="check-in-tab-qr"
-            className={styles.qrPanel}
-          >
-            <QrCameraScanner
-              className={styles.scanner}
-              disabled={lookupPending || checkInPending}
-              autoStart={autoStartCamera}
-              onDetected={(value) => {
-                setResumeCameraOnReturn(true);
-                setCode(value);
-                void findGuest(value);
-              }}
-            />
-            <div className={styles.manualLookup}>
-              <h2>{t("reception.manualLookupTitle")}</h2>
-              <form onSubmit={submitLookup} className={styles.lookupForm}>
-                <label htmlFor="checkin-lookup-code">{t("reception.codeLabel")}</label>
-                <div className={styles.lookupControls}>
-                  <Input
-                    id="checkin-lookup-code"
-                    value={code}
-                    onChange={(event) => setCode(event.target.value)}
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    placeholder={t("reception.codePlaceholder")}
-                    className={styles.lookupInput}
-                    disabled={lookupPending || checkInPending}
-                  />
-                  <Button
-                    type="submit"
-                    disabled={!code.trim() || lookupPending || checkInPending}
-                    className={styles.lookupButton}
-                  >
-                    <Search aria-hidden="true" />
-                    {lookupPending ? t("reception.lookupPending") : t("reception.lookup")}
-                  </Button>
-                </div>
-              </form>
-              <p className={styles.lookupHint}>
-                <AlertCircle aria-hidden="true" />
-                <span>{t("reception.lookupHint")}</span>
-              </p>
-            </div>
-          </div>
-        )}
-
-        {mode === "SEARCH" && (
-          <div
-            id="check-in-panel-search"
-            role="tabpanel"
-            aria-labelledby="check-in-tab-search"
-            className={styles.searchPanel}
-          >
-            <form onSubmit={findReceptionGuests} className={styles.searchForm}>
-              <label className={styles.searchField} htmlFor="checkin-guest-search">
-                <Search aria-hidden="true" />
-                <Input
-                  id="checkin-guest-search"
-                  ref={searchInput}
-                  value={searchText}
-                  onChange={(event) => setSearchText(event.target.value)}
-                  autoComplete="off"
-                  aria-label={t("reception.searchLabel")}
-                  placeholder={t("reception.searchPlaceholder")}
-                  aria-describedby="check-in-search-hint"
-                  className="shadow-none"
-                  disabled={searchPending || checkInPending}
-                />
-              </label>
-              <Button
-                type="button"
-                variant="ghost"
-                aria-label={t("reception.clearSearch")}
-                disabled={!searchText || searchPending || checkInPending}
-                onClick={() => {
-                  setSearchText("");
-                  setSearchQuery("");
-                  setSearchResults([]);
-                  setGuest(null);
-                  setSelectedIds([]);
-                  setOutcomes({});
-                  setActiveSearchQuery(null);
-                  setVoidReason("");
-                  setError("");
-                  setForbidden(false);
-                  searchInput.current?.focus();
-                }}
-                className={styles.clearSearch}
-              >
-                <X aria-hidden="true" />
-              </Button>
-              <Button
-                type="submit"
-                disabled={searchText.trim().length < 2 || searchPending || checkInPending}
-                className={styles.searchButton}
-              >
-                <Search aria-hidden="true" />
-                <span className="hidden sm:inline">
-                  {searchPending ? t("reception.searching") : t("reception.search")}
-                </span>
-                <span className="sr-only sm:hidden">{t("reception.search")}</span>
-              </Button>
-            </form>
-            <p id="check-in-search-hint" className={styles.searchHint}>
-              {t("reception.searchMinChars")}
-            </p>
-            {searchResults.length > 0 && !guest && (
-              <>
-                <p className={styles.resultCount}>
-                  {t("reception.searchResults", { count: searchResults.length })}
-                </p>
-                <ul className={styles.searchResults} aria-label={t("reception.searchResultsLabel")}>
-                  {searchResults.map((result) => (
-                    <li key={result.guestId} className={styles.searchResult}>
-                      <div className={styles.searchGuestIdentity}>
-                        <span className={styles.guestInitials} aria-hidden="true">
-                          {guestInitials(result.recipientName)}
-                        </span>
-                        <div className={styles.searchGuestCopy}>
-                          <p>
-                            {result.honorific ? result.honorific + " " : ""}
-                            {result.recipientName}
-                          </p>
-                          <span>
-                            {t("planning.sideValues." + result.side, { defaultValue: result.side })}
-                          </span>
-                        </div>
-                      </div>
-                      <div className={styles.searchGuestMeta}>
-                        <span>
-                          {t("reception.checkedInOfPlaces", {
-                            checkedIn: result.checkedIn,
-                            places: result.places,
-                          })}
-                        </span>
-                        <span>
-                          {result.tables.length
-                            ? result.tables.join(", ")
-                            : t("reception.notAssigned")}
-                        </span>
-                      </div>
-                      <div className={styles.searchActions}>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => selectReceptionGuest(result)}
-                        >
-                          <UserRoundCheck aria-hidden="true" />
-                          {t("reception.selectForCheckIn")}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => startCompanionWalkIn(result)}
-                          disabled={
-                            !result.seats.some(
-                              (seat) =>
-                                seat.status === "USED" ||
-                                (seat.status === "PENDING" &&
-                                  result.rsvpCheckInPolicy === "OPTIONAL"),
-                            )
-                          }
-                        >
-                          <UserPlus aria-hidden="true" />
-                          {arrivalDesk
-                            ? "Ghi nhận người đi cùng phát sinh"
-                            : t("reception.addCompanion")}
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {searchQuery && !searchPending && searchResults.length === 0 && (
-              <div className={styles.searchEmpty}>
-                <p>{t("reception.noSearchMatchHint")}</p>
-                {canCreateWalkIn || arrivalDesk ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="mt-3"
-                    onClick={() => {
-                      setWalkInGuestId(null);
-                      setMode("WALK_IN");
-                    }}
-                  >
-                    {t("reception.createWalkIn")}
-                  </Button>
-                ) : (
-                  <p className={styles.policyNotice}>{walkInGateMessage}</p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {mode === "WALK_IN" && arrivalDesk && (
-          <div role="tabpanel" aria-labelledby="check-in-tab-walk_in">
-            {arrivalDesk}
-          </div>
-        )}
-        {mode === "WALK_IN" && !arrivalDesk && (
-          <form
-            id="check-in-panel-walk_in"
-            role="tabpanel"
-            aria-labelledby={walkInOnly ? undefined : "check-in-tab-walk_in"}
-            aria-label={walkInOnly ? t("reception.walkIn") : undefined}
-            onSubmit={submitWalkIn}
-            className={styles.walkInPanel}
-          >
-            <header className={styles.walkInHeader}>
-              <div>
-                <h2>{t("reception.walkInTitle")}</h2>
-                <p>{t("reception.walkInImmediateHint")}</p>
-              </div>
-            </header>
-            {!walkInGuestId && !canCreateWalkIn && (
-              <p className={styles.policyNotice} role="status">
-                {walkInGateMessage}
-              </p>
-            )}
-            {walkInGuestId ? (
-              <div className={styles.companionContext}>
-                <p>
-                  {t("reception.addCompanionFor")}{" "}
-                  <strong>
-                    {searchResults.find((item) => item.guestId === walkInGuestId)?.recipientName ??
-                      t("reception.selectedGuest")}
-                  </strong>
-                </p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (!canCreateWalkIn) {
-                      setError(walkInGateMessage);
-                      return;
-                    }
-                    setWalkInGuestId(null);
-                  }}
-                >
-                  {t("reception.createNewGuest")}
-                </Button>
-              </div>
-            ) : null}
-            <div className={styles.walkInFields}>
-              {!walkInGuestId && (
-                <label className={styles.walkInNameField}>
-                  <span>
-                    {t("reception.primaryGuestName")} <span aria-hidden="true">*</span>
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{label}</span>
+                {value === "WALK_IN" && waitingWalkInCount > 0 && (
+                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums">
+                    {waitingWalkInCount}
                   </span>
-                  <Input
-                    value={walkInName}
-                    onChange={(event) => setWalkInName(event.target.value)}
-                    maxLength={150}
-                    required
-                    placeholder={t("reception.walkInNamePlaceholder")}
-                    disabled={walkInPending || (!walkInGuestId && !canCreateWalkIn)}
-                  />
-                </label>
-              )}
-              <label className={styles.walkInPartySize}>
-                <span>
-                  {walkInGuestId ? t("reception.companionCount") : t("reception.totalPeople")}
-                </span>
-                <Input
-                  type="number"
-                  min={1}
-                  max={20}
-                  step={1}
-                  value={walkInPeople}
-                  onChange={(event) => setWalkInPeople(event.target.value)}
-                  required
-                  disabled={walkInPending || (!walkInGuestId && !canCreateWalkIn)}
-                />
-                <span>
-                  {walkInGuestId
-                    ? t("reception.allCompanionsCheckedIn")
-                    : t("reception.totalPeopleHint")}
-                </span>
-              </label>
-            </div>
-            <details
-              open={showWalkInDetails}
-              onToggle={(event) => setShowWalkInDetails(event.currentTarget.open)}
-              className={styles.walkInDetails}
-            >
-              <summary>
-                <span>{t("reception.additionalDetails")}</span>
-                <ChevronDown aria-hidden="true" />
-              </summary>
-              <div className={styles.walkInDetailsContent}>
-                {!walkInGuestId && (
-                  <>
-                    <label>
-                      <span>{t("reception.honorific")}</span>
-                      <Input
-                        value={walkInHonorific}
-                        onChange={(event) => setWalkInHonorific(event.target.value)}
-                        maxLength={50}
-                        placeholder={t("reception.honorificPlaceholder")}
-                        disabled={walkInPending || (!walkInGuestId && !canCreateWalkIn)}
-                      />
-                    </label>
-                    <label>
-                      <span>{t("reception.sideGroup")}</span>
-                      <select
-                        value={walkInSide}
-                        onChange={(event) =>
-                          setWalkInSide(event.target.value as NonNullable<WalkInInput["side"]>)
-                        }
-                        disabled={walkInPending || (!walkInGuestId && !canCreateWalkIn)}
-                      >
-                        <option value="UNSPECIFIED">{t("planning.sideValues.UNSPECIFIED")}</option>
-                        <option value="BRIDE">{t("planning.sideValues.BRIDE")}</option>
-                        <option value="GROOM">{t("planning.sideValues.GROOM")}</option>
-                        <option value="MUTUAL">{t("planning.sideValues.MUTUAL")}</option>
-                      </select>
-                    </label>
-                  </>
                 )}
-                <label className={styles.companionNamesField}>
-                  <span>{t("reception.companionNames")}</span>
-                  <textarea
-                    value={walkInNames}
-                    onChange={(event) => setWalkInNames(event.target.value)}
-                    rows={2}
-                    disabled={walkInPending || (!walkInGuestId && !canCreateWalkIn)}
-                    placeholder={t("reception.companionNamesPlaceholder")}
-                  />
-                </label>
-              </div>
-            </details>
-            <Button
-              type="submit"
-              className={styles.walkInSubmit}
-              disabled={walkInPending || checkInPending || (!walkInGuestId && !canCreateWalkIn)}
-            >
-              <UserPlus aria-hidden="true" />
-              {walkInPending
-                ? t("reception.creatingAndCheckingIn")
-                : walkInGuestId
-                  ? t("reception.addAndCheckInCompanions")
-                  : t("reception.createAndCheckInWalkIn")}
-            </Button>
-          </form>
-        )}
-      </div>
-
-      {error && (
-        <div role="alert" className={styles.notice} data-type={forbidden ? "warning" : "error"}>
-          {error}
-          {forbidden && <p className="mt-1">{t("reception.checkInPermissionRequired")}</p>}
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {guest && (
-        <>
-          <article className={styles.guestCard}>
-            <div className={styles.guestSummary}>
-              <div className={styles.guestIdentity}>
-                <div className={styles.guestPortrait} aria-hidden="true">
-                  {guestInitials(guest.recipientName)}
-                </div>
-                <div className={styles.guestNameBlock}>
-                  <p>{t("reception.guestLabel")}</p>
-                  <h2 ref={guestHeading} tabIndex={-1} className={styles.guestName}>
-                    {guest.honorific ? guest.honorific + " " : ""}
-                    {guest.recipientName}
-                  </h2>
-                  {"side" in guest && (
-                    <span className={styles.guestSide}>
-                      {t("planning.sideValues." + guest.side, { defaultValue: guest.side })}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className={styles.guestStats}>
-                <div>
-                  <span>{t("reception.invitedCountLabel")}</span>
-                  <strong>{guest.seats.length}</strong>
-                </div>
-                <div>
-                  <span>{t("reception.checkedInCountLabel")}</span>
-                  <strong>{guest.seats.filter((seat) => seat.checkedInAt).length}</strong>
-                </div>
-              </div>
-              {activeSearchQuery && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className={styles.returnToResults}
-                  onClick={() => {
-                    setGuest(null);
-                    setSelectedIds([]);
-                    setOutcomes({});
-                    setVoidReason("");
-                    setError("");
-                    setMessage("");
-                    window.setTimeout(() => searchInput.current?.focus(), 0);
-                  }}
-                >
-                  <ArrowLeft aria-hidden="true" />
-                  {t("reception.returnToResults")}
-                </Button>
-              )}
-            </div>
-
-            {"published" in guest && !guest.published && (
-              <p className={styles.seatingNotice}>{t("reception.seatingNotPublishedCounter")}</p>
-            )}
-
-            {capacityReview?.canOverride && (
-              <section
-                className="my-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4"
-                role="status"
-              >
-                <h3 className="font-semibold">{t("reception.capacityReview")}</h3>
-                <p className="text-sm">{t("reception.capacityNumbers", capacityReview)}</p>
-                <p className="text-sm">{t("reception.capacityHelp")}</p>
-                <label className="grid gap-2 text-sm">
-                  {t("reception.capacityReason")}
-                  <Input
-                    value={capacityReason}
-                    onChange={(event) => setCapacityReason(event.target.value)}
-                    maxLength={500}
-                    disabled={checkInPending}
-                  />
-                </label>
-              </section>
-            )}
-            <section className={styles.attendeeSection} aria-labelledby="checkin-people-heading">
-              <div className={styles.attendeeHeading}>
-                <h3 id="checkin-people-heading">{t("reception.eachInvitedPerson")}</h3>
-                <p>{t("reception.selectedCount", { count: selectedIds.length })}</p>
-              </div>
-              {guest.seats.length === 0 ? (
-                <p className={styles.emptyAttendees}>{t("reception.noPlacesToCheckIn")}</p>
-              ) : (
-                <ul className={styles.attendeeList}>
-                  {guest.seats.map((seat) => {
-                    const outcome = outcomes[seat.placeId];
-                    const checkedIn = Boolean(seat.checkedInAt) || outcome !== undefined;
-                    const statusText = attendanceLabel(seat, outcome, t);
-                    return (
-                      <li
-                        key={seat.placeId}
-                        className={styles.attendeeRow}
-                        data-selected={selectedIds.includes(seat.placeId)}
-                        data-check-in-status={
-                          outcome === "CHECKED_IN"
-                            ? "checked-in"
-                            : outcome === "ALREADY_CHECKED_IN" || seat.checkedInAt
-                              ? "already-checked-in"
-                              : "not-checked-in"
-                        }
-                        data-rsvp-status={seat.status}
-                      >
-                        <label className={styles.attendeeSelect}>
-                          <input
-                            type="checkbox"
-                            className={styles.attendeeCheckbox}
-                            checked={selectedIds.includes(seat.placeId)}
-                            onChange={(event) => togglePlace(seat.placeId, event.target.checked)}
-                            disabled={
-                              checkedIn ||
-                              checkInPending ||
-                              seat.status === "UNUSED" ||
-                              (seat.status === "PENDING" && guest.rsvpCheckInPolicy === "REQUIRED")
-                            }
-                            aria-label={t("reception.selectPersonForCheckIn", {
-                              name: seat.personName ?? t("guestNumber", { number: seat.position }),
-                            })}
-                          />
-                          <span className={styles.attendeeIdentity}>
-                            <span className={styles.attendeeName}>
-                              {seat.personName ?? t("guestNumber", { number: seat.position })}
-                            </span>
-                            <span className={styles.attendeeTable}>
-                              {seat.table ? (
-                                <>
-                                  <span>
-                                    {t("reception.tableLabel")} {seat.table}
-                                  </span>
-                                  {seat.seatNumber !== null && (
-                                    <span>
-                                      {t("reception.seatNumber", { number: seat.seatNumber })}
-                                    </span>
-                                  )}
-                                </>
-                              ) : (
-                                t("reception.notAssigned")
-                              )}
-                            </span>
-                          </span>
-                          <span className={styles.attendeeRsvp} data-rsvp-status={seat.status}>
-                            {t("reception.attendance." + seat.status)}
-                          </span>
-                          <span className={styles.attendeeCheckIn}>
-                            {checkedIn ? (
-                              <CircleCheck aria-hidden="true" />
-                            ) : (
-                              <CircleDashed aria-hidden="true" />
-                            )}
-                            <span>{statusText}</span>
-                            {seat.checkedInAt && (
-                              <small>
-                                {t("reception.checkedInAt", {
-                                  time: friendlyTime(seat.checkedInAt, language),
-                                })}
-                              </small>
-                            )}
-                          </span>
-                        </label>
-                        {seat.checkedInAt && (
-                          <div className={styles.undoCheckIn}>
-                            {voidingPlaceId === seat.placeId ? (
-                              <>
-                                <label>
-                                  <span>{t("reception.undoReason")}</span>
-                                  <Input
-                                    value={voidReason}
-                                    onChange={(event) => setVoidReason(event.target.value)}
-                                    maxLength={500}
-                                    placeholder={t("reception.undoReasonPlaceholder")}
-                                    disabled={voidPending}
-                                  />
-                                </label>
-                                <div className={styles.undoActions}>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    disabled={voidPending}
-                                    onClick={() => {
-                                      setVoidingPlaceId(null);
-                                      setVoidReason("");
-                                    }}
-                                  >
-                                    {t("reception.goBack")}
-                                  </Button>
-                                  <ConfirmDialog
-                                    trigger={
-                                      <Button
-                                        type="button"
-                                        variant="outline"
-                                        disabled={voidPending || !voidReason.trim()}
-                                      >
-                                        {t("reception.undoCheckIn")}
-                                      </Button>
-                                    }
-                                    title={t("reception.undoTitle")}
-                                    description={t("reception.undoDescription")}
-                                    notice={
-                                      <p className={styles.confirmationNotice}>
-                                        {voidReason.trim()}
-                                      </p>
-                                    }
-                                    cancelLabel={t("reception.goBack")}
-                                    confirmLabel={t("reception.undoConfirm")}
-                                    onConfirm={() => void confirmVoidCheckIn(seat.placeId)}
-                                  />
-                                </div>
-                              </>
-                            ) : (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                disabled={voidPending}
-                                onClick={() => {
-                                  setVoidingPlaceId(seat.placeId);
-                                  setVoidReason("");
-                                }}
-                              >
-                                {t("reception.undoCheckIn")}
-                              </Button>
-                            )}
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
-
-            {guest.seats.some((seat) => seat.status === "PENDING" && !seat.checkedInAt) && (
-              <p className={styles.policyNotice}>
-                {guest.rsvpCheckInPolicy === "OPTIONAL"
-                  ? t("reception.policyOptionalPending")
-                  : t("reception.policyRequired")}
-              </p>
-            )}
-            {guest.seats.some((seat) => seat.status === "UNUSED" && !seat.checkedInAt) && (
-              <p className={styles.policyNotice}>{t("reception.declinedBlocked")}</p>
-            )}
-            {guest.seats.some((seat) => selectedIds.includes(seat.placeId) && !seat.table) && (
-              <p className={styles.policyNotice}>{t("reception.unassignedSeatWarning")}</p>
-            )}
-
-            <div className={styles.selectionFooter}>
-              <p>{t("reception.confirmationHint")}</p>
-              {renderCheckInConfirmation("h-12 w-full sm:w-auto")}
-            </div>
-          </article>
-          {selectedIds.length > 0 && (
-            <div className={styles.mobileSelectionFooter}>
-              <div>
-                <p>{t("reception.selectedCount", { count: selectedIds.length })}</p>
-                {renderCheckInConfirmation("h-12 flex-1")}
-              </div>
-            </div>
-          )}
-        </>
+      {error && (
+        <div
+          role="alert"
+          className={`rounded-2xl border px-4 py-3 text-sm ${
+            forbidden
+              ? "border-amber-300 bg-amber-50 text-amber-950"
+              : "border-destructive/30 bg-destructive/10 text-destructive"
+          }`}
+        >
+          <p>{error}</p>
+          {forbidden && <p className="mt-1 text-xs">{t("reception.checkInPermissionRequired")}</p>}
+        </div>
       )}
 
-      {message && (
-        <p role="status" aria-live="polite" className={styles.statusMessage}>
-          {message}
-        </p>
+      {/* Full-width Walk-in Arrival Desk */}
+      {isFullWidthWalkIn ? (
+        <div role="tabpanel" aria-labelledby="check-in-tab-walk_in">
+          {arrivalDesk}
+        </div>
+      ) : (
+        /* Split-View 2-Column Command Desk */
+        <div className="grid items-start gap-5 lg:grid-cols-12">
+          {/* LEFT COLUMN (5/12): Input / Scanner / Search / Legacy Walk-in */}
+          <div className="rounded-3xl border border-border bg-card p-5 shadow-2xs lg:col-span-5">
+            {mode === "QR" && (
+              <div
+                id="check-in-panel-qr"
+                role="tabpanel"
+                aria-labelledby="check-in-tab-qr"
+                className="space-y-4"
+              >
+                <QrCameraScanner
+                  disabled={lookupPending || checkInPending}
+                  autoStart={autoStartCamera}
+                  onDetected={(value) => {
+                    setResumeCameraOnReturn(true);
+                    setCode(value);
+                    void findGuest(value);
+                  }}
+                />
+
+                <div className="space-y-2 border-t border-border pt-4">
+                  <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {t("reception.manualLookupTitle")}
+                  </h2>
+                  <form onSubmit={submitLookup} className="flex gap-2">
+                    <Input
+                      id="checkin-lookup-code"
+                      value={code}
+                      onChange={(event) => setCode(event.target.value)}
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      aria-label={t("reception.codeLabel")}
+                      placeholder={t("reception.codePlaceholder")}
+                      className="h-11 rounded-xl"
+                      disabled={lookupPending || checkInPending}
+                    />
+                    <Button
+                      type="submit"
+                      disabled={!code.trim() || lookupPending || checkInPending}
+                      className="h-11 shrink-0 gap-1.5 rounded-xl px-4"
+                    >
+                      <Search className="size-4" aria-hidden="true" />
+                      <span className="hidden sm:inline">
+                        {lookupPending ? t("reception.lookupPending") : t("reception.lookup")}
+                      </span>
+                    </Button>
+                  </form>
+                  <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t("reception.lookupHint")}</span>
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {mode === "SEARCH" && (
+              <div
+                id="check-in-panel-search"
+                role="tabpanel"
+                aria-labelledby="check-in-tab-search"
+                className="space-y-3.5"
+              >
+                <form onSubmit={handleSearchSubmit} className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Search
+                      className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      id="checkin-guest-search"
+                      ref={searchInput}
+                      value={searchText}
+                      onChange={(event) => setSearchText(event.target.value)}
+                      autoComplete="off"
+                      aria-label={t("reception.searchLabel")}
+                      placeholder={t("reception.searchPlaceholder")}
+                      className="h-11 rounded-xl pl-10 pr-9"
+                      disabled={checkInPending}
+                    />
+                    {searchText && (
+                      <button
+                        type="button"
+                        aria-label={t("reception.clearSearch")}
+                        onClick={() => {
+                          setSearchText("");
+                          setSearchQuery("");
+                          setSearchResults([]);
+                          setGuest(null);
+                          setSelectedIds([]);
+                          setOutcomes({});
+                          setActiveSearchQuery(null);
+                          setError("");
+                          searchInput.current?.focus();
+                        }}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      >
+                        <X className="size-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <Button
+                    type="submit"
+                    disabled={searchText.trim().length < 2 || searchPending || checkInPending}
+                    className="h-11 shrink-0 rounded-xl px-4"
+                  >
+                    {searchPending ? t("reception.searching") : t("reception.search")}
+                  </Button>
+                </form>
+
+                <p className="text-xs text-muted-foreground">
+                  {t("reception.deskUi.searchAutoHint")}
+                </p>
+
+                {searchResults.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {t("reception.searchResults", { count: searchResults.length })}
+                    </p>
+                    <ul
+                      aria-label={t("reception.searchResultsLabel")}
+                      className="max-h-[460px] space-y-2 overflow-y-auto pr-1"
+                    >
+                      {searchResults.map((result) => {
+                        const isSelected = guest?.guestId === result.guestId;
+                        const allArrived = result.places > 0 && result.checkedIn >= result.places;
+                        return (
+                          <li
+                            key={result.guestId}
+                            className={`rounded-2xl border p-3 transition ${
+                              isSelected
+                                ? "border-primary bg-primary/5 ring-2 ring-primary/15"
+                                : "border-border bg-background hover:border-primary/40"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => selectReceptionGuest(result)}
+                              className="flex w-full items-center justify-between gap-2.5 text-left"
+                            >
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                                  {guestInitials(result.recipientName)}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-semibold text-foreground">
+                                    {result.honorific ? `${result.honorific} ` : ""}
+                                    {result.recipientName}
+                                  </p>
+                                  <p className="truncate text-xs text-muted-foreground">
+                                    {t("planning.sideValues." + result.side, {
+                                      defaultValue: result.side,
+                                    })}
+                                    {" · "}
+                                    {result.tables.length
+                                      ? result.tables.join(", ")
+                                      : t("reception.notAssigned")}
+                                  </p>
+                                </div>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
+                                  allArrived
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-muted text-foreground"
+                                }`}
+                              >
+                                {result.checkedIn}/{result.places}
+                              </span>
+                            </button>
+
+                            <div className="mt-2 flex flex-wrap gap-1.5 border-t border-border/60 pt-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={isSelected ? "default" : "outline"}
+                                className="h-8 flex-1 rounded-lg text-xs"
+                                onClick={() => selectReceptionGuest(result)}
+                              >
+                                <UserRoundCheck className="mr-1 size-3.5" aria-hidden="true" />
+                                {t("reception.selectForCheckIn")}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                className="h-8 rounded-lg text-xs"
+                                onClick={() => startCompanionWalkIn(result)}
+                                disabled={
+                                  !result.seats.some(
+                                    (seat) =>
+                                      seat.status === "USED" ||
+                                      (seat.status === "PENDING" &&
+                                        result.rsvpCheckInPolicy === "OPTIONAL"),
+                                  )
+                                }
+                              >
+                                <UserPlus className="mr-1 size-3.5" aria-hidden="true" />
+                                {t("reception.addCompanion")}
+                              </Button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                {searchQuery && !searchPending && searchResults.length === 0 && (
+                  <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-5 text-center text-xs text-muted-foreground">
+                    <p>{t("reception.noSearchMatchHint")}</p>
+                    {canCreateWalkIn || arrivalDesk ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="mt-3 rounded-full"
+                        onClick={() => {
+                          setWalkInGuestId(null);
+                          setMode("WALK_IN");
+                        }}
+                      >
+                        <UserPlus className="mr-1.5 size-3.5" aria-hidden="true" />
+                        {t("reception.createWalkIn")}
+                      </Button>
+                    ) : (
+                      <p className="mt-2 font-medium text-amber-900">{walkInGateMessage}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {mode === "WALK_IN" && !arrivalDesk && (
+              <form
+                id="check-in-panel-walk_in"
+                role="tabpanel"
+                aria-labelledby={walkInOnly ? undefined : "check-in-tab-walk_in"}
+                onSubmit={submitWalkIn}
+                className="space-y-4"
+              >
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">
+                    {t("reception.walkInTitle")}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {t("reception.walkInImmediateHint")}
+                  </p>
+                </div>
+
+                {!walkInGuestId && !canCreateWalkIn && (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                    {walkInGateMessage}
+                  </p>
+                )}
+
+                {walkInGuestId ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs">
+                    <p>
+                      {t("reception.addCompanionFor")}{" "}
+                      <strong>
+                        {searchResults.find((item) => item.guestId === walkInGuestId)
+                          ?.recipientName ?? t("reception.selectedGuest")}
+                      </strong>
+                    </p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setWalkInGuestId(null)}
+                    >
+                      {t("reception.createNewGuest")}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <label className="grid gap-1 text-sm">
+                      <span className="font-medium">{t("reception.primaryGuestName")} *</span>
+                      <Input
+                        value={walkInName}
+                        onChange={(e) => setWalkInName(e.target.value)}
+                        placeholder={t("reception.walkInNamePlaceholder")}
+                        maxLength={120}
+                        disabled={walkInPending}
+                      />
+                    </label>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="grid gap-1 text-sm">
+                        <span className="font-medium">{t("reception.honorific")}</span>
+                        <Input
+                          value={walkInHonorific}
+                          onChange={(e) => setWalkInHonorific(e.target.value)}
+                          placeholder={t("reception.honorificPlaceholder")}
+                          maxLength={40}
+                          disabled={walkInPending}
+                        />
+                      </label>
+                      <label className="grid gap-1 text-sm">
+                        <span className="font-medium">{t("reception.sideGroup")}</span>
+                        <select
+                          value={walkInSide}
+                          onChange={(e) =>
+                            setWalkInSide(e.target.value as NonNullable<WalkInInput["side"]>)
+                          }
+                          disabled={walkInPending}
+                          className="h-10 rounded-md border border-input bg-background px-2.5 text-sm"
+                        >
+                          <option value="UNSPECIFIED">
+                            {t("planning.sideValues.UNSPECIFIED")}
+                          </option>
+                          <option value="GROOM">{t("planning.sideValues.GROOM")}</option>
+                          <option value="BRIDE">{t("planning.sideValues.BRIDE")}</option>
+                          <option value="MUTUAL">{t("planning.sideValues.MUTUAL")}</option>
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                )}
+
+                <label className="grid gap-1 text-sm">
+                  <span className="font-medium">
+                    {walkInGuestId ? t("reception.companionCount") : t("reception.totalPeople")}
+                  </span>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={walkInPeople}
+                    onChange={(e) => setWalkInPeople(e.target.value)}
+                    disabled={walkInPending}
+                  />
+                </label>
+
+                <label className="grid gap-1 text-sm">
+                  <span className="font-medium">{t("reception.companionNames")}</span>
+                  <textarea
+                    rows={2}
+                    value={walkInNames}
+                    onChange={(e) => setWalkInNames(e.target.value)}
+                    placeholder={t("reception.companionNamesPlaceholder")}
+                    disabled={walkInPending}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+                  />
+                </label>
+
+                <Button
+                  type="submit"
+                  className="h-11 w-full gap-2 rounded-xl"
+                  disabled={walkInPending || checkInPending || (!walkInGuestId && !canCreateWalkIn)}
+                >
+                  <UserPlus className="size-4" aria-hidden="true" />
+                  {walkInPending
+                    ? t("reception.creatingAndCheckingIn")
+                    : walkInGuestId
+                      ? t("reception.addAndCheckInCompanions")
+                      : t("reception.createAndCheckInWalkIn")}
+                </Button>
+              </form>
+            )}
+          </div>
+
+          {/* RIGHT COLUMN (7/12): Result Display / Active Guest Card / Live Idle Feed */}
+          <div className="space-y-4 lg:col-span-7">
+            {counterDisplay ? (
+              <CheckInResultBanner
+                weddingId={weddingId}
+                display={counterDisplay}
+                displayHeadingRef={displayHeading}
+                countdown={returnCountdown}
+                totalSeconds={COUNTER_DISPLAY_SECONDS}
+                paused={returnPaused}
+                giftDeskHref={giftDeskHref}
+                onTogglePause={() => setReturnPaused((prev) => !prev)}
+                onNextGuest={returnToScanner}
+              />
+            ) : guest ? (
+              <CheckInGuestCard
+                guest={guest}
+                guestHeadingRef={guestHeading}
+                selectedIds={selectedIds}
+                outcomes={outcomes}
+                activeSearchQuery={activeSearchQuery}
+                capacityReview={capacityReview}
+                capacityReason={capacityReason}
+                checkInPending={checkInPending}
+                voidingPlaceId={voidingPlaceId}
+                voidReason={voidReason}
+                voidPending={voidPending}
+                onReturnToResults={() => {
+                  setGuest(null);
+                  setSelectedIds([]);
+                  setOutcomes({});
+                  setVoidReason("");
+                  setError("");
+                  setMessage("");
+                  window.setTimeout(() => searchInput.current?.focus(), 0);
+                }}
+                onCapacityReasonChange={setCapacityReason}
+                onTogglePlace={togglePlace}
+                onSelectAllEligible={setSelectedIds}
+                onClearSelection={() => setSelectedIds([])}
+                onConfirmCheckIn={() => void confirmCheckIn()}
+                onStartVoid={(placeId) => {
+                  setVoidingPlaceId(placeId);
+                  setVoidReason("");
+                }}
+                onCancelVoid={() => {
+                  setVoidingPlaceId(null);
+                  setVoidReason("");
+                }}
+                onVoidReasonChange={setVoidReason}
+                onConfirmVoid={(placeId) => void confirmVoidCheckIn(placeId)}
+              />
+            ) : (
+              /* Idle Desk State: Reception Policy Summary + Recent Session Check-ins */
+              <div className="space-y-4 rounded-3xl border border-dashed border-border bg-card/70 p-6">
+                <div className="flex flex-col items-center justify-center py-6 text-center">
+                  <span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+                    <Sparkles className="size-7" aria-hidden="true" />
+                  </span>
+                  <h2 className="mt-3 font-display text-xl font-semibold text-foreground">
+                    {t("reception.deskUi.idleTitle")}
+                  </h2>
+                  <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                    {t("reception.deskUi.idleSubtitle")}
+                  </p>
+
+                  {walkInSettings && (
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 font-medium text-foreground">
+                        <ShieldCheck className="size-3.5 text-primary" aria-hidden="true" />
+                        {walkInSettings.rsvpCheckInPolicy === "REQUIRED"
+                          ? t("reception.deskUi.policyRsvpRequired")
+                          : t("reception.deskUi.policyRsvpOptional")}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 font-medium text-foreground">
+                        <UserPlus className="size-3.5 text-primary" aria-hidden="true" />
+                        {walkInSettings.allowWalkIns
+                          ? t("reception.deskUi.walkInsEnabledBadge")
+                          : t("reception.deskUi.walkInsDisabledBadge")}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {recentFeed.length > 0 && (
+                  <div className="space-y-2.5 border-t border-border pt-4">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      <Clock className="size-3.5" aria-hidden="true" />
+                      <span>{t("reception.deskUi.recentSessionTitle")}</span>
+                    </p>
+                    <ul className="space-y-2">
+                      {recentFeed.map((entry) => (
+                        <li
+                          key={entry.id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3.5 py-2.5 text-xs"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <CheckCircle2
+                              className="size-4 shrink-0 text-emerald-600"
+                              aria-hidden="true"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-foreground">
+                                {entry.honorific ? `${entry.honorific} ` : ""}
+                                {entry.recipientName}
+                              </p>
+                              <p className="text-muted-foreground">
+                                {entry.count}{" "}
+                                {t("peopleResultCount", { count: entry.count }).replace(
+                                  /^\d+\s*/,
+                                  "",
+                                )}{" "}
+                                · {shortTime(entry.checkedInAt, language)}
+                              </p>
+                            </div>
+                          </div>
+                          {entry.tables.length > 0 && (
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">
+                              <Armchair className="size-3" aria-hidden="true" />
+                              {entry.tables.join(", ")}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {message && !counterDisplay && (
+              <p
+                role="status"
+                aria-live="polite"
+                className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-2.5 text-xs font-medium text-emerald-900"
+              >
+                {message}
+              </p>
+            )}
+          </div>
+        </div>
       )}
     </section>
   );
