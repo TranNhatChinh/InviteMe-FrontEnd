@@ -11,7 +11,10 @@ import {
   CalendarCheck2,
   CalendarClock,
   CalendarHeart,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   ExternalLink,
   Info,
@@ -21,12 +24,14 @@ import {
   Pencil,
   Plus,
   QrCode,
+  Sparkles,
   Users,
   UsersRound,
+  X,
 } from "lucide-react";
 import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control";
 import { ReceptionDeletionPanel } from "./reception-deletion-panel";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRuntime } from "@/core/config/runtime";
 import { env } from "@/core/config/env";
@@ -53,6 +58,14 @@ import {
   type ReceptionUpdateImpact,
 } from "../api/reception.api";
 import { isoToLocalDateTime, localDateTimeToIso } from "../schemas/wedding.schema";
+import {
+  appendReceptionNameSuffix,
+  buildReceptionNameSuggestions,
+  DUPLICATE_NAME_SUFFIX_SUGGESTIONS,
+  isDuplicateReceptionName,
+  MAX_RECEPTION_NAME_LENGTH,
+  normalizeReceptionName,
+} from "../lib/reception-name-presets";
 import { receptionPath } from "./reception-selector";
 import { CoHostReceptionList, CoHostReceptionWorkspace } from "./co-host-workspace";
 
@@ -170,6 +183,7 @@ export function ReceptionManagement({
         <ReceptionForm
           weddingId={weddingId}
           plan={plan}
+          existingNames={receptions.map((r) => r.name)}
           editable
           onCancel={() => setCreating(false)}
           onSaved={(saved) => {
@@ -464,6 +478,7 @@ export function ReceptionManagement({
                 row={row}
                 weddingId={weddingId}
                 plan={plan}
+                existingNames={receptions.map((r) => r.name)}
                 editable={isOwner}
                 onCancel={() => setEditing(false)}
                 onSaved={() => setEditing(false)}
@@ -576,6 +591,7 @@ function ReceptionForm({
   weddingId,
   editable,
   plan,
+  existingNames = [],
   onCancel,
   onSaved,
 }: {
@@ -583,6 +599,7 @@ function ReceptionForm({
   weddingId: string;
   editable: boolean;
   plan?: ReceptionCapacityPlan;
+  existingNames?: readonly string[];
   onCancel: () => void;
   onSaved: (saved: Reception) => void;
 }) {
@@ -590,12 +607,23 @@ function ReceptionForm({
   const client = useQueryClient();
   const [dirty, setDirty] = useState(false);
   const [nameValue, setNameValue] = useState(row?.name ?? "");
+  const [showPresets, setShowPresets] = useState(!row);
+  const [showExtendedPresets, setShowExtendedPresets] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
   const [impactConfirmation, setImpactConfirmation] = useState<{
     input: ReceptionInformation;
     impact: ReceptionUpdateImpact;
   } | null>(null);
+  const nameSuggestions = useMemo(
+    () => buildReceptionNameSuggestions(existingNames, row?.name),
+    [existingNames, row?.name],
+  );
+  const duplicateNameWarning = useMemo(
+    () => isDuplicateReceptionName(nameValue, existingNames, row?.name),
+    [existingNames, nameValue, row?.name],
+  );
+  const normalizedCurrentInput = normalizeReceptionName(nameValue);
   const timezone = row?.timezone ?? "Asia/Ho_Chi_Minh";
   const initialLocation = [
     ...new Set([row?.venueName?.trim(), row?.venueAddress?.trim()].filter(Boolean)),
@@ -777,6 +805,11 @@ function ReceptionForm({
     if (save.isError) save.reset();
   }
 
+  function applyNamePreset(nextName: string) {
+    setNameValue(nextName);
+    markChanged();
+  }
+
   return (
     <form
       data-reception-form
@@ -790,19 +823,159 @@ function ReceptionForm({
         disabled={!editable || save.isPending}
         className="grid gap-4 text-sm sm:grid-cols-2 [&_label]:grid [&_label]:gap-1.5"
       >
-        <label className="sm:col-span-2">
-          <span>
-            Tên tiệc <span className="text-destructive">*</span>
-          </span>
-          <Input
-            name="name"
-            required
-            maxLength={120}
-            value={nameValue}
-            onChange={(e) => setNameValue(e.target.value)}
-            placeholder="Ví dụ: Tiệc nhà trai"
-          />
-        </label>
+        <div className="space-y-2.5 sm:col-span-2">
+          <label className="grid gap-1.5">
+            <span className="flex items-center justify-between gap-2">
+              <span>
+                Tên tiệc <span className="text-destructive">*</span>
+              </span>
+              <span className="text-xs font-normal tabular-nums text-muted-foreground">
+                {nameValue.length}/{MAX_RECEPTION_NAME_LENGTH}
+              </span>
+            </span>
+            <div className="relative">
+              <Input
+                name="name"
+                required
+                maxLength={MAX_RECEPTION_NAME_LENGTH}
+                value={nameValue}
+                onChange={(e) => setNameValue(e.target.value)}
+                placeholder="Ví dụ: Tiệc nhà trai"
+                className={nameValue && editable ? "pr-9" : undefined}
+              />
+              {nameValue && editable && (
+                <button
+                  type="button"
+                  aria-label="Xóa tên tiệc"
+                  onClick={() => applyNamePreset("")}
+                  className="absolute right-2.5 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          </label>
+
+          {editable && (
+            <div className="space-y-2" data-testid="reception-name-presets">
+              {row && !showPresets ? (
+                <button
+                  type="button"
+                  onClick={() => setShowPresets(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                >
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  Gợi ý tên tiệc nhanh
+                </button>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                      <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+                      Gợi ý nhanh:
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowExtendedPresets((prev) => !prev)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                      >
+                        {showExtendedPresets ? (
+                          <>
+                            Thu gọn
+                            <ChevronUp className="size-3.5" aria-hidden="true" />
+                          </>
+                        ) : (
+                          <>
+                            Xem thêm gợi ý
+                            <ChevronDown className="size-3.5" aria-hidden="true" />
+                          </>
+                        )}
+                      </button>
+                      {row && (
+                        <button
+                          type="button"
+                          onClick={() => setShowPresets(false)}
+                          className="text-xs text-muted-foreground hover:text-foreground"
+                        >
+                          Ẩn
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Đề xuất tên tiệc nhanh"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {[
+                      ...nameSuggestions.primary,
+                      ...(showExtendedPresets ? nameSuggestions.extended : []),
+                    ].map((preset) => {
+                      const isSelected =
+                        normalizedCurrentInput === normalizeReceptionName(preset.label);
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => applyNamePreset(preset.label)}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                            isSelected
+                              ? "border-primary bg-primary/10 text-primary shadow-2xs"
+                              : preset.alreadyUsed
+                                ? "border-border/70 bg-muted/40 text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                                : "border-border bg-background text-foreground hover:border-primary/50 hover:bg-primary/5"
+                          }`}
+                        >
+                          {isSelected && <Check className="size-3 shrink-0" aria-hidden="true" />}
+                          <span>{preset.label}</span>
+                          {preset.alreadyUsed && !isSelected && (
+                            <span className="rounded-full bg-muted px-1.5 py-0.2 text-[10px] font-normal text-muted-foreground">
+                              Đã có
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {duplicateNameWarning && (
+            <div
+              role="status"
+              data-testid="duplicate-reception-name-warning"
+              className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950"
+            >
+              <p className="flex items-start gap-2 leading-relaxed">
+                <AlertTriangle
+                  className="mt-0.5 size-3.5 shrink-0 text-amber-700"
+                  aria-hidden="true"
+                />
+                <span>
+                  Tên này trùng với một buổi tiệc đã tạo. Bạn vẫn có thể dùng tiếp hoặc thêm hậu tố
+                  nhanh bên dưới để dễ phân biệt:
+                </span>
+              </p>
+              <div className="flex flex-wrap gap-1.5 pl-5">
+                {DUPLICATE_NAME_SUFFIX_SUGGESTIONS.map((suffix) => (
+                  <button
+                    key={suffix}
+                    type="button"
+                    onClick={() => applyNamePreset(appendReceptionNameSuffix(nameValue, suffix))}
+                    className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-amber-900 transition hover:bg-amber-100"
+                  >
+                    + {suffix}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
         <div className="grid gap-3 grid-cols-2 sm:col-span-2 [&_label]:min-w-0">
           <div className={initialWelcome && !hasSeparateWelcomeDay ? "col-span-2" : ""}>
             <DateTimePicker
