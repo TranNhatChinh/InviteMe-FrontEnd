@@ -7,7 +7,8 @@
     "diagram-design@diagram-design": true,
     "microsoft-docs@claude-plugins-official": true,
     "context7@claude-plugins-official": true,
-    "security-guidance@claude-plugins-official": true
+    "security-guidance@claude-plugins-official": true,
+    "superpowers@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "karpathy-skills": {

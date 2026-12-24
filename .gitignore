@@ -13,3 +13,4 @@ docs/qa/hero/raw/
 /AGENTS.md
 /CLAUDE.md
 docs/template-editor-tasks.md
+.claude/settings.local.json
