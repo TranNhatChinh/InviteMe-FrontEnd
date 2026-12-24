@@ -105,3 +105,80 @@ export function appendReceptionNameSuffix(
   const trimmedBase = cleanBase.slice(0, allowedBaseLength).trimEnd();
   return `${trimmedBase}${addition}`.slice(0, maxLength);
 }
+
+export type ReceptionTimePreset = {
+  id: "noon" | "afternoon" | "evening";
+  label: string;
+  welcomeTime: string;
+  startTime: string;
+};
+
+export const RECEPTION_TIME_PRESETS: readonly ReceptionTimePreset[] = [
+  { id: "noon", label: "Tiệc trưa", welcomeTime: "11:00", startTime: "11:30" },
+  { id: "afternoon", label: "Tiệc chiều", welcomeTime: "17:00", startTime: "17:30" },
+  { id: "evening", label: "Tiệc tối", welcomeTime: "17:30", startTime: "18:00" },
+] as const;
+
+export const RECEPTION_CAPACITY_PRESETS = [50, 100, 150, 200, 300, 500] as const;
+
+export function getAvailableCapacityPresets(
+  planGuestLimit: number | null | undefined,
+): Array<{ value: number; exceedsLimit: boolean }> {
+  return RECEPTION_CAPACITY_PRESETS.map((value) => ({
+    value,
+    exceedsLimit: planGuestLimit != null && value > planGuestLimit,
+  }));
+}
+
+export function isValidHttpMapUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+export type ReceptionFormReadiness = {
+  hasName: boolean;
+  readyForGuests: boolean;
+  readyForPublish: boolean;
+  completedCount: number;
+  totalCount: number;
+};
+
+export function evaluateReceptionFormReadiness(input: {
+  name: string;
+  eventDate: string;
+  startTime: string;
+  venueName: string;
+  maxCapacity: string;
+}): ReceptionFormReadiness {
+  const hasName = input.name.trim().length > 0;
+  const parsedCapacity = Number(input.maxCapacity.trim());
+  const readyForGuests =
+    hasName &&
+    input.maxCapacity.trim().length > 0 &&
+    Number.isInteger(parsedCapacity) &&
+    parsedCapacity >= 1;
+  const readyForPublish =
+    hasName &&
+    input.eventDate.trim().length > 0 &&
+    input.startTime.trim().length > 0 &&
+    input.venueName.trim().length > 0;
+
+  const completedCount = Number(hasName) + Number(readyForGuests) + Number(readyForPublish);
+  return {
+    hasName,
+    readyForGuests,
+    readyForPublish,
+    completedCount,
+    totalCount: 3,
+  };
+}
