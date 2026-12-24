@@ -484,12 +484,18 @@ function PlanningDashboardContent({
         expectedVersion,
         targetReceptionId ?? archiveReceptionId,
       ),
-    onSuccess: async () => {
-      setNotice("Đã thu hồi link cũ và cấp đường dẫn thiệp mới cho buổi tiệc này.");
+    onSuccess: async (result) => {
+      setNotice(
+        result.hadPrintedCard
+          ? "Đã thu hồi link cũ và cấp đường dẫn thiệp mới. Lưu ý: khách này đã từng xuất/trao thiệp giấy nên mã QR cũ đã vô hiệu — vui lòng vào tab Thiệp Giấy để xuất in lại."
+          : "Đã thu hồi link cũ và cấp đường dẫn thiệp mới cho buổi tiệc này.",
+      );
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["printed-card-targets", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["invitation-delivery-summary", weddingId] }),
       ]);
     },
     onError: () => {

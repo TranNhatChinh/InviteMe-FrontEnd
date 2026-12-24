@@ -23,7 +23,7 @@ export function DateTimePicker({
   defaultValue?: string;
   timezone?: string;
   dateOnly?: boolean;
-  onValueChange?: () => void;
+  onValueChange?: (nextValue: string) => void;
 }) {
   const [value, setValue] = useState(defaultValue);
   const [open, setOpen] = useState(false);
@@ -50,7 +50,7 @@ export function DateTimePicker({
   const commit = (next: string) => {
     if (dateOnly) next = next.slice(0, 10);
     setValue(next);
-    if (next !== value) onValueChange?.();
+    if (next !== value) onValueChange?.(next);
     close();
   };
   const show = () => {

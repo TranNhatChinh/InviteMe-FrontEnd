@@ -6,7 +6,16 @@ export {
   rsvpRequestSchema,
   rsvpSchema,
 } from "./api/rsvp.api";
-export { getGuestSeats, guestSeatsSchema } from "./api/guest-seats.api";
+export {
+  getGuestSeatingMap,
+  getGuestSeats,
+  guestSeatingMapSchema,
+  guestSeatsSchema,
+  type GuestReceptionSeatingMap,
+  type GuestSeatMapAssignment,
+  type GuestSeatingMap,
+  type GuestSeatingMapTable,
+} from "./api/guest-seats.api";
 export type { GuestRsvpInput, Rsvp, RsvpRequest, RsvpWriteResponse } from "./api/rsvp.api";
 export { GuestRsvp } from "./components/guest-rsvp";
 export { HostRsvpDashboard } from "./components/host-rsvp-dashboard";

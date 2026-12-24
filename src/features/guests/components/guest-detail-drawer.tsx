@@ -236,7 +236,9 @@ export function GuestDetailDrawer({
                 : confirmation === "restore"
                   ? t("restoreDescription")
                   : confirmation === "revoke-token"
-                    ? "Đường dẫn thiệp và mã QR cũ của lời mời tại buổi tiệc này sẽ bị vô hiệu hóa ngay lập tức. Các buổi tiệc khác không bị ảnh hưởng."
+                    ? guest?.printedExportedAt || guest?.handDelivered || guest?.handDeliveredAt
+                      ? "Đường dẫn thiệp và mã QR cũ của lời mời tại buổi tiệc này sẽ bị vô hiệu hóa ngay lập tức. Cảnh báo: Khách mời này đã từng xuất file in hoặc nhận thiệp giấy — mã QR trên thiệp giấy cũ sẽ không thể quét được nữa và bạn cần xuất in lại thiệp mới."
+                      : "Đường dẫn thiệp và mã QR cũ của lời mời tại buổi tiệc này sẽ bị vô hiệu hóa ngay lập tức. Các buổi tiệc khác không bị ảnh hưởng."
                     : t("discardChangesDescription")}
             </p>
             <div className="mt-4 flex flex-wrap justify-end gap-2">

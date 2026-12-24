@@ -98,9 +98,24 @@ export const invitationBatchSchema = z.object({
     }),
   ),
 });
+export const invitationBatchSummarySchema = z.object({
+  id: z.string(),
+  status: invitationBatchSchema.shape.status,
+  channels: z.array(z.enum(["EMAIL", "SMS"])),
+  totalCount: z.number().int().nonnegative(),
+  sentCount: z.number().int().nonnegative(),
+  failedCount: z.number().int().nonnegative(),
+  pendingCount: z.number().int().nonnegative(),
+  acceptedCount: z.number().int().nonnegative().optional().default(0),
+  deliveredCount: z.number().int().nonnegative().optional().default(0),
+  unknownCount: z.number().int().nonnegative().optional().default(0),
+  simulatedCount: z.number().int().nonnegative().optional().default(0),
+  createdAt: z.string(),
+});
 export type InvitationDraft = z.infer<typeof invitationDraftSchema>;
 export type InvitationPreview = z.infer<typeof invitationPreviewSchema>;
 export type InvitationBatch = z.infer<typeof invitationBatchSchema>;
+export type InvitationBatchSummary = z.infer<typeof invitationBatchSummarySchema>;
 export type InvitationSmsPreflight = z.infer<typeof invitationSmsPreflightSchema>;
 export type InvitationChannel = "EMAIL" | "SMS";
 export type InvitationSendBody = {
@@ -195,6 +210,17 @@ export function queueInvitationBatch(
     headers: { "Idempotency-Key": idempotencyKey },
     body: input.groupId ? { ...input, groupId: undefined, group: input.groupId } : input,
     schema: invitationBatchSchema,
+  });
+}
+export function listInvitationBatches(
+  api: ApiClient,
+  weddingId: string,
+  limit = 20,
+  signal?: AbortSignal,
+) {
+  return api.request(`${base(weddingId)}/batches?limit=${encodeURIComponent(String(limit))}`, {
+    ...(signal ? { signal } : {}),
+    schema: z.array(invitationBatchSummarySchema),
   });
 }
 export function getInvitationBatch(

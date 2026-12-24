@@ -1,5 +1,4 @@
 "use client";
-import { z } from "zod";
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -26,7 +25,7 @@ import {
 } from "lucide-react";
 import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control";
 import { ReceptionDeletionPanel } from "./reception-deletion-panel";
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRuntime } from "@/core/config/runtime";
 import { env } from "@/core/config/env";
@@ -35,24 +34,18 @@ import { usePermission } from "@/shared/components/permission-guard";
 import { ActionMenu } from "@/shared/ui/action-menu";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
-import { DateTimePicker } from "@/shared/ui/date-time-picker";
 import { Input } from "@/shared/ui/input";
 import { ErrorState } from "@/shared/feedback/error-state";
 import {
-  createReception,
   finalizeReception,
   getFinalizationPreview,
   getReception,
   listReceptions,
-  previewReceptionUpdateImpact,
   receptionDisplayName,
   receptionKeys,
-  updateReception,
   type Reception,
-  type ReceptionInformation,
-  type ReceptionUpdateImpact,
 } from "../api/reception.api";
-import { isoToLocalDateTime, localDateTimeToIso } from "../schemas/wedding.schema";
+import { ReceptionForm } from "./reception-form";
 import { receptionPath } from "./reception-selector";
 import { CoHostReceptionList, CoHostReceptionWorkspace } from "./co-host-workspace";
 
@@ -134,12 +127,10 @@ export function ReceptionManagement({
   }
 
   const receptions = list.data ?? [];
+  const activeReceptionCount = receptions.filter((r) => r.status === "ACTIVE").length;
 
   return (
-    <section
-      data-reception-screen
-      className={creating ? "mx-auto max-w-2xl space-y-5" : "mx-auto max-w-6xl space-y-8"}
-    >
+    <section data-reception-screen className="mx-auto max-w-6xl space-y-6">
       {!creating && !receptionId && (
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -170,6 +161,8 @@ export function ReceptionManagement({
         <ReceptionForm
           weddingId={weddingId}
           plan={plan}
+          existingNames={receptions.map((r) => r.name)}
+          activeReceptionCount={activeReceptionCount}
           editable
           onCancel={() => setCreating(false)}
           onSaved={(saved) => {
@@ -464,6 +457,8 @@ export function ReceptionManagement({
                 row={row}
                 weddingId={weddingId}
                 plan={plan}
+                existingNames={receptions.map((r) => r.name)}
+                activeReceptionCount={activeReceptionCount}
                 editable={isOwner}
                 onCancel={() => setEditing(false)}
                 onSaved={() => setEditing(false)}
@@ -569,426 +564,6 @@ export function ReceptionManagement({
       )}
     </section>
   );
-}
-
-function ReceptionForm({
-  row,
-  weddingId,
-  editable,
-  plan,
-  onCancel,
-  onSaved,
-}: {
-  row?: Reception;
-  weddingId: string;
-  editable: boolean;
-  plan?: ReceptionCapacityPlan;
-  onCancel: () => void;
-  onSaved: (saved: Reception) => void;
-}) {
-  const { api } = useRuntime();
-  const client = useQueryClient();
-  const [dirty, setDirty] = useState(false);
-  const [nameValue, setNameValue] = useState(row?.name ?? "");
-  const [formError, setFormError] = useState<string | null>(null);
-  const [limitMessage, setLimitMessage] = useState<string | null>(null);
-  const [impactConfirmation, setImpactConfirmation] = useState<{
-    input: ReceptionInformation;
-    impact: ReceptionUpdateImpact;
-  } | null>(null);
-  const timezone = row?.timezone ?? "Asia/Ho_Chi_Minh";
-  const initialLocation = [
-    ...new Set([row?.venueName?.trim(), row?.venueAddress?.trim()].filter(Boolean)),
-  ].join(" · ");
-
-  const initialStart = isoToLocalDateTime(row?.startsAt ?? null, timezone);
-  const initialWelcome = isoToLocalDateTime(row?.welcomeAt ?? null, timezone);
-  const hasSeparateWelcomeDay = Boolean(
-    initialWelcome && initialStart && initialWelcome.slice(0, 10) !== initialStart.slice(0, 10),
-  );
-
-  const save = useMutation({
-    mutationFn: async (input: ReceptionInformation): Promise<Reception | null> => {
-      if (row) {
-        const capacity = await api.request(
-          `/weddings/${weddingId}/receptions/${row.id}/guest-planning/capacity`,
-          {
-            schema: z.object({
-              remaining: z.number().nullable(),
-              limit: z.number().nullable(),
-              allocated: z.number(),
-            }),
-          },
-        );
-        const allocated = capacity.allocated;
-        if (allocated != null && input.maxCapacity != null && input.maxCapacity < allocated)
-          throw new Error(
-            `Không thể giảm sức chứa xuống ${input.maxCapacity} vì tiệc hiện có ${allocated} suất đã phân bổ.`,
-          );
-        if (allocated > 0 && input.maxCapacity == null && row.maxCapacity != null)
-          throw new Error("Không thể để trống sức chứa khi tiệc đã có khách được phân bổ.");
-
-        if (!input.confirmInvitationImpact) {
-          const impact = await previewReceptionUpdateImpact(api, weddingId, row.id, input);
-          if (impact.requiresConfirmation) {
-            setImpactConfirmation({ input, impact });
-            return null;
-          }
-        }
-        return updateReception(api, weddingId, row.id, input);
-      }
-      const { expectedVersion: _unusedVersion, ...createInput } = input;
-      void _unusedVersion;
-      return createReception(api, weddingId, createInput);
-    },
-    onSuccess: (saved) => {
-      if (!saved) return;
-      setImpactConfirmation(null);
-      setDirty(false);
-      client.setQueryData(receptionKeys.detail(weddingId, saved.id), saved);
-      void client.invalidateQueries({ queryKey: receptionKeys.list(weddingId) });
-      void client.invalidateQueries({ queryKey: ["invitation-design"] });
-      void client.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
-      void client.invalidateQueries({ queryKey: ["reception-resolved-preview", weddingId] });
-      void client.invalidateQueries({ queryKey: ["guest-planning"] });
-      void client.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] });
-      void client.invalidateQueries({ queryKey: ["host-rsvp", weddingId] });
-      onSaved(saved);
-    },
-    onError: (error) => {
-      const quota = guestPlacesLimit(error);
-      if (quota) {
-        const { limit, requested } = quota;
-        setLimitMessage(
-          `Gói hiện tại cho phép tối đa ${limit} suất. Hãy nâng cấp gói để đặt sức chứa ${requested} người.`,
-        );
-      }
-    },
-  });
-
-  useEffect(() => {
-    if (!dirty) return;
-    const guard = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", guard);
-    return () => window.removeEventListener("beforeunload", guard);
-  }, [dirty]);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setFormError(null);
-    const data = new FormData(event.currentTarget);
-    const text = (fieldName: string) => String(data.get(fieldName) ?? "").trim();
-    try {
-      const cleanName = nameValue.trim();
-      if (!cleanName) throw new Error("Vui lòng nhập tên tiệc.");
-      if (cleanName.length > 120) throw new Error("Tên tiệc tối đa 120 ký tự.");
-      const day = text("eventDate");
-      const welcomeDay = text("welcomeDate") || day;
-      const startTime = text("startTime");
-      const welcomeTime = text("welcomeTime");
-      if ((startTime && !day) || (welcomeTime && !welcomeDay))
-        throw new Error("Vui lòng chọn ngày tổ chức.");
-      if (day && !startTime && (!welcomeTime || day !== welcomeDay))
-        throw new Error("Vui lòng chọn giờ tổ chức.");
-      const timestamp = (local: string, original?: string | null) =>
-        !local
-          ? null
-          : original && local === isoToLocalDateTime(original, timezone)
-            ? original
-            : localDateTimeToIso(local, timezone);
-      const welcomeAt = timestamp(
-        welcomeTime ? welcomeDay + "T" + welcomeTime : "",
-        row?.welcomeAt,
-      );
-      const startsAt = timestamp(startTime ? day + "T" + startTime : "", row?.startsAt);
-      const endsAt = timestamp(text("endsAt"), row?.endsAt);
-      const rsvpDeadline = row?.rsvpDeadline ?? null;
-
-      if (welcomeAt && startsAt && Date.parse(welcomeAt) > Date.parse(startsAt))
-        throw new Error("Giờ đón khách phải trước hoặc bằng giờ tổ chức.");
-      if (endsAt && (!startsAt || Date.parse(endsAt) <= Date.parse(startsAt)))
-        throw new Error("Giờ kết thúc phải sau giờ tổ chức.");
-      if (rsvpDeadline && startsAt && Date.parse(rsvpDeadline) > Date.parse(startsAt))
-        throw new Error(
-          "Hạn RSVP hiện tại muộn hơn giờ tổ chức. Hãy chỉnh hạn trong Cài đặt RSVP trước khi đổi lịch.",
-        );
-
-      const rawMapUrl = text("mapUrl");
-      if (rawMapUrl) {
-        let parsedUrl: URL | null = null;
-        try {
-          parsedUrl = new URL(rawMapUrl);
-        } catch {
-          parsedUrl = null;
-        }
-        if (
-          !parsedUrl ||
-          (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") ||
-          parsedUrl.username ||
-          parsedUrl.password
-        ) {
-          throw new Error("Đường dẫn bản đồ phải bắt đầu bằng https:// hoặc http:// hợp lệ.");
-        }
-      }
-
-      const rawMaxCapacity = text("maxCapacity");
-      let maxCapacity: number | null = null;
-      if (rawMaxCapacity) {
-        maxCapacity = Number(rawMaxCapacity);
-        if (!Number.isInteger(maxCapacity) || maxCapacity < 1 || maxCapacity > 2147483647)
-          throw new Error("Sức chứa phải là số nguyên dương từ 1 trở lên.");
-        if (plan?.limits.guestPlaces != null && maxCapacity > plan.limits.guestPlaces) {
-          setLimitMessage(
-            `Gói ${plan.planName} cho phép tối đa ${plan.limits.guestPlaces} suất. Hãy nâng cấp gói để đặt sức chứa ${maxCapacity} người.`,
-          );
-          return;
-        }
-      }
-
-      const location = text("venueName");
-      const locationChanged = location !== initialLocation;
-      if (locationChanged && location.length > 200)
-        throw new Error("Địa điểm tổ chức tối đa 200 ký tự.");
-
-      save.mutate({
-        expectedVersion: row?.version ?? 1,
-        name: cleanName,
-        invitationTitle: row?.invitationTitle ?? null,
-        welcomeAt,
-        startsAt,
-        endsAt,
-        rsvpDeadline,
-        timezone,
-        venueName: locationChanged ? location || null : (row?.venueName ?? null),
-        venueAddress: locationChanged ? null : (row?.venueAddress ?? null),
-        mapUrl: rawMapUrl || null,
-        maxCapacity,
-        defaultPartySlots: row?.defaultPartySlots ?? 1,
-        allowExtraSlotRequests: row?.allowExtraSlotRequests ?? true,
-      });
-    } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Thông tin chưa hợp lệ.");
-    }
-  }
-
-  function markChanged() {
-    setDirty(true);
-    setFormError(null);
-    if (save.isError) save.reset();
-  }
-
-  return (
-    <form
-      data-reception-form
-      data-reception-dirty={dirty}
-      onChange={markChanged}
-      onSubmit={submit}
-      className="space-y-5 rounded-2xl border bg-card p-4 sm:p-6 shadow-sm"
-    >
-      <h2 className="text-xl font-semibold">{row ? "Chỉnh sửa tiệc" : "Tạo tiệc"}</h2>
-      <fieldset
-        disabled={!editable || save.isPending}
-        className="grid gap-4 text-sm sm:grid-cols-2 [&_label]:grid [&_label]:gap-1.5"
-      >
-        <label className="sm:col-span-2">
-          <span>
-            Tên tiệc <span className="text-destructive">*</span>
-          </span>
-          <Input
-            name="name"
-            required
-            maxLength={120}
-            value={nameValue}
-            onChange={(e) => setNameValue(e.target.value)}
-            placeholder="Ví dụ: Tiệc nhà trai"
-          />
-        </label>
-        <div className="grid gap-3 grid-cols-2 sm:col-span-2 [&_label]:min-w-0">
-          <div className={initialWelcome && !hasSeparateWelcomeDay ? "col-span-2" : ""}>
-            <DateTimePicker
-              dateOnly
-              label="Ngày tổ chức"
-              name="eventDate"
-              timezone={timezone}
-              defaultValue={(initialStart || initialWelcome).slice(0, 10)}
-              onValueChange={markChanged}
-            />
-          </div>
-          {hasSeparateWelcomeDay && (
-            <DateTimePicker
-              dateOnly
-              label="Ngày đón khách"
-              name="welcomeDate"
-              timezone={timezone}
-              defaultValue={initialWelcome.slice(0, 10)}
-              onValueChange={markChanged}
-            />
-          )}
-          {initialWelcome && (
-            <label>
-              Giờ đón khách
-              <Input name="welcomeTime" type="time" defaultValue={initialWelcome.slice(11)} />
-            </label>
-          )}
-          <label>
-            Giờ tổ chức
-            <Input name="startTime" type="time" defaultValue={initialStart.slice(11)} />
-          </label>
-          {row && (
-            <div className="col-span-2">
-              <DateTimePicker
-                label="Kết thúc tiệc (tùy chọn)"
-                timezone={timezone}
-                name="endsAt"
-                onValueChange={markChanged}
-                defaultValue={isoToLocalDateTime(row.endsAt, timezone)}
-              />
-            </div>
-          )}
-        </div>
-        <label>
-          Địa điểm tổ chức
-          <Input
-            name="venueName"
-            placeholder="Tên địa điểm, địa chỉ"
-            defaultValue={initialLocation}
-          />
-        </label>
-        <label>
-          Số khách tối đa
-          <Input
-            name="maxCapacity"
-            type="number"
-            min={1}
-            max={2147483647}
-            step={1}
-            placeholder="Ví dụ: 250"
-            defaultValue={row?.maxCapacity ?? ""}
-          />
-        </label>
-        {row?.mapUrl && (
-          <label>
-            Đường dẫn Google Maps
-            <Input
-              name="mapUrl"
-              type="url"
-              maxLength={2048}
-              placeholder="https://maps.google.com/..."
-              defaultValue={row?.mapUrl ?? ""}
-            />
-          </label>
-        )}
-      </fieldset>
-
-      {formError && (
-        <p role="alert" className="text-sm font-medium text-destructive">
-          {formError}
-        </p>
-      )}
-      {save.isError && !guestPlacesLimit(save.error) && (
-        <ReceptionError error={save.error} weddingId={weddingId} />
-      )}
-      {editable && (
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={save.isPending}
-            onClick={() => {
-              if (!dirty || window.confirm("Bỏ các thay đổi chưa lưu?")) onCancel();
-            }}
-          >
-            Hủy
-          </Button>
-          <Button type="submit" disabled={save.isPending || (!dirty && Boolean(row))}>
-            {save.isPending ? "Đang lưu…" : row ? "Lưu thông tin tiệc" : "Tạo tiệc"}
-          </Button>
-        </div>
-      )}
-      <Modal
-        open={limitMessage !== null}
-        onClose={() => setLimitMessage(null)}
-        title="Sức chứa vượt giới hạn gói"
-        size="small"
-      >
-        <p className="text-sm">{limitMessage}</p>
-        <Button asChild className="mt-4">
-          <Link href={`/weddings/${weddingId}/plan`}>Xem gói nâng cấp</Link>
-        </Button>
-      </Modal>
-      <Modal
-        open={impactConfirmation !== null}
-        onClose={() => {
-          if (!save.isPending) setImpactConfirmation(null);
-        }}
-        title="Cập nhật thông tin trên thiệp?"
-      >
-        {impactConfirmation && (
-          <div className="space-y-4 text-sm" data-testid="reception-impact-modal">
-            <p className="text-muted-foreground">
-              Lưu thay đổi sẽ cập nhật các widget dưới đây trên thiệp của{" "}
-              <strong>{row?.name ?? impactConfirmation.input.name}</strong>.
-            </p>
-            <div className="space-y-2 rounded-xl border bg-muted/25 p-3">
-              {impactConfirmation.impact.changes.map((c) => (
-                <div
-                  key={JSON.stringify(c)}
-                  className="grid gap-1 border-b pb-2 last:border-0 last:pb-0"
-                >
-                  <div className="text-xs font-semibold text-foreground">{c.label}</div>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="rounded bg-rose-50/80 px-2 py-1 text-rose-900">
-                      <span className="font-medium">Trước:</span> {c.before ?? "Chưa đặt"}
-                    </div>
-                    <div className="rounded bg-emerald-50/80 px-2 py-1 text-emerald-900">
-                      <span className="font-medium">Sau:</span> {c.after ?? "Chưa đặt"}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              Link thiệp giữ nguyên. Email/SMS đã gửi hoặc đang chờ gửi giữ nội dung đã lưu.
-            </p>
-
-            <div className="flex justify-end gap-2.5 pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={save.isPending}
-                data-testid="cancel-reception-impact"
-                onClick={() => setImpactConfirmation(null)}
-              >
-                Hủy thay đổi
-              </Button>
-              <Button
-                type="button"
-                disabled={save.isPending}
-                data-testid="confirm-reception-impact"
-                onClick={() =>
-                  save.mutate({
-                    ...impactConfirmation.input,
-                    confirmInvitationImpact: true,
-                  })
-                }
-              >
-                {save.isPending ? "Đang cập nhật…" : "Xác nhận cập nhật"}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
-    </form>
-  );
-}
-
-function guestPlacesLimit(error: unknown) {
-  return error instanceof ApiError &&
-    error.backendCode === "PLAN_LIMIT_REACHED" &&
-    error.entitlement?.feature === "guestPlaces"
-    ? error.entitlement
-    : undefined;
 }
 
 function ReceptionError({

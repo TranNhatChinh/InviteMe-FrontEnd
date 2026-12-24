@@ -1,13 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarHeart, Eye, Layers, Plus } from "lucide-react";
+import {
+  CalendarHeart,
+  CheckCircle2,
+  Eye,
+  Layers,
+  Mail,
+  Palette,
+  Plus,
+  Printer,
+  Send,
+  Users,
+} from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { useRuntime } from "@/core/config/runtime";
 import { useCurrentUser } from "@/features/auth";
 import { listPlanningGuests } from "@/features/guests";
-import { InvitationMessaging, PrintedQrCardsPanel } from "@/features/invitations";
+import {
+  getInvitationDeliverySummary,
+  InvitationMessaging,
+  PrintedQrCardsPanel,
+  type PrintedCardDeliveryFilter,
+  type PrintedQrCardsWorkflowStep,
+} from "@/features/invitations";
 import {
   InvitationBindingReactContext,
   SavedInvitation,
@@ -24,13 +42,58 @@ import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
 import { ReceptionDesignCopy } from "./reception-design-copy";
 
+type InvitationHubTab = "design" | "online" | "print";
+
+function parseInvitationHubTab(raw: string | null): InvitationHubTab {
+  if (raw === "online" || raw === "print" || raw === "design") return raw;
+  return "design";
+}
+
 export function InvitationManagement({ weddingId }: { weddingId: string }) {
+  const { t } = useTranslation("invitations");
   const { api } = useRuntime();
   const { user } = useCurrentUser();
   const { can } = usePermission();
   const scope = useReceptionScope();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [selectedGuestId, setSelectedGuestId] = useState("");
+  const [activeTab, setActiveTab] = useState<InvitationHubTab>(() =>
+    typeof window !== "undefined"
+      ? parseInvitationHubTab(new URLSearchParams(window.location.search).get("tab"))
+      : "design",
+  );
+  const [printPanelTarget, setPrintPanelTarget] = useState<{
+    key: number;
+    step: PrintedQrCardsWorkflowStep;
+    filter: PrintedCardDeliveryFilter;
+  }>({ key: 0, step: "export", filter: "ALL" });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncFromUrl = () => {
+      setActiveTab(parseInvitationHubTab(new URLSearchParams(window.location.search).get("tab")));
+    };
+    window.addEventListener("popstate", syncFromUrl);
+    return () => window.removeEventListener("popstate", syncFromUrl);
+  }, []);
+
+  function selectTab(next: InvitationHubTab) {
+    setActiveTab(next);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (next === "design") {
+        url.searchParams.delete("tab");
+      } else {
+        url.searchParams.set("tab", next);
+      }
+      window.history.replaceState(null, "", url.toString());
+    }
+  }
+
+  function openPrintTab(step: PrintedQrCardsWorkflowStep, filter: PrintedCardDeliveryFilter) {
+    setPrintPanelTarget((prev) => ({ key: prev.key + 1, step, filter }));
+    selectTab("print");
+  }
 
   const design = useQuery({
     queryKey: ["invitation-design", weddingId],
@@ -47,6 +110,13 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
     enabled: !scope,
   });
   const canViewGuests = can("GUEST_VIEW");
+  const canSendInvitations = can("INVITATION_SEND");
+  const deliverySummary = useQuery({
+    queryKey: ["invitation-delivery-summary", weddingId, scope?.receptionId ?? ""],
+    queryFn: ({ signal }) =>
+      getInvitationDeliverySummary(api, weddingId, scope?.receptionId ?? "", signal),
+    enabled: Boolean(scope?.receptionId && (canViewGuests || canSendInvitations)),
+  });
   const receptionGuests = useQuery({
     queryKey: ["reception-invitation-preview-guests", weddingId, scope?.receptionId],
     queryFn: ({ signal }) => listPlanningGuests(api, weddingId, 1, "", signal),
@@ -162,39 +232,182 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
     );
   }
 
+  const summary = deliverySummary.data;
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {(design.data?.document ?? design.data?.sharedDocument) && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-xl gap-1.5"
-            data-testid="open-guest-resolved-preview"
-            onClick={() => setPreviewOpen(true)}
+      {summary && (
+        <section
+          aria-label={t("hub.kpiTotal")}
+          data-testid="invitation-delivery-kpi-bar"
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <div className="rounded-2xl border bg-card p-4 shadow-xs">
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+              <span>{t("hub.kpiTotal")}</span>
+              <Users className="size-4 text-muted-foreground" aria-hidden="true" />
+            </div>
+            <p className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
+              {summary.totalInvitations}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("hub.prefBreakdown", {
+                online: summary.preferOnlineCount,
+                printed: summary.preferPrintedCount,
+                both: summary.preferBothCount,
+              })}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => selectTab("online")}
+            className={`rounded-2xl border bg-card p-4 text-left shadow-xs transition hover:border-primary/40 hover:bg-muted/20 ${
+              activeTab === "online" ? "ring-2 ring-primary/25" : ""
+            }`}
           >
-            <Eye className="size-4" aria-hidden="true" />
-            Xem thử theo khách mời
-          </Button>
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+              <span>{t("hub.kpiOnline")}</span>
+              <Send className="size-4 text-sky-600" aria-hidden="true" />
+            </div>
+            <p className="mt-1.5 text-2xl font-semibold tabular-nums text-sky-700">
+              {summary.onlineTotalCount}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("hub.kpiOnlineSub", {
+                sent: summary.onlineSentCount,
+                link: summary.linkSharedCount,
+              })}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              openPrintTab(
+                summary.printedExportedCount > summary.handDeliveredCount ? "handover" : "export",
+                summary.printedExportedCount > summary.handDeliveredCount
+                  ? "EXPORTED_NOT_DELIVERED"
+                  : "NOT_EXPORTED",
+              )
+            }
+            className={`rounded-2xl border bg-card p-4 text-left shadow-xs transition hover:border-primary/40 hover:bg-muted/20 ${
+              activeTab === "print" ? "ring-2 ring-primary/25" : ""
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+              <span>{t("hub.kpiPrinted")}</span>
+              <Printer className="size-4 text-emerald-600" aria-hidden="true" />
+            </div>
+            <p className="mt-1.5 text-2xl font-semibold tabular-nums text-emerald-700">
+              {summary.handDeliveredCount} / {summary.printedExportedCount}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("hub.kpiPrintedSub", {
+                delivered: summary.handDeliveredCount,
+                exported: summary.printedExportedCount,
+              })}
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openPrintTab("export", "NOT_SENT_ANY")}
+            className="rounded-2xl border bg-card p-4 text-left shadow-xs transition hover:border-amber-300 hover:bg-amber-50/40"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+              <span>{t("hub.kpiNotSent")}</span>
+              <CheckCircle2 className="size-4 text-amber-600" aria-hidden="true" />
+            </div>
+            <p
+              className={`mt-1.5 text-2xl font-semibold tabular-nums ${
+                summary.notSentAnyCount > 0 ? "text-amber-700" : "text-emerald-700"
+              }`}
+            >
+              {summary.notSentAnyCount}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{t("hub.kpiNotSentSub")}</p>
+          </button>
+        </section>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+        <div
+          role="tablist"
+          aria-label={t("hub.tabsLabel")}
+          className="inline-flex flex-wrap gap-1.5 rounded-xl bg-muted/60 p-1"
+        >
+          {(
+            [
+              { id: "design", label: t("hub.tabDesign"), icon: Palette },
+              { id: "online", label: t("hub.tabOnline"), icon: Mail },
+              { id: "print", label: t("hub.tabPrint"), icon: Printer },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`invitation-hub-tab-${id}`}
+                onClick={() => selectTab(id)}
+                className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                  active
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {activeTab === "design" && (
+          <div className="flex flex-wrap items-center gap-2">
+            {(design.data?.document ?? design.data?.sharedDocument) && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-xl gap-1.5"
+                data-testid="open-guest-resolved-preview"
+                onClick={() => setPreviewOpen(true)}
+              >
+                <Eye className="size-4" aria-hidden="true" />
+                Xem thử theo khách mời
+              </Button>
+            )}
+            <ReceptionDesignCopy weddingId={weddingId} />
+          </div>
         )}
-        <ReceptionDesignCopy weddingId={weddingId} />
       </div>
 
-      <SavedInvitation weddingId={weddingId} />
+      {activeTab === "design" && <SavedInvitation weddingId={weddingId} />}
 
-      <InvitationMessaging
-        key={`${weddingId}:${scope.receptionId}:${user?.id ?? "session"}`}
-        weddingId={weddingId}
-        storageUserId={user?.id}
-        isPublished={effectivePublished}
-      />
+      {activeTab === "online" && (
+        <InvitationMessaging
+          key={`${weddingId}:${scope.receptionId}:${user?.id ?? "session"}`}
+          weddingId={weddingId}
+          storageUserId={user?.id}
+          isPublished={effectivePublished}
+        />
+      )}
 
-      <PrintedQrCardsPanel
-        weddingId={weddingId}
-        isPublished={effectivePublished}
-        isDesignLoading={printedCardsDesignLoading}
-        checkReceptionDesign={undefined}
-      />
+      {activeTab === "print" && (
+        <PrintedQrCardsPanel
+          key={`${weddingId}:${scope.receptionId}:${printPanelTarget.key}`}
+          weddingId={weddingId}
+          isPublished={effectivePublished}
+          isDesignLoading={printedCardsDesignLoading}
+          checkReceptionDesign={undefined}
+          initialStep={printPanelTarget.step}
+          initialDeliveryFilter={printPanelTarget.filter}
+          onGoToDesign={() => selectTab("design")}
+        />
+      )}
 
       <Modal
         open={previewOpen}

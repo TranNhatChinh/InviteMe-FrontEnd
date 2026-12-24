@@ -5,6 +5,7 @@ import {
   generateInvitationSmsDraft,
   getInvitationDraft,
   invitationDraftSchema,
+  listInvitationBatches,
   queueInvitationBatch,
 } from "@/features/invitations/api/invitation-messaging.api";
 
@@ -90,4 +91,31 @@ test("batch send carries the exact idempotency key and selected audience", async
   assert.equal(captured?.path, "/weddings/wedding-1/invitation-messages/send");
   assert.deepEqual(captured?.options.headers, { "Idempotency-Key": "key-123" });
   assert.deepEqual(captured?.options.body, body);
+});
+
+test("listInvitationBatches loads server-backed send history with limit", async () => {
+  let capturedPath = "";
+  const api = {
+    request: async (path: string) => {
+      capturedPath = path;
+      return [
+        {
+          id: "batch-99",
+          status: "SENT",
+          channels: ["EMAIL"],
+          totalCount: 5,
+          sentCount: 5,
+          failedCount: 0,
+          pendingCount: 0,
+          createdAt: "2026-12-24T05:00:00Z",
+        },
+      ];
+    },
+  } as unknown as ApiClient;
+
+  const batches = await listInvitationBatches(api, "wedding-1", 15);
+  assert.equal(capturedPath, "/weddings/wedding-1/invitation-messages/batches?limit=15");
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0]?.id, "batch-99");
+  assert.deepEqual(batches[0]?.channels, ["EMAIL"]);
 });

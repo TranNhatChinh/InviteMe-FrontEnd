@@ -22,11 +22,19 @@ export {
   type SetInvitationHandDeliveryInput,
 };
 
+export const invitationDeliveryPreferences = ["UNASSIGNED", "ONLINE", "PRINTED", "BOTH"] as const;
+
+export type InvitationDeliveryPreference = (typeof invitationDeliveryPreferences)[number];
+
 export const printedCardDeliveryFilters = [
   "ALL",
   "NOT_DELIVERED",
   "HAND_DELIVERED",
   "NOT_SENT_ANY",
+  "NOT_EXPORTED",
+  "EXPORTED_NOT_DELIVERED",
+  "PREFER_PRINTED",
+  "PREFER_ONLINE",
 ] as const;
 
 export type PrintedCardDeliveryFilter = (typeof printedCardDeliveryFilters)[number];
@@ -35,6 +43,7 @@ export const exportPrintedCardsInputSchema = z.object({
   guestIds: z.array(z.string().min(1)).max(500).nullish(),
   group: groupKind.nullish(),
   deliveryFilter: z.enum(printedCardDeliveryFilters).nullish(),
+  markAsExported: z.boolean().optional(),
 });
 
 export type ExportPrintedCardsInput = z.infer<typeof exportPrintedCardsInputSchema>;
@@ -78,6 +87,9 @@ export const printedInvitationCardSchema = z.object({
   qrSvg: z.string(),
   wordingContent: z.string().optional().default(""),
   recipientLabel: z.string().optional().default(""),
+  deliveryPreference: z.enum(invitationDeliveryPreferences).optional().default("UNASSIGNED"),
+  printedExportedAt: z.string().nullable().optional().default(null),
+  linkSharedAt: z.string().nullable().optional().default(null),
 });
 
 export type PrintedInvitationCard = z.infer<typeof printedInvitationCardSchema>;
@@ -127,9 +139,13 @@ export const printedCardTargetReceptionSchema = z.object({
   receptionId: z.string(),
   receptionInvitationId: z.string().nullable(),
   expectedPeople: z.number().int().nonnegative(),
+  invitationPath: z.string().nullable().optional().default(null),
   invitationSent: z.boolean().optional().default(false),
   handDelivered: z.boolean().optional().default(false),
   handDeliveredAt: z.string().nullable().optional().default(null),
+  deliveryPreference: z.enum(invitationDeliveryPreferences).optional().default("UNASSIGNED"),
+  printedExportedAt: z.string().nullable().optional().default(null),
+  linkSharedAt: z.string().nullable().optional().default(null),
 });
 
 export const printedCardTargetRowSchema = z.object({
@@ -159,9 +175,13 @@ export type PrintedCardTarget = {
   phone: string | null;
   email: string | null;
   expectedPeople: number;
+  invitationPath?: string | null;
   invitationSent: boolean;
   handDelivered: boolean;
   handDeliveredAt: string | null;
+  deliveryPreference?: InvitationDeliveryPreference;
+  printedExportedAt?: string | null;
+  linkSharedAt?: string | null;
 };
 
 const TARGET_PAGE_SIZE = 100;
@@ -209,9 +229,13 @@ export async function listReceptionInvitationTargets(
         phone: row.phone,
         email: row.email ?? null,
         expectedPeople: reception.expectedPeople,
+        invitationPath: reception.invitationPath ?? null,
         invitationSent: reception.invitationSent,
         handDelivered: reception.handDelivered,
         handDeliveredAt: reception.handDeliveredAt ?? null,
+        deliveryPreference: reception.deliveryPreference ?? "UNASSIGNED",
+        printedExportedAt: reception.printedExportedAt ?? null,
+        linkSharedAt: reception.linkSharedAt ?? null,
       });
     }
 
@@ -221,4 +245,103 @@ export async function listReceptionInvitationTargets(
   }
 
   return targets;
+}
+
+export const invitationDeliverySummarySchema = z.object({
+  weddingId: z.string(),
+  receptionId: z.string(),
+  totalInvitations: z.number().int().nonnegative(),
+  onlineSentCount: z.number().int().nonnegative(),
+  linkSharedCount: z.number().int().nonnegative(),
+  onlineTotalCount: z.number().int().nonnegative(),
+  printedExportedCount: z.number().int().nonnegative(),
+  handDeliveredCount: z.number().int().nonnegative(),
+  bothDeliveredCount: z.number().int().nonnegative(),
+  notSentAnyCount: z.number().int().nonnegative(),
+  preferOnlineCount: z.number().int().nonnegative(),
+  preferPrintedCount: z.number().int().nonnegative(),
+  preferBothCount: z.number().int().nonnegative(),
+  unassignedPreferenceCount: z.number().int().nonnegative(),
+});
+
+export type InvitationDeliverySummary = z.infer<typeof invitationDeliverySummarySchema>;
+
+export function getInvitationDeliverySummary(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  signal?: AbortSignal,
+) {
+  return api.request(
+    `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/invitations/delivery-summary`,
+    {
+      ...(signal ? { signal } : {}),
+      schema: invitationDeliverySummarySchema,
+    },
+  );
+}
+
+export const setInvitationDeliveryPreferenceInputSchema = z.object({
+  guestIds: z.array(z.string().min(1)).min(1).max(500),
+  preference: z.enum(invitationDeliveryPreferences),
+});
+
+export const invitationDeliveryPreferenceResultSchema = z.object({
+  updatedCount: z.number().int().nonnegative(),
+  preference: z.enum(invitationDeliveryPreferences),
+});
+
+export type SetInvitationDeliveryPreferenceInput = z.infer<
+  typeof setInvitationDeliveryPreferenceInputSchema
+>;
+export type InvitationDeliveryPreferenceResult = z.infer<
+  typeof invitationDeliveryPreferenceResultSchema
+>;
+
+export function setInvitationDeliveryPreference(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  input: SetInvitationDeliveryPreferenceInput,
+) {
+  const body = setInvitationDeliveryPreferenceInputSchema.parse(input);
+  return api.request(
+    `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/invitations/delivery-preference`,
+    {
+      method: "PUT",
+      body,
+      schema: invitationDeliveryPreferenceResultSchema,
+    },
+  );
+}
+
+export const setInvitationLinkSharedInputSchema = z.object({
+  guestIds: z.array(z.string().min(1)).min(1).max(500),
+  shared: z.boolean(),
+});
+
+export const invitationLinkSharedResultSchema = z.object({
+  updatedCount: z.number().int().nonnegative(),
+  shared: z.boolean(),
+  linkSharedAt: z.string().nullable(),
+});
+
+export type SetInvitationLinkSharedInput = z.infer<typeof setInvitationLinkSharedInputSchema>;
+export type InvitationLinkSharedResult = z.infer<typeof invitationLinkSharedResultSchema>;
+
+export function setInvitationLinkShared(
+  api: ApiClient,
+  weddingId: string,
+  receptionId: string,
+  input: SetInvitationLinkSharedInput,
+) {
+  const body = setInvitationLinkSharedInputSchema.parse(input);
+  return api.request(
+    `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/invitations/link-shared`,
+    {
+      method: "PUT",
+      body,
+      schema: invitationLinkSharedResultSchema,
+    },
+  );
 }

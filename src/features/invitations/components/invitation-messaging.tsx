@@ -4,7 +4,17 @@ import { invitationStorageScope } from "@/shared/lib/invitation-scope";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Clock3, History, LoaderCircle, RefreshCw } from "lucide-react";
+import {
+  Check,
+  Clock3,
+  Copy,
+  History,
+  Link2,
+  LoaderCircle,
+  RefreshCw,
+  Search,
+  Undo2,
+} from "lucide-react";
 import { ApiError } from "@/core/api/api-error";
 import { useRuntime } from "@/core/config/runtime";
 import { Button } from "@/shared/ui/button";
@@ -14,6 +24,7 @@ import {
   generateInvitationSmsDraft,
   getInvitationBatch,
   getInvitationDraft,
+  listInvitationBatches,
   previewInvitation,
   preflightInvitationSms,
   queueInvitationBatch,
@@ -24,6 +35,13 @@ import {
   type InvitationDraft,
   type InvitationSendBody,
 } from "../api/invitation-messaging.api";
+import {
+  invitationDeliveryPreferences,
+  listReceptionInvitationTargets,
+  setInvitationDeliveryPreference,
+  setInvitationLinkShared,
+  type InvitationDeliveryPreference,
+} from "../api/printed-cards.api";
 import { loadAllMessageRecipients, MAX_MESSAGE_RECIPIENTS } from "@/shared/lib/message-recipients";
 import {
   buildInvitationSendBodies,
@@ -40,13 +58,22 @@ import { hasSmsTemplateTokens, isValidSmsTemplate } from "../utils/sms-template"
 import { useWeddingPlan } from "@/features/plans";
 import { useLocale } from "@/i18n/language-context";
 import { groupKind, groupLabels } from "@/shared/lib/planning-groups";
-import { InvitationWorkspaceView } from "./invitation-workspace-view";
+import { InvitationWorkspaceView, type OnlinePreferenceFilter } from "./invitation-workspace-view";
 
 const recipientSchema = z.object({
   id: z.string(),
   group: groupKind
     .nullable()
     .transform((group) => (group ? { id: group, name: groupLabels[group] } : null)),
+  receptions: z
+    .array(
+      z.object({
+        receptionId: z.string(),
+        deliveryPreference: z.enum(invitationDeliveryPreferences).optional().default("UNASSIGNED"),
+      }),
+    )
+    .optional()
+    .default([]),
   members: z.array(
     z.object({
       key: z.string(),
@@ -243,12 +270,22 @@ export function InvitationMessaging({
   const [groupId, setGroupId] = useState("");
   const [picked, setSelectedIds] = useState<string[] | null>(null);
   const [channels, setChannels] = useState<InvitationChannel[]>(["EMAIL"]);
-  const [workspaceTab, setWorkspaceTab] = useState<"COMPOSE" | "HISTORY">("COMPOSE");
+  const [workspaceTab, setWorkspaceTab] = useState<"COMPOSE" | "LINK_SHARE" | "HISTORY">("COMPOSE");
   const [recipientGroupFilter, setRecipientGroupFilter] = useState("ALL");
   const [recipientStatusFilter, setRecipientStatusFilter] = useState("NOT_IN_BATCH");
   const [recipientContactFilter, setRecipientContactFilter] = useState<
     "ALL" | "ELIGIBLE" | "MISSING"
   >("ALL");
+  const [recipientPreferenceFilter, setRecipientPreferenceFilter] =
+    useState<OnlinePreferenceFilter>("ONLINE_PRIORITY");
+  const [selectedHistoryBatchId, setSelectedHistoryBatchId] = useState("");
+  const [linkSearch, setLinkSearch] = useState("");
+  const [linkOnlyUnshared, setLinkOnlyUnshared] = useState(false);
+  const [linkSelectedIds, setLinkSelectedIds] = useState<string[]>([]);
+  const [linkFeedback, setLinkFeedback] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
   const [reviewedPreview, setReviewedPreview] = useState<{
     guestId: string;
     version: number;
@@ -257,8 +294,21 @@ export function InvitationMessaging({
   const storageId = scope
     ? invitationStorageScope(storageUserId ?? "session", weddingId, scope)
     : weddingId;
-  const activeBatchId = useStoredBatchId(storageId);
+  const storedBatchId = useStoredBatchId(storageId);
+  const batchesQuery = useQuery({
+    queryKey: ["invitation-messaging", weddingId, scope?.receptionId ?? "wedding", "batches"],
+    queryFn: ({ signal }) => listInvitationBatches(api, weddingId, 20, signal),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const activeBatchId = selectedHistoryBatchId || storedBatchId || batchesQuery.data?.[0]?.id || "";
   const activeBatchIds = useMemo(() => parseStoredBatchIds(activeBatchId), [activeBatchId]);
+  const linkTargetsQuery = useQuery({
+    queryKey: ["printed-card-targets", weddingId, scope?.receptionId ?? ""],
+    queryFn: ({ signal }) =>
+      listReceptionInvitationTargets(api, weddingId, scope?.receptionId ?? "", signal),
+    enabled: Boolean(canViewGuests && scope?.receptionId && workspaceTab === "LINK_SHARE"),
+  });
   const [showRecipients, setShowRecipients] = useState(false);
   const [visibleJobs, setVisibleJobs] = useState(50);
   const [uncertainSend, setUncertainSend] = useState<{
@@ -297,8 +347,13 @@ export function InvitationMessaging({
             { signal, schema: guestPageSchema },
           ),
         );
-        return parties.flatMap((party) =>
-          party.members
+        return parties.flatMap((party) => {
+          const scopedRec = scope
+            ? party.receptions.find((r) => r.receptionId === scope.receptionId)
+            : party.receptions[0];
+          const deliveryPreference: InvitationDeliveryPreference =
+            scopedRec?.deliveryPreference ?? "UNASSIGNED";
+          return party.members
             .filter((m) =>
               scope
                 ? Object.hasOwn(m.statusByReception, scope.receptionId)
@@ -311,8 +366,9 @@ export function InvitationMessaging({
               phone: member.phone ?? null,
               email: member.email ?? null,
               group: member.group ? { id: member.group, name: groupLabels[member.group] } : null,
-            })),
-        );
+              deliveryPreference,
+            }));
+        });
       })(),
     staleTime: 60_000,
     enabled: canViewGuests,
@@ -329,8 +385,16 @@ export function InvitationMessaging({
   const selectedIds = useMemo(
     () =>
       picked ??
-      allRecipients.filter((g) => isRecipientEligibleForChannels(g, channels)).map((g) => g.id),
+      allRecipients
+        .filter(
+          (g) => g.deliveryPreference !== "PRINTED" && isRecipientEligibleForChannels(g, channels),
+        )
+        .map((g) => g.id),
     [picked, allRecipients, channels],
+  );
+  const hiddenPrintedCount = useMemo(
+    () => allRecipients.filter((g) => g.deliveryPreference === "PRINTED").length,
+    [allRecipients],
   );
   const selectedRecipientIds = useMemo(() => [...selectedIds].sort(), [selectedIds]);
   const recipientNameById = useMemo(
@@ -485,9 +549,15 @@ export function InvitationMessaging({
     onSuccess: (batchIds) => {
       const storedBatchId = batchIds.join(",");
       setUncertainSend(null);
+      setSelectedHistoryBatchId("");
       persistBatchId(storageId, storedBatchId);
       setVisibleJobs(50);
       void queryClient.invalidateQueries({ queryKey: batchQueryKey(weddingId, storedBatchId) });
+      void queryClient.invalidateQueries({
+        queryKey: ["invitation-messaging", weddingId, scope?.receptionId ?? "wedding", "batches"],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["invitation-delivery-summary", weddingId] });
+      void queryClient.invalidateQueries({ queryKey: ["printed-card-targets", weddingId] });
       void queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
       void queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
       void queryClient.invalidateQueries({
@@ -555,8 +625,93 @@ export function InvitationMessaging({
       );
       return { retried: results.reduce((sum, item) => sum + item.retried, 0) };
     },
-    onSuccess: () => void batchQuery.refetch(),
+    onSuccess: () => {
+      void batchQuery.refetch();
+      void batchesQuery.refetch();
+    },
   });
+
+  const linkSharedMutation = useMutation({
+    mutationFn: ({ guestIds, shared }: { guestIds: string[]; shared: boolean }) =>
+      setInvitationLinkShared(api, weddingId, scope?.receptionId ?? "", { guestIds, shared }),
+    onSuccess: async (result) => {
+      setLinkFeedback({
+        tone: "success",
+        text: t(result.shared ? "markedLinkSharedSuccess" : "unmarkedLinkSharedSuccess", {
+          count: result.updatedCount,
+        }),
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["printed-card-targets", weddingId] }),
+        queryClient.invalidateQueries({ queryKey: ["invitation-delivery-summary", weddingId] }),
+        queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
+      ]);
+    },
+    onError: (error) => {
+      setLinkFeedback({ tone: "error", text: friendlyError(error, t) });
+    },
+  });
+
+  const linkPreferenceMutation = useMutation({
+    mutationFn: ({
+      guestIds,
+      preference,
+    }: {
+      guestIds: string[];
+      preference: InvitationDeliveryPreference;
+    }) =>
+      setInvitationDeliveryPreference(api, weddingId, scope?.receptionId ?? "", {
+        guestIds,
+        preference,
+      }),
+    onSuccess: async (result) => {
+      setLinkFeedback({
+        tone: "success",
+        text: t("preferenceUpdatedSuccess", {
+          count: result.updatedCount,
+          preference: t(`preferences.${result.preference}`),
+        }),
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["printed-card-targets", weddingId] }),
+        queryClient.invalidateQueries({ queryKey: ["invitation-delivery-summary", weddingId] }),
+        queryClient.invalidateQueries({
+          queryKey: ["invitation-messaging", weddingId, scope?.receptionId ?? "wedding"],
+        }),
+      ]);
+    },
+    onError: (error) => {
+      setLinkFeedback({ tone: "error", text: friendlyError(error, t) });
+    },
+  });
+
+  const filteredLinkTargets = useMemo(() => {
+    const q = linkSearch.trim().toLowerCase();
+    return (linkTargetsQuery.data ?? []).filter((target) => {
+      if (linkOnlyUnshared && (target.invitationSent || Boolean(target.linkSharedAt))) return false;
+      if (!q) return true;
+      const fullName = target.honorific
+        ? `${target.honorific} ${target.recipientName}`.toLowerCase()
+        : target.recipientName.toLowerCase();
+      return fullName.includes(q) || (target.phone ?? "").toLowerCase().includes(q);
+    });
+  }, [linkOnlyUnshared, linkSearch, linkTargetsQuery.data]);
+
+  const linkSelectedSet = useMemo(() => new Set(linkSelectedIds), [linkSelectedIds]);
+
+  async function handleCopyPersonalLink(name: string, path: string, receptionInvitationId: string) {
+    try {
+      const fullUrl =
+        typeof window !== "undefined" ? new URL(path, window.location.origin).toString() : path;
+      await navigator.clipboard.writeText(fullUrl);
+      setLinkFeedback({ tone: "success", text: t("copiedPersonalLink", { name }) });
+      if (scope?.receptionId) {
+        linkSharedMutation.mutate({ guestIds: [receptionInvitationId], shared: true });
+      }
+    } catch {
+      setLinkFeedback({ tone: "error", text: t("copyLinkFailed") });
+    }
+  }
 
   const latestStatusesByGuest = useMemo(() => {
     const statuses = new Map<string, Set<string>>();
@@ -571,6 +726,23 @@ export function InvitationMessaging({
     () =>
       allRecipients.filter((guest) => {
         if (recipientGroupFilter !== "ALL" && guest.groupId !== recipientGroupFilter) return false;
+        if (
+          recipientPreferenceFilter === "ONLINE_PRIORITY" &&
+          guest.deliveryPreference === "PRINTED"
+        )
+          return false;
+        if (
+          recipientPreferenceFilter === "PREFER_ONLINE" &&
+          guest.deliveryPreference !== "ONLINE" &&
+          guest.deliveryPreference !== "BOTH"
+        )
+          return false;
+        if (
+          recipientPreferenceFilter === "PREFER_PRINTED" &&
+          guest.deliveryPreference !== "PRINTED" &&
+          guest.deliveryPreference !== "BOTH"
+        )
+          return false;
         if (
           recipientContactFilter === "ELIGIBLE" &&
           !isRecipientEligibleForChannels(guest, channels)
@@ -596,6 +768,7 @@ export function InvitationMessaging({
       latestStatusesByGuest,
       recipientContactFilter,
       recipientGroupFilter,
+      recipientPreferenceFilter,
       recipientStatusFilter,
     ],
   );
@@ -787,27 +960,55 @@ export function InvitationMessaging({
           >
             {dirty ? t("unsavedChanges") : draftQuery.data ? t("draftSaved") : t("noDraft")}
           </span>
-          {workspaceTab === "COMPOSE" && (
-            <Button
+          <div
+            role="tablist"
+            aria-label={t("workspaceTabs")}
+            className="inline-flex flex-wrap gap-1 rounded-xl bg-muted/60 p-1"
+          >
+            <button
               type="button"
-              variant="outline"
-              className="min-h-10"
-              onClick={() => setWorkspaceTab("HISTORY")}
-            >
-              <History className="size-4" />
-              {t("historyTab")}
-            </Button>
-          )}
-          {workspaceTab === "HISTORY" && (
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-10"
+              role="tab"
+              aria-selected={workspaceTab === "COMPOSE"}
               onClick={() => setWorkspaceTab("COMPOSE")}
+              className={`min-h-9 rounded-lg px-3 text-sm font-medium transition ${
+                workspaceTab === "COMPOSE"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              {t("startCompose")}
-            </Button>
-          )}
+              {t("composeTab")}
+            </button>
+            {scope && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspaceTab === "LINK_SHARE"}
+                onClick={() => setWorkspaceTab("LINK_SHARE")}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition ${
+                  workspaceTab === "LINK_SHARE"
+                    ? "bg-card text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <Link2 className="size-3.5" aria-hidden="true" />
+                {t("linkShareTab")}
+              </button>
+            )}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === "HISTORY"}
+              onClick={() => setWorkspaceTab("HISTORY")}
+              className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition ${
+                workspaceTab === "HISTORY"
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <History className="size-3.5" aria-hidden="true" />
+              {t("historyTab")}
+            </button>
+          </div>
           {workspaceTab === "COMPOSE" && (
             <Button
               type="button"
@@ -899,6 +1100,9 @@ export function InvitationMessaging({
           onRecipientStatusFilterChange={setRecipientStatusFilter}
           recipientContactFilter={recipientContactFilter}
           onRecipientContactFilterChange={setRecipientContactFilter}
+          recipientPreferenceFilter={recipientPreferenceFilter}
+          onRecipientPreferenceFilterChange={setRecipientPreferenceFilter}
+          hiddenPrintedCount={hiddenPrintedCount}
           filteredRecipients={filteredRecipients}
           recipientsPending={recipientsQuery.isPending}
           recipientsError={recipientsQuery.isError}
@@ -949,6 +1153,206 @@ export function InvitationMessaging({
           onOpenHistory={() => setWorkspaceTab("HISTORY")}
           formatBatchDate={formatBatchDate}
         />
+      ) : workspaceTab === "LINK_SHARE" && scope ? (
+        <section className="space-y-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
+          <div className="space-y-1 border-b pb-4">
+            <h3 className="font-display text-xl font-semibold">{t("linkShareTitle")}</h3>
+            <p className="max-w-2xl text-sm text-muted-foreground">{t("linkShareDescription")}</p>
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative min-w-[220px] flex-1">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={linkSearch}
+                onChange={(event) => setLinkSearch(event.target.value)}
+                placeholder={t("linkShareSearchPlaceholder")}
+                className="h-10 w-full rounded-full border border-border bg-background pl-10 pr-4 text-sm outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
+              />
+            </div>
+
+            <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={linkOnlyUnshared}
+                onChange={(event) => setLinkOnlyUnshared(event.target.checked)}
+                className="size-4 accent-primary"
+              />
+              <span>{t("linkShareOnlyUnshared")}</span>
+            </label>
+          </div>
+
+          {linkFeedback && (
+            <p
+              role={linkFeedback.tone === "error" ? "alert" : "status"}
+              className={`rounded-xl px-4 py-3 text-sm ${
+                linkFeedback.tone === "error"
+                  ? "border border-destructive/30 bg-destructive/10 text-destructive"
+                  : "border border-emerald-200 bg-emerald-50 text-emerald-900"
+              }`}
+            >
+              {linkFeedback.text}
+            </p>
+          )}
+
+          {linkTargetsQuery.isPending ? (
+            <p role="status" className="py-6 text-sm text-muted-foreground">
+              {t("loadingGuests")}
+            </p>
+          ) : filteredLinkTargets.length === 0 ? (
+            <p
+              role="status"
+              className="rounded-xl border bg-muted/20 p-4 text-sm text-muted-foreground"
+            >
+              {t("noGuestsFound")}
+            </p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={linkSelectedIds.length === 0 || linkSharedMutation.isPending}
+                  onClick={() =>
+                    linkSharedMutation.mutate({ guestIds: linkSelectedIds, shared: true })
+                  }
+                >
+                  <Check className="size-4" aria-hidden="true" />
+                  {t("markLinkShared")} ({linkSelectedIds.length})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={linkSelectedIds.length === 0 || linkSharedMutation.isPending}
+                  onClick={() =>
+                    linkSharedMutation.mutate({ guestIds: linkSelectedIds, shared: false })
+                  }
+                >
+                  <Undo2 className="size-4" aria-hidden="true" />
+                  {t("unmarkLinkShared")}
+                </Button>
+                <select
+                  aria-label={t("assignPreferenceLabel")}
+                  value=""
+                  disabled={linkSelectedIds.length === 0 || linkPreferenceMutation.isPending}
+                  onChange={(event) => {
+                    const pref = event.target.value as InvitationDeliveryPreference | "";
+                    if (!pref) return;
+                    linkPreferenceMutation.mutate({
+                      guestIds: linkSelectedIds,
+                      preference: pref,
+                    });
+                  }}
+                  className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground disabled:opacity-50"
+                >
+                  <option value="">{t("assignPreferenceLabel")}…</option>
+                  {invitationDeliveryPreferences.map((pref) => (
+                    <option key={pref} value={pref}>
+                      {t(`preferences.${pref}`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="max-h-96 overflow-y-auto rounded-xl border bg-background">
+                <ul className="divide-y" role="list">
+                  {filteredLinkTargets.map((target) => {
+                    const checked = linkSelectedSet.has(target.receptionInvitationId);
+                    const displayName = target.honorific?.trim()
+                      ? `${target.honorific.trim()} ${target.recipientName}`
+                      : target.recipientName;
+                    return (
+                      <li
+                        key={target.receptionInvitationId}
+                        className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm ${
+                          checked ? "bg-primary/5" : ""
+                        }`}
+                      >
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setLinkSelectedIds((prev) =>
+                                prev.includes(target.receptionInvitationId)
+                                  ? prev.filter((id) => id !== target.receptionInvitationId)
+                                  : [...prev, target.receptionInvitationId],
+                              )
+                            }
+                            className="size-4 shrink-0 accent-primary"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-foreground">{displayName}</p>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {t(`printedCards.groups.${target.group}`)}
+                              {target.phone ? ` · ${target.phone}` : ""}
+                              {target.email ? ` · ${target.email}` : ""}
+                            </p>
+                          </div>
+                        </label>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {target.deliveryPreference &&
+                            target.deliveryPreference !== "UNASSIGNED" && (
+                              <span className="rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                                {t(`preferences.${target.deliveryPreference}`)}
+                              </span>
+                            )}
+                          {target.invitationSent && (
+                            <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800">
+                              {t("printedCards.sentOnlineBadge")}
+                            </span>
+                          )}
+                          {target.linkSharedAt && (
+                            <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-800">
+                              {t("linkSharedBadge")}
+                            </span>
+                          )}
+                          {target.handDelivered && (
+                            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                              {t("printedCards.handDeliveredBadge")}
+                            </span>
+                          )}
+
+                          {target.invitationPath ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-8 gap-1.5 text-xs"
+                              onClick={() => {
+                                const invitePath = target.invitationPath;
+                                if (!invitePath) return;
+                                void handleCopyPersonalLink(
+                                  displayName,
+                                  invitePath,
+                                  target.receptionInvitationId,
+                                );
+                              }}
+                            >
+                              <Copy className="size-3.5" aria-hidden="true" />
+                              {t("copyPersonalLink")}
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              {t("linkShareNoLink")}
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </>
+          )}
+        </section>
       ) : (
         <section className="rounded-2xl border bg-card p-4 shadow-sm sm:p-6">
           <div className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-center sm:justify-between">
@@ -959,13 +1363,69 @@ export function InvitationMessaging({
               <h3 className="mt-1 font-display text-xl">{t("latestBatch")}</h3>
               <p className="mt-1 text-sm text-muted-foreground">{t("historyScope")}</p>
             </div>
-            {activeBatchId && (
-              <Button type="button" variant="outline" onClick={() => void batchQuery.refetch()}>
-                <RefreshCw className={batchQuery.isFetching ? "animate-spin" : ""} />
-                {t("refresh")}
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                void batchesQuery.refetch();
+                if (activeBatchId) void batchQuery.refetch();
+              }}
+            >
+              <RefreshCw
+                className={batchQuery.isFetching || batchesQuery.isFetching ? "animate-spin" : ""}
+              />
+              {t("refresh")}
+            </Button>
           </div>
+
+          {batchesQuery.data && batchesQuery.data.length > 0 && (
+            <div className="mt-4 space-y-2 border-b pb-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-foreground">
+                  {t("serverBatchListTitle", { count: batchesQuery.data.length })}
+                </p>
+                <p className="text-xs text-muted-foreground">{t("selectBatchToInspect")}</p>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {batchesQuery.data.map((item) => {
+                  const selected = activeBatchIds.includes(item.id);
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedHistoryBatchId(item.id);
+                        setVisibleJobs(50);
+                      }}
+                      className={`rounded-xl border p-3 text-left text-xs transition ${
+                        selected
+                          ? "border-primary bg-primary/5 ring-1 ring-primary/25"
+                          : "border-border bg-muted/20 hover:bg-muted/40"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusTone(item.status)}`}
+                        >
+                          {statusLabel(item.status, t)}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground">
+                          {item.channels.map(channelLabel).join(" + ")}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 font-medium text-foreground">
+                        {formatBatchDate(item.createdAt)}
+                      </p>
+                      <p className="mt-0.5 text-muted-foreground">
+                        {t("sent")}: {item.sentCount}/{item.totalCount}
+                        {item.failedCount > 0 ? ` · ${t("failed")}: ${item.failedCount}` : ""}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {!activeBatchId ? (
             <div className="py-12 text-center">
               <Clock3 className="mx-auto size-8 text-muted-foreground" />

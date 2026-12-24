@@ -28,8 +28,10 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { ArrowLeft, PanelLeft, Pencil, Plus, UsersRound, X } from "lucide-react";
+import { ArrowLeft, Eye, PanelLeft, Pencil, Plus, UsersRound, X } from "lucide-react";
 import { BrandLogo } from "@/shared/components/brand-logo";
+import { GuestSeatingMapViewer } from "@/shared/components/guest-seating-map-viewer";
+import type { GuestMapReception } from "@/shared/lib/guest-seating-map";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { canLeaveReception } from "@/shared/lib/reception-switch";
 import { useRuntime } from "@/core/config/runtime";
@@ -263,8 +265,10 @@ export function PlanningSeating({
   const canvasDraft = useRef<CanvasLayout | undefined>(undefined);
   const { t } = useTranslation("guestPlanning");
   const { t: tGuests } = useTranslation("guests", { keyPrefix: "receptionTools" });
+  const { t: tSeatingMap } = useTranslation("guests", { keyPrefix: "seatingMap" });
   const { api, realtime } = useRuntime();
-  const receptionName = useReceptionScope()?.name;
+  const receptionScope = useReceptionScope();
+  const receptionName = receptionScope?.name;
   const { can, scope, isWeddingWide } = usePermission();
   const editable = can("SEATING_EDIT") && can("SEATING_VIEW");
   const canPublishSeating = isWeddingWide("SEATING_EDIT");
@@ -293,6 +297,8 @@ export function PlanningSeating({
   });
   const [publishing, setPublishing] = useState(false);
   const [publicationError, setPublicationError] = useState("");
+  const [guestPreviewOpen, setGuestPreviewOpen] = useState(false);
+  const [previewGuestId, setPreviewGuestId] = useState("");
   async function togglePublication() {
     if (!canPublishSeating || !publication.data) return;
     setPublicationError("");
@@ -707,6 +713,123 @@ export function PlanningSeating({
         : collaboration.leases.filter((lease) => lease.connectionId !== collaboration.connectionId),
     [generationDraft, collaboration.leases, collaboration.connectionId],
   );
+  const sortedPreviewGuests = useMemo(() => {
+    if (!plan) return [];
+    const assignedPlaceIds = new Set(plan.assignments.map((item) => item.placeId));
+    const seatedGuestIds = new Set(
+      plan.places
+        .filter((place) => !place.isDeclined && assignedPlaceIds.has(place.id))
+        .map((place) => place.guestId),
+    );
+    return [...plan.guests].sort((a, b) => {
+      const aSeated = seatedGuestIds.has(a.id) ? 0 : 1;
+      const bSeated = seatedGuestIds.has(b.id) ? 0 : 1;
+      if (aSeated !== bSeated) return aSeated - bSeated;
+      return a.recipientName.localeCompare(b.recipientName, "vi");
+    });
+  }, [plan]);
+  const selectedPreviewGuest = useMemo(
+    () =>
+      sortedPreviewGuests.find((guest) => guest.id === previewGuestId) ??
+      sortedPreviewGuests[0] ??
+      null,
+    [sortedPreviewGuests, previewGuestId],
+  );
+  const hostPreviewReceptions = useMemo<GuestMapReception[]>(() => {
+    if (!guestPreviewOpen || !plan) return [];
+    const assignmentByPlace = new Map(plan.assignments.map((item) => [item.placeId, item]));
+    const tableById = new Map(plan.tables.map((item) => [item.id, item]));
+    const guestPlaces = selectedPreviewGuest
+      ? plan.places
+          .filter((place) => place.guestId === selectedPreviewGuest.id)
+          .sort((a, b) => a.position - b.position)
+      : [];
+
+    const mySeatNumbersByTable = new Map<string, number[]>();
+    const seats = guestPlaces.map((place) => {
+      const attendance = place.person?.attendanceStatus ?? "";
+      const status: "PENDING" | "USED" | "UNUSED" =
+        place.isDeclined || attendance === "DECLINED"
+          ? "UNUSED"
+          : attendance === "ATTENDING" || place.isCheckedIn
+            ? "USED"
+            : "PENDING";
+      const assignment = status === "UNUSED" ? undefined : assignmentByPlace.get(place.id);
+      const table = assignment ? tableById.get(assignment.tableId) : undefined;
+      if (assignment && table) {
+        const list = mySeatNumbersByTable.get(table.id) ?? [];
+        list.push(assignment.seatNumber);
+        mySeatNumbersByTable.set(table.id, list);
+      }
+      return {
+        position: place.position,
+        personName: place.person?.fullName ?? null,
+        status,
+        tableId: table?.id ?? null,
+        tableName: table?.name ?? null,
+        seatNumber: assignment?.seatNumber ?? null,
+      };
+    });
+
+    const canvas = plan.canvasLayout;
+    const zones: Record<string, { x: number; y: number; width: number; height: number }> = {};
+    if (canvas?.zones.BRIDE) zones.BRIDE = canvas.zones.BRIDE;
+    if (canvas?.zones.GROOM) zones.GROOM = canvas.zones.GROOM;
+
+    const visibleTables = plan.tables
+      .filter(
+        (table) =>
+          !table.isReserve || Boolean(table.reserveOpenedAt) || mySeatNumbersByTable.has(table.id),
+      )
+      .map((table) => {
+        const layoutTable = canvas?.tables[table.id];
+        const livePoint = tablePositions[table.id];
+        const mySeats = [...(mySeatNumbersByTable.get(table.id) ?? [])].sort((a, b) => a - b);
+        return {
+          id: table.id,
+          name: table.name,
+          capacity: table.capacity,
+          side: table.side ?? layoutTable?.side ?? null,
+          row: table.row ?? null,
+          column: table.column ?? null,
+          shape: tableShapes[table.id] ?? layoutTable?.shape ?? "round",
+          x: livePoint?.x ?? layoutTable?.x ?? null,
+          y: livePoint?.y ?? layoutTable?.y ?? null,
+          isMyTable: mySeats.length > 0,
+          mySeatNumbers: mySeats,
+        };
+      });
+
+    return [
+      {
+        receptionId: receptionId ?? null,
+        receptionName: receptionScope?.name ?? tSeatingMap("title"),
+        venueName: receptionScope?.venueName ?? null,
+        startsAt: receptionScope?.startsAt ?? null,
+        timezone: receptionScope?.timezone ?? "Asia/Ho_Chi_Minh",
+        seats,
+        tables: visibleTables,
+        layout: {
+          splitZones: canvas?.splitZones ?? false,
+          brideTablesPerRow: plan.brideTablesPerRow ?? 2,
+          groomTablesPerRow: plan.groomTablesPerRow ?? 2,
+          stage: canvas?.stage ?? null,
+          zones,
+          objects: canvas?.objects ?? [],
+          receptionMode: canvas?.receptionMode ?? null,
+        },
+      },
+    ];
+  }, [
+    guestPreviewOpen,
+    plan,
+    selectedPreviewGuest,
+    tablePositions,
+    tableShapes,
+    receptionId,
+    receptionScope,
+    tSeatingMap,
+  ]);
   if (planQuery.isPending) return <p role="status">{t("seating.loadingPlan")}</p>;
   if (planQuery.isError || !plan)
     return (
@@ -1036,6 +1159,17 @@ export function PlanningSeating({
                       : publication.data.published
                         ? t("seating.unpublish")
                         : t("seating.publish")}
+                  </Button>
+                )}
+                {plan.tables.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setGuestPreviewOpen(true)}
+                  >
+                    <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
+                    {tSeatingMap("hostPreviewButton")}
                   </Button>
                 )}
                 {editable &&
@@ -1907,6 +2041,36 @@ export function PlanningSeating({
           )}
         </DragOverlay>
       </DndContext>
+      <GuestSeatingMapViewer
+        open={guestPreviewOpen}
+        onClose={() => setGuestPreviewOpen(false)}
+        receptions={hostPreviewReceptions}
+        headerExtra={
+          <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap items-center gap-2">
+              <label htmlFor="host-seating-preview-guest" className="font-semibold text-amber-950">
+                {tSeatingMap("hostPreviewGuestLabel")}
+              </label>
+              <select
+                id="host-seating-preview-guest"
+                value={selectedPreviewGuest?.id ?? ""}
+                onChange={(event) => setPreviewGuestId(event.target.value)}
+                disabled={sortedPreviewGuests.length === 0}
+                className="h-8 max-w-xs rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-medium text-foreground"
+              >
+                {sortedPreviewGuests.map((guest) => (
+                  <option key={guest.id} value={guest.id}>
+                    {recipient(guest)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="text-[11px] leading-snug text-amber-900/90">
+              {tSeatingMap("hostPreviewNotice")}
+            </p>
+          </div>
+        }
+      />
     </SeatingDragPresenceContext.Provider>
   );
 }
