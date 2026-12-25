@@ -44,7 +44,7 @@
     "namePlaceholder": "Nguyễn An"
   },
   "logout": {
-    "serverFailed": "Không thể đăng xuất từ máy chủ. Thử lại hoặc chọn đăng xuất cục bộ."
+    "serverFailed": "Chưa đăng xuất được, bạn vẫn đang đăng nhập. Hãy kiểm tra mạng rồi thử lại."
   },
   "adminGuard": {
     "title": "Khu vực dành cho quản trị viên",

@@ -44,7 +44,7 @@
     "namePlaceholder": "Alex Nguyen"
   },
   "logout": {
-    "serverFailed": "Couldn't log out on the server. Try again or log out on this device only."
+    "serverFailed": "You're still signed in because we couldn't log you out. Check your connection and try again."
   },
   "adminGuard": {
     "title": "Administrators only",

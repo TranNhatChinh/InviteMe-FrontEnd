@@ -32,7 +32,7 @@ export function AdminLoginForm() {
   const { api, session, queryClient } = useRuntime();
   const router = useRouter();
   const { user, isAuthenticated, isRestored, isLoading } = useCurrentUser();
-  const { logout, isLoggingOut } = useLogout();
+  const { logout, isLoggingOut, error: logoutError } = useLogout();
   const validationSchema = useMemo(
     () =>
       createLoginSchema({
@@ -90,6 +90,11 @@ export function AdminLoginForm() {
             {isLoggingOut ? t("loggingOut") : t("logout")}
           </Button>
         </div>
+        {logoutError && (
+          <p role="alert" className="mt-4 text-sm text-destructive">
+            {logoutError}
+          </p>
+        )}
       </section>
     );
   }
