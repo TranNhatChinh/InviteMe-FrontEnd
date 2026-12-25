@@ -31,6 +31,8 @@
   "galleryPhoto": "Wedding photo {{number}}",
   "contactPrefix": "Contact: {{contact}}",
   "thankYouLoading": "Opening your thank-you letter…",
+  "thankYouBadge": "Thank-you note",
+  "printOrSaveLetter": "Print / Save keepsake",
   "thankYouUnavailable": "This letter isn't available",
   "thankYouUnavailableHint": "The link doesn't exist or the letter hasn't been sent successfully.",
   "dearGuest": "Dear {{name}}",

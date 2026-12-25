@@ -271,5 +271,81 @@
     "fixedWarning": "Lời viết đang ghi cố định cách xưng hô như “bạn”, “chúng mình”, trong khi danh sách gửi có người cần xưng hô khác, ví dụ bác, cô, anh, chị.",
     "fix": "Đổi theo từng khách",
     "missingHonorific": "{{count}} khách đã chọn chưa có xưng hô nên sẽ được gọi là “bạn”. Nếu có người lớn tuổi, hãy bổ sung xưng hô trong danh sách khách mời."
+  },
+  "compact": {
+    "composeTab": "Soạn & gửi",
+    "historyTab": "Lịch sử gửi",
+    "sendVia": "Gửi qua:",
+    "step1Label": "1. Nội dung",
+    "step2Label": "2. Chọn khách & Gửi",
+    "aiButton": "Viết bằng AI",
+    "threeOptionsShort": "3 mẫu (1 lượt AI)",
+    "aiHints": {
+      "remoteGuests": "Khách ở xa",
+      "remoteGuestsPrompt": "Nhấn mạnh lời cảm ơn chân thành đến cả khách tham dự trực tiếp lẫn khách ở xa đã gửi lời chúc.",
+      "cozyParty": "Tiệc ấm cúng",
+      "cozyPartyPrompt": "Giọng văn ấm áp, nhấn mạnh không khí thân mật và những kỷ niệm đáng nhớ của buổi tiệc.",
+      "shortWarm": "Ngắn gọn chân thành",
+      "shortWarmPrompt": "Ngắn gọn, súc tích, ấm áp và chân thành."
+    },
+    "aiInstructionsPlaceholder": "Ghi chú thêm cho AI (ví dụ: giọng văn nhẹ nhàng, cảm ơn khách ở xa)…",
+    "aiSmsInstructionsPlaceholder": "Ghi chú ngắn cho tin nhắn SMS (tối đa 300 ký tự)…",
+    "includeGiftShort": "Thêm câu cảm ơn quà mừng (chỉ hiện với khách có khoản quà đã xác nhận)",
+    "generateThreeBtn": "Tạo 3 phương án bằng AI",
+    "generatedOptionsLabel": "Chọn phương án:",
+    "optionLabel": "Phương án {{number}}",
+    "saveShort": "Lưu",
+    "deleteDraft": "Xóa bản nháp",
+    "deleteDraftTitle": "Xóa bản nháp này?",
+    "deleteDraftDescription": "Bản nháp thư cảm ơn hiện tại sẽ bị xóa vĩnh viễn.",
+    "deleteDraftConfirm": "Xóa nháp",
+    "duplicateToEdit": "Nhân bản để sửa",
+    "pronounsShort": "Tự điền xưng hô theo từng khách với {{guest}} và {{couple}}.",
+    "smsMeterBadge": "{{segments}} / {{max}} đoạn",
+    "continueToSend": "Tiếp tục: Chọn khách & Gửi",
+    "moreFilters": "Lọc thêm",
+    "allReceptionsShort": "Tất cả tiệc",
+    "readyToSend": "Sẵn sàng gửi",
+    "fixInStep1": "Sửa ở Bước 1",
+    "duplicateNoticeShort": "Phát hiện {{count}} nhóm trùng liên hệ — bạn sẽ chọn cách gửi ở bước xác nhận.",
+    "backToContent": "Quay lại soạn nội dung",
+    "noHistoryTitle": "Chưa có đợt gửi thư cảm ơn nào",
+    "noHistoryDescription": "Sau khi gửi thư cảm ơn, lịch sử và trạng thái từng khách sẽ hiển thị tại đây.",
+    "historyHeading": "Lịch sử các đợt gửi ({{count}})",
+    "historySubtitle": "Chọn một đợt gửi để xem trạng thái từng khách hoặc gửi lại các lượt lỗi.",
+    "checklist": {
+      "template": {
+        "noTemplate": "Chưa có mẫu thư cảm ơn. Hãy tạo hoặc chọn mẫu ở Bước 1.",
+        "conflict": "Mẫu thư vừa thay đổi trên thiết bị khác. Hãy tải lại trước khi gửi.",
+        "ready": "Mẫu thư hợp lệ."
+      },
+      "pronouns": {
+        "brokenMark": "Có ký hiệu xưng hô bị sửa dở ở Bước 1.",
+        "fixedPronouns": "Thư đang dùng từ “bạn/chúng mình” cố định trong khi có khách lớn tuổi.",
+        "ready": "Xưng hô hợp lệ."
+      },
+      "recipients": {
+        "noChannel": "Hãy bật ít nhất một kênh gửi (Email hoặc SMS).",
+        "noRecipients": "Chưa chọn khách nào để gửi thư cảm ơn.",
+        "tooManyRecipients": "Vượt quá giới hạn số khách mỗi đợt gửi.",
+        "missingContacts": "Có khách đã chọn bị thiếu email hoặc SĐT tương ứng kênh gửi.",
+        "ready": "Danh sách người nhận hợp lệ."
+      },
+      "sms": {
+        "smsBlank": "Nội dung SMS đang trống. Hãy nhập hoặc tạo bằng AI ở Bước 1.",
+        "smsChecking": "Đang kiểm tra độ dài SMS cho từng khách…",
+        "smsPreviewFailed": "Không kiểm tra được độ dài SMS. Hãy thử lại.",
+        "smsIssues": "Có khách vượt giới hạn 3 đoạn SMS hoặc thiếu SĐT — hãy rút gọn SMS ở Bước 1.",
+        "ready": "SMS hợp lệ."
+      }
+    }
+  },
+  "duplicates": {
+    "detectedTitle": "Phát hiện {{count}} nhóm người nhận trùng liên hệ trong đợt gửi này",
+    "detectedHint": "Chọn cách gửi cho đợt này (không gộp hồ sơ khách vĩnh viễn và không âm thầm bỏ người nhận):",
+    "strategySingle": "Gửi một thư (chọn nguồn thông tin)",
+    "strategySeparate": "Gửi riêng từng lời mời",
+    "chooseSourceFor": "Chọn nguồn gửi cho: {{names}}",
+    "sourceSelectAria": "Chọn nguồn thông tin gửi thư cảm ơn"
   }
 }
