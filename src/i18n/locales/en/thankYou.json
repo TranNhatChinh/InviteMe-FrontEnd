@@ -271,5 +271,81 @@
     "fixedWarning": "The text uses fixed forms of address such as “bạn” and “chúng mình”, but some selected guests need others, such as bác, cô, anh or chị.",
     "fix": "Adapt to each guest",
     "missingHonorific": "{{count}} selected guests have no honorific and will be addressed as “bạn”. If any are older, add their honorific in the guest list."
+  },
+  "compact": {
+    "composeTab": "Compose & send",
+    "historyTab": "Send history",
+    "sendVia": "Send via:",
+    "step1Label": "1. Content",
+    "step2Label": "2. Select & Send",
+    "aiButton": "Write with AI",
+    "threeOptionsShort": "3 options (1 AI run)",
+    "aiHints": {
+      "remoteGuests": "Remote guests",
+      "remoteGuestsPrompt": "Warmly thank both guests who attended in person and those who sent wishes from afar.",
+      "cozyParty": "Cozy celebration",
+      "cozyPartyPrompt": "Warm tone highlighting the intimate atmosphere and cherished memories of the celebration.",
+      "shortWarm": "Short & heartfelt",
+      "shortWarmPrompt": "Concise, warm, and sincere wording."
+    },
+    "aiInstructionsPlaceholder": "Extra instructions for AI (e.g. gentle tone, thank remote guests)…",
+    "aiSmsInstructionsPlaceholder": "Short note for SMS wording (up to 300 characters)…",
+    "includeGiftShort": "Include gift thanks line (shown only for guests with confirmed gifts)",
+    "generateThreeBtn": "Generate 3 options with AI",
+    "generatedOptionsLabel": "Pick an option:",
+    "optionLabel": "Option {{number}}",
+    "saveShort": "Save",
+    "deleteDraft": "Delete draft",
+    "deleteDraftTitle": "Delete this draft?",
+    "deleteDraftDescription": "This draft thank-you letter will be permanently deleted.",
+    "deleteDraftConfirm": "Delete draft",
+    "duplicateToEdit": "Duplicate to edit",
+    "pronounsShort": "Personalized forms of address are inserted via {{guest}} and {{couple}}.",
+    "smsMeterBadge": "{{segments}} / {{max}} parts",
+    "continueToSend": "Next: Select Guests & Send",
+    "moreFilters": "More filters",
+    "allReceptionsShort": "All receptions",
+    "readyToSend": "Ready to send",
+    "fixInStep1": "Edit in Step 1",
+    "duplicateNoticeShort": "{{count}} shared-contact group(s) found — choose how to send in the next confirmation step.",
+    "backToContent": "Back to content",
+    "noHistoryTitle": "No thank-you send batches yet",
+    "noHistoryDescription": "Once you send thank-you messages, each batch and guest status will appear here.",
+    "historyHeading": "Recent send batches ({{count}})",
+    "historySubtitle": "Select a batch to inspect per-guest delivery statuses or retry failed jobs.",
+    "checklist": {
+      "template": {
+        "noTemplate": "No thank-you letter yet. Generate or select one in Step 1.",
+        "conflict": "This template changed on another device. Reload before sending.",
+        "ready": "Template ready."
+      },
+      "pronouns": {
+        "brokenMark": "A pronoun placeholder was partially edited in Step 1.",
+        "fixedPronouns": "Fixed friend-style pronouns are used while older guests are selected.",
+        "ready": "Pronouns ready."
+      },
+      "recipients": {
+        "noChannel": "Enable at least one delivery channel (Email or SMS).",
+        "noRecipients": "No recipients selected yet.",
+        "tooManyRecipients": "Selection exceeds the batch recipient limit.",
+        "missingContacts": "Some selected guests are missing an email or phone for the enabled channels.",
+        "ready": "Recipients ready."
+      },
+      "sms": {
+        "smsBlank": "SMS text is empty. Write or generate one in Step 1.",
+        "smsChecking": "Checking SMS length for selected recipients…",
+        "smsPreviewFailed": "Could not verify SMS length. Please retry.",
+        "smsIssues": "Some guests exceed the 3-segment SMS limit or lack a phone — shorten SMS in Step 1.",
+        "ready": "SMS ready."
+      }
+    }
+  },
+  "duplicates": {
+    "detectedTitle": "{{count}} shared-contact recipient group(s) detected in this send",
+    "detectedHint": "Choose how to handle them for this batch (profiles won't be permanently merged and no guest is silently skipped):",
+    "strategySingle": "Send one letter (choose source profile)",
+    "strategySeparate": "Send separately per invitation",
+    "chooseSourceFor": "Choose source profile for: {{names}}",
+    "sourceSelectAria": "Choose source profile for thank-you letter"
   }
 }

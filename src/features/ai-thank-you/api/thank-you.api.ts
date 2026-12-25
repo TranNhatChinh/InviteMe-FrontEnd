@@ -55,6 +55,24 @@ export const thankYouBatchSchema = z.object({
     }),
   ),
 });
+export const thankYouBatchSummarySchema = z.object({
+  id: z.string(),
+  status: z.string(),
+  channels: z.array(z.string()),
+  totalCount: z.number(),
+  sentCount: z.number(),
+  failedCount: z.number(),
+  pendingCount: z.number(),
+  acceptedCount: z.number().optional(),
+  deliveredCount: z.number().optional(),
+  unknownCount: z.number().optional(),
+  simulatedCount: z.number().optional(),
+  receptionId: z.string().nullable().optional(),
+  receptionTypeSnapshot: z.string().nullable().optional(),
+  createdAt: z.string(),
+});
+export type ThankYouBatchSummary = z.infer<typeof thankYouBatchSummarySchema>;
+
 export type ThankYouBatch = z.infer<typeof thankYouBatchSchema>;
 
 const thankYouGuestPageSchema = z.object({
@@ -141,22 +159,52 @@ export function generateThankYouTemplateOptions(
     guestIds: string[];
     includeGiftAmount: boolean;
     receptionId?: string;
+    tone?: "WARM" | "FORMAL" | "FRIENDLY";
+    variantCount?: 1 | 2 | 3;
+    additionalInstructions?: string;
   },
 ) {
+  const trimmedInstructions = input.additionalInstructions?.trim();
   if (!input.guestIds.length) {
     return api
       .request(`${templateBase(weddingId)}/generate`, {
         method: "POST",
-        body: { includeGiftAmount: input.includeGiftAmount },
+        body: {
+          includeGiftAmount: input.includeGiftAmount,
+          ...(input.tone ? { tone: input.tone } : {}),
+          ...(trimmedInstructions ? { additionalInstructions: trimmedInstructions } : {}),
+        },
         schema: thankYouTemplateSchema,
       })
       .then((template) => [template]);
   }
   return api.request(`${templateBase(weddingId)}/generate-options`, {
     method: "POST",
-    body: { ...input, variantCount: 1 },
+    body: {
+      guestIds: input.guestIds,
+      includeGiftAmount: input.includeGiftAmount,
+      ...(input.receptionId ? { receptionId: input.receptionId } : {}),
+      ...(input.tone ? { tone: input.tone } : {}),
+      ...(trimmedInstructions ? { additionalInstructions: trimmedInstructions } : {}),
+      variantCount: input.variantCount ?? 1,
+    },
     schema: z.array(thankYouTemplateSchema),
   });
+}
+
+export function deleteThankYouTemplate(
+  api: ApiClient,
+  weddingId: string,
+  id: string,
+  expectedVersion: number,
+) {
+  return api.request(
+    `${templateBase(weddingId)}/${encodeURIComponent(id)}?expectedVersion=${encodeURIComponent(String(expectedVersion))}`,
+    {
+      method: "DELETE",
+      schema: z.unknown(),
+    },
+  );
 }
 
 export function editThankYouTemplate(
@@ -252,10 +300,16 @@ export function generateThankYouSms(
   weddingId: string,
   guestIds: string[],
   receptionId?: string,
+  additionalInstructions?: string,
 ) {
+  const trimmed = additionalInstructions?.trim();
   return api.request(`${messageBase(weddingId)}/sms/generate`, {
     method: "POST",
-    body: { guestIds, receptionId },
+    body: {
+      guestIds,
+      receptionId,
+      ...(trimmed ? { additionalInstructions: trimmed } : {}),
+    },
     schema: z.object({ content: z.string() }),
   });
 }
@@ -284,6 +338,21 @@ export function previewThankYouSms(
       }),
     ),
   });
+}
+
+export function listThankYouBatches(
+  api: ApiClient,
+  weddingId: string,
+  limit = 20,
+  signal?: AbortSignal,
+) {
+  return api.request(
+    `${messageBase(weddingId)}/batches?limit=${encodeURIComponent(String(limit))}`,
+    {
+      ...(signal ? { signal } : {}),
+      schema: z.array(thankYouBatchSummarySchema),
+    },
+  );
 }
 
 export function getThankYouBatch(

@@ -7,6 +7,8 @@ import {
   guestDisplayName,
   hasBrokenMark,
   isNotFriend,
+  renderForGuest,
+  resolveGuestVoice,
   toMarks,
 } from "@/features/ai-thank-you/lib/thank-you-pronouns";
 
@@ -50,5 +52,39 @@ test("guest names carry the honorific once", () => {
   assert.equal(guestDisplayName("bác", "Hùng"), "Bác Hùng");
   assert.equal(guestDisplayName("Bác", "Bác Hùng"), "Bác Hùng");
   assert.equal(guestDisplayName(null, "Lan"), "Lan");
-  assert.deepEqual([" Bác ", "Bạn", "", null].map(isNotFriend), [true, false, false, false]);
+  assert.deepEqual(
+    [" Bác ", "Bạn", "", null].map((h) => isNotFriend(h)),
+    [true, false, false, false],
+  );
+  assert.equal(isNotFriend(null, "Chị Hoa"), true);
+  assert.equal(isNotFriend(null, "Lan"), false);
+});
+
+test("renderForGuest adapts Chị/Anh/Bác/Em pronouns including fixed chúng mình and bạn", () => {
+  assert.deepEqual(resolveGuestVoice("Hoa", "Chị"), {
+    name: "Chị Hoa",
+    guestPronoun: "chị",
+    couplePronoun: "chúng em",
+  });
+  assert.deepEqual(resolveGuestVoice("Chị Hoa", null), {
+    name: "Chị Hoa",
+    guestPronoun: "chị",
+    couplePronoun: "chúng em",
+  });
+  assert.deepEqual(resolveGuestVoice("Huy", "Em"), {
+    name: "Em Huy",
+    guestPronoun: "em",
+    couplePronoun: "anh chị",
+  });
+
+  const fixedLetter =
+    "Gửi {{GuestName}} thân thương,\nChúng mình xin gửi lời cảm ơn bạn đã dành tình cảm cho chúng mình.";
+  assert.equal(
+    renderForGuest(fixedLetter, "Hoa", "Chị"),
+    "Gửi Chị Hoa thân thương,\nChúng em xin gửi lời cảm ơn chị đã dành tình cảm cho chúng em.",
+  );
+  assert.equal(
+    renderForGuest(letter, "Bác Hùng", null),
+    "Gửi Bác Hùng,\nChúng cháu cảm ơn bác. Bác nhớ giữ sức khỏe!",
+  );
 });

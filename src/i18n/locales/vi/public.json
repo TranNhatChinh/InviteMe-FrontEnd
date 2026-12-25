@@ -31,6 +31,8 @@
   "galleryPhoto": "Ảnh cưới {{number}}",
   "contactPrefix": "Liên hệ: {{contact}}",
   "thankYouLoading": "Đang mở lời cảm ơn…",
+  "thankYouBadge": "Lời cảm ơn",
+  "printOrSaveLetter": "In / Lưu kỷ niệm",
   "thankYouUnavailable": "Thư chưa khả dụng",
   "thankYouUnavailableHint": "Liên kết không tồn tại hoặc thư chưa được gửi thành công.",
   "dearGuest": "Thân gửi {{name}}",
