@@ -9,6 +9,7 @@ import { Armchair, BarChart3, CheckCircle2, Gift, Play, QrCode, Square, Users } 
 import { FinalizeReceptionModal, receptionToolHref } from "@/features/weddings";
 import { Modal } from "@/shared/ui/modal";
 import { Button } from "@/shared/ui/button";
+import { usePhoneScreen } from "@/shared/hooks/use-phone-screen";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
 import { PlanEntitlementGate } from "@/features/plans";
@@ -35,14 +36,16 @@ import { useRuntime } from "@/core/config/runtime";
 
 type CheckInView = "desk" | "overview";
 
-function CheckInDeskWorkspace({
+export function CheckInDeskWorkspace({
   weddingId,
   walkInOnly,
   giftDeskHref,
+  phone,
 }: {
   weddingId: string;
   walkInOnly: boolean;
   giftDeskHref?: string;
+  phone: boolean;
 }) {
   const { api, realtime } = useRuntime();
   const { language } = useLocale();
@@ -139,6 +142,57 @@ function CheckInDeskWorkspace({
   // While guests are at the desk, phones show the counter first and the other actions below it.
   const receivingNow = phase === "receiving";
 
+  // Beside the status on wider screens, under the counter on phones. Rendered in one place only, in
+  // the order it appears, so keyboard and screen-reader order match the layout.
+  const controlsBelow = receivingNow && phone;
+  const ownerControls = (
+    <>
+      <DemoCheckInPanel weddingId={weddingId} receptionId={scope?.receptionId} compact />
+
+      {receptionId &&
+        reception.data &&
+        isOwner &&
+        reception.data.status === "ACTIVE" &&
+        !reception.data.receptionStartedAt && (
+          <Button
+            size="sm"
+            className="gap-1.5 rounded-full"
+            disabled={start.isPending}
+            onClick={() => {
+              start.reset();
+              setStartOpen(true);
+            }}
+          >
+            <Play className="size-3.5" aria-hidden="true" />
+            Bắt đầu đón khách
+          </Button>
+        )}
+      {receptionId &&
+        reception.data &&
+        isOwner &&
+        reception.data.receptionStartedAt &&
+        reception.data.status === "ACTIVE" && (
+          <Button
+            size="sm"
+            variant="outline"
+            className={`gap-1.5 rounded-full ${controlsBelow ? "" : "ml-6"}`}
+            onClick={() => setFinalizeOpen(true)}
+          >
+            <Square className="size-3" aria-hidden="true" />
+            Kết thúc tiệc
+          </Button>
+        )}
+      {receptionId && reception.data?.status === "FINALIZED" && (
+        <Button asChild size="sm" variant="outline" className="gap-1.5 rounded-full">
+          <Link href={`/weddings/${weddingId}/receptions/${receptionId}/summary`}>
+            <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden="true" />
+            Xem tổng kết tiệc
+          </Link>
+        </Button>
+      )}
+    </>
+  );
+
   return (
     <div className="flex flex-col gap-4">
       {/* Compact Unified Status & Live Pulse Strip */}
@@ -203,55 +257,9 @@ function CheckInDeskWorkspace({
             )}
           </div>
 
-          <div
-            className={`flex flex-wrap items-center gap-2 ${
-              receivingNow ? "max-md:order-last max-md:justify-between" : ""
-            }`}
-          >
-            <DemoCheckInPanel weddingId={weddingId} receptionId={scope?.receptionId} compact />
-
-            {receptionId &&
-              reception.data &&
-              isOwner &&
-              reception.data.status === "ACTIVE" &&
-              !reception.data.receptionStartedAt && (
-                <Button
-                  size="sm"
-                  className="gap-1.5 rounded-full"
-                  disabled={start.isPending}
-                  onClick={() => {
-                    start.reset();
-                    setStartOpen(true);
-                  }}
-                >
-                  <Play className="size-3.5" aria-hidden="true" />
-                  Bắt đầu đón khách
-                </Button>
-              )}
-            {receptionId &&
-              reception.data &&
-              isOwner &&
-              reception.data.receptionStartedAt &&
-              reception.data.status === "ACTIVE" && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="gap-1.5 rounded-full md:ml-6"
-                  onClick={() => setFinalizeOpen(true)}
-                >
-                  <Square className="size-3" aria-hidden="true" />
-                  Kết thúc tiệc
-                </Button>
-              )}
-            {receptionId && reception.data?.status === "FINALIZED" && (
-              <Button asChild size="sm" variant="outline" className="gap-1.5 rounded-full">
-                <Link href={`/weddings/${weddingId}/receptions/${receptionId}/summary`}>
-                  <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden="true" />
-                  Xem tổng kết tiệc
-                </Link>
-              </Button>
-            )}
-          </div>
+          {!controlsBelow && (
+            <div className="flex flex-wrap items-center gap-2">{ownerControls}</div>
+          )}
         </section>
       ) : (
         <div className="flex justify-end empty:hidden">
@@ -350,6 +358,10 @@ function CheckInDeskWorkspace({
         walkInSettingsLoading={settings.isPending}
         walkInSettingsFailed={settings.isError}
       />
+
+      {controlsBelow && (
+        <div className="flex flex-wrap items-center justify-between gap-4">{ownerControls}</div>
+      )}
     </div>
   );
 }
@@ -368,6 +380,7 @@ export function CheckInWorkspaceClient({
   const scope = useReceptionScope();
   const { language } = useLocale();
   const { can } = usePermission();
+  const phone = usePhoneScreen();
   const canManageCheckIn = can("CHECKIN_MANAGE");
   const canUseDesk = canManageCheckIn || can("WALK_IN_MANAGE");
   const canViewOverview = canManageCheckIn || can("RSVP_VIEW");
@@ -392,7 +405,10 @@ export function CheckInWorkspaceClient({
   }
 
   return (
-    <div data-desk-page={showHeader ? undefined : ""} className="flex flex-col gap-4 pb-16 md:pb-0">
+    <div
+      data-desk-page={showHeader ? undefined : ""}
+      className="flex flex-col gap-4 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0"
+    >
       {scope && showHeader && (
         <section
           className="rounded-2xl border border-border bg-card p-4 shadow-2xs"
@@ -420,11 +436,7 @@ export function CheckInWorkspaceClient({
 
       {/* Top View & Quick Tools Bar */}
       {(canUseDesk && canViewOverview) || giftDeskHref || seatingHref ? (
-        <div
-          className={`flex flex-wrap items-center justify-between gap-3 ${
-            currentView === "desk" ? "max-md:contents" : ""
-          }`}
-        >
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {canUseDesk && canViewOverview ? (
             <div
               role="tablist"
@@ -444,7 +456,7 @@ export function CheckInWorkspaceClient({
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition sm:text-sm ${
+                    className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition max-md:px-3 sm:text-sm ${
                       active
                         ? "bg-primary text-primary-foreground shadow-2xs"
                         : "text-muted-foreground hover:text-foreground"
@@ -461,36 +473,46 @@ export function CheckInWorkspaceClient({
             <span className={currentView === "desk" ? "max-md:hidden" : undefined} />
           )}
 
-          <div
-            className={`flex flex-wrap items-center gap-2 ${
-              currentView === "desk" ? "max-md:order-last" : ""
-            }`}
-          >
+          <div className="flex flex-wrap items-center gap-2">
             {giftDeskHref && (
-              <Button asChild variant="outline" size="sm" className="gap-1.5 rounded-full text-xs">
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="gap-1.5 rounded-full px-3 text-xs max-md:size-10 max-md:justify-center max-md:px-0"
+              >
                 <Link
                   href={giftDeskHref}
+                  title="Quầy ghi quà"
                   onClick={(event) => {
                     if (!canLeaveReception(t("receptionTools.discardChanges")))
                       event.preventDefault();
                   }}
                 >
                   <Gift className="size-3.5 text-primary-hover" aria-hidden="true" />
-                  <span>Quầy ghi quà</span>
+                  <span className="max-md:sr-only">Quầy ghi quà</span>
                 </Link>
               </Button>
             )}
             {seatingHref && (
-              <Button asChild variant="outline" size="sm" className="gap-1.5 rounded-full text-xs">
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="gap-1.5 rounded-full px-3 text-xs max-md:size-10 max-md:justify-center max-md:px-0"
+              >
                 <Link
                   href={seatingHref}
+                  title={t("receptionTools.sections.seating.open")}
                   onClick={(event) => {
                     if (!canLeaveReception(t("receptionTools.discardChanges")))
                       event.preventDefault();
                   }}
                 >
                   <Armchair className="size-3.5 text-primary-hover" aria-hidden="true" />
-                  <span>{t("receptionTools.sections.seating.open")}</span>
+                  <span className="max-md:sr-only">
+                    {t("receptionTools.sections.seating.open")}
+                  </span>
                 </Link>
               </Button>
             )}
@@ -514,6 +536,7 @@ export function CheckInWorkspaceClient({
         ) : canUseDesk ? (
           <PlanEntitlementGate weddingId={weddingId} entitlement="checkin">
             <CheckInDeskWorkspace
+              phone={phone}
               key={(scope?.receptionId ?? weddingId) + canManageCheckIn}
               weddingId={weddingId}
               walkInOnly={!canManageCheckIn}

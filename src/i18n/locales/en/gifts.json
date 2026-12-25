@@ -137,8 +137,8 @@
   "next": "Next",
   "desk": {
     "title": "Gift desk",
-    "description": "Record sealed envelopes and presents handed over at the desk.",
-    "summary": "Recorded at the desk: {{cash}} envelopes · {{items}} presents · {{transfers}} transfers",
+    "description": "Record envelopes and presents handed over at the desk.",
+    "summary": "Recorded at the desk: {{cash}} envelopes · {{items}} presents",
     "formTitle": "Record a gift",
     "method": "Given as",
     "methods": {
@@ -175,6 +175,7 @@
       "TRANSFER": "Transfer from {{name}} recorded, waiting for the couple to confirm."
     },
     "listTitle": "Recorded at the desk",
+    "sealed": "Amount not entered",
     "loading": "Loading…",
     "empty": "Nothing recorded yet.",
     "retry": "Retry",
@@ -313,11 +314,13 @@
       "ITEM": "Present"
     },
     "status": {
-      "mismatch": "Amount mismatch"
+      "mismatch": "Amount mismatch",
+      "envelopeSealed": "Envelope not opened",
+      "presentWaiting": "Present not received"
     },
     "overview": {
       "needsActionTitle": "Needs confirmation",
-      "needsActionSubtitle": "Sealed envelopes awaiting amounts or guest-reported transfers.",
+      "needsActionSubtitle": "Envelopes without an amount yet or guest-reported transfers.",
       "viewAll": "View all",
       "enterEnvelopeAmount": "Enter amount",
       "recentGiftsTitle": "Recent gifts",

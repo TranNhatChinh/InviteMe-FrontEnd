@@ -137,8 +137,8 @@
   "next": "Tiếp",
   "desk": {
     "title": "Quầy ghi quà",
-    "description": "Ghi lại phong bì dán kín và quà hiện vật khách đưa tại quầy.",
-    "summary": "Đã ghi {{cash}} phong bì · {{items}} món quà · {{transfers}} chuyển khoản tại quầy",
+    "description": "Ghi lại phong bì và quà hiện vật khách đưa tại quầy.",
+    "summary": "Đã ghi {{cash}} phong bì · {{items}} món quà",
     "formTitle": "Ghi quà mừng",
     "method": "Khách mừng bằng",
     "methods": {
@@ -175,6 +175,7 @@
       "TRANSFER": "Đã ghi chuyển khoản của {{name}}, chờ cô dâu chú rể xác nhận."
     },
     "listTitle": "Đã ghi tại quầy",
+    "sealed": "Chưa nhập tiền",
     "loading": "Đang tải danh sách…",
     "empty": "Chưa ghi món nào.",
     "retry": "Thử lại",
@@ -313,11 +314,13 @@
       "ITEM": "Quà hiện vật"
     },
     "status": {
-      "mismatch": "Lệch số tiền"
+      "mismatch": "Lệch số tiền",
+      "envelopeSealed": "Chưa mở phong bì",
+      "presentWaiting": "Chưa nhận quà"
     },
     "overview": {
       "needsActionTitle": "Cần xác nhận ngay",
-      "needsActionSubtitle": "Phong bì dán kín chưa nhập tiền hoặc chuyển khoản chờ duyệt.",
+      "needsActionSubtitle": "Phong bì chưa nhập tiền hoặc chuyển khoản chờ duyệt.",
       "viewAll": "Xem tất cả",
       "enterEnvelopeAmount": "Nhập tiền phong bì",
       "recentGiftsTitle": "Tiền mừng gần đây",

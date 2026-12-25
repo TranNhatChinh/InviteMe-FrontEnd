@@ -15,12 +15,12 @@ export type ChannelBreakdownItem = {
   percent: number;
 };
 
+/** Transfers entered by hand are rare: they are listed only when some of that money was received. */
 export function computeChannelBreakdown(summary: GiftSummary | undefined): ChannelBreakdownItem[] {
   if (!summary) {
     return [
       { key: "QR", total: 0, count: 0, percent: 0 },
       { key: "CASH", total: 0, count: 0, percent: 0 },
-      { key: "TRANSFER", total: 0, count: 0, percent: 0 },
     ];
   }
   const sum =
@@ -36,13 +36,29 @@ export function computeChannelBreakdown(summary: GiftSummary | undefined): Chann
       count: summary.cashCount,
       percent: pct(summary.cashTotal),
     },
-    {
-      key: "TRANSFER",
-      total: summary.transferTotal,
-      count: summary.transferCount,
-      percent: pct(summary.transferTotal),
-    },
+    ...(summary.transferTotal > 0
+      ? [
+          {
+            key: "TRANSFER" as const,
+            total: summary.transferTotal,
+            count: summary.transferCount,
+            percent: pct(summary.transferTotal),
+          },
+        ]
+      : []),
   ];
+}
+
+/** Text key for a gift that is not settled yet: only QR and transfer gifts wait for a bank transfer. */
+export function giftWaitingTextKey(
+  gift: Pick<GiftLedgerItem, "method" | "status" | "amountExpected" | "amountReceived">,
+) {
+  if (gift.method === "ITEM") return "hub.status.presentWaiting";
+  if (gift.method === "CASH")
+    return gift.amountExpected == null && gift.amountReceived == null
+      ? "hub.status.envelopeSealed"
+      : "desk.status.CLAIMED";
+  return gift.status === "CLAIMED" ? "transferClaimed" : "waitingTransfer";
 }
 
 export function matchAccountRole(account: GiftBankAccount): GiftAccountRole | null {

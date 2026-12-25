@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import enGifts from "../src/i18n/locales/en/gifts.json";
+import viGifts from "../src/i18n/locales/vi/gifts.json";
 import {
   computeChannelBreakdown,
   filterLedgerByStatus,
+  giftWaitingTextKey,
   mapAccountsByRole,
   mergeWeddingWishes,
   senderInitials,
@@ -33,6 +37,87 @@ test("computeChannelBreakdown computes accurate percentages across QR, cash and 
   assert.equal(breakdown[1]?.percent, 30);
   assert.equal(breakdown[2]?.key, "TRANSFER");
   assert.equal(breakdown[2]?.percent, 20);
+});
+
+test("computeChannelBreakdown leaves transfers out until some transfer money was received", () => {
+  const summary = {
+    totalReceived: 8_000_000,
+    receivedCount: 8,
+    qrTotal: 5_000_000,
+    qrCount: 5,
+    cashTotal: 3_000_000,
+    cashCount: 3,
+    transferTotal: 0,
+    transferCount: 0,
+    waiting: 0,
+    claimed: 0,
+    expired: 0,
+    amountMismatches: 0,
+    needsReview: 0,
+    accounts: 1,
+  };
+  const keys = (value: Parameters<typeof computeChannelBreakdown>[0]) =>
+    computeChannelBreakdown(value).map((item) => item.key);
+  assert.deepEqual(keys(undefined), ["QR", "CASH"]);
+  assert.deepEqual(keys(summary), ["QR", "CASH"]);
+  // Money that is part of the total must stay visible, or the parts no longer add up.
+  assert.deepEqual(keys({ ...summary, totalReceived: 8_000_001, transferTotal: 1 }), [
+    "QR",
+    "CASH",
+    "TRANSFER",
+  ]);
+});
+
+test("a waiting envelope or present is never described as a bank transfer", () => {
+  const label = (
+    method: string,
+    status: "PENDING" | "CLAIMED",
+    amountExpected: number | null = null,
+    texts: object = viGifts,
+  ) =>
+    giftWaitingTextKey({ method, status, amountExpected, amountReceived: null })
+      .split(".")
+      .reduce<unknown>((value, key) => (value as Record<string, unknown>)[key], texts);
+
+  assert.equal(label("CASH", "CLAIMED"), "Chưa mở phong bì");
+  // The amount is already written down, so only the couple's confirmation is missing.
+  assert.equal(label("CASH", "CLAIMED", 500_000), "Chờ xác nhận");
+  assert.equal(label("ITEM", "PENDING"), "Chưa nhận quà");
+  // Real transfers keep their own words.
+  for (const method of ["QR", "TRANSFER"]) {
+    assert.equal(label(method, "CLAIMED", 500_000), "Khách báo đã chuyển");
+    assert.equal(label(method, "PENDING", 500_000), "Chờ chuyển");
+  }
+  // Shown in place of the amount, next to the "not opened" status, so it must not repeat it.
+  assert.equal(viGifts.desk.sealed, "Chưa nhập tiền");
+  assert.doesNotMatch(JSON.stringify(viGifts), /dán kín/i);
+  assert.equal(label("CASH", "CLAIMED", null, enGifts), "Envelope not opened");
+  assert.equal(label("ITEM", "PENDING", null, enGifts), "Present not received");
+});
+
+test("every gift text used on screen exists in both languages", () => {
+  // A missing text shows its raw key, such as "desk.sealed", to the couple.
+  const folder = new URL("../src/features/gifts/components/", import.meta.url);
+  const used = readdirSync(folder)
+    .filter((name) => name.endsWith(".tsx"))
+    .flatMap((name) =>
+      [
+        ...readFileSync(new URL(name, folder), "utf8").matchAll(
+          /\bt\(\s*"((?:desk|hub|demoGifts)\.[\w.]+)"/g,
+        ),
+      ].map((match) => match[1]!),
+    );
+  assert.ok(used.includes("desk.sealed"));
+  for (const texts of [viGifts, enGifts]) {
+    const missing = used.filter((key) => {
+      const find = (path: string) =>
+        path
+          .split(".")
+          .reduce<unknown>((value, part) => (value as Record<string, unknown>)?.[part], texts);
+      return typeof (find(key) ?? find(`${key}_other`)) !== "string";
+    });
+    assert.deepEqual([...new Set(missing)], []);
+  }
 });
 
 test("mergeWeddingWishes merges gift wishes and website wishes sorted newest first and excludes demo markers", () => {

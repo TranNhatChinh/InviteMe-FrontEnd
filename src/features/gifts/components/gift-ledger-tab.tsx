@@ -22,6 +22,7 @@ import { useLocale } from "@/i18n/language-context";
 import { isDemoGiftMessage } from "@/shared/api/demo-workflows.api";
 import {
   filterLedgerByStatus,
+  giftWaitingTextKey,
   senderInitials,
   type GiftLedgerItem,
   type GiftStatusFilter,
@@ -29,11 +30,12 @@ import {
 
 type ReceptionOption = { id: string; name: string; status: "ACTIVE" | "DELETING" | "FINALIZED" };
 
-function StatusBadge({ status, mismatch }: { status: string; mismatch: boolean }) {
+function StatusBadge({ gift }: { gift: GiftLedgerItem }) {
   const { t } = useTranslation("gifts");
+  const { status, amountMismatch: mismatch } = gift;
   if (mismatch) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">
         <AlertTriangle className="size-3" aria-hidden="true" />
         {t("hub.status.mismatch")}
       </span>
@@ -41,7 +43,7 @@ function StatusBadge({ status, mismatch }: { status: string; mismatch: boolean }
   }
   if (status === "PAID") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
         <CheckCircle2 className="size-3" aria-hidden="true" />
         {t("paid")}
       </span>
@@ -49,22 +51,22 @@ function StatusBadge({ status, mismatch }: { status: string; mismatch: boolean }
   }
   if (status === "CLAIMED") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
         <Clock className="size-3" aria-hidden="true" />
-        {t("transferClaimed")}
+        {t(giftWaitingTextKey(gift))}
       </span>
     );
   }
   if (status === "PENDING") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700">
         <Clock className="size-3" aria-hidden="true" />
-        {t("waitingTransfer")}
+        {t(giftWaitingTextKey(gift))}
       </span>
     );
   }
   return (
-    <span className="inline-flex rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+    <span className="inline-flex whitespace-nowrap rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
       {t(`desk.status.${status}`, { defaultValue: status })}
     </span>
   );
@@ -74,7 +76,7 @@ function MethodPill({ method }: { method: string }) {
   const { t } = useTranslation("gifts");
   if (method === "QR") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700">
         <QrCode className="size-3" aria-hidden="true" />
         {t("hub.methods.QR")}
       </span>
@@ -82,7 +84,7 @@ function MethodPill({ method }: { method: string }) {
   }
   if (method === "CASH") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
         <Banknote className="size-3" aria-hidden="true" />
         {t("hub.methods.CASH")}
       </span>
@@ -90,14 +92,14 @@ function MethodPill({ method }: { method: string }) {
   }
   if (method === "ITEM") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-medium text-violet-700">
         <Gift className="size-3" aria-hidden="true" />
         {t("hub.methods.ITEM")}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700">
+    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-700">
       <Landmark className="size-3" aria-hidden="true" />
       {t("hub.methods.TRANSFER")}
     </span>
@@ -332,14 +334,14 @@ export function GiftLedgerTab({
             <table className="w-full text-left text-sm">
               <thead className="border-b border-border bg-muted/40 text-xs uppercase tracking-wider text-muted-foreground">
                 <tr>
-                  <th className="px-4 py-3 font-medium">{t("sender")}</th>
-                  <th className="px-4 py-3 font-medium">{t("hub.ledger.reception")}</th>
-                  <th className="px-4 py-3 font-medium">{t("method")}</th>
-                  <th className="px-4 py-3 font-medium">{t("status")}</th>
-                  <th className="px-4 py-3 text-right font-medium">{t("amount")}</th>
-                  <th className="px-4 py-3 font-medium">{t("wish")}</th>
-                  <th className="px-4 py-3 font-medium">{t("time")}</th>
-                  <th className="px-4 py-3 text-right font-medium" />
+                  <th className="px-3 py-3 font-medium">{t("sender")}</th>
+                  <th className="px-3 py-3 font-medium">{t("hub.ledger.reception")}</th>
+                  <th className="px-3 py-3 font-medium">{t("method")}</th>
+                  <th className="px-3 py-3 font-medium">{t("status")}</th>
+                  <th className="px-3 py-3 text-right font-medium">{t("amount")}</th>
+                  <th className="px-3 py-3 font-medium">{t("wish")}</th>
+                  <th className="px-3 py-3 font-medium">{t("time")}</th>
+                  <th className="px-3 py-3 text-right font-medium" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/80">
@@ -349,13 +351,13 @@ export function GiftLedgerTab({
                     onClick={() => onSelectGift(gift)}
                     className="cursor-pointer transition hover:bg-muted/30"
                   >
-                    <td className="px-4 py-3.5">
+                    <td className="px-3 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
                           {senderInitials(gift.giverName)}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate font-medium text-foreground">{gift.giverName}</p>
+                          <p className="min-w-40 font-medium text-foreground">{gift.giverName}</p>
                           {gift.code && (
                             <p className="font-mono text-[11px] text-muted-foreground">
                               {gift.code}
@@ -364,31 +366,31 @@ export function GiftLedgerTab({
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-muted-foreground">
+                    <td className="px-3 py-3.5 text-xs text-muted-foreground">
                       {gift.receptionName || t("hub.filters.unassigned")}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-3 py-3.5">
                       <MethodPill method={gift.method} />
                     </td>
-                    <td className="px-4 py-3.5">
-                      <StatusBadge status={gift.status} mismatch={gift.amountMismatch} />
+                    <td className="px-3 py-3.5">
+                      <StatusBadge gift={gift} />
                     </td>
-                    <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-foreground">
+                    <td className="min-w-28 px-3 py-3.5 text-right font-semibold tabular-nums text-foreground">
                       {renderAmount(gift)}
                     </td>
-                    <td className="max-w-52 truncate px-4 py-3.5 text-xs text-muted-foreground">
+                    <td className="max-w-52 truncate px-3 py-3.5 text-xs text-muted-foreground">
                       {isDemoGiftMessage(gift.message)
                         ? t("demoGifts.demoTag")
                         : gift.message || "—"}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-xs text-muted-foreground">
+                    <td className="whitespace-nowrap px-3 py-3.5 text-xs text-muted-foreground">
                       {formatDate(gift.paidAt || gift.createdAt, language, {
                         dateStyle: "short",
                         timeStyle: "short",
                       })}
                     </td>
                     <td
-                      className="px-4 py-3.5 text-right"
+                      className="px-3 py-3.5 text-right"
                       onClick={(event) => event.stopPropagation()}
                     >
                       {editable && ["PENDING", "CLAIMED"].includes(gift.status) && (
@@ -434,7 +436,7 @@ export function GiftLedgerTab({
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <MethodPill method={gift.method} />
-                  <StatusBadge status={gift.status} mismatch={gift.amountMismatch} />
+                  <StatusBadge gift={gift} />
                 </div>
                 {gift.message && !isDemoGiftMessage(gift.message) && (
                   <p className="line-clamp-2 rounded-xl bg-muted/40 px-3 py-2 text-xs italic text-muted-foreground">
@@ -511,10 +513,7 @@ export function GiftLedgerTab({
                 </p>
                 <div className="mt-1 flex justify-end gap-1.5">
                   <MethodPill method={selectedGift.method} />
-                  <StatusBadge
-                    status={selectedGift.status}
-                    mismatch={selectedGift.amountMismatch}
-                  />
+                  <StatusBadge gift={selectedGift} />
                 </div>
               </div>
             </div>

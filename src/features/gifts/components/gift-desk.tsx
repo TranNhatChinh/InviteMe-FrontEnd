@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, QrCode, Volume2, VolumeX } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
+import { usePhoneScreen } from "@/shared/hooks/use-phone-screen";
 import { usePermission } from "@/shared/components/permission-guard";
 import { PageHeader } from "@/shared/components/page-header";
 import { Button } from "@/shared/ui/button";
@@ -46,14 +47,20 @@ const deskKey = (weddingId: string, receptionId?: string) =>
  * or present handed over at the desk without recording money amounts, confirms pre-declared guest presents in one tap,
  * and sees realtime updates across devices so nothing is entered twice.
  */
-export function GiftDesk({
+export function GiftDesk(props: { weddingId: string; receptionId?: string; showHeader?: boolean }) {
+  return <GiftDeskView {...props} phone={usePhoneScreen()} />;
+}
+
+export function GiftDeskView({
   weddingId,
   receptionId,
   showHeader = true,
+  phone,
 }: {
   weddingId: string;
   receptionId?: string;
   showHeader?: boolean;
+  phone: boolean;
 }) {
   const { t } = useTranslation("gifts", { keyPrefix: "desk" });
   const { language } = useLocale();
@@ -288,7 +295,6 @@ export function GiftDesk({
               ? t("summary", {
                   cash: formatNumber(stats.cash, language),
                   items: formatNumber(stats.items, language),
-                  transfers: formatNumber(stats.transfers, language),
                 })
               : t("description")
           }
@@ -299,9 +305,9 @@ export function GiftDesk({
       {/* Split-View 2-Column Desk */}
       <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
         {/* Stays in view below the 4rem app header while the list scrolls, and scrolls by itself on a
-            short screen so the save button stays reachable. Phones: form, list, then the buttons. */}
-        <div className="flex flex-col gap-4 max-lg:contents lg:sticky lg:top-20 lg:col-span-5 lg:-m-1 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-1">
-          <div className="flex flex-wrap items-center gap-2 max-lg:order-last">
+            short screen so the save button stays reachable. Phones: controls, form, the list, then the demo. */}
+        <div className="flex flex-col gap-4 lg:sticky lg:top-20 lg:col-span-5 lg:-m-1 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-1">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="outline"
@@ -327,7 +333,7 @@ export function GiftDesk({
               </Button>
             )}
 
-            {!showHeader && (
+            {!showHeader && !phone && (
               <DemoGiftPanel weddingId={weddingId} receptionId={receptionId} compact />
             )}
           </div>
@@ -425,6 +431,12 @@ export function GiftDesk({
           />
         </div>
       </div>
+
+      {!showHeader && phone && (
+        <div className="flex empty:hidden">
+          <DemoGiftPanel weddingId={weddingId} receptionId={receptionId} compact />
+        </div>
+      )}
     </div>
   );
 }
