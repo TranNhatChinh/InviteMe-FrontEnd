@@ -106,7 +106,9 @@ export function PublicTemplateCatalog({
           showPaper
             ? {
                 count: paperTemplates.data?.length,
-                gallery: <PaperTemplateGallery onUse={(id) => choose(id, true)} />,
+                gallery: (
+                  <PaperTemplateGallery hideHeading={!category} onUse={(id) => choose(id, true)} />
+                ),
               }
             : undefined
         }

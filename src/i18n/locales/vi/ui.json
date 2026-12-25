@@ -115,7 +115,14 @@
     "paperCover": "Bìa trước",
     "paperInside": "Bên trong",
     "paperWeddingHelp": "Chọn đám cưới để làm thiệp giấy với mẫu vừa chọn, hoặc tạo đám cưới mới.",
-    "paperPermissionRequired": "Bạn cần quyền chỉnh sửa đám cưới để làm thiệp giấy cho đám cưới này."
+    "paperPermissionRequired": "Bạn cần quyền chỉnh sửa đám cưới để làm thiệp giấy cho đám cưới này.",
+    "sections": {
+      "onlineBadge": "01 · Thiệp Online",
+      "onlineDescription": "Gửi qua Email, SMS hoặc link cá nhân — khách xem trên điện thoại, xác nhận tham dự và mừng cưới online.",
+      "paperBadge": "02 · Thiệp Giấy In",
+      "websiteBadge": "03 · Website Cưới",
+      "viewOnlySection": "Xem riêng mục này"
+    }
   },
   "storyTemplates": {
     "actionFailed": "Thao tác thất bại.",
