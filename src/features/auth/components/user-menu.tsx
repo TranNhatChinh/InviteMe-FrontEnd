@@ -15,7 +15,7 @@ export function UserMenu() {
   const { t } = useTranslation("auth");
   const { t: tNavigation } = useTranslation("navigation");
   const { user, isLoading } = useCurrentUser();
-  const { logout, isLoggingOut } = useLogout();
+  const { logout, isLoggingOut, error: logoutError } = useLogout();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -244,15 +244,17 @@ export function UserMenu() {
               id="user-logout-button"
               tabIndex={-1}
               disabled={isLoggingOut}
-              onClick={() => {
-                setOpen(false);
-                void logout();
-              }}
+              onClick={() => void logout()}
               className="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
               <LogOut className="size-4" />
               {isLoggingOut ? t("loggingOut") : t("logout")}
             </button>
+            {logoutError && (
+              <p role="alert" className="px-3 pb-2 text-sm text-destructive">
+                {logoutError}
+              </p>
+            )}
           </div>
         </div>
       )}

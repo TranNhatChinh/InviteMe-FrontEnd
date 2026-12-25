@@ -27,6 +27,7 @@
   "paginationLabel": "Điều hướng phân trang",
   "pagination": "Trang {{current}} trên {{total}} · {{count}} kết quả",
   "retry": "Thử lại",
+  "backToDashboard": "Về trang chính",
   "requestFailedTitle": "Không thể hoàn tất yêu cầu",
   "cancelAction": "Hủy",
   "confirmAction": "Xác nhận",

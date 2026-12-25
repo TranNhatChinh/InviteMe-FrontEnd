@@ -53,7 +53,9 @@ export function WeddingAccessProvider({
   });
   if (!session.authenticated || access.isPending) return <SessionLoading />;
   if (access.isError)
-    return <ErrorState error={access.error} retry={() => void access.refetch()} />;
+    return (
+      <ErrorState error={access.error} retry={() => void access.refetch()} homeHref="/dashboard" />
+    );
   if (scoped && !allowed) {
     const tool = receptionToolSection(pathname, weddingId);
     return (
@@ -68,7 +70,11 @@ export function WeddingAccessProvider({
   if (scoped && receptionAccess.isPending) return <SessionLoading />;
   if (scoped && receptionAccess.isError)
     return (
-      <ErrorState error={receptionAccess.error} retry={() => void receptionAccess.refetch()} />
+      <ErrorState
+        error={receptionAccess.error}
+        retry={() => void receptionAccess.refetch()}
+        homeHref="/dashboard"
+      />
     );
   return (
     <WeddingAccessContext value={scoped ? (receptionAccess.data ?? null) : access.data}>

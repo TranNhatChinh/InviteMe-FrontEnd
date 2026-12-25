@@ -10,7 +10,8 @@ import { SessionLoading } from "@/shared/feedback/session-loading";
  *
  * Checks in-memory session status and current user profile:
  * 1. While the session is being restored (or profile query is loading), displays a clean loading state.
- * 2. If not authenticated after session restore, redirects to `/login` with `returnTo`.
+ * 2. If not authenticated after session restore, redirects to `/login` with `returnTo`
+ *    (without it when the person chose to log out).
  * 3. If a specific `role` is required (e.g. "ADMIN") and user does not have it, redirects to `/dashboard`.
  * 4. Otherwise, renders children.
  *
@@ -32,6 +33,23 @@ export function isAuthGuardRedirectSuppressed(now = Date.now()) {
   return now < returnToSuppressedUntil;
 }
 
+let signedOut = false;
+
+/** Call when the person chooses to log out: the next sign-in may be a different account. */
+export function markSignedOut() {
+  signedOut = true;
+}
+
+export function clearSignedOut() {
+  signedOut = false;
+}
+
+/** An expired session returns to its page after sign-in; a chosen logout starts afresh. */
+export function loginRedirectPath(pathname: string | null) {
+  if (signedOut) return "/login";
+  return `/login?returnTo=${encodeURIComponent(pathname || "/dashboard")}`;
+}
+
 export function AuthGuard({ children, role }: { children: ReactNode; role?: PlatformRole }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -42,12 +60,12 @@ export function AuthGuard({ children, role }: { children: ReactNode; role?: Plat
 
     if (!isAuthenticated) {
       if (isAuthGuardRedirectSuppressed()) return;
-      const returnTo = pathname || "/dashboard";
-      router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+      router.replace(loginRedirectPath(pathname));
       return;
     }
 
     returnToSuppressedUntil = 0;
+    clearSignedOut();
 
     if (role && user && user.role !== role) {
       // Forbidden: redirect user to their authorized dashboard

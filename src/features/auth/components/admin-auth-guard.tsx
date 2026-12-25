@@ -12,7 +12,7 @@ import { Button } from "@/shared/ui/button";
 import { SessionLoading } from "@/shared/feedback/session-loading";
 
 function AdminForbidden() {
-  const { logout, isLoggingOut } = useLogout();
+  const { logout, isLoggingOut, error: logoutError } = useLogout();
   const { t } = useTranslation("auth");
 
   return (
@@ -36,6 +36,11 @@ function AdminForbidden() {
             {isLoggingOut ? t("loggingOut") : t("logout")}
           </Button>
         </div>
+        {logoutError && (
+          <p role="alert" className="mt-4 text-sm text-destructive">
+            {logoutError}
+          </p>
+        )}
       </section>
     </main>
   );

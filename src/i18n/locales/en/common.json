@@ -27,6 +27,7 @@
   "paginationLabel": "Pagination",
   "pagination": "Page {{current}} of {{total}} · {{count}} results",
   "retry": "Try again",
+  "backToDashboard": "Back to dashboard",
   "requestFailedTitle": "We couldn't complete that request",
   "cancelAction": "Cancel",
   "confirmAction": "Confirm",
