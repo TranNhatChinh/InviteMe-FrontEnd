@@ -140,11 +140,11 @@
   "letterPart": "Letter content, part {{number}}",
   "illustrativeGuest": "Recipient name",
   "illustrativePreview": "Illustrative preview",
-  "draftPreview": "Preview of unsaved text; the gift thank-you section is illustrative.",
+  "draftPreview": "Preview of unsaved text.",
   "approvalOnSend": "You will review and approve the letter when confirming the send.",
   "reviewSendTitle": "Review and send thank-you letters",
   "reviewSendDescription": "Check the content, recipients and channels before confirming.",
-  "reviewPersonalization": "This is an illustration. Names and gift thanks are personalized for each guest.",
+  "reviewPersonalization": "This is an illustration. Names, forms of address and gift thanks are personalized for each guest.",
   "giftThanksPreview": "[Gift thanks when applicable]",
   "cancelSend": "Back to editing",
   "confirmApproveAndSend": "Approve and send",
@@ -264,5 +264,12 @@
     "acceptedHint": "Messages were accepted and are on their way. Delivery status will update once the carrier confirms.",
     "showRecipients": "View details for {{count}} recipients",
     "hideRecipients": "Hide recipient details"
+  },
+  "pronouns": {
+    "hint": "{{guest}} and {{couple}} are filled in for each guest. For example “bác” and “chúng cháu” for Bác Hùng, “anh” and “chúng em” for Anh Nam.",
+    "broken": "A blank was partly edited. Write {{guest}} or {{couple}} in full again, or remove it completely.",
+    "fixedWarning": "The text uses fixed forms of address such as “bạn” and “chúng mình”, but some selected guests need others, such as bác, cô, anh or chị.",
+    "fix": "Adapt to each guest",
+    "missingHonorific": "{{count}} selected guests have no honorific and will be addressed as “bạn”. If any are older, add their honorific in the guest list."
   }
 }

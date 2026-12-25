@@ -25,6 +25,7 @@ export function SeatingReserveDialog({
   receptionId,
   receptionLabel,
   plan,
+  checkedInCount,
   hasDraft,
   canManageReserve = false,
   onLocateReserve,
@@ -34,6 +35,7 @@ export function SeatingReserveDialog({
   receptionId?: string;
   receptionLabel: string;
   plan: SeatingPlan;
+  checkedInCount: number | null;
   hasDraft: boolean;
   canManageReserve?: boolean;
   onLocateReserve?: (tableId: string) => void;
@@ -200,7 +202,9 @@ export function SeatingReserveDialog({
   return (
     <>
       <div className="space-y-1.5 rounded-xl border border-primary/20 bg-card p-2.5">
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <dl
+          className={`grid grid-cols-2 gap-2 ${checkedInCount === null ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}
+        >
           {(estimate.mainTables > 0
             ? [
                 [t("mainTables"), tables(estimate.mainTables)],
@@ -220,6 +224,12 @@ export function SeatingReserveDialog({
               <dd className="text-sm font-semibold tabular-nums">{value}</dd>
             </div>
           ))}
+          {checkedInCount !== null && (
+            <div className="rounded-lg bg-muted/50 px-2.5 py-1">
+              <dt className="text-xs text-muted-foreground">{t("checkedIn")}</dt>
+              <dd className="text-sm font-semibold tabular-nums">{people(checkedInCount)}</dd>
+            </div>
+          )}
         </dl>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

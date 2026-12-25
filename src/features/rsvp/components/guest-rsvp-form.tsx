@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
+  AlertCircle,
   Calendar,
   CalendarCheck,
   CheckCircle2,
@@ -448,6 +449,21 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
           <span>Đã nhận phản hồi của bạn.</span>
         </div>
       )}
+      {effectiveReceptions
+        .filter((rec) => rec.rsvp.changeRejected && rec.rsvp.receiptNotice)
+        .map((rec) => (
+          <div
+            key={rec.receptionInvitationId}
+            role="status"
+            className="mb-5 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
+            <span>
+              {(effectiveReceptions.length > 1 ? `${receptionTitle(rec.receptionType)}: ` : "") +
+                rec.rsvp.receiptNotice}
+            </span>
+          </div>
+        ))}
 
       {!editing ? (
         <div className="space-y-5">

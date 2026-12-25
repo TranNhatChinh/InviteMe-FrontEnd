@@ -84,7 +84,7 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
       cache.setQueryData(["invitation-design", weddingId], result);
       void cache.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
       void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
-      void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["print-design", weddingId] });
       setSelectivePublishOpen(false);
       setMessage(t("saved.publishSuccess"));
     } catch {
@@ -113,7 +113,7 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
       cache.setQueryData(["invitation-design", weddingId], result);
       void cache.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
       void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
-      void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["print-design", weddingId] });
       setUnpublishOpen(false);
       setMessage(t("saved.unpublishSuccess"));
     } catch {
@@ -137,7 +137,7 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
       cache.setQueryData(["invitation-design", weddingId], result);
       void cache.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
       void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
-      void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
+      void cache.invalidateQueries({ queryKey: ["print-design", weddingId] });
       setSwitchSharedOpen(false);
       setMessage(
         mode === "SHARED"

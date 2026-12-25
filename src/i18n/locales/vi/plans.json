@@ -17,7 +17,6 @@
         "retention": "Thời gian lưu giữ website",
         "customSlug": "Tùy chỉnh đường dẫn website riêng (theo tên hai bạn)",
         "removeBranding": "Xóa logo InviteMe trên thiệp",
-        "templates": "Mẫu thiệp cưới & trang chuyện tình yêu",
         "emailInvites": "Lượt gửi thiệp qua thư điện tử (Email)",
         "smsInvites": "Lượt gửi thiệp qua tin nhắn SMS",
         "reminders": "Đợt tự động nhắc khách xác nhận tham dự",
@@ -27,35 +26,25 @@
         "checkin": "Đón tiếp & quét mã điểm danh tại sảnh cưới",
         "coHosts": "Số người cùng tham gia quản lý tiệc",
         "giftQr": "Mã QR nhận mừng cưới & ghi nhận quà mừng",
-        "giftExport": "Tải sổ mừng cưới về máy tính (file bảng tính Excel)"
+        "giftExport": "Tải sổ mừng cưới về máy tính (file bảng tính Excel)",
+        "receptions": "Số buổi tiệc"
       },
       "values": {
-        "guests50": "50 khách",
-        "guests300": "300 khách",
-        "guests1000": "1,000 khách",
-        "photos10": "10 ảnh",
-        "photos60": "60 ảnh",
-        "photos200": "200 ảnh",
-        "retention7d": "7 ngày sau cưới",
-        "retention6m": "6 tháng sau cưới",
-        "retention2y": "2 năm sau cưới",
-        "templatesStandard": "Mẫu tiêu chuẩn",
-        "templatesAllPremium": "Tất cả mẫu cao cấp",
-        "email50": "50 lượt",
-        "email600": "600 lượt",
-        "email2000": "2,000 lượt",
+        "guests": "{{count, number}} khách",
+        "receptions": "{{count, number}} tiệc",
+        "photos": "{{count, number}} ảnh",
+        "days": "{{count, number}} ngày sau cưới",
+        "months": "{{count, number}} tháng sau cưới",
+        "years": "{{count, number}} năm sau cưới",
+        "sends": "{{count, number}} lượt",
         "none": "—",
-        "sms100": "100 SMS",
-        "sms500": "500 SMS",
-        "reminders2": "2 đợt",
+        "sms": "{{count, number}} SMS",
+        "rounds": "{{count, number}} đợt",
         "unlimited": "Không giới hạn",
-        "ai1": "1 lượt",
-        "ai5": "5 lượt",
-        "tablesMax5": "Tối đa 5 bàn",
-        "tablesUnlimited": "Không giới hạn bàn",
+        "runs": "{{count, number}} lượt",
+        "tables": "Tối đa {{count, number}} bàn",
         "ownerOnly": "Chỉ chủ tiệc",
-        "coHosts2": "2 người đồng hành",
-        "coHosts10": "10 người đồng hành"
+        "coHosts": "{{count, number}} người đồng hành"
       },
       "title": "Bảng so sánh chi tiết tính năng",
       "subtitle": "Xem đầy đủ thông số và quyền lợi cụ thể của từng gói dịch vụ.",
@@ -78,7 +67,7 @@
       },
       "retention": {
         "q": "Sau ngày cưới thì website và hình ảnh có bị xóa không?",
-        "a": "Kỷ niệm của hai bạn được lưu giữ an toàn theo hạn mức gói: Gói Miễn phí lưu 7 ngày sau cưới, Gói Cơ bản lưu 6 tháng và Gói Cao cấp lưu tới 2 năm để hai bạn thoải mái xem lại và tải sổ mừng về máy tính."
+        "a": "Thời gian khách còn mở được website cưới tùy theo gói; bạn xem dòng “Thời gian lưu giữ website” trong bảng so sánh. Hai bạn nên tải sổ mừng về máy trước khi hết hạn."
       },
       "title": "Câu hỏi thường gặp về gói cước"
     },
@@ -107,15 +96,13 @@
       "coHosts": "<strong>{{value}}</strong> người đồng hành cùng quản lý",
       "noCoHosts": "Thêm người đồng hành",
       "seatingLabel": "Sơ đồ bàn:",
-      "seatingTables": "{{count}} bàn",
+      "seatingTables": "{{count, number}} bàn",
       "seatingUnlimited": "Không giới hạn bàn",
       "checkin": "Đón tiếp & quét mã điểm danh tại sảnh",
-      "giftQr": "Mừng cưới qua mã QR & Tải sổ mừng",
+      "giftQr": "Mừng cưới qua mã QR",
+      "giftExport": "Tải sổ mừng về máy",
       "customSlug": "Đường dẫn website riêng theo tên hai bạn",
       "retentionLabel": "Lưu trữ website:",
-      "retention7d": "7 ngày sau cưới",
-      "retention6m": "6 tháng sau cưới",
-      "retention2y": "2 năm sau cưới",
       "startFree": "Bắt đầu miễn phí",
       "goToWorkspace": "Vào không gian làm việc",
       "choosePlan": "Chọn gói {{name}}"
@@ -230,7 +217,7 @@
     "grantPlanNotFound": "Không tìm thấy gói đã chọn. Hãy tải lại danh sách gói.",
     "grantInvalidInput": "ID đám cưới hoặc thông tin gói không hợp lệ.",
     "title": "Quản lý Gói cước & Doanh thu",
-    "subtitle": "Cấu hình giá các gói dịch vụ, duyệt đơn hàng thanh toán VietQR và kiểm soát giao dịch nền tảng.",
+    "subtitle": "Đặt giá và hạn mức từng gói, duyệt đơn thanh toán và kiểm tra giao dịch chuyển khoản.",
     "tabs": {
       "plans": "Danh mục gói ({{count}})",
       "orders": "Đơn đặt gói",
@@ -239,26 +226,15 @@
     },
     "plansError": "Không thể tải danh sách gói. Vui lòng kiểm tra quyền quản trị viên.",
     "free": "Miễn phí",
-    "activeWeddings": "Đám cưới đang dùng:",
-    "guestPlaces": "Số khách mời:",
-    "guestCount": "{{count}} khách",
-    "mediaImages": "Kho ảnh thư viện:",
-    "photoCount": "{{count}} ảnh",
     "unlimited": "Không giới hạn",
-    "premiumTemplates": "Mẫu thiệp cao cấp:",
-    "yes": "Có",
-    "no": "Không",
-    "brandingBadge": "Huy hiệu InviteMe:",
-    "badgeShown": "Hiển thị",
-    "badgeRemoved": "Đã gỡ",
-    "editLimits": "Chỉnh sửa thông số",
     "orderSearch": "Tìm mã đơn (IM...), email, tên cưới...",
     "orderStatus": {
       "all": "Tất cả trạng thái",
-      "PENDING": "PENDING - Chờ thanh toán",
-      "COMPLETED": "COMPLETED - Hoàn thành",
-      "CANCELLED": "CANCELLED - Đã hủy",
-      "EXPIRED": "EXPIRED - Hết hạn"
+      "PENDING": "Chờ thanh toán",
+      "UNDERPAID": "Chuyển thiếu",
+      "PAID": "Đã thanh toán",
+      "EXPIRED": "Hết hạn",
+      "CANCELLED": "Đã hủy"
     },
     "ordersError": "Không thể tải danh sách đơn hàng.",
     "col": {
@@ -283,10 +259,9 @@
     "prev": "Trước",
     "next": "Sau",
     "paymentStatus": {
-      "all": "Tất cả giao dịch webhook",
-      "MATCHED": "MATCHED - Đã khớp mã đơn",
-      "ACTIVATED": "ACTIVATED - Đã kích hoạt gói",
-      "UNMATCHED": "UNMATCHED - Chưa khớp"
+      "all": "Tất cả giao dịch",
+      "APPLIED": "Đã khớp đơn",
+      "REVIEW": "Cần kiểm tra"
     },
     "paymentsError": "Không thể tải danh sách giao dịch.",
     "noPayments": "Chưa có giao dịch webhook nào được ghi nhận.",
@@ -324,17 +299,124 @@
     "grantReplaceNotice": "Thao tác này thay thế gói đang dùng và tự hủy các đơn gói chưa thanh toán của đám cưới.",
     "grantConfirmWarning": "Xác nhận cấp gói {{plan}} cho “{{wedding}}”? Gói hiện tại sẽ bị thay thế và các đơn chưa thanh toán sẽ bị hủy.",
     "confirmGrant": "Xác nhận cấp gói",
-    "editTitle": "Chỉnh sửa gói {{code}}",
+    "editTitle": "Sửa gói {{name}}",
     "close": "Đóng",
     "displayName": "Tên hiển thị",
     "price": "Giá tiền (VND)",
-    "status": "Trạng thái",
     "planStatus": {
-      "ACTIVE": "ACTIVE - Đang mở bán",
-      "INACTIVE": "INACTIVE - Tạm ẩn"
+      "ACTIVE": "Đang bán",
+      "INACTIVE": "Ngừng bán"
     },
     "saving": "Đang lưu...",
-    "save": "Lưu thay đổi"
+    "save": "Lưu thay đổi",
+    "catalogLabel": "Bảng thông số các gói",
+    "limit": "Thông số",
+    "edit": "Sửa gói",
+    "usedBy": "{{count}} đám cưới đang dùng",
+    "on": "Có",
+    "off": "Không",
+    "notIncluded": "Không có",
+    "unlimitedFor": "Không giới hạn: {{name}}",
+    "editDescription": "{{count}} đám cưới đang dùng gói này. Thay đổi có hiệu lực ngay sau khi lưu.",
+    "group": {
+      "sale": "Bán gói",
+      "scale": "Quy mô đám cưới",
+      "sending": "Gửi thiệp và lời cảm ơn",
+      "website": "Website cưới",
+      "reception": "Đón khách và mừng cưới"
+    },
+    "limits": {
+      "receptions": {
+        "label": "Số tiệc",
+        "hint": "Mỗi đám cưới có ít nhất 1 tiệc."
+      },
+      "guestPlaces": {
+        "label": "Số khách mời",
+        "hint": "Tính chung cho mọi tiệc của đám cưới."
+      },
+      "seatingTables": {
+        "label": "Số bàn tiệc",
+        "hint": "Tính chung cho mọi tiệc của đám cưới."
+      },
+      "coHosts": {
+        "label": "Người cùng quản lý",
+        "hint": "Gồm cả lời mời đang chờ. Nhập 0 nếu chỉ chủ tiệc quản lý."
+      },
+      "mediaImages": {
+        "label": "Số ảnh",
+        "hint": "Tổng số ảnh được tải lên cho đám cưới."
+      },
+      "emailInvites": {
+        "label": "Lượt gửi thiệp qua email",
+        "hint": "Tính cả lượt gửi lỗi."
+      },
+      "smsInvites": {
+        "label": "Lượt gửi thiệp qua SMS",
+        "hint": "Tính cả lượt gửi lỗi. Nhập 0 để tắt SMS."
+      },
+      "reminderRounds": {
+        "label": "Đợt nhắc trả lời",
+        "hint": "Nhập 0 sẽ tắt cả nhắc tự động."
+      },
+      "aiThankYouRuns": {
+        "label": "Lượt viết lời cảm ơn bằng AI",
+        "hint": "Mỗi lần nhờ AI viết tính là một lượt."
+      },
+      "publicLinkDaysAfterWedding": {
+        "label": "Số ngày mở website sau cưới",
+        "hint": "Hết thời gian này, khách không mở được website cưới."
+      },
+      "customSlug": {
+        "label": "Đổi đường dẫn website",
+        "hint": "Cặp đôi tự đặt đường dẫn theo tên mình."
+      },
+      "publicSeatLookup": {
+        "label": "Khách tự xem chỗ ngồi",
+        "hint": "Cho phép công bố sơ đồ bàn trên thiệp."
+      },
+      "brandingBadge": {
+        "label": "Hiện logo InviteMe",
+        "hint": "Bật thì thiệp và website có logo InviteMe."
+      },
+      "checkin": {
+        "label": "Check-in tại tiệc",
+        "hint": "Quét mã QR đón khách tại quầy."
+      },
+      "giftQr": {
+        "label": "Mừng cưới qua QR",
+        "hint": "Khách chuyển khoản hoặc báo quà ngay trên thiệp."
+      },
+      "giftExport": {
+        "label": "Tải sổ mừng",
+        "hint": "Xuất danh sách quà mừng ra Excel."
+      }
+    },
+    "onSale": "Đang mở bán",
+    "onSaleHint": "Tắt thì khách không mua được nữa; đám cưới đang dùng vẫn giữ gói.",
+    "freeLocked": "Gói miễn phí luôn mở và có giá 0đ.",
+    "fieldError": {
+      "required": "Chưa nhập giá trị.",
+      "wholeNumber": "Chỉ nhập số nguyên, không có dấu chấm hay chữ.",
+      "atLeastOne": "Phải từ 1 trở lên.",
+      "tooLarge": "Số quá lớn.",
+      "paidPrice": "Gói trả phí phải có giá lớn hơn 0đ."
+    },
+    "fixErrors": "Có ô chưa đúng, bạn kiểm tra lại phần được đánh dấu đỏ.",
+    "tighterWarning": "{{count}} đám cưới đang dùng sẽ bị giảm quyền lợi ngay: {{limits}}. Dữ liệu đã có vẫn được giữ, nhưng ai đã vượt mức mới sẽ không thêm được nữa.",
+    "ordersWarning": "Đổi giá hoặc trạng thái bán sẽ hủy các đơn chưa thanh toán của gói này.",
+    "saveError": "Chưa lưu được. Bạn kiểm tra kết nối rồi thử lại.",
+    "saveForbidden": "Tài khoản này không có quyền Quản lý gói.",
+    "discardConfirm": "Bỏ các thay đổi chưa lưu?",
+    "reset": "Hoàn tác",
+    "saved": "Đã lưu gói {{name}}.",
+    "received": "Đã nhận {{amount}}",
+    "paymentReason": {
+      "UNKNOWN_CODE": "Không có đơn với mã này",
+      "ORDER_CLOSED": "Đơn đã đóng",
+      "WRONG_ACCOUNT": "Sai tài khoản nhận",
+      "ORDER_EXPIRED": "Đơn đã hết hạn",
+      "PRICE_CHANGED": "Giá gói đã đổi"
+    }
   },
   "meta": {
     "pricingTitle": "Bảng giá & Gói dịch vụ — InviteMe",

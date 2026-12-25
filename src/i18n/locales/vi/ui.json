@@ -104,7 +104,18 @@
     "previewSample": "Đây là bản xem thử với thông tin minh họa.",
     "previewViewport": "Kích thước xem thử",
     "desktop": "Máy tính",
-    "mobile": "Điện thoại"
+    "mobile": "Điện thoại",
+    "titlePaper": "Mẫu thiệp cưới giấy",
+    "paperTab": "Thiệp giấy",
+    "paperHelp": "Mẫu để in, có ba kiểu: thiệp phẳng, gấp đôi và gấp ba.",
+    "loadingPaper": "Đang tải mẫu thiệp giấy…",
+    "paperLoadError": "Không tải được mẫu thiệp giấy.",
+    "noPaper": "Chưa có mẫu thiệp giấy.",
+    "paperSize": "Kiểu và khổ thiệp",
+    "paperCover": "Bìa trước",
+    "paperInside": "Bên trong",
+    "paperWeddingHelp": "Chọn đám cưới để làm thiệp giấy với mẫu vừa chọn, hoặc tạo đám cưới mới.",
+    "paperPermissionRequired": "Bạn cần quyền chỉnh sửa đám cưới để làm thiệp giấy cho đám cưới này."
   },
   "storyTemplates": {
     "actionFailed": "Thao tác thất bại.",

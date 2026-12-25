@@ -239,6 +239,7 @@ export const receptionGiftSchema = z.object({
   itemValue: z.number().nullable().optional(),
   hasProof: z.boolean().optional(),
   declaredByGuest: z.boolean().optional().default(false),
+  deskNumber: z.number().nullish(),
 });
 export type ReceptionGift = z.infer<typeof receptionGiftSchema>;
 

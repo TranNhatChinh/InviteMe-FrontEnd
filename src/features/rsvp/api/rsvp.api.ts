@@ -92,6 +92,8 @@ export const rsvpSchema = z.object({
   response: submitRsvpSchema.nullable().optional(),
   responseReceivedAt: z.string().nullable().optional(),
   receiptNotice: z.string().nullable().optional(),
+  // The last change was not accepted; receiptNotice explains it and the saved answer still stands.
+  changeRejected: z.boolean().optional(),
   maybePartySize: z.number().int().nonnegative().optional(),
 });
 

@@ -1,7 +1,7 @@
 {
   "templateEyebrow": "WEDDING WEBSITE DESIGNS",
   "templateHeading": "Explore the designs",
-  "templateDescription": "Explore invitation and wedding website templates for your celebration.",
+  "templateDescription": "Explore online invitations, printed cards and wedding website templates for your celebration.",
   "inviteTitle": "Wedding Invite",
   "inviteText": "15 invitation designs with an opening cover, replaceable photos, schedule, map, and RSVP.",
   "storyTitle": "Wedding website templates",
@@ -116,5 +116,8 @@
     "giftsDescription": "Share your VietQR code and keep track of wedding gifts in your workspace."
   },
   "templatePreviewLoading": "Loading invitation templates…",
-  "templatePreviewRetry": "Retry loading templates"
+  "templatePreviewRetry": "Retry loading templates",
+  "paperTitle": "Printed wedding cards",
+  "paperText": "Cards for print with each guest’s name and their own check-in code, exported as PDF for the print shop.",
+  "viewPaper": "Explore printed cards"
 }

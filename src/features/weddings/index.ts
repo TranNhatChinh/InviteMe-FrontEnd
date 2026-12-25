@@ -19,6 +19,8 @@ export {
   receptionToolSection,
   type ReceptionToolSection,
 } from "./lib/reception-navigation";
+export { chosenTemplateStudio, withChosenTemplate } from "./lib/chosen-template";
+export { shouldRequireWeddingOnboarding } from "./lib/wedding-onboarding";
 export { useReceptionPermissionOptions } from "./lib/use-reception-permission-options";
 export { ReceptionWorkspaceProvider } from "./components/reception-workspace-provider";
 export { StoryBuilderV4Renderer } from "./components/story-builder-v4-renderer";

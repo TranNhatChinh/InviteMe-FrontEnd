@@ -149,7 +149,7 @@
     },
     "giver": "Người mừng",
     "selectReceptionGuest": "Tìm và chọn khách trong tiệc, hoặc nhập tên người mừng nếu họ chưa có trong danh sách.",
-    "giverSearchHint": "Gõ ít nhất 2 chữ để tìm trong danh sách khách; không có thì cứ ghi tên.",
+    "giverSearchHint": "Gõ tên (không cần dấu) hoặc ít nhất 4 số điện thoại; không có trong danh sách thì cứ ghi tên.",
     "changeGiver": "Đổi người",
     "sides": {
       "GROOM": "Nhà trai",
@@ -192,7 +192,8 @@
     "cancel": "Huỷ ghi nhận",
     "keep": "Giữ lại",
     "cancelTitle": "Huỷ món mừng này?",
-    "cancelDescription": "Ghi nhận của {{name}} sẽ chuyển sang Đã huỷ và không tính vào sổ quà.",
+    "cancelDescription": "Ghi nhận của {{name}} sẽ chuyển sang Đã huỷ và không tính vào sổ quà. Số thứ tự các món khác giữ nguyên.",
+    "cancelDeclaredDescription": "Quà của {{name}} sẽ quay lại mục chờ khách trao, để ghi nhận lại khi khách đưa.",
     "errors": {
       "receptionGuest": "Hãy chọn khách thuộc tiệc này.",
       "giver": "Chọn khách trong danh sách hoặc ghi tên người mừng.",
@@ -202,7 +203,8 @@
       "proofUpload": "Chưa tải được ảnh, thử chụp lại hoặc chọn ảnh khác.",
       "failed": "Chưa ghi được, vui lòng thử lại.",
       "validation": "Dữ liệu chưa hợp lệ. Tại quầy chỉ ghi nhận phong bì dán kín hoặc quà hiện vật.",
-      "network": "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.",
+      "network": "Mất kết nối nên chưa biết món này đã lưu chưa. Bấm ghi lại đúng món này, hệ thống không ghi trùng.",
+      "cancel": "Chưa huỷ được, vui lòng thử lại.",
       "load": "Chưa tải được danh sách đã ghi."
     },
     "ui": {
@@ -221,7 +223,7 @@
       "formSubtitle": "Chọn khách hoặc nhập tên, bấm Enter để ghi liên tục.",
       "nextNumberHint": "Số thứ tự dự kiến cho món tiếp theo: {{number}}",
       "fromGuestList": "Trong danh sách khách mời",
-      "giverPlaceholder": "Gõ tên khách mời hoặc người gửi...",
+      "giverPlaceholder": "Tên hoặc số điện thoại khách...",
       "clearInput": "Xoá nội dung",
       "guestSuggestions": "Gợi ý khách mời",
       "alreadyRecordedCount": "Đã ghi {{count}}",

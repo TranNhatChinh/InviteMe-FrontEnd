@@ -27,6 +27,7 @@ import { PermissionGuard } from "@/shared/components/permission-guard";
 import { EmptyState } from "@/shared/feedback/empty-state";
 import { listWeddingMedia, mediaUrl, uploadWeddingMedia } from "@/features/weddings";
 import { useTranslation } from "react-i18next";
+import { StudioModeTabs } from "./studio-mode-tabs";
 
 // Compose the guest management panel and design editor here to preserve feature boundaries.
 export function WeddingTemplateStudio({
@@ -67,6 +68,7 @@ export function WeddingTemplateStudio({
                 ? `${invitationWorkspaceBase(weddingId, scope)}/invitations`
                 : `/weddings/${encodeURIComponent(weddingId)}/invitations`
             }
+            modeTabs={<StudioModeTabs weddingId={weddingId} mode="online" />}
             wordingPanel={({ onPreview }) => (
               <PermissionGuard
                 permission="INVITATION_SEND"
@@ -218,7 +220,7 @@ function StudioSession({
     acceptDesign(published);
     void cache.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
     void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
-    void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
+    void cache.invalidateQueries({ queryKey: ["print-design", weddingId] });
   }
 
   async function publishSavedDesign() {
@@ -231,7 +233,7 @@ function StudioSession({
     acceptDesign(published);
     void cache.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
     void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
-    void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
+    void cache.invalidateQueries({ queryKey: ["print-design", weddingId] });
   }
 
   async function unpublishDesign() {
@@ -246,7 +248,7 @@ function StudioSession({
     acceptDesign(unpublished);
     void cache.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });
     void cache.invalidateQueries({ queryKey: ["printed-card-reception-design", weddingId] });
-    void cache.invalidateQueries({ queryKey: ["printed-card-design-preview", weddingId] });
+    void cache.invalidateQueries({ queryKey: ["print-design", weddingId] });
   }
 
   const Studio =

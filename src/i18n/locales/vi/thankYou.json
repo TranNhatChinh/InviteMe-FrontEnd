@@ -140,11 +140,11 @@
   "letterPart": "Nội dung thư, phần {{number}}",
   "illustrativeGuest": "Tên người nhận",
   "illustrativePreview": "Bản xem trước minh họa",
-  "draftPreview": "Bản xem trước nội dung chưa lưu; phần cảm ơn quà chỉ mang tính minh họa.",
+  "draftPreview": "Bản xem trước nội dung chưa lưu.",
   "approvalOnSend": "Bạn sẽ xem lại và phê duyệt thư khi xác nhận gửi.",
   "reviewSendTitle": "Xem lại và gửi lời cảm ơn",
   "reviewSendDescription": "Kiểm tra nội dung, người nhận và kênh gửi trước khi xác nhận.",
-  "reviewPersonalization": "Đây là bản minh họa. Tên và lời cảm ơn quà được cá nhân hóa theo từng khách.",
+  "reviewPersonalization": "Đây là bản minh họa. Tên, xưng hô và lời cảm ơn quà được cá nhân hóa theo từng khách.",
   "giftThanksPreview": "[Lời cảm ơn quà nếu có]",
   "cancelSend": "Quay lại chỉnh sửa",
   "confirmApproveAndSend": "Phê duyệt và gửi",
@@ -264,5 +264,12 @@
     "acceptedHint": "Tin nhắn đã được tiếp nhận và đang chuyển đến người nhận. Trạng thái sẽ tự cập nhật khi có phản hồi từ nhà mạng.",
     "showRecipients": "Xem chi tiết {{count}} người nhận",
     "hideRecipients": "Ẩn chi tiết người nhận"
+  },
+  "pronouns": {
+    "hint": "{{guest}} và {{couple}} được điền theo xưng hô của từng khách. Ví dụ gửi Bác Hùng là “bác” và “chúng cháu”, gửi Anh Nam là “anh” và “chúng em”.",
+    "broken": "Có chỗ tự điền bị sửa dở. Hãy viết lại đúng {{guest}} hoặc {{couple}}, hoặc xóa hẳn chỗ đó.",
+    "fixedWarning": "Lời viết đang ghi cố định cách xưng hô như “bạn”, “chúng mình”, trong khi danh sách gửi có người cần xưng hô khác, ví dụ bác, cô, anh, chị.",
+    "fix": "Đổi theo từng khách",
+    "missingHonorific": "{{count}} khách đã chọn chưa có xưng hô nên sẽ được gọi là “bạn”. Nếu có người lớn tuổi, hãy bổ sung xưng hô trong danh sách khách mời."
   }
 }

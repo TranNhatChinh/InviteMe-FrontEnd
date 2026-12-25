@@ -21,6 +21,10 @@ All people are fictional adults. Images were generated with the built-in imagege
 | `phoenix-pair.webp`      | Original two elegant phoenix birds facing each other, long flowing feather tails, antique gold line engraving, balanced horizontal pair, transparent background; no dragon, text, frame or people.                                                                                       |
 | `dragon-pair.webp`       | Original two traditional serpentine dragons facing each other with intricate scale engraving and cloud wisps, antique gold, horizontal balance, transparent background; no phoenix, text, people or copied artwork.                                                                      |
 
+## Paper card artwork
+
+`print-*.webp` were generated for InviteMe with Antigravity's image tool from written descriptions, then cut out to a transparent background: dragon, phoenix, leaf and cherry wreaths, gold magnolia and tulip line drawings, hydrangea corner, cherry branches, and a fictional couple. `print-*.svg` (double happiness, corner ornament, pink label, cloud) were drawn as code. The layouts follow common Vietnamese paper cards; no printing house's photo, artwork or logo is included.
+
 ## Code-native SVG assets
 
 `envelope-green.svg`, `envelope-brown.svg`, `wave.svg`, `olive-arch.svg`, `silk.svg`, `paper.svg`, `polaroid.svg`, `gate.svg`, `cake.svg`, and `water.svg` were authored specifically for InviteMe. They contain no external image, script or source-site artwork.

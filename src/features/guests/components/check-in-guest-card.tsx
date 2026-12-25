@@ -18,7 +18,12 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { useLocale } from "@/i18n/language-context";
 import type { CheckInResult, ReceptionGuest, SeatLookup } from "../api/seat-lookup.api";
-import { eligibleUncheckedPlaceIds, requiresExtraConfirmation } from "../utils/check-in-counter";
+import {
+  declinedPeople,
+  eligibleUncheckedPlaceIds,
+  requiresExtraConfirmation,
+  undecidedPlaceIds,
+} from "../utils/check-in-counter";
 
 type CheckInOutcome = CheckInResult["places"][number]["result"];
 
@@ -64,6 +69,8 @@ export function CheckInGuestCard({
   guest,
   guestHeadingRef,
   selectedIds,
+  receiving,
+  absentIds,
   outcomes,
   activeSearchQuery,
   capacityReview,
@@ -75,6 +82,7 @@ export function CheckInGuestCard({
   onReturnToResults,
   onCapacityReasonChange,
   onTogglePlace,
+  onMarkAbsent,
   onSelectAllEligible,
   onClearSelection,
   onConfirmCheckIn,
@@ -86,6 +94,8 @@ export function CheckInGuestCard({
   guest: SeatLookup | ReceptionGuest;
   guestHeadingRef: RefObject<HTMLHeadingElement | null>;
   selectedIds: readonly string[];
+  receiving: boolean;
+  absentIds: readonly string[];
   outcomes: Record<string, CheckInOutcome>;
   activeSearchQuery: string | null;
   capacityReview?: ApiError["capacity"];
@@ -97,6 +107,7 @@ export function CheckInGuestCard({
   onReturnToResults: () => void;
   onCapacityReasonChange: (value: string) => void;
   onTogglePlace: (placeId: string, checked: boolean) => void;
+  onMarkAbsent: (placeId: string, absent: boolean) => void;
   onSelectAllEligible: (ids: string[]) => void;
   onClearSelection: () => void;
   onConfirmCheckIn: () => void;
@@ -116,10 +127,18 @@ export function CheckInGuestCard({
   const selectedPending = guest.seats.some(
     (seat) => selectedIds.includes(seat.placeId) && seat.status === "PENDING",
   );
-  const needsDialogConfirm = requiresExtraConfirmation({
-    selectedPending,
-    capacityOverride: Boolean(capacityReview?.canOverride),
-  });
+  const needsDialogConfirm =
+    absentIds.length > 0 ||
+    requiresExtraConfirmation({
+      selectedPending,
+      capacityOverride: Boolean(capacityReview?.canOverride),
+    });
+  const declined = declinedPeople(guest.seats);
+  const undecidedIds = undecidedPlaceIds(guest, selectedIds, receiving);
+  const absentNames = guest.seats
+    .filter((seat) => absentIds.includes(seat.placeId))
+    .map((seat) => seat.personName ?? t("guestNumber", { number: seat.position }))
+    .join(", ");
 
   const selectedPeople = guest.seats
     .filter((seat) => selectedIds.includes(seat.placeId))
@@ -130,15 +149,22 @@ export function CheckInGuestCard({
       : selectedPeople.join(", ");
 
   const confirmDisabled =
-    selectedIds.length === 0 ||
+    (selectedIds.length === 0 && absentIds.length === 0) ||
     checkInPending ||
     (capacityReview?.canOverride === true && !capacityReason.trim());
 
   const actionButtonLabel = checkInPending
     ? t("reception.recording")
-    : selectedIds.length > 0
-      ? t("reception.confirmCheckInCount", { count: selectedIds.length })
-      : t(selectedPending ? "reception.verifiedCheckInAction" : "reception.normalCheckInAction");
+    : absentIds.length > 0
+      ? selectedIds.length > 0
+        ? t("reception.absent.confirmBoth", {
+            arrived: selectedIds.length,
+            released: absentIds.length,
+          })
+        : t("reception.absent.releaseOnly", { released: absentIds.length })
+      : selectedIds.length > 0
+        ? t("reception.confirmCheckInCount", { count: selectedIds.length })
+        : t(selectedPending ? "reception.verifiedCheckInAction" : "reception.normalCheckInAction");
 
   function renderSubmitButton(className: string) {
     if (!needsDialogConfirm) {
@@ -163,13 +189,22 @@ export function CheckInGuestCard({
             {actionButtonLabel}
           </Button>
         }
-        title={t("reception.confirmTitle")}
-        description={t("reception.confirmNamedDescription", {
-          names: selectedNames,
-          count: selectedIds.length,
-        })}
+        title={t(absentIds.length > 0 ? "reception.absent.title" : "reception.confirmTitle")}
+        description={
+          selectedIds.length > 0
+            ? t("reception.confirmNamedDescription", {
+                names: selectedNames,
+                count: selectedIds.length,
+              })
+            : t("reception.absent.noneArriving")
+        }
         notice={
-          <div className="space-y-1.5 text-xs">
+          <div className="mt-2 space-y-1.5 text-xs">
+            {absentIds.length > 0 && (
+              <p className="rounded-xl bg-amber-50 px-3 py-2 text-amber-950">
+                {t("reception.absent.releaseNotice", { names: absentNames })}
+              </p>
+            )}
             {selectedPending && <p>{t("reception.policyOptionalPending")}</p>}
             {capacityReview?.canOverride && (
               <p className="font-medium">
@@ -179,7 +214,7 @@ export function CheckInGuestCard({
           </div>
         }
         cancelLabel={t("reception.goBack")}
-        confirmLabel={t("reception.recordCheckIn")}
+        confirmLabel={absentIds.length > 0 ? actionButtonLabel : t("reception.recordCheckIn")}
         onConfirm={onConfirmCheckIn}
       />
     );
@@ -416,6 +451,39 @@ export function CheckInGuestCard({
                       </div>
                     </label>
 
+                    {seat.seatReleasedAt && !checkedIn && (
+                      <p className="mt-2 text-xs font-medium text-amber-900">
+                        {t("reception.absent.released")}
+                      </p>
+                    )}
+                    {undecidedIds.includes(seat.placeId) && (
+                      <div
+                        role="group"
+                        aria-label={t("reception.absent.choiceLabel", {
+                          name: seat.personName ?? t("guestNumber", { number: seat.position }),
+                        })}
+                        className="mt-2.5 flex flex-wrap gap-2 border-t border-border/60 pt-2.5"
+                      >
+                        {([false, true] as const).map((absent) => {
+                          const active = absentIds.includes(seat.placeId) === absent;
+                          return (
+                            <Button
+                              key={String(absent)}
+                              type="button"
+                              size="sm"
+                              variant={active ? "outline" : "ghost"}
+                              aria-pressed={active}
+                              disabled={checkInPending}
+                              onClick={() => onMarkAbsent(seat.placeId, absent)}
+                            >
+                              {active && <Check className="mr-1 size-3.5" aria-hidden="true" />}
+                              {t(absent ? "reception.absent.notComing" : "reception.absent.late")}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    )}
+
                     {/* Undo Check-in (Compact inline expansion) */}
                     {seat.checkedInAt && (
                       <div className="mt-2.5 border-t border-emerald-200/70 pt-2.5">
@@ -490,9 +558,17 @@ export function CheckInGuestCard({
                   : t("reception.policyRequired")}
               </p>
             )}
-            {guest.seats.some((seat) => seat.status === "UNUSED" && !seat.checkedInAt) && (
+            {declined.seats.length > 0 && (
               <p className="rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-2 text-xs text-rose-900">
-                {t("reception.declinedBlocked")}
+                {declined.all
+                  ? t("reception.declinedBlocked")
+                  : t("reception.declinedSome", {
+                      names: declined.seats
+                        .map(
+                          (seat) => seat.personName ?? t("guestNumber", { number: seat.position }),
+                        )
+                        .join(", "),
+                    })}
               </p>
             )}
             {guest.seats.some((seat) => selectedIds.includes(seat.placeId) && !seat.table) && (
@@ -515,7 +591,7 @@ export function CheckInGuestCard({
       </article>
 
       {/* Mobile Sticky Action Bar */}
-      {selectedIds.length > 0 && (
+      {(selectedIds.length > 0 || absentIds.length > 0) && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 p-3 shadow-lg backdrop-blur-xs md:hidden">
           <div className="mx-auto flex max-w-lg items-center gap-3">
             <span className="shrink-0 text-xs font-semibold text-foreground">

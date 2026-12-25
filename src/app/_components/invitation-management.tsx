@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { PrintCardSummary } from "./print-card-summary";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -57,10 +59,10 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
   const scope = useReceptionScope();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [selectedGuestId, setSelectedGuestId] = useState("");
+  // window.location still holds the previous page while a client-side navigation renders.
+  const requestedTab = useSearchParams()?.get("tab") ?? null;
   const [activeTab, setActiveTab] = useState<InvitationHubTab>(() =>
-    typeof window !== "undefined"
-      ? parseInvitationHubTab(new URLSearchParams(window.location.search).get("tab"))
-      : "design",
+    parseInvitationHubTab(requestedTab),
   );
   const [printPanelTarget, setPrintPanelTarget] = useState<{
     key: number;
@@ -385,7 +387,16 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
         )}
       </div>
 
-      {activeTab === "design" && <SavedInvitation weddingId={weddingId} />}
+      {activeTab === "design" && (
+        <>
+          <SavedInvitation weddingId={weddingId} />
+          <PrintCardSummary
+            weddingId={weddingId}
+            receptionId={scope.receptionId}
+            onExport={() => openPrintTab("export", "ALL")}
+          />
+        </>
+      )}
 
       {activeTab === "online" && (
         <InvitationMessaging

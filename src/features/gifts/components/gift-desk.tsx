@@ -38,6 +38,7 @@ import { GiftDeskForm, type DeskGiver, type DeskMethod } from "./gift-desk-form"
 import { GiftDeskLedger } from "./gift-desk-ledger";
 import {
   assignDeskSequenceNumbers,
+  attemptKeyFor,
   computeDeskStats,
   countActiveGiftsByGuest,
   filterDeskGifts,
@@ -46,6 +47,7 @@ import {
   isDeclaredPendingItem,
   playDeskBeep,
   type DeskFilter,
+  type DeskAttempt,
 } from "../utils/gift-desk-utils";
 
 const deskKey = (weddingId: string, receptionId?: string) =>
@@ -71,7 +73,7 @@ export function GiftDesk({
   const { can } = usePermission();
   const queryClient = useQueryClient();
   const formId = useId();
-  const attemptKey = useRef<string | null>(null);
+  const attempt = useRef<DeskAttempt | null>(null);
   const giverInputRef = useRef<HTMLInputElement | null>(null);
 
   const [method, setMethod] = useState<DeskMethod>("CASH");
@@ -90,8 +92,8 @@ export function GiftDesk({
   const [soundEnabled, setSoundEnabled] = useState(true);
 
   const canSearchGuests = Boolean(receptionId) || can("CHECKIN_MANAGE");
-  // The gift book owns cancellation. The reception API only records and receives gifts.
-  const canCancel = !receptionId && can("GIFT_EDIT");
+  // Only the couple can take a wrong entry back, from either desk.
+  const canCancel = can("GIFT_EDIT");
   const canViewGiftBook = can("GIFT_VIEW");
   const canOpenCheckIn = can("CHECKIN_MANAGE");
 
@@ -174,7 +176,7 @@ export function GiftDesk({
     setItemName("");
     setQuantity("1");
     setErrors({});
-    attemptKey.current = null;
+    attempt.current = null;
     if (focusInput) {
       requestAnimationFrame(() => {
         giverInputRef.current?.focus();
@@ -185,14 +187,13 @@ export function GiftDesk({
   const record = useMutation({
     mutationFn: async (input: RecordGiftInput) => {
       // One key per attempt: a retry after a timeout cannot write the same envelope twice.
-      attemptKey.current ??= crypto.randomUUID();
-      return recordGift(api, weddingId, input, attemptKey.current, true, receptionId);
+      attempt.current = attemptKeyFor(attempt.current, input, () => crypto.randomUUID());
+      return recordGift(api, weddingId, input, attempt.current.key, true, receptionId);
     },
     onSuccess: async (gift) => {
-      const nextLabel = formatSequenceNumber(stats.nextEnvelopeNumber);
       setNotice({
         text: t(`recorded.${method}`, { name: gift.giverName }),
-        seq: nextLabel,
+        seq: gift.deskNumber ? formatSequenceNumber(gift.deskNumber) : undefined,
       });
       setLastRecordedId(gift.id);
       if (soundEnabled) playDeskBeep();
@@ -203,6 +204,8 @@ export function GiftDesk({
       if (error instanceof ApiError) {
         if (error.code === "network") {
           setErrors({ form: t("errors.network") });
+          // The gift may have been saved without us hearing back: show it in the list as soon as we can.
+          void queryClient.invalidateQueries({ queryKey: deskKey(weddingId, receptionId) });
           return;
         }
         if (error.backendCode === "RECEPTION_GUEST_REQUIRED") {
@@ -242,6 +245,7 @@ export function GiftDesk({
   const cancel = useMutation({
     mutationFn: (giftId: string) => cancelGift(api, weddingId, giftId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: deskKey(weddingId, receptionId) }),
+    onError: () => setErrors({ form: t("errors.cancel") }),
   });
 
   function submit(event: FormEvent) {

@@ -3,11 +3,13 @@ import test from "node:test";
 import type { ReceptionGift } from "../src/features/gifts/api/gifts.api";
 import {
   assignDeskSequenceNumbers,
+  attemptKeyFor,
   computeDeskStats,
   countActiveGiftsByGuest,
   filterDeskGifts,
   findDuplicateDeskGifts,
   formatSequenceNumber,
+  canCancelDeskGift,
   isDeclaredPendingItem,
 } from "../src/features/gifts/utils/gift-desk-utils";
 
@@ -35,7 +37,13 @@ function makeGift(overrides: Partial<ReceptionGift> & { id: string }): Reception
 test("computeDeskStats separates active envelopes, items, pending declared items, and cancelled records", () => {
   const gifts: ReceptionGift[] = [
     makeGift({ id: "g1", method: "CASH", status: "PENDING" }),
-    makeGift({ id: "g2", method: "CASH", status: "PAID", amountReceived: 1_000_000 }),
+    makeGift({
+      id: "g2",
+      method: "CASH",
+      status: "PAID",
+      amountReceived: 1_000_000,
+      deskNumber: 2,
+    }),
     makeGift({ id: "g3", method: "ITEM", status: "PAID", itemName: "Bộ ấm trà" }),
     makeGift({
       id: "g4",
@@ -44,7 +52,7 @@ test("computeDeskStats separates active envelopes, items, pending declared items
       itemName: "Chăn ga gối",
       declaredByGuest: true,
     }),
-    makeGift({ id: "g5", method: "CASH", status: "CANCELLED" }),
+    makeGift({ id: "g5", method: "CASH", status: "CANCELLED", deskNumber: 6 }),
   ];
 
   const stats = computeDeskStats(gifts);
@@ -54,34 +62,64 @@ test("computeDeskStats separates active envelopes, items, pending declared items
   assert.equal(stats.pendingDeclared, 1);
   assert.equal(stats.activeTotal, 3);
   assert.equal(stats.cancelled, 1);
-  assert.equal(stats.nextEnvelopeNumber, 4);
+  // #06 was cancelled but is already written on paper, so the next one is #07.
+  assert.equal(stats.nextEnvelopeNumber, 7);
+  assert.equal(computeDeskStats([]).nextEnvelopeNumber, 1);
   assert.equal(isDeclaredPendingItem(gifts[3]!), true);
   assert.equal(isDeclaredPendingItem(gifts[2]!), false);
 });
 
-test("assignDeskSequenceNumbers numbers active desk gifts chronologically and skips cancelled or pending declared items", () => {
+test("desk numbers come from the server and stay put when another gift is cancelled", () => {
   const gifts: ReceptionGift[] = [
-    makeGift({ id: "g-newest", createdAt: "2026-12-24T10:10:00Z" }),
-    makeGift({ id: "g-oldest", createdAt: "2026-12-24T10:01:00Z" }),
-    makeGift({ id: "g-cancelled", createdAt: "2026-12-24T10:02:00Z", status: "CANCELLED" }),
+    makeGift({ id: "g-first", createdAt: "2026-12-24T10:01:00Z", deskNumber: 1 }),
     makeGift({
-      id: "g-declared",
-      createdAt: "2026-12-24T10:03:00Z",
-      method: "ITEM",
-      status: "PENDING",
-      declaredByGuest: true,
+      id: "g-cancelled",
+      createdAt: "2026-12-24T10:02:00Z",
+      status: "CANCELLED",
+      deskNumber: 2,
     }),
-    makeGift({ id: "g-middle", createdAt: "2026-12-24T10:05:00Z", method: "ITEM", status: "PAID" }),
+    makeGift({ id: "g-third", createdAt: "2026-12-24T10:00:00Z", deskNumber: 3 }),
+    makeGift({ id: "g-book", createdAt: "2026-12-24T10:04:00Z", deskNumber: null }),
   ];
 
   const seq = assignDeskSequenceNumbers(gifts);
-  assert.equal(seq.get("g-oldest"), 1);
-  assert.equal(seq.get("g-middle"), 2);
-  assert.equal(seq.get("g-newest"), 3);
-  assert.equal(seq.get("g-cancelled"), undefined);
-  assert.equal(seq.get("g-declared"), undefined);
+  assert.equal(seq.get("g-first"), 1);
+  assert.equal(seq.get("g-cancelled"), 2);
+  assert.equal(seq.get("g-third"), 3);
+  assert.equal(seq.has("g-book"), false);
   assert.equal(formatSequenceNumber(1), "#01");
   assert.equal(formatSequenceNumber(12), "#12");
+});
+
+test("a retry keeps its key, the next guest's envelope gets a new one", () => {
+  let made = 0;
+  const newKey = () => `key-${++made}`;
+  const lan = attemptKeyFor(null, { method: "CASH", giverName: "Cô Lan" }, newKey);
+  const retry = attemptKeyFor(lan, { method: "CASH", giverName: "Cô Lan" }, newKey);
+  assert.equal(retry.key, lan.key);
+
+  const bay = attemptKeyFor(retry, { method: "CASH", giverName: "Chú Bảy" }, newKey);
+  assert.notEqual(bay.key, lan.key);
+
+  const an = attemptKeyFor(bay, { method: "CASH", guestId: "g1", participantId: "p1" }, newKey);
+  const hoa = attemptKeyFor(an, { method: "CASH", guestId: "g1", participantId: "p2" }, newKey);
+  assert.notEqual(hoa.key, an.key);
+});
+
+test("canCancelDeskGift allows envelopes and presents but not counted money", () => {
+  assert.equal(canCancelDeskGift(makeGift({ id: "a", status: "CLAIMED" })), true);
+  assert.equal(canCancelDeskGift(makeGift({ id: "b", method: "ITEM", status: "PAID" })), true);
+  assert.equal(canCancelDeskGift(makeGift({ id: "c", method: "CASH", status: "PAID" })), false);
+  assert.equal(
+    canCancelDeskGift(makeGift({ id: "d", method: "ITEM", status: "CANCELLED" })),
+    false,
+  );
+  assert.equal(
+    canCancelDeskGift(
+      makeGift({ id: "e", method: "ITEM", status: "PENDING", declaredByGuest: true }),
+    ),
+    false,
+  );
 });
 
 test("findDuplicateDeskGifts and countActiveGiftsByGuest detect duplicates by guestId or normalized name", () => {
@@ -121,6 +159,7 @@ test("filterDeskGifts filters by tab and matches giverName, itemName, or sequenc
       method: "ITEM",
       status: "PAID",
       itemName: "Bộ ấm trà gốm",
+      deskNumber: 2,
       createdAt: "2026-12-24T10:05:00Z",
     }),
     makeGift({
@@ -148,5 +187,7 @@ test("filterDeskGifts filters by tab and matches giverName, itemName, or sequenc
   assert.equal(filterDeskGifts(gifts, "PENDING_DECLARED", "", seq).length, 1);
   assert.equal(filterDeskGifts(gifts, "CANCELLED", "", seq).length, 1);
   assert.equal(filterDeskGifts(gifts, "ALL", "ấm trà", seq)[0]?.id, "g2");
+  assert.equal(filterDeskGifts(gifts, "ALL", "am tra", seq)[0]?.id, "g2");
+  assert.equal(filterDeskGifts(gifts, "ALL", "chi hoa", seq)[0]?.id, "g2");
   assert.equal(filterDeskGifts(gifts, "ALL", "#02", seq)[0]?.id, "g2");
 });

@@ -1,0 +1,346 @@
+{
+  "title": "Paper card design",
+  "back": "Back",
+  "undo": "Undo",
+  "redo": "Redo",
+  "save": "Save draft",
+  "saving": "Saving…",
+  "finalize": "Finalise for print",
+  "finalizing": "Finalising…",
+  "goExport": "Get print files",
+  "type": "Card type",
+  "size": "Card size",
+  "previewAs": "Preview as",
+  "sampleGuest": "Sample guest",
+  "longestGuest": "Guest with the longest name",
+  "guides": "Cut and fold lines",
+  "zoom": "Zoom",
+  "copyFrom": "Copy from another reception",
+  "side": "Card side",
+  "stage": "Card being designed",
+  "sampleWording": "We warmly invite you to celebrate with our families.",
+  "confirmReplace": "Unsaved changes will be lost. Copy the other design anyway?",
+  "confirmLeave": "Unsaved changes to this size will be lost. Switch anyway?",
+  "savedMessage": "Draft saved.",
+  "finalizedMessage": "Design finalised. You can now get the print files.",
+  "copiedMessage": "Design copied.",
+  "outdated": "The reception details, invitation link or gift account changed after this design was finalised. Check the design and finalise it again before printing.",
+  "unfinalized": "Your edits differ from the finalised design. Print files keep using the finalised one until you finalise again.",
+  "selectHint": "Select a block on the card to edit it. Arrow keys move it 0.5 mm, or 5 mm with Shift.",
+  "giftNotConfigured": "No gift account yet. Link one under Gifts to add its code.",
+  "guideLegend": "Red: cut line. Green: safe area. Blue: fold line. These lines are not printed.",
+  "modes": {
+    "label": "Invitation type",
+    "online": "Online invitation",
+    "print": "Paper card"
+  },
+  "picker": {
+    "title": "Choose a reception for the paper card",
+    "description": "Each reception has its own time, venue and guests, so paper cards are made per reception.",
+    "empty": "There are no active receptions.",
+    "create": "Create a reception"
+  },
+  "types": {
+    "FLAT": "Flat card",
+    "BIFOLD": "Single fold",
+    "TRIFOLD": "Three-panel fold"
+  },
+  "sides": {
+    "flat": {
+      "shared": "Front",
+      "personal": "Back"
+    },
+    "folded": {
+      "shared": "Outside",
+      "personal": "Inside"
+    }
+  },
+  "panels": {
+    "front": "Front cover",
+    "back": "Back cover",
+    "flap": "Flap",
+    "inside": "Back",
+    "insideLeft": "Inside left",
+    "insideRight": "Inside right"
+  },
+  "blocks": {
+    "title": "Add content",
+    "text": "Text",
+    "image": "Image",
+    "line": "Line",
+    "frame": "Frame",
+    "newText": "Enter text",
+    "auto": "From the reception details",
+    "couple": "Couple's names",
+    "dateTime": "Date and time",
+    "venueName": "Venue name",
+    "venueAddress": "Address",
+    "guest": "Per guest",
+    "guestHint": "The check-in and gift codes belong on the inside. Open that side to add them.",
+    "guestName": "Guest name",
+    "wording": "Invitation wording",
+    "checkInQr": "Check-in code",
+    "giftQr": "Gift code",
+    "ellipse": "Oval",
+    "autoHelp": "Filled in from the reception details and guest list.",
+    "calendar": "Wedding month calendar",
+    "families": "Both families",
+    "announcement": "Announcement",
+    "ceremony": "Ceremony time",
+    "lunarDate": "Lunar date"
+  },
+  "itemTypes": {
+    "text": "Text",
+    "field": "Reception detail",
+    "image": "Image",
+    "shape": "Shape",
+    "guestName": "Guest name",
+    "wording": "Invitation wording",
+    "checkInQr": "Check-in code",
+    "giftQr": "Gift code"
+  },
+  "item": {
+    "title": "Edit block",
+    "duplicate": "Duplicate",
+    "forward": "Bring forward",
+    "backward": "Send backward",
+    "delete": "Delete block",
+    "text": "Text",
+    "font": "Font",
+    "fontSize": "Font size (pt)",
+    "lineHeight": "Line spacing",
+    "bold": "Bold",
+    "italic": "Italic",
+    "uppercase": "UPPERCASE",
+    "align": "Alignment",
+    "aligns": {
+      "left": "Left",
+      "center": "Centre",
+      "right": "Right"
+    },
+    "color": "Text colour",
+    "replaceImage": "Replace image",
+    "fit": "Image fit",
+    "fits": {
+      "cover": "Fill the frame",
+      "contain": "Show the whole image"
+    },
+    "shape": "Image shape",
+    "shapes": {
+      "rect": "Rectangle",
+      "arch": "Arch",
+      "ellipse": "Oval"
+    },
+    "flip": "Flip horizontally",
+    "fill": "Fill colour",
+    "stroke": "Line colour",
+    "strokeWidth": "Line width (mm)",
+    "giftAccount": "Receiving account",
+    "qrSize": "Code size (mm)",
+    "qrHint": "Codes are at least 25 mm and always on white so they scan reliably.",
+    "width": "Width (mm)",
+    "height": "Height (mm)",
+    "x": "From left (mm)",
+    "y": "From top (mm)",
+    "rotation": "Rotation (degrees)",
+    "opacity": "Opacity",
+    "fillPanel": "Fill this panel",
+    "guestOnTop": "Per-guest blocks are always printed on top.",
+    "auto": {
+      "field": "This text comes from the reception details.",
+      "guestName": "Each card shows one guest's name. Long names shrink to fit.",
+      "wording": "The wording comes from each guest. Long wording shrinks to fit."
+    }
+  },
+  "role": {
+    "BRIDE": "Bride",
+    "GROOM": "Groom"
+  },
+  "background": {
+    "title": "Card background",
+    "color": "Background colour",
+    "image": "Choose background image",
+    "remove": "Remove background image",
+    "help": "Changes the background of the open side."
+  },
+  "library": {
+    "title": "Choose an image",
+    "description": "Use an uploaded image or add a new one. Sharper images print better.",
+    "upload": "Upload image",
+    "loading": "Loading images…",
+    "use": "Use this image",
+    "replaces": "Select an image to replace the selected one.",
+    "adds": "Select an image to add it to the card.",
+    "uploads": "Uploaded images",
+    "artwork": "Built-in artwork"
+  },
+  "checks": {
+    "title": "Print check",
+    "blocking_one": "{{count}} problem to fix",
+    "blocking_other": "{{count}} problems to fix",
+    "ok": "Layout is ready to print",
+    "notPublished": "The online invitation is not published, so the check-in code does not work yet.",
+    "missingDetails": "The reception needs a date, time and venue.",
+    "failedImages_one": "{{count}} image could not be loaded.",
+    "failedImages_other": "{{count}} images could not be loaded."
+  },
+  "issues": {
+    "MISSING_CHECKIN_QR": "The check-in code is missing.",
+    "DUPLICATE_QR": "A code appears more than once.",
+    "MISSING_GUEST_NAME": "The guest name is missing.",
+    "GUEST_BLOCK_ON_SHARED_SIDE": "Codes belong on the inside, where strangers cannot scan them.",
+    "QR_TOO_SMALL": "A code is smaller than 25 mm.",
+    "QR_ROTATED": "A code is rotated.",
+    "QR_OUTSIDE_SAFE_AREA": "A code is too close to a cut or fold.",
+    "QR_OVERLAPPED": "Another block overlaps a code.",
+    "TEXT_CROSSES_FOLD": "Text crosses a fold.",
+    "TEXT_OUTSIDE_SAFE_AREA": "Text is too close to the cut line.",
+    "TEXT_OVERFLOW": "Text does not fit its box.",
+    "SMALL_TEXT": "Text is too small to read in print.",
+    "LOW_RESOLUTION": "An image is not sharp enough at this size.",
+    "IMAGE_NOT_IN_BLEED": "An image stops at the cut line and may leave a white edge. Extend it 3 mm past the edge.",
+    "PLACEHOLDER_TEXT": "A [bracketed] blank is not filled in. Select this to fill it in, or delete the block."
+  },
+  "errors": {
+    "generic": "That did not work. Try again.",
+    "upload": "The image could not be uploaded.",
+    "PRINT_DESIGN_CONFLICT": "Someone else just saved this design. Reload the page to see the latest version.",
+    "INVITATION_NOT_PUBLISHED": "Publish the online invitation before finalising.",
+    "RECEPTION_DETAILS_REQUIRED": "Add the reception's date, time and venue.",
+    "PRINT_DESIGN_INVALID": "Fix the remaining problems before finalising.",
+    "GIFT_QR_UNAVAILABLE": "The gift account on the card is no longer available. Link it again or remove the code.",
+    "INVITATION_MEDIA_NOT_OWNED": "One image does not belong to this wedding. Choose another.",
+    "PRINT_DESIGN_NOT_FOUND": "That reception has no design in this type and size.",
+    "PRINT_TEMPLATE_CONFLICT": "Someone else just changed this template. Reload the page to see the new version.",
+    "PRINT_TEMPLATE_INVALID": "The template name or layout is not valid.",
+    "PRINT_TEMPLATE_MEDIA_NOT_SHARED": "One picture cannot be shared. Upload it under Images and replace it."
+  },
+  "export": {
+    "title": "Print files from your design",
+    "active": "{{type}}, {{size}} cm. Guest names and codes are printed on every card.",
+    "none": "You have not finalised a paper card design yet.",
+    "loadFailed": "The paper card design could not be loaded.",
+    "retry": "Try again",
+    "reprint_one": "{{count}} guest changed after printing and needs a new card.",
+    "reprint_other": "{{count}} guests changed after printing and need new cards.",
+    "selectReprint": "Select these guests",
+    "mode": "File layout",
+    "modes": {
+      "COMBINED": {
+        "title": "One file for the whole list",
+        "hint": "Both faces in one run for the whole list."
+      },
+      "PER_GUEST": {
+        "title": "One PDF per guest",
+        "hint": "Two pages each, with the guest's name and form of address on the cover and inside. Recommended."
+      },
+      "SPLIT": {
+        "title": "Outside and inside separately",
+        "hint": "Two files with guests in the same order. Keep that order so both faces match."
+      }
+    },
+    "download_one": "Get print files ({{count}} guest)",
+    "download_other": "Get print files ({{count}} guests)",
+    "test": "Get 1 test card",
+    "preparing": "Preparing…",
+    "progress": "Making card {{current}}/{{total}}",
+    "cancel": "Stop",
+    "cancelled": "Stopped. These guests were not marked as exported.",
+    "testDone": "Test card downloaded. Print it at 100% and scan both codes.",
+    "done_one": "Print files made for {{count}} guest.",
+    "done_other": "Print files made for {{count}} guests.",
+    "errors": {
+      "generic": "The print files could not be made. Try again.",
+      "IMAGES": "An image in the design could not be loaded, so no file was made. Try again or replace it.",
+      "TEXT_OVERFLOW": "The name or wording is too long for its box: {{names}}. Enlarge the box in the design.",
+      "NO_DESIGN": "There is no finalised design.",
+      "MISSING_QR": "A code is missing for {{names}}. Check the link or gift account.",
+      "PRINT_DESIGN_OUTDATED": "Details changed after finalising. Finalise the design again.",
+      "PRINT_DESIGN_NOT_FINALIZED": "Finalise the design before getting print files.",
+      "INVITATION_NOT_PUBLISHED": "Publish the online invitation first.",
+      "GIFT_QR_UNAVAILABLE": "The gift account on the card is no longer available. Finalise the design again.",
+      "GUEST_NOT_FOUND": "A guest is no longer on the list. Reload the page."
+    },
+    "sheet": {
+      "title": "Card printing instructions",
+      "size": "Open size after cutting: {{open}} mm. PDF pages include 3 mm bleed on every edge: {{bleed}} mm.",
+      "cut": "Cut along the red line (TrimBox in the PDF).",
+      "fold_one": "Crease {{count}} fold along the dashed blue line.",
+      "fold_other": "Crease {{count}} folds along the dashed blue lines.",
+      "flip": "Print double-sided and flip left to right. Each guest's side 2 comes right after side 1.",
+      "scale": "Print at 100%. Do not use Fit to page.",
+      "quantity_one": "Quantity: {{count}} card, one per guest. Do not duplicate.",
+      "quantity_other": "Quantity: {{count}} cards, one per guest. Do not duplicate.",
+      "colour": "Files use RGB. Ask the shop to convert to CMYK and check the colours first.",
+      "test": "Print, cut and fold one test card, then scan the check-in and gift codes before printing the rest."
+    },
+    "goDesign": "Open the design tab",
+    "noHonorific_one": "{{count}} guest has no form of address, so only the name is printed: {{names}}. Add it in the guest list if needed.",
+    "noHonorific_other": "{{count}} guests have no form of address, so only their names are printed: {{names}}. Add it in the guest list if needed."
+  },
+  "formatHelp": "Choose a card type and size. Each size keeps its own design.",
+  "fromOnline": "From the online invitation",
+  "fromOnlineText": "Select a text to place it on the paper card.",
+  "useTemplate": "Use this template",
+  "currentOnline": "Current online invitation",
+  "confirmTemplate": "The template replaces everything you are editing in this size. Switch anyway?",
+  "layersHelp": "Blocks on the open side, topmost first.",
+  "summary": {
+    "title": "Paper card",
+    "description": "Shares templates, text and photos with the online invitation, with each guest’s name and codes.",
+    "none": "Not designed yet",
+    "draft": "Draft, not finalised",
+    "ready": "Finalised, ready to print",
+    "changed": "Has edits not finalised",
+    "outdated": "Needs finalising again",
+    "create": "Design a paper card",
+    "edit": "Edit paper card",
+    "export": "Get print files"
+  },
+  "arrangement": {
+    "title": "Inside arrangement",
+    "PARTY": {
+      "title": "Party invitation",
+      "hint": "The ceremony on one page, the invitation with your names large on the other, parents last."
+    },
+    "ANNOUNCEMENT": {
+      "title": "Announcement",
+      "hint": "Both families and the news first, then the invitation."
+    }
+  },
+  "preview": {
+    "title": "Paper card preview",
+    "guest": "Card for {{name}}. Use the eye icon in the list to see another guest.",
+    "sampleGuest": "Mr. Nguyen Van An",
+    "unfinalized": "You have changes that are not finalised. This picture shows them, but print files still use the last finalised version.",
+    "failed": "Some pictures of the card did not load. Reload the page to try again.",
+    "sampleCodes": "The QR codes here are samples. Print files use each guest's own codes."
+  },
+  "paperTemplates": {
+    "title": "Paper card templates",
+    "help": "Made for print. Your names, date and venue are filled in, and the parents and ceremony you typed stay when you change template.",
+    "empty": "There is no template for this size yet.",
+    "used": "In use",
+    "inside": "{{name}}, inside"
+  },
+  "onlineTemplate": {
+    "title": "Matching your online invitation",
+    "help": "Uses the colours, photo and ornaments of your online invitation so both look like one set."
+  },
+  "catalogue": {
+    "studioTitle": "Edit paper template",
+    "name": "Template name",
+    "sampleData": "Shown with sample wedding details",
+    "publish": "Publish",
+    "publishing": "Publishing…",
+    "publishedMessage": "Published. Couples see it in every size that has a layout.",
+    "formatHelp": "Each size has its own layout. Couples do not see this template in a size without one. Keep the words [in brackets] so couples can fill them in.",
+    "noLayout": "none yet",
+    "status": {
+      "neverPublished": "Not published",
+      "changed": "Unpublished changes",
+      "visible": "Visible",
+      "hidden": "Hidden"
+    }
+  }
+}

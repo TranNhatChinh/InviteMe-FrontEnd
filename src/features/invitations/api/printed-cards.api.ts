@@ -7,12 +7,8 @@ import {
   type InvitationHandDeliveryResult,
   type SetInvitationHandDeliveryInput,
 } from "@/shared/api/invitation-hand-delivery";
+import { printDocumentSchema, printedGiftQrSchema } from "@/shared/api/print-design";
 import { groupKind } from "@/shared/lib/planning-groups";
-import {
-  printedStudioDocumentSchema,
-  printedWordingPresetSchema,
-  resolvePrintedStudioDocumentMedia,
-} from "../utils/printed-studio-document";
 
 export {
   invitationHandDeliveryResultSchema,
@@ -44,36 +40,10 @@ export const exportPrintedCardsInputSchema = z.object({
   group: groupKind.nullish(),
   deliveryFilter: z.enum(printedCardDeliveryFilters).nullish(),
   markAsExported: z.boolean().optional(),
+  usePrintDesign: z.boolean().optional(),
 });
 
 export type ExportPrintedCardsInput = z.infer<typeof exportPrintedCardsInputSchema>;
-
-export const printedInvitationDesignPreviewSchema = z.object({
-  weddingId: z.string(),
-  receptionId: z.string(),
-  published: z.boolean(),
-  document: printedStudioDocumentSchema
-    .nullish()
-    .transform((doc) => (doc ? resolvePrintedStudioDocumentMedia(doc) : null)),
-  wordingPresets: z.array(printedWordingPresetSchema).optional().default([]),
-});
-
-export type PrintedInvitationDesignPreview = z.infer<typeof printedInvitationDesignPreviewSchema>;
-
-export function getPrintedInvitationDesignPreview(
-  api: ApiClient,
-  weddingId: string,
-  receptionId: string,
-  signal?: AbortSignal,
-) {
-  return api.request(
-    `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/invitations/print-cards/design-preview`,
-    {
-      ...(signal ? { signal } : {}),
-      schema: printedInvitationDesignPreviewSchema,
-    },
-  );
-}
 
 export const printedInvitationCardSchema = z.object({
   guestId: z.string(),
@@ -90,6 +60,7 @@ export const printedInvitationCardSchema = z.object({
   deliveryPreference: z.enum(invitationDeliveryPreferences).optional().default("UNASSIGNED"),
   printedExportedAt: z.string().nullable().optional().default(null),
   linkSharedAt: z.string().nullable().optional().default(null),
+  giftQrs: z.array(printedGiftQrSchema).nullish(),
 });
 
 export type PrintedInvitationCard = z.infer<typeof printedInvitationCardSchema>;
@@ -108,10 +79,15 @@ export const printedInvitationCardBatchSchema = z.object({
   timezone: z.string(),
   venueName: z.string().nullable(),
   venueAddress: z.string().nullable(),
-  document: printedStudioDocumentSchema
-    .nullish()
-    .transform((doc) => (doc ? resolvePrintedStudioDocumentMedia(doc) : null)),
   cards: z.array(printedInvitationCardSchema),
+  printDesign: z
+    .object({
+      id: z.string(),
+      finalizedVersion: z.number().int(),
+      document: printDocumentSchema,
+      coupleNames: z.string().nullish(),
+    })
+    .nullish(),
 });
 
 export type PrintedInvitationCardBatch = z.infer<typeof printedInvitationCardBatchSchema>;

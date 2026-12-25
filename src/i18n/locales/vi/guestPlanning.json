@@ -28,6 +28,7 @@
     "mainHeading": "Sơ đồ xếp bàn hiện tại",
     "tableMetric": "Bàn",
     "mainTables": "Số bàn hiện tại",
+    "checkedIn": "Đã check-in",
     "mainSeats": "Tổng số ghế",
     "assigned": "Đã xếp chỗ",
     "emptySeats": "Ghế trống",
@@ -79,6 +80,7 @@
   "importBreadcrumb": "Nhập Excel / CSV",
   "seating": {
     "headerTitle": "Sơ đồ chỗ ngồi",
+    "checkedInCount": "Đã check-in: {{count}} người",
     "back": "Quay lại",
     "reception": {
       "GROOM": "Tiệc nhà trai",

@@ -26,6 +26,7 @@ import {
   addReceptionWalkIn,
   checkInGuestPlaces,
   lookupGuestSeats,
+  releaseAbsentSeats,
   searchReceptionGuests,
   voidCheckInPlace,
   type CheckInResult,
@@ -36,7 +37,11 @@ import {
 import { QrCameraScanner } from "./qr-camera-scanner";
 import { CheckInGuestCard } from "./check-in-guest-card";
 import { CheckInResultBanner, type CounterDisplayResult } from "./check-in-result-banner";
-import { playCheckInBeep, type RecentCheckInEntry } from "../utils/check-in-counter";
+import {
+  playCheckInBeep,
+  undecidedPlaceIds,
+  type RecentCheckInEntry,
+} from "../utils/check-in-counter";
 
 type CheckInOutcome = CheckInResult["places"][number]["result"];
 const COUNTER_DISPLAY_SECONDS = 8;
@@ -67,6 +72,7 @@ function apiErrorMessage(
   if (error.backendCode === "CAPACITY_COMMITTED_EXCEEDED") return t("reception.capacityReview");
   if (error.backendCode === "CAPACITY_EXCEEDED" || error.backendCode === "WALK_IN_OVER_CAPACITY")
     return t("reception.errors.capacityExceeded");
+  if (error.backendCode === "PLACE_ALREADY_CHECKED_IN") return t("reception.absent.changed");
   if (error.backendCode === "PLACE_NOT_IN_INVITATION") return t("reception.errors.placeChanged");
   if (error.backendCode === "WRONG_RECEPTION")
     return "Mã QR này không thuộc buổi tiệc đang mở. Vui lòng kiểm tra và chuyển đúng buổi tiệc để đón khách.";
@@ -178,6 +184,12 @@ export function SeatLookupCounter({
   const walkInAttempt = useRef<{ signature: string; key: string } | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [absentMark, setAbsentMark] = useState<{ guestId: string; ids: string[] }>();
+  const undecidedIds = undecidedPlaceIds(guest, selectedIds, receiving);
+  const absentIds =
+    absentMark && absentMark.guestId === guest?.guestId
+      ? absentMark.ids.filter((id) => undecidedIds.includes(id))
+      : [];
   const [outcomes, setOutcomes] = useState<Record<string, CheckInOutcome>>({});
   const [voidReason, setVoidReason] = useState("");
   const [voidingPlaceId, setVoidingPlaceId] = useState<string | null>(null);
@@ -397,6 +409,45 @@ export function SeatLookupCounter({
     ]);
   }
 
+  function markAbsent(placeId: string, absent: boolean) {
+    if (!guest) return;
+    const others = absentIds.filter((id) => id !== placeId);
+    setAbsentMark({ guestId: guest.guestId, ids: absent ? [...others, placeId] : others });
+  }
+
+  // Arrivals first: seats are only given up once the people who came are recorded.
+  async function confirmHeadCount() {
+    if (!guest || checkInPending) return;
+    const { guestId } = guest;
+    const released = absentIds;
+    const arrived = selectedIds.length;
+    if (arrived > 0 && !(await confirmCheckIn())) return;
+    if (released.length === 0) return;
+    setCheckInPending(true);
+    setError("");
+    try {
+      const result = await releaseAbsentSeats(api, weddingId, guestId, released);
+      setGuest((current) =>
+        current?.guestId === guestId ? { ...current, seats: result.seats } : current,
+      );
+      setAbsentMark(undefined);
+      setMessage(
+        arrived > 0
+          ? t("reception.absent.doneBoth", { arrived, released: released.length })
+          : t("reception.absent.done", { released: released.length }),
+      );
+    } catch (cause) {
+      // Keep the desk on this guest so the failure is not hidden by the automatic return.
+      setReturnPaused(true);
+      setError(
+        arrived > 0 ? t("reception.absent.releaseFailed") : apiErrorMessage(cause, "check-in", t),
+      );
+      await reloadCurrentGuestSnapshot();
+    } finally {
+      setCheckInPending(false);
+    }
+  }
+
   async function confirmCheckIn() {
     if (
       !guest ||
@@ -405,7 +456,7 @@ export function SeatLookupCounter({
       (capacityReview?.canOverride === true && !capacityReason.trim()) ||
       checkInPending
     )
-      return;
+      return false;
     setCheckInPending(true);
     setError("");
     setMessage("");
@@ -461,6 +512,7 @@ export function SeatLookupCounter({
           ? t("reception.checkInSummary", { newly: newlyChecked, already: alreadyDone })
           : t("reception.checkInSuccess", { count: newlyChecked }),
       );
+      return true;
     } catch (cause) {
       setError(apiErrorMessage(cause, "check-in", t));
       if (cause instanceof ApiError && cause.backendCode === "CAPACITY_COMMITTED_EXCEEDED") {
@@ -471,6 +523,7 @@ export function SeatLookupCounter({
       if (cause instanceof ApiError && cause.status === 409) {
         await reloadCurrentGuestSnapshot();
       }
+      return false;
     } finally {
       setCheckInPending(false);
     }
@@ -656,6 +709,7 @@ export function SeatLookupCounter({
       data-reception-saving={checkInPending || walkInPending || voidPending}
       data-reception-dirty={Boolean(
         selectedIds.length ||
+        absentIds.length ||
         walkInName.trim() ||
         walkInNames.trim() ||
         voidReason.trim() ||
@@ -752,7 +806,7 @@ export function SeatLookupCounter({
         </div>
       ) : (
         /* Split-View 2-Column Command Desk */
-        <div className="grid items-start gap-5 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
           {/* LEFT COLUMN (5/12): Input / Scanner / Search / Legacy Walk-in */}
           <div className="rounded-3xl border border-border bg-card p-5 shadow-2xs lg:col-span-5">
             {mode === "QR" && (
@@ -1132,6 +1186,8 @@ export function SeatLookupCounter({
                 guest={guest}
                 guestHeadingRef={guestHeading}
                 selectedIds={selectedIds}
+                receiving={receiving}
+                absentIds={absentIds}
                 outcomes={outcomes}
                 activeSearchQuery={activeSearchQuery}
                 capacityReview={capacityReview}
@@ -1151,9 +1207,10 @@ export function SeatLookupCounter({
                 }}
                 onCapacityReasonChange={setCapacityReason}
                 onTogglePlace={togglePlace}
+                onMarkAbsent={markAbsent}
                 onSelectAllEligible={setSelectedIds}
                 onClearSelection={() => setSelectedIds([])}
-                onConfirmCheckIn={() => void confirmCheckIn()}
+                onConfirmCheckIn={() => void confirmHeadCount()}
                 onStartVoid={(placeId) => {
                   setVoidingPlaceId(placeId);
                   setVoidReason("");

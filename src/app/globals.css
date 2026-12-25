@@ -10,6 +10,8 @@
 @import "@fontsource/be-vietnam-pro/vietnamese-400.css";
 @import "@fontsource/be-vietnam-pro/latin-600.css";
 @import "@fontsource/be-vietnam-pro/vietnamese-600.css";
+@import "@fontsource/great-vibes/latin-400.css";
+@import "@fontsource/great-vibes/vietnamese-400.css";
 @import "@fontsource/eb-garamond/400.css";
 @import "@fontsource/eb-garamond/400-italic.css";
 @import "tailwindcss";
@@ -1362,6 +1364,16 @@ body:has(.seating-details-dialog[open]) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
 }
+@media (min-width: 641px) and (max-width: 1023px) {
+  .landing-template-grid--three > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 1024px) {
+  .landing-template-grid--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .landing-template,
 .landing-feature,
 .landing-step {
@@ -2589,6 +2601,21 @@ body:has(.landing-dialog[open]) {
   }
   .story-cover__intro p {
     font-size: 8px;
+  }
+}
+
+/* Three groups share the row, so the website cover keeps only what fits. */
+@media (min-width: 1024px) {
+  .landing-template-grid--three .story-cover {
+    padding: 16px;
+    gap: 8px;
+  }
+  .landing-template-grid--three .story-cover__intro h4 {
+    font-size: 19px;
+    margin: 6px 0 0;
+  }
+  .landing-template-grid--three .story-cover__intro p {
+    display: none;
   }
 }
 

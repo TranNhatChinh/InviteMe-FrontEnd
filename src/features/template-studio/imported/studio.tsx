@@ -306,6 +306,7 @@ export function ImportedStudio({
             <p className="text-xs leading-tight text-[#8c6d77]">{receptionLabel}</p>
           )}
         </div>
+        {props.modeTabs}
       </div>
       {editing && (
         <div className="flex flex-wrap items-center gap-2 text-xs">

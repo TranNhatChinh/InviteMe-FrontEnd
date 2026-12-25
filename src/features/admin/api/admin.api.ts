@@ -334,6 +334,7 @@ export const adminAuditLogSchema = z.object({
 export const adminAuditLogsSchema = pageSchema(adminAuditLogSchema);
 
 export const planLimitsSchema = z.object({
+  receptions: z.number().nullable().optional(),
   guestPlaces: z.number().nullable().optional(),
   mediaImages: z.number().nullable().optional(),
   emailInvites: z.number().nullable().optional(),

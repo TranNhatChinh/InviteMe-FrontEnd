@@ -28,6 +28,7 @@
     "mainHeading": "Current seating plan",
     "tableMetric": "Tables",
     "mainTables": "Current tables",
+    "checkedIn": "Checked in",
     "mainSeats": "Total seats",
     "assigned": "Assigned seats",
     "emptySeats": "Empty seats",
@@ -94,6 +95,8 @@
   "continueEditing": "Continue editing",
   "seating": {
     "headerTitle": "Seating plan",
+    "checkedInCount_one": "{{count}} person checked in",
+    "checkedInCount_other": "{{count}} people checked in",
     "back": "Back",
     "reception": {
       "GROOM": "Groom reception",

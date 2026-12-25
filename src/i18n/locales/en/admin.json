@@ -288,7 +288,11 @@
   "coHostScopeNote": "Couples grant Co-host permissions per wedding and can limit them to a guest group. Check-in access applies to the whole wedding.",
   "accessDeniedTitle": "You don't have access to this area",
   "accessDeniedDescription": "Your Admin account does not have the permission required for this page. Contact an Admin who can manage access.",
-  "accessScopes": { "PLATFORM": "Platform", "WEDDING": "Wedding", "TOKEN": "Token" },
+  "accessScopes": {
+    "PLATFORM": "Platform",
+    "WEDDING": "Wedding",
+    "TOKEN": "Token"
+  },
   "accessRoles": {
     "COUPLE": {
       "name": "Couple",
@@ -330,5 +334,24 @@
   "platformAuditTitle": "Platform activity history",
   "platformAuditDescription": "Review important changes made by administrators and InviteMe.",
   "templateManagementTitle": "Invitation templates",
-  "templateManagementDescription": "Manage the invitation template catalog. Hiding a template does not remove existing invitations."
+  "templateManagementDescription": "Manage the invitation template catalog. Hiding a template does not remove existing invitations.",
+  "printTemplates": {
+    "title": "Paper card templates",
+    "description": "The catalogue couples choose from when they make a paper card. Hiding a template keeps every card already made from it.",
+    "create": "Create template",
+    "createHelp": "Choose a template to start from, then edit it in the studio. Couples do not see a new template until you publish it.",
+    "createAndOpen": "Create and open the studio",
+    "search": "Search by template name",
+    "statusFilter": "Visibility",
+    "status": {
+      "visible": "Visible",
+      "hidden": "Hidden",
+      "neverPublished": "Not published"
+    },
+    "layouts_one": "{{count}} paper size",
+    "layouts_other": "{{count}} paper sizes",
+    "duplicate": "Duplicate",
+    "copyName": "{{name}} (copy)",
+    "changeFailed": "That did not work. If you were publishing, open the template, check each size for errors and try again."
+  }
 }

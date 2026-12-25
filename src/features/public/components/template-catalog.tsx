@@ -15,10 +15,13 @@ import { listPublicTemplates } from "../api/templates.api";
 import { WebsitePreview } from "./website-template-preview";
 export function TemplateCatalog({
   category,
+  paperTemplates,
   renderPreview,
   onUseTemplate,
 }: {
-  category?: "invite" | "story";
+  category?: "invite" | "print" | "story";
+  /** Paper cards come from their own catalogue and are drawn by the page. */
+  paperTemplates?: { count: number | undefined; gallery: ReactNode };
   renderPreview?: (configurationJson: string) => ReactNode;
   onUseTemplate: (template: { id: string; name: string }) => void;
 }) {
@@ -26,10 +29,13 @@ export function TemplateCatalog({
   const { t } = useTranslation("ui");
   const { language } = useLocale();
   const [selectedWebsite, setSelectedWebsite] = useState<StoryTemplateSummaryV4 | null>(null);
+  const showInvites = !category || category === "invite";
+  const showWebsites = !category || category === "story";
+  const showPaper = !category || category === "print";
   const publicTemplates = useQuery({
     queryKey: ["public-templates"],
     queryFn: ({ signal }) => listPublicTemplates(api, signal),
-    enabled: category !== "story",
+    enabled: showInvites,
     staleTime: 60_000,
   });
   const websites = useQuery({
@@ -40,7 +46,7 @@ export function TemplateCatalog({
         signal,
         schema: z.array(storyTemplateSummarySchema),
       }),
-    enabled: category !== "invite",
+    enabled: showWebsites,
     staleTime: 60_000,
   });
   const published = publicTemplates.data ?? [];
@@ -61,12 +67,7 @@ export function TemplateCatalog({
     ),
   }));
   const catalog = dynamic.filter((template) => !template.story);
-  const visible =
-    category === "invite"
-      ? catalog.filter((template) => !template.story)
-      : category === "story"
-        ? []
-        : catalog;
+  const visible = showInvites ? catalog : [];
   return (
     <div className="template-catalog template-catalog--invite">
       <Link href="/#templates" className="template-catalog__back">
@@ -77,9 +78,11 @@ export function TemplateCatalog({
         <h1>
           {category === "invite"
             ? t("catalog.titleInvite")
-            : category === "story"
-              ? t("catalog.titleStory")
-              : t("catalog.titleAll")}
+            : category === "print"
+              ? t("catalog.titlePaper")
+              : category === "story"
+                ? t("catalog.titleStory")
+                : t("catalog.titleAll")}
         </h1>
         <p>{category === "story" ? t("catalog.subtitleStory") : t("catalog.subtitle")}</p>
       </div>
@@ -92,6 +95,11 @@ export function TemplateCatalog({
             active: category === "invite",
           },
           {
+            href: "/templates/print",
+            label: t("catalog.paperTab"),
+            active: category === "print",
+          },
+          {
             href: "/templates/story",
             label: t("catalog.websiteTab"),
             active: category === "story",
@@ -102,11 +110,9 @@ export function TemplateCatalog({
           </Link>
         ))}
       </nav>
-      <p className="template-catalog__note">{t("catalog.note")}</p>
-      {category !== "story" && publicTemplates.isError && (
-        <p role="alert">{t("catalog.loadError")}</p>
-      )}
-      {category !== "invite" && websites.isError && (
+      {category !== "print" && <p className="template-catalog__note">{t("catalog.note")}</p>}
+      {showInvites && publicTemplates.isError && <p role="alert">{t("catalog.loadError")}</p>}
+      {showWebsites && websites.isError && (
         <p role="alert">
           {t("catalog.websiteLoadError")}{" "}
           <button type="button" onClick={() => void websites.refetch()} className="underline">
@@ -114,9 +120,7 @@ export function TemplateCatalog({
           </button>
         </p>
       )}
-      {category !== "invite" && websites.isPending && (
-        <p role="status">{t("catalog.loadingWebsites")}</p>
-      )}
+      {showWebsites && websites.isPending && <p role="status">{t("catalog.loadingWebsites")}</p>}
       {visible.length > 0 && (
         <div className="invite-template-grid">
           {visible.map((template) => (
@@ -158,7 +162,8 @@ export function TemplateCatalog({
           ))}
         </div>
       )}
-      {category !== "invite" && Boolean(websites.data?.length) && (
+      {showPaper && paperTemplates?.gallery}
+      {showWebsites && Boolean(websites.data?.length) && (
         <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {websites.data?.map((template) => (
             <article
@@ -228,21 +233,25 @@ export function TemplateCatalog({
           ))}
         </div>
       )}
-      {category !== "invite" && websites.isSuccess && websites.data.length === 0 && (
+      {showWebsites && websites.isSuccess && websites.data.length === 0 && (
         <p className="mt-8 rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
           {t("catalog.noWebsites")}
         </p>
       )}
-      {category !== "story" && publicTemplates.isPending && (
+      {showInvites && publicTemplates.isPending && (
         <p role="status">{t("catalog.loadingInvitations")}</p>
       )}
-      {(category === "story" || !publicTemplates.isPending) &&
-        (category === "invite" || !websites.isPending) &&
-        (category === "story" || !publicTemplates.isError) &&
-        (category === "invite" || !websites.isError) && (
+      {(!showPaper || paperTemplates?.count !== undefined) &&
+        (!showInvites || !publicTemplates.isPending) &&
+        (!showWebsites || !websites.isPending) &&
+        (!showInvites || !publicTemplates.isError) &&
+        (!showWebsites || !websites.isError) && (
           <p className="landing-caption">
             {t("catalog.totalTemplates", {
-              count: visible.length + (category === "invite" ? 0 : (websites.data?.length ?? 0)),
+              count:
+                visible.length +
+                (showPaper ? (paperTemplates?.count ?? 0) : 0) +
+                (showWebsites ? (websites.data?.length ?? 0) : 0),
             })}
           </p>
         )}

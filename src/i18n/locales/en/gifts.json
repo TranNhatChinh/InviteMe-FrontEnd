@@ -149,7 +149,7 @@
     },
     "giver": "Given by",
     "selectReceptionGuest": "Select a guest from this reception or enter their name if they aren’t on the list.",
-    "giverSearchHint": "Type at least 2 letters to search the guest list; otherwise just write the name.",
+    "giverSearchHint": "Type a name (accents optional) or at least 4 phone digits; if they aren’t listed, just write the name.",
     "changeGiver": "Change",
     "sides": {
       "GROOM": "Groom’s side",
@@ -192,7 +192,8 @@
     "cancel": "Cancel record",
     "keep": "Keep",
     "cancelTitle": "Cancel this gift?",
-    "cancelDescription": "The record from {{name}} becomes Cancelled and leaves the gift book.",
+    "cancelDescription": "The record from {{name}} becomes Cancelled and leaves the gift book. Other gifts keep their numbers.",
+    "cancelDeclaredDescription": "The present from {{name}} goes back to waiting, to be recorded when they hand it over.",
     "errors": {
       "receptionGuest": "Select a guest from this reception.",
       "giver": "Pick a guest or write the giver’s name.",
@@ -202,7 +203,8 @@
       "proofUpload": "Couldn’t upload the photo; take it again or choose another.",
       "failed": "Couldn’t record it, please try again.",
       "validation": "Invalid gift desk entry. Only sealed envelopes or presents without amounts can be recorded at the desk.",
-      "network": "Couldn’t reach the server. Check the connection and try again.",
+      "network": "The connection dropped, so this gift may or may not be saved. Record this same gift again; it won’t be saved twice.",
+      "cancel": "Couldn’t cancel, please try again.",
       "load": "Couldn’t load what was recorded."
     },
     "ui": {
@@ -221,7 +223,7 @@
       "formSubtitle": "Pick a guest or type a name, then press Enter to keep recording.",
       "nextNumberHint": "Suggested desk number for the next entry: {{number}}",
       "fromGuestList": "From guest list",
-      "giverPlaceholder": "Search guest name or type giver name...",
+      "giverPlaceholder": "Guest name or phone number...",
       "clearInput": "Clear input",
       "guestSuggestions": "Guest suggestions",
       "alreadyRecordedCount": "{{count}} recorded",
