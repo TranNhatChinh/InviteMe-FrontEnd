@@ -21,11 +21,16 @@ import { ReceptionScopeContext } from "../src/shared/layout/reception-scope-cont
 import vi from "../src/i18n/locales/vi/guests.json";
 import en from "../src/i18n/locales/en/guests.json";
 import viGifts from "../src/i18n/locales/vi/gifts.json";
+import { demoCheckInKey, demoGiftsKey } from "../src/shared/api/demo-workflows.api";
 import enGifts from "../src/i18n/locales/en/gifts.json";
 
 const weddingId = "11111111-1111-4111-8111-111111111111";
 let ReceptionToolDetail: typeof ReceptionToolDetailComponent;
 let GiftDesk: typeof GiftDeskComponent;
+let GiftDeskView: typeof import("../src/features/gifts/components/gift-desk").GiftDeskView;
+let CheckInWorkspaceClient: typeof import("../src/app/(host)/weddings/[weddingId]/check-in/check-in-workspace-client").CheckInWorkspaceClient;
+let CheckInDeskWorkspace: typeof import("../src/app/(host)/weddings/[weddingId]/check-in/check-in-workspace-client").CheckInDeskWorkspace;
+let CheckInGuestCard: typeof import("../src/features/guests/components/check-in-guest-card").CheckInGuestCard;
 
 before(async () => {
   // Node cannot load the CSS modules this component pulls in.
@@ -37,7 +42,10 @@ before(async () => {
     mod.exports = {};
   };
   ({ ReceptionToolDetail } = await import("../src/app/_components/reception-tool-workspace"));
-  ({ GiftDesk } = await import("../src/features/gifts/components/gift-desk"));
+  ({ GiftDesk, GiftDeskView } = await import("../src/features/gifts/components/gift-desk"));
+  ({ CheckInWorkspaceClient, CheckInDeskWorkspace } =
+    await import("../src/app/(host)/weddings/[weddingId]/check-in/check-in-workspace-client"));
+  ({ CheckInGuestCard } = await import("../src/features/guests/components/check-in-guest-card"));
 });
 
 function place(position: number, personName: string, result: "CHECKED_IN" | "ALREADY_CHECKED_IN") {
@@ -194,7 +202,12 @@ test("one guest card says arrived or not in the same words", () => {
 
 const receptionId = "22222222-2222-4222-8222-222222222222";
 
-function renderDesk(child: ReactNode, name?: string, seed: [readonly unknown[], unknown][] = []) {
+function renderDesk(
+  child: ReactNode,
+  name?: string,
+  seed: [readonly unknown[], unknown][] = [],
+  permissions: string[] = ["CHECKIN_MANAGE", "GIFT_RECORD", "GIFT_VIEW", "GIFT_EDIT"],
+) {
   const runtime = createRuntime();
   for (const [key, data] of seed) runtime.queryClient.setQueryData(key, data);
   const Provider = LanguageProvider as ComponentType<{
@@ -205,7 +218,7 @@ function renderDesk(child: ReactNode, name?: string, seed: [readonly unknown[], 
   const access = {
     weddingId,
     isOwner: true,
-    permissions: ["CHECKIN_MANAGE", "GIFT_RECORD", "GIFT_VIEW", "GIFT_EDIT"],
+    permissions,
   };
   const wraps: [ComponentType<never>, object][] = [
     [AppRouterContext.Provider as never, { value: { push() {}, replace() {}, prefetch() {} } }],
@@ -353,6 +366,221 @@ test("the gift list is split into pages of ten and has no pager when it fits on 
   assert.equal(numbers(rows(12).split("<ul").at(-1)!).size, 10);
   assert.doesNotMatch(plain(rows(10)), /Trang 1/);
   assert.equal(numbers(rows(10).split("<ul").at(-1)!).size, 10);
+});
+
+const deskPermissions = [
+  "CHECKIN_MANAGE",
+  "GIFT_RECORD",
+  "GIFT_VIEW",
+  "GIFT_EDIT",
+  "SEATING_VIEW",
+  "RSVP_VIEW",
+];
+
+const demoStatus = {
+  weddingId,
+  receptionId,
+  status: "NOT_STARTED",
+  total: 0,
+  processed: 0,
+  failed: 0,
+};
+
+function checkInDesk(child: ReactNode, receptionStartedAt: string | null = "2026-12-27T04:45:00Z") {
+  return renderDesk(
+    child,
+    "Tiệc nhà gái",
+    [
+      [["wedding-plan", weddingId], { legacy: true }],
+      [
+        ["receptions", weddingId, receptionId],
+        {
+          id: receptionId,
+          weddingId,
+          name: "Tiệc nhà gái",
+          status: "ACTIVE",
+          startsAt: "2026-12-27T04:30:00Z",
+          endsAt: "2026-12-27T10:00:00Z",
+          timezone: "Asia/Ho_Chi_Minh",
+          venueName: "Trung tâm tiệc cưới Riverside",
+          venueAddress: "123 Nguyễn Huệ, Quận 1",
+          rsvpDeadline: null,
+          maxCapacity: 320,
+          version: 3,
+          receptionStartedAt,
+        },
+      ],
+      [["check-in-summary", weddingId], { expectedPlaces: 260, checkedIn: 168 }],
+      [demoCheckInKey(weddingId, receptionId), demoStatus],
+      [
+        ["host-rsvp", weddingId, "settings"],
+        {
+          weddingId,
+          plusOneLimit: 2,
+          version: 1,
+          rsvpDeadline: null,
+          rsvpCheckInPolicy: "OPTIONAL",
+          allowWalkIns: true,
+        },
+      ],
+    ],
+    deskPermissions,
+  );
+}
+
+const ownerControls = (phone: boolean, startedAt?: string | null) => {
+  const html = checkInDesk(
+    createElement(CheckInDeskWorkspace, { weddingId, walkInOnly: false, phone }),
+    startedAt,
+  );
+  return {
+    html,
+    demo: [...html.matchAll(/aria-label="Chạy demo check-in"/g)].map((match) => match.index),
+    counter: html.indexOf("Khách vãng lai"),
+  };
+};
+
+test("the check-in tools stay above the counter without CSS order overrides", () => {
+  const html = checkInDesk(
+    createElement(CheckInWorkspaceClient, {
+      weddingId,
+      initialView: "desk",
+      showHeader: false,
+    } as never),
+  );
+  // Keyboard and screen-reader order is the order guests see.
+  assert.doesNotMatch(html, /order-last/);
+  // Room is left for the fixed guest confirm bar plus a phone's bottom safe area.
+  assert.match(html, /pb-\[calc\(4\.5rem\+env\(safe-area-inset-bottom\)\)\]/);
+  const tools = html.indexOf("Quầy ghi quà");
+  assert.ok(tools > 0 && tools < html.indexOf('role="tabpanel"'));
+});
+
+test("the demo and finish buttons exist once, so turning a phone cannot hide an open dialog", () => {
+  // Two copies, one hidden by CSS, left the open demo dialog invisible while it still locked the page.
+  for (const phone of [true, false]) {
+    const { html, demo, counter } = ownerControls(phone);
+    assert.equal(demo.length, 1, `one demo panel, phone=${phone}`);
+    assert.equal(html.split("Kết thúc tiệc").length - 1, 1, `one finish button, phone=${phone}`);
+    assert.ok(counter > 0);
+    assert.equal(demo[0]! > counter, phone, "below the counter on phones, above it elsewhere");
+    assert.equal(html.indexOf("Kết thúc tiệc") > counter, phone);
+  }
+});
+
+test("before the reception starts, phones keep the start button at the top", () => {
+  const { html, demo, counter } = ownerControls(true, null);
+  assert.equal(demo.length, 1);
+  assert.ok(html.indexOf("Bắt đầu đón khách") > 0);
+  assert.ok(html.indexOf("Bắt đầu đón khách") < counter && demo[0]! < counter);
+});
+
+test("phones keep the finish button away from the demo button", () => {
+  assert.match(ownerControls(true).html, /justify-between[^"]*"><button[^>]*>Chạy demo check-in</);
+});
+
+function guestCard(selectedIds: string[], absentIds: string[] = []) {
+  const guest = {
+    guestId: "guest-1",
+    recipientName: "Nguyễn Thị Hồng Nhung",
+    honorific: "Chị",
+    side: "BRIDE",
+    places: 2,
+    checkedIn: 0,
+    rsvpCheckInPolicy: "OPTIONAL",
+    allowWalkIns: true,
+    tables: ["Bàn 5"],
+    seats: [
+      {
+        placeId: "place-1",
+        position: 1,
+        participantId: null,
+        personName: "Nguyễn Thị Hồng Nhung",
+        status: "PENDING",
+        table: "Bàn 5",
+        seatNumber: 1,
+        checkedInAt: null,
+        checkInKind: null,
+        checkInMethod: null,
+        originalRsvpStatus: "ATTENDING",
+        seatReleasedAt: null,
+      },
+    ],
+  };
+  const noop = () => {};
+  return renderDesk(
+    createElement(CheckInGuestCard, {
+      guest,
+      guestHeadingRef: { current: null },
+      selectedIds,
+      receiving: false,
+      absentIds,
+      outcomes: {},
+      activeSearchQuery: null,
+      capacityReason: "",
+      checkInPending: false,
+      voidingPlaceId: null,
+      voidReason: "",
+      voidPending: false,
+      onReturnToResults: noop,
+      onCapacityReasonChange: noop,
+      onTogglePlace: noop,
+      onMarkAbsent: noop,
+      onSelectAllEligible: noop,
+      onClearSelection: noop,
+      onConfirmCheckIn: noop,
+      onStartVoid: noop,
+      onCancelVoid: noop,
+      onVoidReasonChange: noop,
+      onConfirmVoid: noop,
+    } as never),
+    "Tiệc nhà gái",
+    [],
+    deskPermissions,
+  );
+}
+
+test("the phone confirm bar only shows with a selection and clears the home indicator", () => {
+  assert.doesNotMatch(guestCard([]), /fixed inset-x-0 bottom-0/);
+  const selected = guestCard(["place-1"]);
+  assert.match(selected, /fixed inset-x-0 bottom-0/);
+  assert.match(selected, /pb-\[calc\(0\.75rem\+env\(safe-area-inset-bottom\)\)\]/);
+});
+
+test("the gift desk keeps its tools and form above the list, with the demo last on phones", () => {
+  for (const phone of [true, false]) {
+    const html = renderDesk(
+      createElement(GiftDeskView, { weddingId, receptionId, showHeader: false, phone }),
+      "Tiệc nhà gái",
+      [
+        [["gift-desk", weddingId, receptionId], [gift("g1", { deskNumber: 1 })]],
+        [demoGiftsKey(weddingId, receptionId), { ...demoStatus, giftTarget: 0, giftSucceeded: 0 }],
+      ],
+    );
+    assert.doesNotMatch(html, /order-last|max-lg:contents/);
+    const tools = html.indexOf("Quầy đón khách");
+    const form = html.indexOf("Ghi quà mừng");
+    const list = html.indexOf("Đã ghi tại quầy");
+    assert.ok(tools > 0 && tools < form && form < list);
+    const demo = [...html.matchAll(/aria-label="Chạy demo tiền mừng"/g)].map((m) => m.index);
+    assert.equal(demo.length, 1, `one demo panel, phone=${phone}`);
+    assert.ok(phone ? demo[0]! > list : demo[0]! < form);
+  }
+});
+
+test("the gift desk summary leaves out transfers, which the desk cannot record", () => {
+  const html = renderDesk(createElement(GiftDesk, { weddingId, receptionId }), "Tiệc nhà gái", [
+    [
+      ["gift-desk", weddingId, receptionId],
+      [
+        gift("g1", { deskNumber: 1 }),
+        gift("g2", { deskNumber: 2, method: "ITEM", itemName: "Bộ ấm trà", status: "PAID" }),
+      ],
+    ],
+  ]);
+  assert.match(html, /Đã ghi 1 phong bì · 1 món quà</);
+  assert.doesNotMatch(html, /chuyển khoản tại quầy/);
+  assert.doesNotMatch(enGifts.desk.summary, /transfer/i);
 });
 
 test("both languages keep the same desk texts and placeholders", () => {

@@ -590,7 +590,7 @@ export function CheckInGuestCard({
 
       {/* Mobile Sticky Action Bar */}
       {(selectedIds.length > 0 || absentIds.length > 0) && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 p-3 shadow-lg backdrop-blur-xs md:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-lg backdrop-blur-xs md:hidden">
           <div className="mx-auto flex max-w-lg items-center gap-3">
             <span className="shrink-0 text-xs font-semibold text-foreground">
               {t("reception.selectedCount", { count: selectedIds.length })}
