@@ -148,6 +148,7 @@ export function PostReceptionDashboard({
 
   const data = summary.data;
   const label = receptionDisplayName(data.reception);
+  const visibleTabs = data.giftSummary ? tabs : tabs.filter((tab) => tab.id !== "gifts");
 
   return (
     <section className="space-y-6">
@@ -179,16 +180,18 @@ export function PostReceptionDashboard({
             <Download />
             {exporting === "checkin" ? "Đang xuất..." : "Xuất check-in (.xlsx)"}
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={exporting !== null}
-            onClick={() => void handleExportGifts()}
-          >
-            <Download />
-            {exporting === "gifts" ? "Đang xuất..." : "Xuất quà mừng (.xlsx)"}
-          </Button>
+          {data.giftSummary && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={exporting !== null}
+              onClick={() => void handleExportGifts()}
+            >
+              <Download />
+              {exporting === "gifts" ? "Đang xuất..." : "Xuất quà mừng (.xlsx)"}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -255,7 +258,7 @@ export function PostReceptionDashboard({
           aria-label="Danh mục báo cáo tổng kết"
           className="mt-6 flex flex-wrap gap-2 border-t pt-4"
         >
-          {tabs.map((tab) => {
+          {visibleTabs.map((tab) => {
             const selected = activeTab === tab.id;
             return (
               <button
@@ -284,7 +287,9 @@ export function PostReceptionDashboard({
       {activeTab === "arrivals" && <ArrivalsTab data={data} />}
       {activeTab === "groups" && <GroupsTab data={data} />}
       {activeTab === "seating" && <SeatingTab data={data} />}
-      {activeTab === "gifts" && <GiftsTab data={data} weddingId={weddingId} />}
+      {activeTab === "gifts" && data.giftSummary && (
+        <GiftsTab gifts={data.giftSummary} weddingId={weddingId} />
+      )}
     </section>
   );
 }
@@ -1101,8 +1106,13 @@ function SeatingTab({ data }: { data: PostReceptionSummary }) {
   );
 }
 
-function GiftsTab({ data, weddingId }: { data: PostReceptionSummary; weddingId: string }) {
-  const g = data.giftSummary;
+function GiftsTab({
+  gifts: g,
+  weddingId,
+}: {
+  gifts: NonNullable<PostReceptionSummary["giftSummary"]>;
+  weddingId: string;
+}) {
   return (
     <div className="space-y-6">
       <div className="grid gap-4 md:grid-cols-3">

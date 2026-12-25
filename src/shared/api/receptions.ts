@@ -434,16 +434,19 @@ export const postReceptionSummarySchema = z.object({
       varianceVsConfirmed: z.number().int(),
     }),
   ),
-  giftSummary: z.object({
-    receptionTransactions: z.number().int().nonnegative(),
-    cashAndTransferCount: z.number().int().nonnegative(),
-    physicalItemCount: z.number().int().nonnegative(),
-    confirmedAmountVnd: z.number(),
-    pendingReconciliationCount: z.number().int().nonnegative(),
-    pendingAmountVnd: z.number(),
-    weddingLevelUnmatchedCount: z.number().int().nonnegative(),
-    weddingLevelUnmatchedAmountVnd: z.number(),
-  }),
+  // Null for people without GIFT_VIEW (desk staff): the API never sends them gift figures.
+  giftSummary: z
+    .object({
+      receptionTransactions: z.number().int().nonnegative(),
+      cashAndTransferCount: z.number().int().nonnegative(),
+      physicalItemCount: z.number().int().nonnegative(),
+      confirmedAmountVnd: z.number(),
+      pendingReconciliationCount: z.number().int().nonnegative(),
+      pendingAmountVnd: z.number(),
+      weddingLevelUnmatchedCount: z.number().int().nonnegative(),
+      weddingLevelUnmatchedAmountVnd: z.number(),
+    })
+    .nullable(),
 });
 export type PostReceptionSummary = z.infer<typeof postReceptionSummarySchema>;
 
