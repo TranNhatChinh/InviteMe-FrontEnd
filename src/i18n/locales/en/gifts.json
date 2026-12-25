@@ -148,8 +148,6 @@
       "QR": "Online QR"
     },
     "giver": "Given by",
-    "selectReceptionGuest": "Select a guest from this reception or enter their name if they aren’t on the list.",
-    "giverSearchHint": "Type a name (accents optional) or at least 4 phone digits; if they aren’t listed, just write the name.",
     "changeGiver": "Change",
     "sides": {
       "GROOM": "Groom’s side",
@@ -159,7 +157,6 @@
     },
     "amount": "Amount",
     "amountOptional": "Amount (if the guest says)",
-    "sealedHint": "Leave empty for a sealed envelope; the couple enters the amount when they open it.",
     "transferHint": "The amount on the guest’s transfer screen.",
     "itemName": "Present",
     "quantity": "Quantity",
@@ -179,9 +176,8 @@
     },
     "listTitle": "Recorded at the desk",
     "loading": "Loading…",
-    "empty": "Nothing recorded at the desk yet. The first gift will show here.",
+    "empty": "Nothing recorded yet.",
     "retry": "Retry",
-    "sealed": "Sealed envelope",
     "status": {
       "PENDING": "Waiting",
       "CLAIMED": "Waiting",
@@ -202,35 +198,24 @@
       "amount": "Amount from {{min}} to {{max}}.",
       "proofUpload": "Couldn’t upload the photo; take it again or choose another.",
       "failed": "Couldn’t record it, please try again.",
-      "validation": "Invalid gift desk entry. Only sealed envelopes or presents without amounts can be recorded at the desk.",
+      "validation": "Something is not right. Please check the entry.",
       "network": "The connection dropped, so this gift may or may not be saved. Record this same gift again; it won’t be saved twice.",
       "cancel": "Couldn’t cancel, please try again.",
       "load": "Couldn’t load what was recorded."
     },
     "ui": {
-      "liveSync": "Live sync",
-      "blindRulePill": "Desk records sealed envelopes & presents only (no money amounts)",
       "soundOn": "Beep: On",
       "soundOff": "Beep: Off",
       "openCheckIn": "Check-in desk",
-      "openGiftBook": "Gift book",
-      "kpi": {
-        "envelopes": "Sealed envelopes",
-        "items": "Presents",
-        "pendingDeclared": "Pre-declared",
-        "totalRecorded": "Total recorded"
-      },
-      "formSubtitle": "Pick a guest or type a name, then press Enter to keep recording.",
-      "nextNumberHint": "Suggested desk number for the next entry: {{number}}",
       "fromGuestList": "From guest list",
-      "giverPlaceholder": "Guest name or phone number...",
+      "giverPlaceholder": "Name or phone number",
       "clearInput": "Clear input",
       "guestSuggestions": "Guest suggestions",
       "alreadyRecordedCount": "{{count}} recorded",
-      "useCustomNameHint": "Not on the guest list — will record under “{{name}}”.",
+      "useCustomNameHint": "Not on the guest list, will record under “{{name}}”.",
       "duplicateWarningTitle": "This guest already has {{count}} entry at the desk",
-      "duplicateWarningDetail": "Latest: {{method}} at {{time}}. Double-check to avoid duplicates (you can still add another if needed).",
-      "itemPlaceholder": "e.g. Tea set, Gold ring, Wine bottle...",
+      "duplicateWarningDetail": "Latest: {{method}} at {{time}}. If this one is from someone else, just record it.",
+      "itemPlaceholder": "e.g. Tea set",
       "presets": {
         "gold": "Gold / Ring",
         "teaSet": "Tea set",
@@ -241,21 +226,20 @@
       },
       "decreaseQuantity": "Decrease quantity",
       "increaseQuantity": "Increase quantity",
-      "envelopeLabelGuide": "Tip: write {{number}} on the envelope corner to match this list.",
-      "writeNumberOnEnvelope": "Label envelope {{number}}",
+      "writeNumber": {
+        "CASH": "Write {{number}} on the envelope corner",
+        "ITEM": "Write {{number}} on the present"
+      },
       "declaredTitle": "Pre-declared presents ({{count}} awaiting handover)",
-      "declaredSubtitle": "Guests declared these presents on their invitation — tap to confirm when handed over.",
       "markReceived": "Mark received",
       "declaredReceived": "Marked present from {{name}} as received.",
-      "awaitingHandover": "Awaiting handover",
-      "searchLedgerPlaceholder": "Search guest name, present, or #01...",
+      "searchLedgerPlaceholder": "Search name, present or #01",
       "filters": {
         "all": "All",
         "pendingDeclared": "Awaiting",
         "cancelled": "Cancelled"
       },
-      "emptyHint": "Each entry gets a sequential number (#01, #02…) for easy handover counting.",
-      "noFilterResults": "No desk records match your current filter.",
+      "noFilterResults": "Nothing found.",
       "resetFilters": "Reset filters",
       "justRecorded": "Just added"
     }

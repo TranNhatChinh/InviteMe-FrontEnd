@@ -232,3 +232,13 @@ test("the summary shows the gift tab and export only when the API sends gift fig
   assert.match(deskStaff, /Xuất check-in/);
   assert.match(deskStaff, />Bàn tiệc</);
 });
+
+test("the summary says how many walk-ins came in, in plain words", () => {
+  const html = renderSummary(null).replace(/<!-- -->/g, "");
+  const { walkIn, arrivalOnlyPeople = 0 } = summaryFixture.checkInAndArrival as {
+    walkIn: number;
+    arrivalOnlyPeople?: number;
+  };
+  assert.match(html, new RegExp(`Gồm ${walkIn + arrivalOnlyPeople} khách vãng lai`));
+  assert.doesNotMatch(html, /Walk-in|Maybe|Tổng kết tiệc/);
+});

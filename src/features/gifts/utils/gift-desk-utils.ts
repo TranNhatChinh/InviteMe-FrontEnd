@@ -24,7 +24,6 @@ export type DeskStats = {
   pendingDeclared: number;
   activeTotal: number;
   cancelled: number;
-  nextEnvelopeNumber: number;
 };
 
 export function computeDeskStats(gifts: readonly ReceptionGift[]): DeskStats {
@@ -60,7 +59,18 @@ export function computeDeskStats(gifts: readonly ReceptionGift[]): DeskStats {
     pendingDeclared,
     activeTotal,
     cancelled,
-    nextEnvelopeNumber: Math.max(0, ...gifts.map((gift) => gift.deskNumber ?? 0)) + 1,
+  };
+}
+
+export const DESK_PAGE_SIZE = 10;
+
+/** Falls back to the last page when the list got shorter while a later page was open. */
+export function deskPage<T>(items: readonly T[], page: number): { page: number; items: T[] } {
+  const last = Math.max(1, Math.ceil(items.length / DESK_PAGE_SIZE));
+  const current = Math.min(Math.max(1, page), last);
+  return {
+    page: current,
+    items: items.slice((current - 1) * DESK_PAGE_SIZE, current * DESK_PAGE_SIZE),
   };
 }
 

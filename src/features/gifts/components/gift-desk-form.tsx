@@ -21,7 +21,7 @@ import { cn } from "@/shared/lib/utils";
 import { formatDate, formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/language-context";
 import type { DeskGuestSearchResult, ReceptionGift } from "../api/gifts.api";
-import { DESK_ITEM_PRESET_KEYS, formatSequenceNumber } from "../utils/gift-desk-utils";
+import { DESK_ITEM_PRESET_KEYS } from "../utils/gift-desk-utils";
 import { senderInitials } from "../lib/gift-hub-utils";
 
 export type DeskMethod = "CASH" | "ITEM";
@@ -44,12 +44,10 @@ export function GiftDeskForm({
   errors,
   isSaving,
   canSearchGuests,
-  receptionScoped,
   isSearchingGuests,
   guestSuggestions,
   guestGiftCounts,
   duplicateMatches,
-  nextEnvelopeNumber,
   onMethodChange,
   onSelectGiver,
   onClearGiver,
@@ -69,12 +67,10 @@ export function GiftDeskForm({
   errors: Record<string, string>;
   isSaving: boolean;
   canSearchGuests: boolean;
-  receptionScoped: boolean;
   isSearchingGuests: boolean;
   guestSuggestions: readonly DeskGuestSearchResult[];
   guestGiftCounts: ReadonlyMap<string, number>;
   duplicateMatches: readonly ReceptionGift[];
-  nextEnvelopeNumber: number;
   onMethodChange: (method: DeskMethod) => void;
   onSelectGiver: (guest: DeskGuestSearchResult, fullName: string) => void;
   onClearGiver: () => void;
@@ -95,36 +91,22 @@ export function GiftDeskForm({
     ) : null;
 
   const parsedQty = Math.max(1, Math.min(1000, Number(quantity) || 1));
-  const nextSeqLabel = formatSequenceNumber(nextEnvelopeNumber);
   const latestDuplicate = duplicateMatches[0];
 
   return (
     <form
       onSubmit={onSubmit}
       aria-labelledby={`${formId}-title`}
-      className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-2xs lg:sticky lg:top-6"
+      className="space-y-5 rounded-2xl border border-border bg-card p-5 shadow-2xs"
       noValidate
     >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 id={`${formId}-title`} className="text-base font-semibold text-foreground">
-            {t("formTitle")}
-          </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{t("ui.formSubtitle")}</p>
-        </div>
-        <span
-          className="inline-flex shrink-0 items-center rounded-full border border-primary/20 bg-primary/10 px-2.5 py-1 font-mono text-xs font-semibold text-primary tabular-nums"
-          title={t("ui.nextNumberHint", { number: nextSeqLabel })}
-        >
-          {nextSeqLabel}
-        </span>
-      </div>
+      <h2 id={`${formId}-title`} className="text-base font-semibold text-foreground">
+        {t("formTitle")}
+      </h2>
 
       {/* Method Segmented Control (Strictly CASH & ITEM only) */}
       <fieldset className="space-y-2">
-        <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {t("method")}
-        </legend>
+        <legend className="sr-only">{t("method")}</legend>
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/70 p-1.5">
           {(["CASH", "ITEM"] as const).map((value) => {
             const active = method === value;
@@ -132,7 +114,7 @@ export function GiftDeskForm({
               <label
                 key={value}
                 className={cn(
-                  "flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium transition-all",
+                  "flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-2 text-sm font-medium transition-all",
                   "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
                   active
                     ? value === "CASH"
@@ -150,11 +132,11 @@ export function GiftDeskForm({
                   onChange={() => onMethodChange(value)}
                 />
                 {value === "CASH" ? (
-                  <Banknote className="size-4 shrink-0" aria-hidden="true" />
+                  <Banknote className="size-4 shrink-0 lg:max-xl:hidden" aria-hidden="true" />
                 ) : (
-                  <Gift className="size-4 shrink-0" aria-hidden="true" />
+                  <Gift className="size-4 shrink-0 lg:max-xl:hidden" aria-hidden="true" />
                 )}
-                <span className="truncate">{t(`methods.${value}`)}</span>
+                <span className="text-center leading-tight">{t(`methods.${value}`)}</span>
               </label>
             );
           })}
@@ -170,12 +152,12 @@ export function GiftDeskForm({
         {giver ? (
           <div className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-primary-hover">
                 {senderInitials(giver.name)}
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-foreground">{giver.name}</p>
-                <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                <p className="break-words text-sm font-semibold text-foreground">{giver.name}</p>
+                <p className="flex items-center gap-1 text-xs text-muted-foreground">
                   <UserCheck className="size-3 text-emerald-600" aria-hidden="true" />
                   <span>
                     {giver.side
@@ -189,7 +171,7 @@ export function GiftDeskForm({
               type="button"
               variant="ghost"
               size="sm"
-              className="h-8 shrink-0 rounded-full text-xs"
+              className="shrink-0 rounded-full text-xs"
               onClick={onClearGiver}
             >
               {t("changeGiver")}
@@ -208,8 +190,8 @@ export function GiftDeskForm({
                 value={search || giverName}
                 autoComplete="off"
                 placeholder={t("ui.giverPlaceholder")}
-                className="h-11 rounded-xl pl-10 pr-9"
-                aria-describedby={cn(`${formId}-giver-hint`, describedBy("giver"))}
+                className="h-11 rounded-xl pl-10 pr-11"
+                aria-describedby={describedBy("giver")}
                 onChange={(event) => onGiverInputChange(event.target.value)}
               />
               {isSearchingGuests ? (
@@ -222,16 +204,12 @@ export function GiftDeskForm({
                   type="button"
                   aria-label={t("ui.clearInput")}
                   onClick={() => onGiverInputChange("")}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
                   <X className="size-3.5" aria-hidden="true" />
                 </button>
               ) : null}
             </div>
-
-            <p id={`${formId}-giver-hint`} className="text-xs text-muted-foreground">
-              {t(receptionScoped ? "selectReceptionGuest" : "giverSearchHint")}
-            </p>
 
             {guestSuggestions.length > 0 && (
               <ul
@@ -250,17 +228,19 @@ export function GiftDeskForm({
                         className="flex min-h-11 w-full items-center justify-between gap-2.5 px-3.5 py-2 text-left text-sm transition hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
                         onClick={() => onSelectGiver(guest, fullName)}
                       >
-                        <span className="truncate font-medium text-foreground">{fullName}</span>
+                        <span className="min-w-0 break-words font-medium text-foreground">
+                          {fullName}
+                        </span>
                         <span className="flex shrink-0 items-center gap-1.5">
                           {recordedCount > 0 && (
-                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">
                               {t("ui.alreadyRecordedCount", {
                                 count: formatNumber(recordedCount, language),
                               })}
                             </span>
                           )}
                           {sideLabel && (
-                            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
                               {sideLabel}
                             </span>
                           )}
@@ -274,7 +254,7 @@ export function GiftDeskForm({
 
             {!isSearchingGuests && search.trim().length >= 2 && guestSuggestions.length === 0 && (
               <p className="inline-flex items-center gap-1.5 rounded-lg bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground">
-                <Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <Sparkles className="size-3.5 shrink-0 text-primary-hover" aria-hidden="true" />
                 <span>{t("ui.useCustomNameHint", { name: search.trim() })}</span>
               </p>
             )}
@@ -355,7 +335,7 @@ export function GiftDeskForm({
                     type="button"
                     onClick={() => onItemNameChange(label)}
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition",
+                      "inline-flex min-h-10 items-center gap-1 rounded-full border px-3 text-xs font-medium transition sm:min-h-8",
                       selected
                         ? "border-violet-400 bg-violet-50 text-violet-800 dark:bg-violet-950/40 dark:text-violet-200"
                         : "border-border bg-background text-muted-foreground hover:border-violet-300 hover:text-foreground",
@@ -409,14 +389,7 @@ export function GiftDeskForm({
             {fieldError("quantity")}
           </div>
         </div>
-      ) : (
-        <div className="rounded-xl border border-rose-200/70 bg-rose-50/50 px-3.5 py-3 text-xs leading-relaxed text-rose-950/90 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-100">
-          <p className="font-medium text-rose-900 dark:text-rose-200">
-            {t("ui.envelopeLabelGuide", { number: nextSeqLabel })}
-          </p>
-          <p className="mt-1 text-muted-foreground">{t("sealedHint")}</p>
-        </div>
-      )}
+      ) : null}
 
       {errors.form && (
         <p

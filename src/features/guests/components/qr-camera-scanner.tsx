@@ -129,10 +129,9 @@ export function QrCameraScanner({
           />
         ) : (
           <div className="flex h-full flex-col items-center justify-center gap-2.5 p-6 text-center">
-            <span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+            <span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary-hover">
               <QrCode className="size-7" aria-hidden="true" />
             </span>
-            <p className="max-w-xs text-sm font-medium text-foreground">{t("idle")}</p>
             <p className="max-w-xs text-xs text-muted-foreground">{t("hint")}</p>
           </div>
         )}
@@ -152,13 +151,12 @@ export function QrCameraScanner({
           </div>
         )}
 
-        <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xs">
-          <span
-            aria-hidden="true"
-            className={`size-2 rounded-full ${active ? "animate-pulse bg-emerald-400" : "bg-stone-400"}`}
-          />
-          <span>{active ? t("active") : t("ready")}</span>
-        </div>
+        {active && (
+          <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-xs">
+            <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-emerald-400" />
+            <span>{t("active")}</span>
+          </div>
+        )}
 
         <button
           type="button"

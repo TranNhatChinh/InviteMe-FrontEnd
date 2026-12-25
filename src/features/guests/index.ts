@@ -29,4 +29,10 @@ export {
 } from "./components/seating-object-palette";
 
 export { WalkInDesk } from "./components/walk-in-desk";
+export {
+  UnansweredGuestPolicy,
+  useReceptionRoom,
+  WalkInRoomSummary,
+  type UnansweredPolicy,
+} from "./components/walk-in-room";
 export { SeatingSeatBadge } from "./components/seating-seat-badge";

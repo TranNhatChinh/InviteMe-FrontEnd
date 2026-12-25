@@ -391,7 +391,7 @@ export function ReceptionToolDetail({
   children,
 }: ToolScope & { receptionId: string; children: ReactNode }) {
   const { t } = useTranslation("guests", { keyPrefix: "receptionTools" });
-  const { can, isOwner, isWeddingWide } = usePermission();
+  const { can, isWeddingWide } = usePermission();
   const scope = useReceptionScope();
   const router = useRouter();
   const { language } = useLocale();
@@ -424,58 +424,58 @@ export function ReceptionToolDetail({
     if (!canLeaveReception(t("discardChanges"))) event.preventDefault();
   }
 
+  // On phones the banner above already names the reception and switches it; the desk needs the space.
+  const compactOnPhone =
+    (tool === "check-in" || tool === "gift-desk") && hasAccess && Boolean(scope?.name);
+
   return (
     <section className="space-y-6">
-      <PageHeader
-        title={title}
-        description={receptionDescription || undefined}
-        action={
-          <div className="flex flex-wrap items-end gap-2">
-            {(receptions.options.length > 1 ||
-              (!currentIsListed && receptions.options.length > 0)) && (
-              <label className="grid w-full gap-1 text-sm sm:w-auto">
-                {t("switchReception")}
-                <select
-                  className="min-h-10 rounded-lg border bg-background px-3"
-                  value={currentIsListed ? receptionId : ""}
-                  onChange={(event) => {
-                    const id = event.target.value;
-                    if (id === receptionId || !receptions.options.some((row) => row.id === id))
-                      return;
-                    if (!canLeaveReception(t("discardChanges"))) return;
-                    router.push(receptionToolHref(weddingId, tool, id, view));
-                  }}
-                >
-                  {!currentIsListed && (
-                    <option value="" disabled>
-                      {t("switchReception")}
-                    </option>
-                  )}
-                  {receptions.options.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {(receptions.options.length > 1 || !hasAccess) && (
-              <Button asChild size="sm" variant="outline">
-                <Link href={overviewHref} onClick={guardLink}>
-                  {t("overview")}
-                </Link>
-              </Button>
-            )}
-            {tool === "gift-desk" && isOwner && (
-              <Button asChild size="sm" variant="outline">
-                <Link href={`/weddings/${encodeURIComponent(weddingId)}/gifts`} onClick={guardLink}>
-                  {t("giftBook")}
-                </Link>
-              </Button>
-            )}
-          </div>
-        }
-      />
+      {compactOnPhone && <h1 className="sr-only md:hidden">{title}</h1>}
+      <div className={compactOnPhone ? "max-md:hidden" : undefined}>
+        <PageHeader
+          title={title}
+          description={receptionDescription || undefined}
+          action={
+            <div className="flex flex-wrap items-end gap-2">
+              {(receptions.options.length > 1 ||
+                (!currentIsListed && receptions.options.length > 0)) && (
+                <label className="grid w-full gap-1 text-sm sm:w-auto">
+                  {t("switchReception")}
+                  <select
+                    className="min-h-10 rounded-lg border bg-background px-3"
+                    value={currentIsListed ? receptionId : ""}
+                    onChange={(event) => {
+                      const id = event.target.value;
+                      if (id === receptionId || !receptions.options.some((row) => row.id === id))
+                        return;
+                      if (!canLeaveReception(t("discardChanges"))) return;
+                      router.push(receptionToolHref(weddingId, tool, id, view));
+                    }}
+                  >
+                    {!currentIsListed && (
+                      <option value="" disabled>
+                        {t("switchReception")}
+                      </option>
+                    )}
+                    {receptions.options.map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {(receptions.options.length > 1 || !hasAccess) && (
+                <Button asChild size="sm" variant="outline">
+                  <Link href={overviewHref} onClick={guardLink}>
+                    {t("overview")}
+                  </Link>
+                </Button>
+              )}
+            </div>
+          }
+        />
+      </div>
       {receptions.error && (
         <Button variant="outline" size="sm" onClick={receptions.retry}>
           {t("retryReceptions")}

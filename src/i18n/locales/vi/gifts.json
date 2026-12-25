@@ -139,7 +139,7 @@
     "title": "Quầy ghi quà",
     "description": "Ghi lại phong bì dán kín và quà hiện vật khách đưa tại quầy.",
     "summary": "Đã ghi {{cash}} phong bì · {{items}} món quà · {{transfers}} chuyển khoản tại quầy",
-    "formTitle": "Ghi một món mừng",
+    "formTitle": "Ghi quà mừng",
     "method": "Khách mừng bằng",
     "methods": {
       "CASH": "Phong bì",
@@ -148,8 +148,6 @@
       "QR": "QR online"
     },
     "giver": "Người mừng",
-    "selectReceptionGuest": "Tìm và chọn khách trong tiệc, hoặc nhập tên người mừng nếu họ chưa có trong danh sách.",
-    "giverSearchHint": "Gõ tên (không cần dấu) hoặc ít nhất 4 số điện thoại; không có trong danh sách thì cứ ghi tên.",
     "changeGiver": "Đổi người",
     "sides": {
       "GROOM": "Nhà trai",
@@ -159,7 +157,6 @@
     },
     "amount": "Số tiền",
     "amountOptional": "Số tiền (nếu khách cho biết)",
-    "sealedHint": "Để trống nếu phong bì còn dán kín; cô dâu chú rể sẽ ghi số tiền khi mở.",
     "transferHint": "Số tiền trên màn hình chuyển khoản của khách.",
     "itemName": "Món quà",
     "quantity": "Số lượng",
@@ -179,9 +176,8 @@
     },
     "listTitle": "Đã ghi tại quầy",
     "loading": "Đang tải danh sách…",
-    "empty": "Chưa ghi món mừng nào tại quầy. Món đầu tiên sẽ hiện ở đây.",
+    "empty": "Chưa ghi món nào.",
     "retry": "Thử lại",
-    "sealed": "Phong bì dán kín",
     "status": {
       "PENDING": "Chờ xác nhận",
       "CLAIMED": "Chờ xác nhận",
@@ -189,11 +185,11 @@
       "CANCELLED": "Đã huỷ",
       "EXPIRED": "Hết hạn"
     },
-    "cancel": "Huỷ ghi nhận",
+    "cancel": "Huỷ món này",
     "keep": "Giữ lại",
     "cancelTitle": "Huỷ món mừng này?",
-    "cancelDescription": "Ghi nhận của {{name}} sẽ chuyển sang Đã huỷ và không tính vào sổ quà. Số thứ tự các món khác giữ nguyên.",
-    "cancelDeclaredDescription": "Quà của {{name}} sẽ quay lại mục chờ khách trao, để ghi nhận lại khi khách đưa.",
+    "cancelDescription": "Món của {{name}} sẽ chuyển sang Đã huỷ và không tính vào sổ quà. Số thứ tự các món khác giữ nguyên.",
+    "cancelDeclaredDescription": "Quà của {{name}} sẽ quay lại mục chờ khách trao.",
     "errors": {
       "receptionGuest": "Hãy chọn khách thuộc tiệc này.",
       "giver": "Chọn khách trong danh sách hoặc ghi tên người mừng.",
@@ -202,35 +198,24 @@
       "amount": "Số tiền từ {{min}} đến {{max}}.",
       "proofUpload": "Chưa tải được ảnh, thử chụp lại hoặc chọn ảnh khác.",
       "failed": "Chưa ghi được, vui lòng thử lại.",
-      "validation": "Dữ liệu chưa hợp lệ. Tại quầy chỉ ghi nhận phong bì dán kín hoặc quà hiện vật.",
+      "validation": "Thông tin chưa đúng. Hãy kiểm tra lại.",
       "network": "Mất kết nối nên chưa biết món này đã lưu chưa. Bấm ghi lại đúng món này, hệ thống không ghi trùng.",
       "cancel": "Chưa huỷ được, vui lòng thử lại.",
       "load": "Chưa tải được danh sách đã ghi."
     },
     "ui": {
-      "liveSync": "Đồng bộ trực tiếp",
-      "blindRulePill": "Tại quầy chỉ ghi phong bì dán kín & quà hiện vật (không ghi tiền)",
       "soundOn": "Âm báo: Bật",
       "soundOff": "Âm báo: Tắt",
       "openCheckIn": "Quầy đón khách",
-      "openGiftBook": "Sổ quà mừng",
-      "kpi": {
-        "envelopes": "Phong bì dán kín",
-        "items": "Quà hiện vật",
-        "pendingDeclared": "Khách báo trước",
-        "totalRecorded": "Tổng đã ghi"
-      },
-      "formSubtitle": "Chọn khách hoặc nhập tên, bấm Enter để ghi liên tục.",
-      "nextNumberHint": "Số thứ tự dự kiến cho món tiếp theo: {{number}}",
       "fromGuestList": "Trong danh sách khách mời",
-      "giverPlaceholder": "Tên hoặc số điện thoại khách...",
+      "giverPlaceholder": "Tên hoặc số điện thoại",
       "clearInput": "Xoá nội dung",
       "guestSuggestions": "Gợi ý khách mời",
       "alreadyRecordedCount": "Đã ghi {{count}}",
-      "useCustomNameHint": "Chưa có trong danh sách — sẽ ghi theo tên “{{name}}”.",
+      "useCustomNameHint": "Chưa có trong danh sách, sẽ ghi theo tên “{{name}}”.",
       "duplicateWarningTitle": "Khách này đã có {{count}} lượt ghi tại quầy",
-      "duplicateWarningDetail": "Gần nhất: {{method}} lúc {{time}}. Kiểm tra lại để tránh ghi trùng (vẫn có thể ghi thêm nếu gửi hộ).",
-      "itemPlaceholder": "Ví dụ: Bộ ấm trà, Vàng 1 chỉ, Rượu vang...",
+      "duplicateWarningDetail": "Gần nhất: {{method}} lúc {{time}}. Nếu khách gửi hộ người khác thì cứ ghi tiếp.",
+      "itemPlaceholder": "Ví dụ: Bộ ấm trà",
       "presets": {
         "gold": "Vàng / Nhẫn",
         "teaSet": "Bộ ấm trà",
@@ -241,21 +226,20 @@
       },
       "decreaseQuantity": "Giảm số lượng",
       "increaseQuantity": "Tăng số lượng",
-      "envelopeLabelGuide": "Gợi ý đánh số {{number}} lên góc phong bì để khớp với sổ.",
-      "writeNumberOnEnvelope": "Ghi mã {{number}} lên phong bì",
+      "writeNumber": {
+        "CASH": "Ghi số {{number}} lên góc phong bì",
+        "ITEM": "Ghi số {{number}} lên món quà"
+      },
       "declaredTitle": "Khách báo tặng quà trước ({{count}} chờ nhận)",
-      "declaredSubtitle": "Khách đã khai báo món quà trên thiệp mời — bấm xác nhận khi khách bàn giao tại quầy.",
       "markReceived": "Xác nhận đã nhận",
       "declaredReceived": "Đã xác nhận nhận quà của {{name}}.",
-      "awaitingHandover": "Chờ bàn giao",
-      "searchLedgerPlaceholder": "Tìm theo tên khách, món quà hoặc mã #01...",
+      "searchLedgerPlaceholder": "Tìm tên khách, món quà hoặc #01",
       "filters": {
         "all": "Tất cả",
         "pendingDeclared": "Chờ nhận",
         "cancelled": "Đã huỷ"
       },
-      "emptyHint": "Mỗi món ghi xong sẽ tự động đánh số thứ tự #01, #02… để dễ đối chiếu.",
-      "noFilterResults": "Không có ghi nhận nào khớp bộ lọc hiện tại.",
+      "noFilterResults": "Không tìm thấy món nào.",
       "resetFilters": "Xoá bộ lọc",
       "justRecorded": "Vừa ghi"
     }

@@ -29,7 +29,7 @@ export type CounterDisplayResult = {
   honorific: string | null;
   places: CheckInResult["places"];
   walkIn: boolean;
-  overCapacity: boolean;
+  overCapacityBy: number;
 };
 
 function friendlyTime(value: string, language: "vi" | "en") {
@@ -160,10 +160,12 @@ export function CheckInResultBanner({
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {newlyCheckedIn > 0
-                    ? t("reception.resultCounts", {
-                        newly: newlyCheckedIn,
-                        already: previouslyCheckedIn,
-                      })
+                    ? t(
+                        previouslyCheckedIn > 0
+                          ? "reception.resultCounts"
+                          : "reception.resultNewCount",
+                        { newly: newlyCheckedIn, already: previouslyCheckedIn },
+                      )
                     : t("reception.resultAlreadyCount", { count: previouslyCheckedIn })}
                 </p>
               </div>
@@ -172,7 +174,7 @@ export function CheckInResultBanner({
             {/* Huge Table Highlight for iPad Display */}
             {uniqueTables.length > 0 && (
               <div className="rounded-2xl border border-primary/25 bg-primary/5 px-5 py-3.5 text-center sm:min-w-44">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-primary">
+                <p className="text-xs font-semibold uppercase tracking-widest text-primary-hover">
                   {t("reception.tableNumber")}
                 </p>
                 <p className="mt-0.5 font-display text-3xl font-bold text-foreground">
@@ -181,6 +183,16 @@ export function CheckInResultBanner({
               </div>
             )}
           </div>
+
+          {display.overCapacityBy > 0 && (
+            <p
+              role="alert"
+              className="flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-sm font-medium text-amber-950"
+            >
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {t("reception.overCapacityBy", { count: display.overCapacityBy })}
+            </p>
+          )}
 
           {/* Per-person Seat List */}
           <ul aria-label={t("reception.resultList")} className="grid gap-2.5 sm:grid-cols-2">
@@ -207,7 +219,7 @@ export function CheckInResultBanner({
                       )}
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-foreground">
+                      <p className="break-words text-sm font-semibold text-foreground">
                         {place.personName ?? t("guestNumber", { number: place.position })}
                       </p>
                       <p className="text-xs text-muted-foreground">
@@ -222,12 +234,12 @@ export function CheckInResultBanner({
                     </div>
                   </div>
                   <div className="shrink-0 text-right">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary-hover">
                       <Armchair className="size-3.5" aria-hidden="true" />
                       {place.table ?? t("reception.notAssigned")}
                     </span>
                     {place.table && place.seatNumber !== null && (
-                      <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">
+                      <p className="mt-0.5 text-xs font-medium text-muted-foreground">
                         {t("reception.seatNumber", { number: place.seatNumber })}
                       </p>
                     )}
@@ -253,7 +265,7 @@ export function CheckInResultBanner({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-11 gap-2 rounded-xl border-primary/40 text-primary hover:bg-primary/5"
+                  className="h-11 gap-2 rounded-xl border-primary/40 text-primary-hover hover:bg-primary/5"
                   onClick={openWayfindingMap}
                 >
                   <MapPin className="size-4" aria-hidden="true" />
@@ -264,7 +276,7 @@ export function CheckInResultBanner({
               {giftDeskHref && (
                 <Button asChild variant="outline" className="h-11 gap-2 rounded-xl">
                   <Link href={giftDeskHref}>
-                    <Gift className="size-4 text-primary" aria-hidden="true" />
+                    <Gift className="size-4 text-primary-hover" aria-hidden="true" />
                     <span>{t("reception.deskUi.openGiftDesk")}</span>
                   </Link>
                 </Button>

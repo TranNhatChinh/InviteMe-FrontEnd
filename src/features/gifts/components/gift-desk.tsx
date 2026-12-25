@@ -4,24 +4,12 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "rea
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Banknote,
-  BookOpen,
-  CheckCircle2,
-  Gift,
-  PackageCheck,
-  QrCode,
-  Radio,
-  Sparkles,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import { CheckCircle2, QrCode, Volume2, VolumeX } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
 import { usePermission } from "@/shared/components/permission-guard";
 import { PageHeader } from "@/shared/components/page-header";
 import { Button } from "@/shared/ui/button";
-import { cn } from "@/shared/lib/utils";
 import { useLocale } from "@/i18n/language-context";
 import { formatNumber } from "@/i18n/format";
 import {
@@ -84,17 +72,17 @@ export function GiftDesk({
   const [itemName, setItemName] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState<{ text: string; seq?: string } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; label?: string } | null>(null);
   const [lastRecordedId, setLastRecordedId] = useState<string | null>(null);
 
   const [filter, setFilter] = useState<DeskFilter>("ALL");
   const [ledgerQuery, setLedgerQuery] = useState("");
+  const [ledgerPage, setLedgerPage] = useState(1);
   const [soundEnabled, setSoundEnabled] = useState(true);
 
   const canSearchGuests = Boolean(receptionId) || can("CHECKIN_MANAGE");
   // Only the couple can take a wrong entry back, from either desk.
   const canCancel = can("GIFT_EDIT");
-  const canViewGiftBook = can("GIFT_VIEW");
   const canOpenCheckIn = can("CHECKIN_MANAGE");
 
   // Debounce guest search input for smooth rapid typing at the desk
@@ -193,9 +181,12 @@ export function GiftDesk({
     onSuccess: async (gift) => {
       setNotice({
         text: t(`recorded.${method}`, { name: gift.giverName }),
-        seq: gift.deskNumber ? formatSequenceNumber(gift.deskNumber) : undefined,
+        label: gift.deskNumber
+          ? t(`ui.writeNumber.${method}`, { number: formatSequenceNumber(gift.deskNumber) })
+          : undefined,
       });
       setLastRecordedId(gift.id);
+      setLedgerPage(1);
       if (soundEnabled) playDeskBeep();
       resetForm(true);
       await queryClient.invalidateQueries({ queryKey: deskKey(weddingId, receptionId) });
@@ -234,6 +225,7 @@ export function GiftDesk({
         text: t("ui.declaredReceived", { name: gift.giverName }),
       });
       setLastRecordedId(gift.id);
+      setLedgerPage(1);
       if (soundEnabled) playDeskBeep();
       await queryClient.invalidateQueries({ queryKey: deskKey(weddingId, receptionId) });
     },
@@ -280,11 +272,11 @@ export function GiftDesk({
   const checkInHref = receptionId
     ? `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/check-in`
     : `/weddings/${encodeURIComponent(weddingId)}/check-in`;
-  const giftBookHref = `/weddings/${encodeURIComponent(weddingId)}/gifts`;
 
   return (
     <div
-      className="space-y-6 pb-8"
+      data-desk-page={showHeader ? undefined : ""}
+      className="flex flex-col gap-4 pb-8"
       data-reception-saving={record.isPending || cancel.isPending || receiveDeclared.isPending}
       data-reception-dirty={Boolean(giver || giverName.trim() || itemName.trim())}
     >
@@ -304,48 +296,33 @@ export function GiftDesk({
         />
       )}
 
-      {/* Unified Live Desk Command & KPI Strip */}
-      <section className="rounded-2xl border border-primary/15 bg-gradient-to-br from-card via-card to-rose-50/35 p-4 shadow-2xs dark:to-rose-950/15">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-              <Radio className="size-3 animate-pulse" aria-hidden="true" />
-              <span>{t("ui.liveSync")}</span>
-            </span>
-            <span className="text-xs text-muted-foreground">{t("ui.blindRulePill")}</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+      {/* Split-View 2-Column Desk */}
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        {/* Stays in view below the 4rem app header while the list scrolls, and scrolls by itself on a
+            short screen so the save button stays reachable. Phones: form, list, then the buttons. */}
+        <div className="flex flex-col gap-4 max-lg:contents lg:sticky lg:top-20 lg:col-span-5 lg:-m-1 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:p-1">
+          <div className="flex flex-wrap items-center gap-2 max-lg:order-last">
             <Button
               type="button"
               variant="outline"
-              size="sm"
-              className="h-8 rounded-full px-3 text-xs"
-              aria-pressed={soundEnabled}
+              size="icon"
+              className="size-10 rounded-full"
+              aria-label={soundEnabled ? t("ui.soundOn") : t("ui.soundOff")}
+              title={soundEnabled ? t("ui.soundOn") : t("ui.soundOff")}
               onClick={() => setSoundEnabled((prev) => !prev)}
             >
               {soundEnabled ? (
-                <Volume2 className="mr-1.5 size-3.5 text-primary" aria-hidden="true" />
+                <Volume2 className="size-4 text-primary-hover" aria-hidden="true" />
               ) : (
-                <VolumeX className="mr-1.5 size-3.5 text-muted-foreground" aria-hidden="true" />
+                <VolumeX className="size-4 text-muted-foreground" aria-hidden="true" />
               )}
-              {soundEnabled ? t("ui.soundOn") : t("ui.soundOff")}
             </Button>
 
             {canOpenCheckIn && (
-              <Button asChild variant="outline" size="sm" className="h-8 rounded-full px-3 text-xs">
+              <Button asChild variant="outline" size="sm" className="rounded-full px-3 text-xs">
                 <Link href={checkInHref}>
-                  <QrCode className="mr-1.5 size-3.5 text-primary" aria-hidden="true" />
+                  <QrCode className="mr-1.5 size-3.5 text-primary-hover" aria-hidden="true" />
                   {t("ui.openCheckIn")}
-                </Link>
-              </Button>
-            )}
-
-            {canViewGiftBook && (
-              <Button asChild variant="outline" size="sm" className="h-8 rounded-full px-3 text-xs">
-                <Link href={giftBookHref}>
-                  <BookOpen className="mr-1.5 size-3.5 text-primary" aria-hidden="true" />
-                  {t("ui.openGiftBook")}
                 </Link>
               </Button>
             )}
@@ -354,134 +331,18 @@ export function GiftDesk({
               <DemoGiftPanel weddingId={weddingId} receptionId={receptionId} compact />
             )}
           </div>
-        </div>
-
-        {/* 4 Live KPI Cards */}
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <button
-            type="button"
-            onClick={() => setFilter((prev) => (prev === "CASH" ? "ALL" : "CASH"))}
-            className={cn(
-              "flex items-center justify-between rounded-xl border bg-background/80 px-3.5 py-3 text-left transition hover:border-rose-300",
-              filter === "CASH" ? "border-rose-400 ring-1 ring-rose-200" : "border-border/80",
-            )}
-          >
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                {t("ui.kpi.envelopes")}
-              </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-                {formatNumber(stats.cash, language)}
-              </p>
-            </div>
-            <span className="grid size-9 place-items-center rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300">
-              <Banknote className="size-4" aria-hidden="true" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFilter((prev) => (prev === "ITEM" ? "ALL" : "ITEM"))}
-            className={cn(
-              "flex items-center justify-between rounded-xl border bg-background/80 px-3.5 py-3 text-left transition hover:border-violet-300",
-              filter === "ITEM" ? "border-violet-400 ring-1 ring-violet-200" : "border-border/80",
-            )}
-          >
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                {t("ui.kpi.items")}
-              </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-                {formatNumber(stats.items, language)}
-              </p>
-            </div>
-            <span className="grid size-9 place-items-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/50 dark:text-violet-300">
-              <Gift className="size-4" aria-hidden="true" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              stats.pendingDeclared > 0
-                ? setFilter((prev) => (prev === "PENDING_DECLARED" ? "ALL" : "PENDING_DECLARED"))
-                : setFilter("ALL")
-            }
-            className={cn(
-              "flex items-center justify-between rounded-xl border px-3.5 py-3 text-left transition",
-              stats.pendingDeclared > 0
-                ? "border-amber-300/90 bg-amber-50/70 hover:border-amber-400 dark:border-amber-800/70 dark:bg-amber-950/25"
-                : "border-border/80 bg-background/80 hover:border-primary/30",
-              filter === "PENDING_DECLARED" && "ring-1 ring-amber-300",
-            )}
-          >
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                {t("ui.kpi.pendingDeclared")}
-              </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-                {formatNumber(stats.pendingDeclared, language)}
-              </p>
-            </div>
-            <span
-              className={cn(
-                "grid size-9 place-items-center rounded-xl",
-                stats.pendingDeclared > 0
-                  ? "bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200"
-                  : "bg-muted text-muted-foreground",
-              )}
+          {notice && (
+            <div
+              role="status"
+              className="rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-emerald-950 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-100"
             >
-              <PackageCheck className="size-4" aria-hidden="true" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFilter("ALL")}
-            className={cn(
-              "flex items-center justify-between rounded-xl border bg-background/80 px-3.5 py-3 text-left transition hover:border-primary/40",
-              filter === "ALL" ? "border-primary/40" : "border-border/80",
-            )}
-          >
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                {t("ui.kpi.totalRecorded")}
+              <p className="flex items-center gap-2 text-sm">
+                <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                {notice.text}
               </p>
-              <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-                {formatNumber(stats.activeTotal, language)}
-              </p>
+              {notice.label && <p className="mt-1 text-lg font-bold">{notice.label}</p>}
             </div>
-            <span className="grid size-9 place-items-center rounded-xl bg-primary/10 text-primary">
-              <Sparkles className="size-4" aria-hidden="true" />
-            </span>
-          </button>
-        </div>
-      </section>
-
-      {/* Instant Confirmation Banner */}
-      {notice && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-100"
-        >
-          <div className="flex items-center gap-2.5">
-            <CheckCircle2
-              className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
-              aria-hidden="true"
-            />
-            <span className="font-medium">{notice.text}</span>
-          </div>
-          {notice.seq && (
-            <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 font-mono text-xs font-bold text-white tabular-nums">
-              {t("ui.writeNumberOnEnvelope", { number: notice.seq })}
-            </span>
           )}
-        </div>
-      )}
-
-      {/* Split-View 2-Column Desk */}
-      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-        <div className="lg:col-span-5">
           <GiftDeskForm
             formId={formId}
             giverInputRef={giverInputRef}
@@ -494,12 +355,10 @@ export function GiftDesk({
             errors={errors}
             isSaving={record.isPending}
             canSearchGuests={canSearchGuests}
-            receptionScoped={Boolean(receptionId)}
             isSearchingGuests={guests.isFetching}
             guestSuggestions={guests.data ?? []}
             guestGiftCounts={guestGiftCounts}
             duplicateMatches={duplicateMatches}
-            nextEnvelopeNumber={stats.nextEnvelopeNumber}
             onMethodChange={(nextMethod) => {
               setMethod(nextMethod);
               setErrors({});
@@ -538,7 +397,6 @@ export function GiftDesk({
         <div className="lg:col-span-7">
           <GiftDeskLedger
             listHeadingId={`${formId}-list`}
-            gifts={giftList}
             pendingDeclared={pendingDeclared}
             filteredGifts={filteredGifts}
             sequenceNumbers={sequenceNumbers}
@@ -551,8 +409,16 @@ export function GiftDesk({
             cancellingId={cancel.isPending ? (cancel.variables ?? null) : null}
             receivingId={receiveDeclared.isPending ? (receiveDeclared.variables?.id ?? null) : null}
             lastRecordedId={lastRecordedId}
-            onFilterChange={setFilter}
-            onSearchQueryChange={setLedgerQuery}
+            page={ledgerPage}
+            onPageChange={setLedgerPage}
+            onFilterChange={(next) => {
+              setFilter(next);
+              setLedgerPage(1);
+            }}
+            onSearchQueryChange={(next) => {
+              setLedgerQuery(next);
+              setLedgerPage(1);
+            }}
             onRetry={() => void gifts.refetch()}
             onCancelGift={(giftId) => cancel.mutate(giftId)}
             onReceiveDeclared={(gift) => receiveDeclared.mutate(gift)}
