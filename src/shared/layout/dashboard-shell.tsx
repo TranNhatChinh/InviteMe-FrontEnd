@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Armchair,
+  ArrowRight,
   BadgeDollarSign,
   Bell,
   CalendarDays,
@@ -587,6 +588,50 @@ function DashboardShellFrame({
                 </div>
               </section>
             ))}
+          {!routeWeddingId && wedding?.href && (
+            <section
+              aria-label={t("weddingSpace")}
+              data-sidebar-wedding-hub
+              className={cn("pt-1", collapsed && "flex justify-center pt-2")}
+            >
+              {collapsed ? (
+                <Link
+                  href={wedding.href}
+                  title={`${wedding.name} · ${t("openManagementHub")}`}
+                  aria-label={`${wedding.name} · ${t("openManagementHub")}`}
+                  onClick={() => setOpen(false)}
+                  className="mx-auto flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                >
+                  <CalendarHeart className="size-[1.125rem]" aria-hidden="true" />
+                </Link>
+              ) : (
+                <div className="space-y-3 rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/10 via-card to-card p-3.5 shadow-2xs">
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
+                      {wedding.isOwner === false ? t("coHostRole") : t("ownerRole")}
+                    </span>
+                    <p
+                      className="truncate text-sm font-semibold text-foreground"
+                      title={wedding.name}
+                    >
+                      {wedding.name}
+                    </p>
+                  </div>
+                  <Link
+                    href={wedding.href}
+                    onClick={() => setOpen(false)}
+                    className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground shadow-xs transition hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  >
+                    <span className="truncate">{t("openManagementHub")}</span>
+                    <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+                  </Link>
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    {t("openManagementHubHint")}
+                  </p>
+                </div>
+              )}
+            </section>
+          )}
           {routeWeddingId && (
             <section aria-label={t("weddingSections")}>
               <div

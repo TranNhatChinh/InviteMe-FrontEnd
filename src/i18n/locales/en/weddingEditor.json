@@ -227,7 +227,58 @@
     "noDate": "No date selected",
     "guestCount": "{{count}} guests",
     "guestCount_one": "{{count}} guest",
-    "details": "Details"
+    "details": "Details",
+    "createReception": "Create reception",
+    "createFirstReception": "Create your first reception",
+    "openInvitedSpace": "Open invited workspace",
+    "createOwnWedding": "Create your wedding",
+    "selectWorkspaceRegion": "Select primary wedding workspace",
+    "multiWorkspacePrompt": "Your account has {{count}} wedding workspaces. Choose which one to work on now (you can switch anytime from the account menu):",
+    "roleOwner": "Owner",
+    "roleCoHost": "Co-host",
+    "receptionsLabel": "Receptions",
+    "hubEntryGuide": "Click “Open management hub” to access the full sidebar menu for Website, Invitations, Guests, Seating, Check-in, and Gifts.",
+    "noReceptionBanner": "No receptions yet — create your first reception to enable the countdown, guest list, RSVP, and invitations.",
+    "sendInvitationsNeedReception": "Create a reception first before sending invitations.",
+    "waitingCoHostTitle": "Waiting for your co-host invitation",
+    "waitingCoHostDescription": "Open the co-host invitation link in your email to start helping with the assigned reception.",
+    "hubDirectory": {
+      "title": "Jump into the Management Hub",
+      "subtitle": "Pick any section below to enter your wedding workspace with the full sidebar menu.",
+      "coHostTitle": "Assigned co-host workspace",
+      "coHostSubtitle": "Enter the wedding workspace to view the sidebar menu and the receptions you help manage.",
+      "startHereBadge": "Start here",
+      "receptionsCountBadge": "{{count}} receptions",
+      "quickLinksLabel": "Quick section shortcuts",
+      "primary": {
+        "website": {
+          "title": "Wedding website",
+          "description": "Design your love story, photo gallery, guestbook wishes, and publish your public link.",
+          "action": "Design website"
+        },
+        "invitations": {
+          "title": "Invitations & Studio",
+          "description": "Design digital invitations and printed QR cards personalized for each guest.",
+          "action": "Open invitations"
+        },
+        "receptions": {
+          "title": "Receptions",
+          "description": "Create groom, bride, or joint receptions with separate schedules, RSVPs, and seating plans.",
+          "action": "Manage receptions"
+        }
+      },
+      "modules": {
+        "receptions": "Receptions",
+        "guests": "Guests",
+        "rsvp": "RSVPs",
+        "seating": "Seating plan",
+        "checkin": "Check-in",
+        "gifts": "Gifts & wishes",
+        "giftDesk": "Gift desk",
+        "coHosts": "Co-hosts",
+        "settings": "Wedding settings"
+      }
+    }
   },
   "validation": {
     "dateTimeNotInTimeZone": "This date and time doesn't exist in the wedding's time zone."

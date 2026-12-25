@@ -7,6 +7,7 @@ export type WorkspaceWedding = {
   name: string;
   status: string;
   href?: string;
+  isOwner?: boolean;
 };
 
 export type WorkspaceNavigationIcon =
@@ -99,4 +100,8 @@ export function useWorkspaceContext() {
   const context = useContext(WorkspaceContext);
   if (!context) throw new Error("useWorkspaceContext must be used inside DashboardShell.");
   return context;
+}
+
+export function useOptionalWorkspaceContext() {
+  return useContext(WorkspaceContext);
 }

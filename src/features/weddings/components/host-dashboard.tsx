@@ -1,22 +1,31 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import Image from "next/image";
 import {
+  Armchair,
   ArrowRight,
   CalendarHeart,
+  ClipboardCheck,
   Clock,
   Crown,
+  Gift,
   Heart,
+  LayoutDashboard,
   Mail,
+  NotebookPen,
   PanelsTopLeft,
   Plus,
+  ScanLine,
   Send,
+  Settings,
   Sparkles,
   Users,
+  UsersRound,
+  type LucideIcon,
 } from "lucide-react";
 import { gsap } from "gsap";
 import { useWeddingWorkspace } from "../hooks/use-wedding-workspace";
@@ -24,10 +33,16 @@ import { useDashboardReception } from "../hooks/use-dashboard-reception";
 import { receptionDisplayName } from "../api/reception.api";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { SessionLoading } from "@/shared/feedback/session-loading";
+import { useOptionalWorkspaceContext } from "@/shared/layout/workspace-context";
 import { Button } from "@/shared/ui/button";
 import { resolveWeddingMediaUrl } from "./wedding-cover-uploader";
 import { shouldRequireWeddingOnboarding } from "../lib/wedding-onboarding";
-import { formatDate } from "@/i18n/format";
+import {
+  buildDashboardHubPlan,
+  type DashboardPrimaryStepId,
+  type DashboardQuickModuleId,
+} from "../lib/dashboard-hub";
+import { formatDate, formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/language-context";
 
 let currentNow = Date.now();
@@ -57,6 +72,24 @@ function getGreetingSnapshot() {
   return currentGreeting;
 }
 
+const primaryStepIcons: Record<DashboardPrimaryStepId, LucideIcon> = {
+  website: PanelsTopLeft,
+  invitations: Mail,
+  receptions: CalendarHeart,
+};
+
+const quickModuleIcons: Record<DashboardQuickModuleId, LucideIcon> = {
+  receptions: CalendarHeart,
+  guests: Users,
+  rsvp: ClipboardCheck,
+  seating: Armchair,
+  checkin: ScanLine,
+  gifts: Gift,
+  giftDesk: NotebookPen,
+  coHosts: UsersRound,
+  settings: Settings,
+};
+
 interface HostDashboardProps {
   GuestCount: React.ComponentType<{ weddingId: string; count: number }>;
   user?: {
@@ -71,6 +104,8 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
   const { language } = useLocale();
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
+  const workspaceContext = useOptionalWorkspaceContext();
+  const setSidebarWedding = workspaceContext?.setWedding;
   const accountKey = user?.id ?? user?.email ?? "";
   const workspace = useWeddingWorkspace(accountKey || undefined);
   const isPending = workspace.isPending;
@@ -96,6 +131,7 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
 
   const reception = useDashboardReception(primaryWedding?.id, user?.id ?? user?.email, now);
   const selected = reception.selected;
+  const activeReceptionCount = reception.active.length;
   const canOpenReception = Boolean(selected) && !reception.isError && !reception.isPending;
   const receptionName = selected ? receptionDisplayName(selected) : "";
   const receptionDate =
@@ -114,6 +150,39 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
           hours: Math.floor((reception.remaining % 1440) / 60),
           minutes: reception.remaining % 60,
         };
+
+  const hubPlan = useMemo(
+    () =>
+      primaryWedding
+        ? buildDashboardHubPlan({
+            weddingId: primaryWedding.id,
+            isOwner: primaryWedding.isOwner,
+            activeReceptionCount,
+            receptionBasePath: canOpenReception ? reception.base : null,
+          })
+        : null,
+    [activeReceptionCount, canOpenReception, primaryWedding, reception.base],
+  );
+
+  // Sync active wedding into DashboardShell sidebar so users on /dashboard always see a clear entry into the management hub.
+  useEffect(() => {
+    if (!setSidebarWedding) return;
+    if (!primaryWedding || !hubPlan) {
+      setSidebarWedding(null);
+      return;
+    }
+    const syncedId = primaryWedding.id;
+    setSidebarWedding({
+      id: primaryWedding.id,
+      name: primaryWedding.title,
+      status: primaryWedding.setupCompleted === false ? "DRAFT" : "ACTIVE",
+      href: hubPlan.hubHref,
+      isOwner: primaryWedding.isOwner,
+    });
+    return () => {
+      setSidebarWedding((current) => (current?.id === syncedId ? null : current));
+    };
+  }, [hubPlan, primaryWedding, setSidebarWedding]);
 
   // GSAP entrance animation
   useEffect(() => {
@@ -135,14 +204,14 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
   }
 
   return (
-    <div ref={containerRef} className="space-y-8 pb-12">
-      {/* 1. HERO GREETING & QUICK STATUS */}
-      <section className="dash-fade-in relative overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/5 p-6 sm:p-10 shadow-sm">
-        <div className="absolute right-0 top-0 -mr-16 -mt-16 size-64 rounded-full bg-primary/10 blur-3xl pointer-events-none" />
-        <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
+    <div ref={containerRef} className="space-y-7 pb-12">
+      {/* 1. HERO GREETING & PRIMARY ENTRY INTO MANAGEMENT HUB */}
+      <section className="dash-fade-in relative overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/5 p-6 shadow-sm sm:p-8 lg:p-10">
+        <div className="pointer-events-none absolute right-0 top-0 -mr-16 -mt-16 size-64 rounded-full bg-primary/10 blur-3xl" />
+        <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-              <Sparkles className="size-3.5" />
+              <Sparkles className="size-3.5" aria-hidden="true" />
               <span>{t("dashboard.eyebrow")}</span>
             </div>
             <h1 className="font-serif text-3xl font-normal tracking-tight text-foreground sm:text-4xl">
@@ -151,55 +220,67 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
                 name: user?.displayName || t("dashboard.you"),
               })}
             </h1>
-            <p className="max-w-xl text-sm sm:text-base text-muted-foreground font-light leading-relaxed">
+            <p className="max-w-xl text-sm font-light leading-relaxed text-muted-foreground sm:text-base">
               {t("dashboard.welcome")}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {primaryWedding && primaryWedding.isOwner && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {primaryWedding && hubPlan && primaryWedding.isOwner && (
               <>
                 <Button
                   asChild
-                  className="rounded-full px-6 py-5 font-medium shadow-md shadow-primary/20 gap-2"
+                  className="h-11 gap-2 rounded-full px-6 font-semibold shadow-md shadow-primary/20"
                 >
-                  <Link href={`/weddings/${primaryWedding.id}/receptions?create=1`}>
-                    <Plus className="size-4" />
-                    <span>Tạo tiệc</span>
+                  <Link href={hubPlan.hubHref} data-dashboard-primary-hub-cta>
+                    <LayoutDashboard className="size-4" aria-hidden="true" />
+                    <span>{t("dashboard.openHub")}</span>
+                    <ArrowRight className="size-4" aria-hidden="true" />
                   </Link>
                 </Button>
                 <Button
                   asChild
                   variant="outline"
-                  className="rounded-full px-6 py-5 font-medium gap-2"
+                  className="h-11 gap-2 rounded-full px-5 font-medium"
                 >
-                  <Link href={`/weddings/${primaryWedding.id}/plan`}>
-                    <Crown className="size-4 text-amber-500" />
+                  <Link href={hubPlan.createReceptionHref}>
+                    <Plus className="size-4" aria-hidden="true" />
+                    <span>{t("dashboard.createReception")}</span>
+                  </Link>
+                </Button>
+                <Button
+                  asChild
+                  variant="outline"
+                  className="h-11 gap-2 rounded-full px-5 font-medium"
+                >
+                  <Link href={hubPlan.planHref}>
+                    <Crown className="size-4 text-amber-500" aria-hidden="true" />
                     <span>{t("dashboard.plan")}</span>
                   </Link>
                 </Button>
               </>
             )}
-            {primaryWedding && !primaryWedding.isOwner && (
+            {primaryWedding && hubPlan && !primaryWedding.isOwner && (
               <>
                 <Button
                   asChild
-                  className="rounded-full px-6 py-5 font-medium shadow-md shadow-primary/20 gap-2"
+                  className="h-11 gap-2 rounded-full px-6 font-semibold shadow-md shadow-primary/20"
                 >
-                  <Link href={`/weddings/${primaryWedding.id}/receptions`}>
-                    <CalendarHeart className="size-4" />
-                    <span>Mở không gian được mời</span>
+                  <Link href={hubPlan.hubHref} data-dashboard-primary-hub-cta>
+                    <CalendarHeart className="size-4" aria-hidden="true" />
+                    <span>{t("dashboard.openInvitedSpace")}</span>
+                    <ArrowRight className="size-4" aria-hidden="true" />
                   </Link>
                 </Button>
                 {!hasOwnedWedding && (
                   <Button
                     asChild
                     variant="outline"
-                    className="rounded-full px-6 py-5 font-medium gap-2"
+                    className="h-11 gap-2 rounded-full px-5 font-medium"
                   >
                     <Link href="/weddings/new">
-                      <Plus className="size-4" />
-                      <span>Tạo đám cưới của bạn</span>
+                      <Plus className="size-4" aria-hidden="true" />
+                      <span>{t("dashboard.createOwnWedding")}</span>
                     </Link>
                   </Button>
                 )}
@@ -212,12 +293,13 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
       {workspace.requiresSelection && weddings.length > 1 && primaryWedding && (
         <section
           role="region"
-          aria-label="Chọn không gian cưới chính"
+          aria-label={t("dashboard.selectWorkspaceRegion")}
           className="dash-fade-in rounded-2xl border border-primary/25 bg-primary/5 p-5"
         >
           <p className="text-sm font-semibold text-foreground">
-            Tài khoản của bạn có {weddings.length} không gian cưới. Chọn không gian muốn làm việc
-            hiện tại (bạn có thể chuyển lại bất cứ lúc nào từ menu tài khoản góc phải):
+            {t("dashboard.multiWorkspacePrompt", {
+              count: formatNumber(weddings.length, language),
+            })}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             {weddings.map((w) => (
@@ -236,17 +318,17 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
         </section>
       )}
 
-      {/* 2. PRIMARY WEDDING SPOTLIGHT CARD */}
+      {/* 2. PRIMARY WEDDING SPOTLIGHT CARD + COUNTDOWN */}
       {isPending ? (
         <div className="dash-fade-in h-72 animate-pulse rounded-3xl border border-border bg-card/60" />
       ) : workspace.isError ? (
         <ErrorState error={workspace.error} retry={() => void workspace.refetch()} />
-      ) : primaryWedding ? (
-        <section className="dash-fade-in grid gap-6 lg:grid-cols-12 items-stretch">
-          {/* Main banner */}
-          <div className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-sm lg:col-span-8 flex flex-col justify-between p-6 sm:p-8">
-            {coverUrl && failedCover !== coverUrl && (
-              <div aria-hidden="true" className="absolute inset-0 z-0 opacity-15 overflow-hidden">
+      ) : primaryWedding && hubPlan ? (
+        <section className="dash-fade-in grid items-stretch gap-6 lg:grid-cols-12">
+          {/* Main wedding spotlight */}
+          <div className="relative flex flex-col justify-between overflow-hidden rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-8 lg:col-span-8">
+            {coverUrl && failedCover !== coverUrl ? (
+              <div aria-hidden="true" className="absolute inset-0 z-0 overflow-hidden opacity-15">
                 <Image
                   src={coverUrl}
                   alt=""
@@ -255,34 +337,60 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
                   className="object-cover"
                 />
               </div>
+            ) : (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-20 -right-20 z-0 size-72 rounded-full bg-primary/5 blur-3xl"
+              />
             )}
-            <div className="relative z-10 space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-xs font-semibold text-primary">
-                  <Heart className="size-3 fill-current" />
-                  <span>{t(`dashboard.receptionStates.${reception.timing}`)}</span>
-                </span>
-                <Link
-                  href={`/weddings/${primaryWedding.id}/overview`}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+
+            <div className="relative z-10 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-xs font-semibold text-primary">
+                    <Heart className="size-3 fill-current" aria-hidden="true" />
+                    <span>{t(`dashboard.receptionStates.${reception.timing}`)}</span>
+                  </span>
+                  <span className="inline-flex items-center rounded-full border border-border bg-background/80 px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                    {primaryWedding.isOwner ? t("dashboard.roleOwner") : t("dashboard.roleCoHost")}
+                  </span>
+                </div>
+
+                <Button
+                  asChild
+                  size="sm"
+                  variant="outline"
+                  className="h-9 gap-1.5 rounded-full border-primary/25 bg-primary/10 px-4 text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground"
                 >
-                  <span>{t("dashboard.openHub")}</span>
-                  <ArrowRight className="size-3.5" />
-                </Link>
+                  <Link href={hubPlan.hubHref}>
+                    <LayoutDashboard className="size-3.5" aria-hidden="true" />
+                    <span>
+                      {primaryWedding.isOwner
+                        ? t("dashboard.openHub")
+                        : t("dashboard.openInvitedSpace")}
+                    </span>
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </Link>
+                </Button>
               </div>
 
               <div>
-                <h2 className="font-serif text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
-                  {primaryWedding.title}
+                <h2 className="font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                  <Link
+                    href={hubPlan.hubHref}
+                    className="rounded-md transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {primaryWedding.title}
+                  </Link>
                 </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="mt-1.5 text-sm text-muted-foreground">
                   {receptionDate ? (
                     <>
                       <span className="block font-medium text-foreground">{receptionName}</span>
                       <span>{receptionDate}</span>
                     </>
                   ) : (
-                    t(`dashboard.receptionStates.${reception.timing}`)
+                    t("dashboard.hubEntryGuide")
                   )}
                   {canOpenReception && selected?.venueName && (
                     <span className="mt-1 block">
@@ -291,39 +399,79 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
                   )}
                 </p>
               </div>
+
+              {/* Helpful prompt strip when owner has not created a reception yet */}
+              {primaryWedding.isOwner && !reception.isPending && activeReceptionCount === 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/60 px-4 py-3 text-xs dark:border-amber-800/60 dark:bg-amber-950/20">
+                  <p className="font-medium text-amber-950 dark:text-amber-100">
+                    {t("dashboard.noReceptionBanner")}
+                  </p>
+                  <Link
+                    href={hubPlan.createReceptionHref}
+                    className="inline-flex shrink-0 items-center gap-1 font-semibold text-primary hover:underline"
+                  >
+                    <span>{t("dashboard.createFirstReception")}</span>
+                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              )}
             </div>
 
-            {/* Metrics footer */}
-            <div className="relative z-10 mt-8 grid grid-cols-2 sm:grid-cols-3 gap-4 border-t border-border/60 pt-6">
-              <div>
-                <div className="text-xs text-muted-foreground">
-                  {t("dashboard.confirmedGuests")}
+            {/* Metrics & Clear Action Footer */}
+            <div className="relative z-10 mt-7 flex flex-col gap-5 border-t border-border/60 pt-5 sm:flex-row sm:items-end sm:justify-between">
+              <div className="grid grid-cols-3 gap-4 sm:gap-6">
+                <div>
+                  <div className="text-xs text-muted-foreground">
+                    {t("dashboard.confirmedGuests")}
+                  </div>
+                  <div className="mt-1 font-serif text-2xl font-bold text-foreground">
+                    <GuestCount
+                      weddingId={primaryWedding.id}
+                      count={primaryWedding.participantCount}
+                    />
+                  </div>
                 </div>
-                <div className="mt-1 font-serif text-2xl font-bold text-foreground">
-                  <GuestCount
-                    weddingId={primaryWedding.id}
-                    count={primaryWedding.participantCount}
-                  />
+                <div>
+                  <div className="text-xs text-muted-foreground">
+                    {t("dashboard.receptionsLabel")}
+                  </div>
+                  <div className="mt-1 font-serif text-2xl font-bold tabular-nums text-foreground">
+                    {reception.isPending ? "—" : formatNumber(activeReceptionCount, language)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-muted-foreground">
+                    {t("dashboard.websiteStatus")}
+                  </div>
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="size-2 animate-pulse rounded-full bg-emerald-500" />
+                    <span>{t("dashboard.ready")}</span>
+                  </div>
                 </div>
               </div>
-              <div>
-                <div className="text-xs text-muted-foreground">{t("dashboard.websiteStatus")}</div>
-                <div className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                  <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span>{t("dashboard.ready")}</span>
-                </div>
-              </div>
-              <div className="col-span-2 sm:col-span-1 flex items-center justify-end">
+
+              <div className="flex flex-wrap items-center gap-2">
                 {canOpenReception ? (
-                  <Button asChild variant="outline" className="rounded-full text-xs gap-1.5">
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="h-10 gap-1.5 rounded-full px-4 text-xs"
+                  >
                     <Link href={`${reception.base}/invitations`}>
-                      <Send className="size-3.5" />
+                      <Send className="size-3.5" aria-hidden="true" />
                       {t("dashboard.sendInvitations")}
                     </Link>
                   </Button>
                 ) : (
-                  <Button disabled variant="outline" className="rounded-full text-xs gap-1.5">
-                    <Send className="size-3.5" />
+                  <Button
+                    disabled
+                    variant="outline"
+                    size="sm"
+                    title={t("dashboard.sendInvitationsNeedReception")}
+                    className="h-10 gap-1.5 rounded-full px-4 text-xs"
+                  >
+                    <Send className="size-3.5" aria-hidden="true" />
                     {t("dashboard.sendInvitations")}
                   </Button>
                 )}
@@ -332,10 +480,10 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
           </div>
 
           {/* Countdown card */}
-          <div className="rounded-3xl border border-primary/20 bg-gradient-to-br from-primary/10 via-card to-card p-6 sm:p-8 lg:col-span-4 flex flex-col justify-between shadow-sm">
+          <div className="flex flex-col justify-between rounded-3xl border border-primary/20 bg-gradient-to-br from-primary/10 via-card to-card p-6 shadow-sm sm:p-8 lg:col-span-4">
             <div className="space-y-2">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
-                <Clock className="size-4" />
+                <Clock className="size-4" aria-hidden="true" />
                 <span>{t("dashboard.countdown")}</span>
               </div>
               <label
@@ -406,133 +554,177 @@ export function HostDashboard({ user, GuestCount }: HostDashboardProps) {
                   )}
                 </>
               ) : (
-                <p
+                <div
                   role="status"
-                  className="rounded-2xl bg-muted/40 p-4 text-center text-sm text-muted-foreground"
+                  className="space-y-3 rounded-2xl border border-dashed border-primary/25 bg-card/70 p-4 text-center"
                 >
-                  {t(`dashboard.receptionStates.${reception.timing}`)}
-                </p>
-              )}
-              {reception.timing === "missing" && primaryWedding.isOwner && (
-                <Link
-                  className="mt-3 inline-flex min-h-10 items-center text-sm text-primary underline"
-                  href={`/weddings/${primaryWedding.id}/receptions`}
-                >
-                  {t("dashboard.setupReception")}
-                </Link>
+                  <p className="text-sm font-medium text-foreground">
+                    {t(`dashboard.receptionStates.${reception.timing}`)}
+                  </p>
+                  {reception.timing === "missing" && primaryWedding.isOwner && (
+                    <Button asChild size="sm" className="rounded-full px-4 text-xs">
+                      <Link href={hubPlan.createReceptionHref}>
+                        <Plus className="mr-1.5 size-3.5" aria-hidden="true" />
+                        {t("dashboard.createFirstReception")}
+                      </Link>
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
+
             {canOpenReception ? (
               <Button asChild variant="outline" className="min-h-11 w-full rounded-full text-xs">
                 <Link href={`${reception.base}/guests`}>
-                  <Users className="mr-1.5 size-3.5" />
+                  <Users className="mr-1.5 size-3.5" aria-hidden="true" />
                   {t("dashboard.viewGuests")}
                 </Link>
               </Button>
             ) : (
-              <Button disabled variant="outline" className="min-h-11 w-full rounded-full text-xs">
-                {t("dashboard.viewGuests")}
+              <Button asChild variant="outline" className="min-h-11 w-full rounded-full text-xs">
+                <Link href={hubPlan.hubHref}>
+                  <LayoutDashboard className="mr-1.5 size-3.5" aria-hidden="true" />
+                  {primaryWedding.isOwner
+                    ? t("dashboard.openHub")
+                    : t("dashboard.openInvitedSpace")}
+                </Link>
               </Button>
             )}
           </div>
         </section>
       ) : (
-        <section className="dash-fade-in rounded-3xl border border-dashed border-border p-12 text-center bg-card/40">
+        <section className="dash-fade-in rounded-3xl border border-dashed border-border bg-card/40 p-12 text-center">
           <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <Heart className="size-8" />
+            <Heart className="size-8" aria-hidden="true" />
           </div>
           <h2 className="mt-4 font-serif text-2xl font-normal text-foreground">
-            Bạn đang chờ xác nhận lời mời đồng quản lý
+            {t("dashboard.waitingCoHostTitle")}
           </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Hãy mở liên kết lời mời Co-host trong email để bắt đầu hỗ trợ buổi tiệc được phân công.
+            {t("dashboard.waitingCoHostDescription")}
           </p>
         </section>
       )}
 
-      {/* 3. A+ WORKSPACE ENTRY: WEBSITE CƯỚI / THIẾT KẾ THIỆP / TẠO TIỆC */}
-      {primaryWedding && primaryWedding.isOwner && (
+      {/* 3. MANAGEMENT HUB DIRECTORY (OPENS FULL SIDEBAR WORKSPACE) */}
+      {primaryWedding && hubPlan && (
         <section
           data-workspace-quick-start
-          className="dash-fade-in rounded-3xl border border-border bg-card p-6 sm:p-8 shadow-sm"
+          className="dash-fade-in rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-8"
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-6">
+          <div className="flex flex-col justify-between gap-4 border-b border-border/60 pb-5 sm:flex-row sm:items-center">
             <div>
-              <h2 className="font-serif text-xl sm:text-2xl font-semibold text-foreground">
-                Bắt đầu không gian cưới của bạn
+              <h2 className="font-serif text-xl font-semibold text-foreground sm:text-2xl">
+                {primaryWedding.isOwner
+                  ? t("dashboard.hubDirectory.title")
+                  : t("dashboard.hubDirectory.coHostTitle")}
               </h2>
-              <p className="text-sm text-muted-foreground mt-0.5">
-                Không gian cưới đã sẵn sàng — bạn có thể làm Website cưới hoặc Thiết kế mẫu thiệp
-                chung trước, hoặc tạo ngay các buổi tiệc cần quản lý khách mời.
+              <p className="mt-1 text-sm text-muted-foreground">
+                {primaryWedding.isOwner
+                  ? t("dashboard.hubDirectory.subtitle")
+                  : t("dashboard.hubDirectory.coHostSubtitle")}
               </p>
             </div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Không gian cưới A+
-            </span>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-9 shrink-0 gap-1.5 rounded-full border-primary/30 text-xs font-semibold text-primary hover:bg-primary/10"
+            >
+              <Link href={hubPlan.hubHref}>
+                <LayoutDashboard className="size-3.5" aria-hidden="true" />
+                <span>
+                  {primaryWedding.isOwner
+                    ? t("dashboard.openHub")
+                    : t("dashboard.openInvitedSpace")}
+                </span>
+                <ArrowRight className="size-3.5" aria-hidden="true" />
+              </Link>
+            </Button>
           </div>
 
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
-            <Link
-              href={`/weddings/${primaryWedding.id}/website`}
-              className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-muted/20 p-5 transition-all hover:border-primary/40 hover:bg-card hover:shadow-sm"
-            >
-              <div className="space-y-3">
-                <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                  <PanelsTopLeft className="size-5" />
-                </div>
-                <h3 className="font-serif text-base font-semibold text-foreground">Website cưới</h3>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Thiết kế trang chuyện tình yêu, album ảnh, sổ lưu bút chung và hoàn thiện đường
-                  dẫn công khai khi sẵn sàng.
-                </p>
-              </div>
-              <div className="mt-4 flex items-center text-xs font-medium text-primary">
-                <span>Thiết kế website</span>
-                <ArrowRight className="size-3 ml-1 transition-transform group-hover:translate-x-1" />
-              </div>
-            </Link>
+          {hubPlan.primarySteps.length > 0 && (
+            <div className="mt-6 grid gap-4 sm:grid-cols-3">
+              {hubPlan.primarySteps.map((step) => {
+                const Icon = primaryStepIcons[step.id];
+                return (
+                  <Link
+                    key={step.id}
+                    href={step.href}
+                    className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-muted/20 p-5 transition-all hover:border-primary/40 hover:bg-card hover:shadow-sm"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                          <Icon className="size-5" aria-hidden="true" />
+                        </div>
+                        {step.id === "receptions" && (
+                          <span
+                            className={
+                              step.highlightFirstReception
+                                ? "rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900"
+                                : "rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                            }
+                          >
+                            {step.highlightFirstReception
+                              ? t("dashboard.hubDirectory.startHereBadge")
+                              : t("dashboard.hubDirectory.receptionsCountBadge", {
+                                  count: formatNumber(activeReceptionCount, language),
+                                })}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-serif text-base font-semibold text-foreground">
+                        {t(`dashboard.hubDirectory.primary.${step.id}.title`)}
+                      </h3>
+                      <p className="text-xs leading-relaxed text-muted-foreground">
+                        {t(`dashboard.hubDirectory.primary.${step.id}.description`)}
+                      </p>
+                    </div>
+                    <div className="mt-4 flex items-center text-xs font-semibold text-primary">
+                      <span>{t(`dashboard.hubDirectory.primary.${step.id}.action`)}</span>
+                      <ArrowRight
+                        className="ml-1 size-3.5 transition-transform group-hover:translate-x-1"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
 
-            <Link
-              href={`/weddings/${primaryWedding.id}/studio`}
-              className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-muted/20 p-5 transition-all hover:border-primary/40 hover:bg-card hover:shadow-sm"
-            >
-              <div className="space-y-3">
-                <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                  <Mail className="size-5" />
-                </div>
-                <h3 className="font-serif text-base font-semibold text-foreground">
-                  Thiết kế thiệp
-                </h3>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Tạo mẫu thiệp chung cho cả đám cưới để tái sử dụng nhanh cho từng buổi tiệc, hoặc
-                  tùy chỉnh riêng khi cần.
-                </p>
-              </div>
-              <div className="mt-4 flex items-center text-xs font-medium text-primary">
-                <span>Mở Studio thiệp</span>
-                <ArrowRight className="size-3 ml-1 transition-transform group-hover:translate-x-1" />
-              </div>
-            </Link>
-
-            <Link
-              href={`/weddings/${primaryWedding.id}/receptions?create=1`}
-              className="group relative flex flex-col justify-between rounded-2xl border border-border/80 bg-muted/20 p-5 transition-all hover:border-primary/40 hover:bg-card hover:shadow-sm"
-            >
-              <div className="space-y-3">
-                <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
-                  <CalendarHeart className="size-5" />
-                </div>
-                <h3 className="font-serif text-base font-semibold text-foreground">Tạo tiệc</h3>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Tạo buổi tiệc tự đặt tên (Tiệc ở quê, Tiệc bạn bè…) để quản lý danh sách khách
-                  mời, RSVP, sơ đồ bàn và đón khách riêng.
-                </p>
-              </div>
-              <div className="mt-4 flex items-center text-xs font-medium text-primary">
-                <span>Tạo hoặc quản lý tiệc</span>
-                <ArrowRight className="size-3 ml-1 transition-transform group-hover:translate-x-1" />
-              </div>
-            </Link>
+          {/* Direct Shortcuts into All Management Sections */}
+          <div className="mt-6 border-t border-border/50 pt-5">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {t("dashboard.hubDirectory.quickLinksLabel")}
+            </p>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+              {hubPlan.quickModules.map((mod) => {
+                const Icon = quickModuleIcons[mod.id];
+                return (
+                  <Link
+                    key={mod.id}
+                    href={mod.href}
+                    className="group flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-background px-3.5 py-3 text-xs font-medium text-foreground transition hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Icon
+                        className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">
+                        {t(`dashboard.hubDirectory.modules.${mod.id}`)}
+                      </span>
+                    </span>
+                    <ArrowRight
+                      className="size-3.5 shrink-0 text-muted-foreground/70 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                );
+              })}
+            </div>
           </div>
         </section>
       )}

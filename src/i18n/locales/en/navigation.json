@@ -61,5 +61,9 @@
   "weddingFallback": "Wedding",
   "loadingWeddingAccess": "Loading wedding access and menu…",
   "planFeatureLocked": "Some actions require a plan upgrade",
-  "printTemplates": "Paper card templates"
+  "printTemplates": "Paper card templates",
+  "openManagementHub": "Open management hub",
+  "openManagementHubHint": "Open the full menu for Website, Invitations, Guests, Seating, Check-in & Gifts.",
+  "ownerRole": "Owner",
+  "coHostRole": "Co-host"
 }
