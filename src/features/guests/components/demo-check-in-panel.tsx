@@ -379,7 +379,6 @@ function DemoCheckInControls({
       resetLabel={reset.isPending ? t("demoCheckIn.resetting") : t("demoCheckIn.reset")}
       resetDisabled={busy || reset.isPending || status.isError || !data}
       onReset={() => reset.mutate()}
-      backgroundHint={t("demoCheckIn.background")}
     />
   );
 }

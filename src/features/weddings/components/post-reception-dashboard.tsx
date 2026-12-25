@@ -156,7 +156,7 @@ export function PostReceptionDashboard({
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <Link
             href={receptionPath(weddingId)}
-            className="inline-flex items-center gap-1.5 text-primary hover:underline"
+            className="inline-flex items-center gap-1.5 text-primary-hover hover:underline"
           >
             <ArrowLeft className="size-4" />
             Quản lý tiệc cưới
@@ -210,7 +210,7 @@ export function PostReceptionDashboard({
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-display text-3xl font-semibold tracking-tight">
-                Tổng kết tiệc {label}
+                Tổng kết: {label}
               </h1>
               {data.reception.status === "FINALIZED" ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-medium text-slate-800">
@@ -392,7 +392,7 @@ function OverviewTab({
       tone: "bg-amber-400",
     },
     {
-      label: "Phân vân (Maybe) nhưng đến",
+      label: "Phân vân nhưng đến",
       value: rsvpAnalysis.unplannedArrivalsFromMaybe,
       tone: "bg-sky-500",
     },
@@ -406,7 +406,7 @@ function OverviewTab({
       value: rsvpAnalysis.unplannedArrivalsFromDeclined,
       tone: "bg-rose-400",
     },
-    { label: "Walk-in chính thức", value: checkInAndArrival.walkIn, tone: "bg-teal-500" },
+    { label: "Khách vãng lai", value: checkInAndArrival.walkIn, tone: "bg-teal-500" },
     {
       label: "Ngoại lệ đã xác minh vào tiệc",
       value: checkInAndArrival.exceptionEntryPeople,
@@ -430,7 +430,7 @@ function OverviewTab({
               <Users className="size-4 text-primary" />
               Suất khách đã mời
             </span>
-            <MetricTooltip text="Tổng số InvitationSlot đang hoạt động của tiệc (gồm suất có tên và chưa có tên)." />
+            <MetricTooltip text="Tổng số người được mời, kể cả suất chưa có tên." />
           </div>
           <p className="mt-2 text-3xl font-bold">{overview.invitedPlaces}</p>
           <div className="mt-1 flex items-end justify-between gap-2 text-xs text-muted-foreground">
@@ -453,7 +453,7 @@ function OverviewTab({
               <CheckCircle2 className="size-4 text-emerald-600" />
               Xác nhận tham dự (RSVP)
             </span>
-            <MetricTooltip text="Tổng số người xác nhận tham dự (ConfirmedPartySize với trạng thái ATTENDING)." />
+            <MetricTooltip text="Số người đã trả lời sẽ đến." />
           </div>
           <p className="mt-2 text-3xl font-bold">{overview.rsvpConfirmedPlaces}</p>
           <div className="mt-1 flex items-end justify-between gap-2 text-xs text-muted-foreground">
@@ -471,15 +471,18 @@ function OverviewTab({
           <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <QrCode className="size-4 text-sky-600" />
-              Khách ghi nhận đã vào
+              Khách đã vào
             </span>
-            <MetricTooltip text="Tổng check-in chính thức, khách vãng lai đã tiếp nhận và người vào theo ngoại lệ. Mỗi lượt chỉ tính một lần." />
+            <MetricTooltip text="Tất cả người đã vào tiệc, gồm cả khách vãng lai. Mỗi người chỉ tính một lần." />
           </div>
           <p className="mt-2 text-3xl font-bold">{overview.actualEnteredTotal}</p>
           <div className="mt-1 flex items-end justify-between gap-2 text-xs text-muted-foreground">
             <span>
-              {overview.checkedInTotal} check-in + {data.checkInAndArrival.arrivalOnlyPeople ?? 0}{" "}
-              vãng lai + {overview.exceptionAdmittedPeople} ngoại lệ · Chênh lệch so với RSVP:{" "}
+              Gồm {data.checkInAndArrival.walkIn + (data.checkInAndArrival.arrivalOnlyPeople ?? 0)}{" "}
+              khách vãng lai
+              {overview.exceptionAdmittedPeople > 0 &&
+                `, ${overview.exceptionAdmittedPeople} ngoại lệ`}{" "}
+              · Chênh lệch so với xác nhận:{" "}
               <strong
                 className={
                   overview.varianceVsConfirmed >= 0 ? "text-emerald-700" : "text-amber-700"
@@ -512,7 +515,7 @@ function OverviewTab({
               { label: "Suất khách đã mời", val: overview.invitedPlaces, color: "bg-rose-400" },
               { label: "Xác nhận tham dự", val: overview.rsvpConfirmedPlaces, color: "bg-sky-500" },
               {
-                label: "Khách ghi nhận đã vào",
+                label: "Khách đã vào",
                 val: overview.actualEnteredTotal,
                 color: "bg-emerald-500",
               },
@@ -536,7 +539,7 @@ function OverviewTab({
         <div className="rounded-2xl border bg-card p-5 lg:col-span-4">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-semibold">Vì sao số khách đến khác xác nhận?</h2>
-            <MetricTooltip text="Phân tách nhóm khách đã xác nhận vs nhóm phát sinh/vắng check-in để giải thích chênh lệch." />
+            <MetricTooltip text="So người đã trả lời sẽ đến với người thực tế đến." />
           </div>
           <dl className="divide-y divide-border/50 text-xs">
             {varianceItems.map((item) => (
@@ -593,7 +596,7 @@ function OverviewTab({
             {rsvpAnalysis.pendingChangeRequests > 0 && (
               <Link
                 href={`/weddings/${weddingId}/receptions/${receptionId}/rsvp`}
-                className="text-primary underline"
+                className="text-primary-hover underline"
               >
                 Xem RSVP
               </Link>
@@ -601,7 +604,7 @@ function OverviewTab({
             {checkInAndArrival.waitingRecords > 0 && (
               <Link
                 href={`/weddings/${weddingId}/receptions/${receptionId}/check-in`}
-                className="text-primary underline"
+                className="text-primary-hover underline"
               >
                 Xem Check-in
               </Link>
@@ -626,19 +629,19 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
 
   const crossRows = [
     {
-      status: "Tham dự (Attending)",
+      status: "Tham dự",
       places: rsvpAnalysis.attendingPlaces,
       checkedIn: rsvpAnalysis.confirmedAndCheckedIn,
       notCheckedIn: rsvpAnalysis.confirmedWithoutCheckIn,
     },
     {
-      status: "Phân vân (Maybe)",
+      status: "Phân vân",
       places: rsvpAnalysis.maybePlaces,
       checkedIn: rsvpAnalysis.unplannedArrivalsFromMaybe,
       notCheckedIn: Math.max(0, rsvpAnalysis.maybePlaces - rsvpAnalysis.unplannedArrivalsFromMaybe),
     },
     {
-      status: "Từ chối (Declined)",
+      status: "Từ chối",
       places: rsvpAnalysis.declinedPlaces,
       checkedIn: rsvpAnalysis.unplannedArrivalsFromDeclined,
       notCheckedIn: Math.max(
@@ -836,7 +839,7 @@ function ArrivalsTab({ data }: { data: PostReceptionSummary }) {
           },
           { label: "Khách mời chính", value: c.invitedPrimary, sub: "Có suất mời chính" },
           { label: "Người đi kèm", value: c.invitedCompanion, sub: "Check-in theo nhóm" },
-          { label: "Walk-in chính thức", value: c.walkIn, sub: "Tiếp nhận trực tiếp tại tiệc" },
+          { label: "Khách vãng lai", value: c.walkIn, sub: "Tiếp nhận trực tiếp tại tiệc" },
         ].map((card) => (
           <div key={card.label} className="rounded-2xl border bg-card p-5">
             <p className="text-xs font-medium text-muted-foreground">{card.label}</p>

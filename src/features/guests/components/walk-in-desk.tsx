@@ -23,27 +23,24 @@ import { Modal } from "@/shared/ui/modal";
 import { ApiError } from "@/core/api/api-error";
 import {
   admitArrival,
-  admitArrivalOnly,
   assignArrivalTable,
   changeArrival,
   listArrivals,
   openReserveTable,
   recordArrival,
+  type AdmitOptions,
   type Arrival,
 } from "../api/reception-arrivals.api";
 import { seatingKey } from "../api/planning-seating.api";
+import { WalkInOverrideForm } from "./walk-in-room";
 import { filterArrivalsByTab, type WalkInFilterTab } from "../utils/check-in-counter";
-
-const arrivalErrors: Record<string, string> = {
-  TABLE_FULL: "Bàn vừa được xếp thêm khách và không còn đủ chỗ. Chọn bàn khác.",
-  RESERVE_TABLE_CLOSED: "Bàn dự phòng chưa mở. Hãy chọn bàn đã mở.",
-  ARRIVAL_CONCURRENCY_CONFLICT:
-    "Bản ghi vừa thay đổi. Đóng và mở lại thao tác để dùng dữ liệu mới.",
-  ARRIVAL_NOT_WAITING: "Bản ghi vừa được xử lý tại quầy khác.",
-  CAPACITY_EXCEEDED: "Tiệc đã đủ người theo sức chứa.",
-  WALK_INS_DISABLED: "Tiệc chưa bật tiếp nhận khách vãng lai.",
-  RECEPTION_FINALIZED: "Tiệc đã kết thúc. Sổ đón tiếp chỉ còn để xem.",
-};
+import {
+  arrivalErrorText,
+  arrivalStatusText,
+  companionNames,
+  emptyWalkInText,
+  seatedCount,
+} from "../utils/walk-in";
 
 export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; receptionId: string }) {
   const { api, realtime } = useRuntime();
@@ -58,9 +55,13 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [selection, setSelection] = useState<Arrival | null>(null);
-  const [official, setOfficial] = useState<Arrival | null>(null);
-  const [officialNames, setOfficialNames] = useState<string[]>([]);
   const [tableId, setTableId] = useState("");
+  // What the server asked before letting this group in: a reason, or whether a same-named guest is someone else.
+  const [question, setQuestion] = useState<{
+    row: Arrival;
+    options: AdmitOptions;
+    capacity?: NonNullable<ApiError["capacity"]>;
+  } | null>(null);
 
   const queryKey = ["reception-arrivals", weddingId, receptionId] as const;
   const query = useQuery({
@@ -95,9 +96,10 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
         (table) =>
           table.id === tableId &&
           table.id !== selection.tableId &&
-          table.capacity - table.occupied >= selection.peopleCount,
+          table.capacity - table.occupied >= seatedCount(selection),
       )
     : undefined;
+  const canLetIn = can("WALK_IN_MANAGE");
   const openCount = openTables.length;
   const pageCount = Math.max(1, Math.ceil((query.data?.totalItems ?? 0) / 20));
   const filteredItems = useMemo(
@@ -105,27 +107,61 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
     [filterTab, query.data?.items],
   );
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: (markSaved: () => void) => Promise<unknown>) {
+    let saved = false;
     setBusy(true);
     setError("");
     try {
-      await action();
+      await action(() => (saved = true));
       await Promise.all([
         cache.invalidateQueries({ queryKey }),
         cache.invalidateQueries({ queryKey: seatingKey(weddingId, receptionId) }),
         cache.invalidateQueries({ queryKey: ["check-in-summary", weddingId] }),
       ]);
     } catch (cause) {
-      setError(
-        cause instanceof ApiError
-          ? (arrivalErrors[cause.backendCode ?? ""] ??
-              "Chưa thực hiện được. Kiểm tra quyền và thử lại.")
-          : "Chưa kết nối được. Vui lòng thử lại.",
-      );
+      setError(arrivalErrorText(cause, saved));
       await query.refetch();
     } finally {
       setBusy(false);
     }
+  }
+
+  function chooseTable(row: Arrival) {
+    setSelection(row);
+    setTableId(
+      openTables.find(
+        (table) => table.id !== row.tableId && table.capacity - table.occupied >= seatedCount(row),
+      )?.id ?? "",
+    );
+    setError("");
+  }
+
+  async function admit(row: Arrival, options: AdmitOptions = {}) {
+    try {
+      const admitted = await admitArrival(
+        api,
+        weddingId,
+        row,
+        row.linkedGuestId,
+        false,
+        undefined,
+        options,
+      );
+      setQuestion(null);
+      if (openTables.length > 0 && !admitted.tableId) chooseTable(admitted);
+    } catch (cause) {
+      if (!(cause instanceof ApiError)) throw cause;
+      if (cause.backendCode === "WALK_IN_DUPLICATE_GUEST" && !options.confirmDifferentPerson)
+        setQuestion({ row, options });
+      else if (cause.capacity?.canOverride && !options.capacityOverrideReason)
+        setQuestion({ row, options, capacity: cause.capacity });
+      else throw cause;
+    }
+  }
+
+  function answer(options: AdmitOptions) {
+    if (!question) return;
+    void run(() => admit(question.row, { ...question.options, ...options }));
   }
 
   function setGroupSize(count: number) {
@@ -150,19 +186,22 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
   function record(event: FormEvent) {
     event.preventDefault();
     const names = people.map((person) => person.name.trim());
-    const guestName = names[0] ?? "";
+    const guestName = names.find(Boolean) ?? "";
     const id = requestId ?? crypto.randomUUID();
     setRequestId(id);
-    void run(async () => {
-      await recordArrival(api, weddingId, {
+    void run(async (markSaved) => {
+      const row = await recordArrival(api, weddingId, {
         id,
         guestName,
         peopleCount: names.length,
-        memberNames: names.every(Boolean) ? names : undefined,
+        memberNames: names,
       });
+      markSaved();
       setPeople([{ id: 0, name: "" }]);
       setRequestId(undefined);
       setPage(1);
+      // Without the permission the group waits in the list for someone who has it.
+      if (canLetIn) await admit(row);
     });
   }
 
@@ -180,7 +219,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
         role="alert"
         className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
       >
-        Chưa tải được sổ đón tiếp.{" "}
+        Chưa tải được danh sách khách vãng lai.{" "}
         <button
           type="button"
           className="font-semibold underline"
@@ -193,26 +232,33 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
   }
 
   const isReceiving = Boolean(query.data?.isReceiving);
+  const room = query.data?.walkInRoom;
 
   return (
-    <section className="grid items-start gap-5 lg:grid-cols-12" aria-label="Sổ đón tiếp">
+    <section className="grid items-start gap-5 lg:grid-cols-12" aria-label="Khách vãng lai">
       {/* LEFT COLUMN (5/12): Quick Walk-in Form + Visual Reserve Tables */}
       <div className="space-y-4 lg:col-span-5">
         <div className="space-y-4 rounded-3xl border border-border bg-card p-5 shadow-2xs">
-          <header className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-foreground">Ghi nhận khách vãng lai</h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Ghi nhanh nhóm khách đến ngoài suất mời và xếp bàn dự phòng.
+          <header>
+            <h2 className="text-base font-semibold text-foreground">Thêm khách vãng lai</h2>
+            {isReceiving && room !== undefined && (
+              <p
+                className={`mt-1 text-sm font-semibold tabular-nums ${
+                  room === null || room > 0 ? "text-emerald-700" : "text-amber-800"
+                }`}
+              >
+                {room === null
+                  ? "Không giới hạn sức chứa"
+                  : room > 0
+                    ? `Còn ${room} chỗ cho khách vãng lai`
+                    : room === 0
+                      ? "Hết chỗ dư, phần còn lại giữ cho khách đã xác nhận"
+                      : `Đang vượt ${-room} chỗ, tính cả khách đã xác nhận chưa tới`}
               </p>
-            </div>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 tabular-nums">
-              <Armchair className="size-3" aria-hidden="true" />
-              {openCount}/{tables.length} bàn mở
-            </span>
+            )}
           </header>
 
-          {!selection && error && (
+          {!selection && !question && error && (
             <p
               role="alert"
               className="rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive"
@@ -223,14 +269,22 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
 
           {!isReceiving ? (
             <p className="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-3.5 text-xs leading-relaxed text-amber-950">
-              Bấm <strong>Bắt đầu đón khách</strong> trên thanh điều hành để bật tiếp nhận khách
-              vãng lai và mở bàn dự phòng.
+              Bấm <strong>Bắt đầu đón khách</strong> để nhận khách vãng lai và mở bàn dự phòng.
             </p>
           ) : (
             <form onSubmit={record} className="space-y-3">
               {/* Quick Party Size Chips */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-muted-foreground">Số người nhanh:</span>
+              <div
+                role="group"
+                aria-labelledby={`${nameInputPrefix}-size`}
+                className="grid grid-cols-4 gap-2"
+              >
+                <span
+                  id={`${nameInputPrefix}-size`}
+                  className="col-span-4 text-sm font-medium text-foreground"
+                >
+                  Mấy người?
+                </span>
                 {[1, 2, 3, 4].map((count) => {
                   const active = people.length === count;
                   return (
@@ -238,10 +292,11 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                       key={count}
                       type="button"
                       disabled={busy}
+                      aria-pressed={active}
                       onClick={() => setGroupSize(count)}
-                      className={`rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums transition ${
+                      className={`min-h-10 rounded-xl border text-sm font-medium tabular-nums transition ${
                         active
-                          ? "border-primary bg-primary/10 text-primary"
+                          ? "border-primary-hover bg-primary/10 text-primary-hover"
                           : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground"
                       }`}
                     >
@@ -254,12 +309,12 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
               <div className="space-y-2">
                 {people.map((person, index) => (
                   <div className="flex items-end gap-2" key={person.id}>
-                    <label className="grid min-w-0 flex-1 gap-1 text-xs font-medium text-foreground">
+                    <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium text-foreground">
                       {index === 0 ? "Tên khách chính" : `Người đi cùng ${index}`}
                       <Input
                         id={`${nameInputPrefix}-${person.id}`}
                         maxLength={150}
-                        placeholder="Có thể bổ sung sau"
+                        placeholder="Không bắt buộc"
                         value={person.name}
                         disabled={busy}
                         className="h-10 rounded-xl"
@@ -307,7 +362,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                 </Button>
                 <Button type="submit" size="sm" className="rounded-xl px-5" disabled={busy}>
                   <UserPlus className="mr-1.5 size-3.5" aria-hidden="true" />
-                  Ghi nhận ({people.length})
+                  {`${canLetIn ? "Cho vào" : "Thêm vào danh sách"} (${people.length})`}
                 </Button>
               </div>
             </form>
@@ -368,14 +423,14 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-7 rounded-full px-3 text-xs"
+                              className="rounded-full px-3 text-xs"
                               disabled={busy}
                             >
                               Mở bàn
                             </Button>
                           }
                           title={`Mở ${table.name}?`}
-                          description={`Mở ${table.name} (${table.capacity} ghế) để tiếp nhận khách vãng lai. Sau khi mở sẽ tính vào bàn đã sử dụng và không hoàn lại trạng thái chưa mở.`}
+                          description={`Mở ${table.name} (${table.capacity} ghế) cho khách vãng lai. Mở rồi sẽ tính là bàn đã dùng và không đóng lại được.`}
                           cancelLabel="Quay lại"
                           confirmLabel="Xác nhận mở bàn"
                           onConfirm={() =>
@@ -411,7 +466,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-800 tabular-nums">
               <CheckCircle2 className="size-3.5" aria-hidden="true" />
-              {query.data?.summary.walkInAdmittedPeople ?? 0} đã tiếp nhận
+              {query.data?.summary.actualEntered ?? 0} người trong tiệc
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 font-semibold text-amber-900 tabular-nums">
               <Clock className="size-3.5" aria-hidden="true" />
@@ -424,14 +479,14 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
               [
                 ["ALL", "Tất cả"],
                 ["WAITING", "Đang chờ"],
-                ["ADMITTED", "Đã tiếp nhận"],
+                ["ADMITTED", "Đã vào"],
               ] as const
             ).map(([key, label]) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => setFilterTab(key)}
-                className={`rounded-full px-3 py-1 transition ${
+                className={`min-h-10 rounded-full px-3 transition sm:min-h-8 ${
                   filterTab === key
                     ? "bg-card text-foreground shadow-2xs"
                     : "text-muted-foreground hover:text-foreground"
@@ -445,25 +500,15 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
 
         {filteredItems.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border bg-muted/20 px-4 py-12 text-center text-sm text-muted-foreground">
-            Chưa có khách phù hợp trong sổ đón tiếp.
+            {emptyWalkInText(filterTab)}
           </div>
         ) : (
           <ul className="space-y-2.5">
             {filteredItems.map((row) => {
-              const table = tables.find((t) => t.id === row.tableId);
               const waiting = row.status === "WAITING";
               const admitted = row.status === "WALK_IN_ADMITTED";
-              const statusText = table
-                ? `${table.name} · Ghế ${row.seatNumbers?.join(", ")}`
-                : admitted
-                  ? "Đã tiếp nhận · Chưa bố trí bàn"
-                  : waiting
-                    ? "Chờ tiếp nhận"
-                    : row.status === "NOT_ADMITTED"
-                      ? "Không tiếp nhận"
-                      : row.status === "EXCEPTION_ENTRY"
-                        ? "Ngoại lệ đã vào"
-                        : "Đã check-in chính thức";
+              const companions = companionNames(row);
+              const inside = admitted || (row.status === "OFFICIAL" && row.officialCheckedIn > 0);
 
               return (
                 <li
@@ -471,12 +516,12 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                   className={`rounded-2xl border p-4 transition ${
                     waiting
                       ? "border-amber-200/80 bg-amber-50/30"
-                      : admitted || row.status === "OFFICIAL"
+                      : inside
                         ? "border-emerald-200/70 bg-emerald-50/20"
                         : "border-border bg-background"
                   }`}
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0 flex-1">
                       <p className="flex items-center gap-2 break-words text-sm font-semibold text-foreground">
                         <UsersRound
@@ -484,81 +529,52 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                           aria-hidden="true"
                         />
                         <span>{row.guestName || "Chưa ghi tên"}</span>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
                           {row.peopleCount} người
                         </span>
                       </p>
-                      {(row.memberNames?.length ?? 0) > 1 && (
+                      {companions.length > 0 && (
                         <p className="mt-1 text-xs text-muted-foreground">
-                          Đi cùng: {row.memberNames?.slice(1).join(", ")}
+                          Đi cùng: {companions.join(", ")}
                         </p>
                       )}
-                      <p className="mt-1 text-xs font-medium text-foreground/80">{statusText}</p>
+                      <p className="mt-1 text-xs font-medium text-foreground/80">
+                        {arrivalStatusText(row, tables)}
+                      </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {isReceiving && waiting && can("WALK_IN_MANAGE") && (
+                      {isReceiving && (waiting || admitted) && canLetIn && (
                         <Button
                           size="sm"
-                          className="h-8 rounded-full px-3 text-xs"
+                          className="rounded-full px-3 text-xs"
                           disabled={busy}
-                          onClick={() => void run(() => admitArrivalOnly(api, weddingId, row))}
+                          onClick={() => void run(() => admit(row))}
                         >
-                          Tiếp nhận tạm
+                          <UserCheck className="mr-1 size-3.5" aria-hidden="true" />
+                          {waiting ? "Cho vào" : "Check-in chính thức"}
                         </Button>
                       )}
-                      {isReceiving && admitted && (
+                      {isReceiving && inside && (
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-8 rounded-full px-3 text-xs"
+                          className="rounded-full px-3 text-xs"
                           disabled={busy}
-                          onClick={() => {
-                            setSelection(row);
-                            setTableId(
-                              openTables.find(
-                                (t) =>
-                                  t.id !== row.tableId &&
-                                  t.capacity - t.occupied >= row.peopleCount,
-                              )?.id ?? "",
-                            );
-                            setError("");
-                          }}
+                          onClick={() => chooseTable(row)}
                         >
-                          <Armchair className="mr-1 size-3.5 text-primary" aria-hidden="true" />
-                          {table ? "Đổi bàn" : "Bố trí bàn"}
-                        </Button>
-                      )}
-                      {isReceiving && (waiting || admitted) && can("WALK_IN_MANAGE") && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 rounded-full px-3 text-xs"
-                          disabled={busy}
-                          onClick={() => {
-                            setOfficial(row);
-                            setOfficialNames(
-                              Array.from(
-                                { length: row.peopleCount },
-                                (_, index) =>
-                                  row.memberNames?.[index] ?? (index === 0 ? row.guestName : ""),
-                              ),
-                            );
-                            setError("");
-                          }}
-                        >
-                          <UserCheck
-                            className="mr-1 size-3.5 text-emerald-700"
+                          <Armchair
+                            className="mr-1 size-3.5 text-primary-hover"
                             aria-hidden="true"
                           />
-                          Check-in chính thức
+                          {row.tableId ? "Đổi bàn" : "Xếp bàn"}
                         </Button>
                       )}
                       {isReceiving && waiting && (
                         <Button
                           size="sm"
                           variant="ghost"
-                          className="h-8 rounded-full px-2.5 text-xs text-muted-foreground hover:text-destructive"
+                          className="rounded-full px-2.5 text-xs text-muted-foreground hover:text-destructive"
                           disabled={busy}
                           onClick={() =>
                             void run(() =>
@@ -586,7 +602,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
         {pageCount > 1 && (
           <nav
             className="flex items-center justify-end gap-2 pt-2 text-xs"
-            aria-label="Trang sổ đón tiếp"
+            aria-label="Trang danh sách khách vãng lai"
           >
             <Button
               size="sm"
@@ -613,66 +629,69 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
         )}
       </div>
 
-      {/* Modal: Official Check-in */}
-      {official && (
-        <Modal open onClose={() => !busy && setOfficial(null)} title="Check-in chính thức">
-          <form
-            className="space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (officialNames.some((name) => !name.trim())) return;
-              void run(async () => {
-                await admitArrival(
-                  api,
-                  weddingId,
-                  official,
-                  official.linkedGuestId,
-                  false,
-                  officialNames.map((name) => name.trim()),
-                );
-                setOfficial(null);
-              });
-            }}
-          >
+      {/* Modal: The hall has no spare room */}
+      {question?.capacity && (
+        <Modal
+          open
+          onClose={() => !busy && setQuestion(null)}
+          title={`Vẫn cho ${question.row.guestName || "nhóm khách này"} vào?`}
+        >
+          <WalkInOverrideForm
+            capacity={question.capacity}
+            busy={busy}
+            error={error}
+            onCancel={() => setQuestion(null)}
+            onConfirm={(reason) => answer({ capacityOverrideReason: reason })}
+          />
+        </Modal>
+      )}
+
+      {/* Modal: Same name as an invited guest */}
+      {question && !question.capacity && (
+        <Modal
+          open
+          onClose={() => !busy && setQuestion(null)}
+          title="Có phải cùng một người không?"
+        >
+          <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Nhập họ tên của từng người để ghi nhận check-in chính thức.
+              Danh sách khách đã có người tên <strong>{question.row.guestName}</strong>. Nếu đúng là
+              khách đó, hãy check-in bằng lời mời của khách.
             </p>
-            {officialNames.map((name, index) => (
-              <label className="grid gap-1 text-sm" key={index}>
-                Họ và tên người {index + 1}
-                <Input
-                  required
-                  maxLength={150}
-                  value={name}
-                  disabled={busy}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setOfficialNames((current) =>
-                      current.map((entry, i) => (i === index ? value : entry)),
-                    );
-                  }}
-                />
-              </label>
-            ))}
             {error && (
               <p role="alert" className="text-sm text-destructive">
                 {error}
               </p>
             )}
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
               <Button
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={() => setOfficial(null)}
+                onClick={() =>
+                  void run(async () => {
+                    await changeArrival(
+                      api,
+                      weddingId,
+                      question.row,
+                      "NOT_ADMITTED",
+                      "Đã có lời mời, check-in bằng lời mời",
+                    );
+                    setQuestion(null);
+                  })
+                }
               >
-                Hủy
+                Cùng một người
               </Button>
-              <Button type="submit" disabled={busy || officialNames.some((name) => !name.trim())}>
-                Xác nhận check-in
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => answer({ confirmDifferentPerson: true })}
+              >
+                Người khác, cho vào
               </Button>
             </div>
-          </form>
+          </div>
         </Modal>
       )}
 
@@ -683,18 +702,16 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
           onClose={() => {
             if (!busy) setSelection(null);
           }}
-          title="Bố trí bàn dự phòng"
+          title="Xếp bàn dự phòng"
         >
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3">
               <div className="min-w-0">
                 <p className="break-words text-sm font-semibold">{selection.guestName}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Khách vãng lai · Đã tiếp nhận
-                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Khách vãng lai · Đã vào</p>
               </div>
-              <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary tabular-nums">
-                {selection.peopleCount} người
+              <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary-hover tabular-nums">
+                {seatedCount(selection)} người
               </span>
             </div>
 
@@ -715,7 +732,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                 {openTables.map((table) => {
                   const remaining = table.capacity - table.occupied;
                   const current = table.id === selection.tableId;
-                  const full = remaining < selection.peopleCount;
+                  const full = remaining < seatedCount(selection);
                   return (
                     <label
                       key={table.id}
@@ -783,10 +800,19 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
               }}
             >
               {busy
-                ? "Đang bố trí…"
+                ? "Đang xếp…"
                 : selectedTable
-                  ? `Xếp ${selection.peopleCount} khách vào ${selectedTable.name}`
+                  ? `Xếp ${seatedCount(selection)} khách vào ${selectedTable.name}`
                   : "Chọn bàn còn đủ chỗ"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full rounded-xl"
+              disabled={busy}
+              onClick={() => setSelection(null)}
+            >
+              Xếp bàn sau
             </Button>
           </div>
         </Modal>

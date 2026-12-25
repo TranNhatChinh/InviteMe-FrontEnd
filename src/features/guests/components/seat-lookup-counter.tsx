@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  AlertCircle,
   Armchair,
   CheckCircle2,
   Clock,
@@ -476,7 +475,7 @@ export function SeatLookupCounter({
         honorific: result.honorific,
         places: result.places,
         walkIn: false,
-        overCapacity: false,
+        overCapacityBy: result.overCapacityBy ?? 0,
       });
       setReturnCountdown(COUNTER_DISPLAY_SECONDS);
       setReturnPaused(false);
@@ -682,7 +681,7 @@ export function SeatLookupCounter({
         honorific: result.honorific,
         places: result.places,
         walkIn: true,
-        overCapacity: result.overCapacity,
+        overCapacityBy: 0,
       });
       setReturnCountdown(COUNTER_DISPLAY_SECONDS);
       setReturnPaused(false);
@@ -701,11 +700,17 @@ export function SeatLookupCounter({
     }
   }
 
+  // Search results and the opened guest are already on screen: only announce these to screen readers.
+  const screenAlreadyShows = [
+    t("reception.guestSelected"),
+    t("reception.noSearchResults"),
+    t("reception.searchResults", { count: searchResults.length }),
+  ].includes(message);
   const isFullWidthWalkIn = mode === "WALK_IN" && Boolean(arrivalDesk);
 
   return (
     <section
-      className="space-y-4 pb-16 md:pb-6"
+      className="space-y-4 md:pb-6"
       data-reception-saving={checkInPending || walkInPending || voidPending}
       data-reception-dirty={Boolean(
         selectedIds.length ||
@@ -766,16 +771,16 @@ export function SeatLookupCounter({
                   setResumeCameraOnReturn(false);
                   setAutoStartCamera(false);
                 }}
-                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition sm:text-sm ${
+                className={`relative inline-flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-xs font-semibold transition sm:min-h-11 sm:flex-row sm:gap-2 sm:px-3 sm:text-sm ${
                   active
-                    ? "bg-card text-primary shadow-xs"
+                    ? "bg-card text-primary-hover shadow-xs"
                     : "text-muted-foreground hover:bg-card/60 hover:text-foreground"
                 }`}
               >
                 <Icon className="size-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">{label}</span>
+                <span>{label}</span>
                 {value === "WALK_IN" && waitingWalkInCount > 0 && (
-                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums">
+                  <span className="absolute right-1.5 top-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-900 tabular-nums sm:static">
                     {waitingWalkInCount}
                   </span>
                 )}
@@ -839,12 +844,12 @@ export function SeatLookupCounter({
                       autoCapitalize="none"
                       spellCheck={false}
                       aria-label={t("reception.codeLabel")}
-                      placeholder={t("reception.codePlaceholder")}
                       className="h-11 rounded-xl"
                       disabled={lookupPending || checkInPending}
                     />
                     <Button
                       type="submit"
+                      aria-label={t("reception.lookup")}
                       disabled={!code.trim() || lookupPending || checkInPending}
                       className="h-11 shrink-0 gap-1.5 rounded-xl px-4"
                     >
@@ -854,10 +859,6 @@ export function SeatLookupCounter({
                       </span>
                     </Button>
                   </form>
-                  <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
-                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                    <span>{t("reception.lookupHint")}</span>
-                  </p>
                 </div>
               </div>
             )}
@@ -883,7 +884,7 @@ export function SeatLookupCounter({
                       autoComplete="off"
                       aria-label={t("reception.searchLabel")}
                       placeholder={t("reception.searchPlaceholder")}
-                      className="h-11 rounded-xl pl-10 pr-9"
+                      className="h-11 rounded-xl pl-10 pr-11"
                       disabled={checkInPending}
                     />
                     {searchText && (
@@ -901,7 +902,7 @@ export function SeatLookupCounter({
                           setError("");
                           searchInput.current?.focus();
                         }}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        className="absolute right-1 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                       >
                         <X className="size-3.5" aria-hidden="true" />
                       </button>
@@ -916,15 +917,14 @@ export function SeatLookupCounter({
                   </Button>
                 </form>
 
-                <p className="text-xs text-muted-foreground">
-                  {t("reception.deskUi.searchAutoHint")}
-                </p>
+                {!searchQuery && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("reception.deskUi.searchAutoHint")}
+                  </p>
+                )}
 
                 {searchResults.length > 0 && (
                   <div className="space-y-2">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      {t("reception.searchResults", { count: searchResults.length })}
-                    </p>
                     <ul
                       aria-label={t("reception.searchResultsLabel")}
                       className="max-h-[460px] space-y-2 overflow-y-auto pr-1"
@@ -947,19 +947,17 @@ export function SeatLookupCounter({
                               className="flex w-full items-center justify-between gap-2.5 text-left"
                             >
                               <div className="flex min-w-0 items-center gap-2.5">
-                                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary-hover">
                                   {guestInitials(result.recipientName)}
                                 </span>
                                 <div className="min-w-0">
-                                  <p className="truncate text-sm font-semibold text-foreground">
+                                  <p className="break-words text-sm font-semibold text-foreground">
                                     {result.honorific ? `${result.honorific} ` : ""}
                                     {result.recipientName}
                                   </p>
                                   <p className="truncate text-xs text-muted-foreground">
-                                    {t("planning.sideValues." + result.side, {
-                                      defaultValue: result.side,
-                                    })}
-                                    {" · "}
+                                    {result.side !== "UNSPECIFIED" &&
+                                      `${t("planning.sideValues." + result.side, { defaultValue: result.side })} · `}
                                     {result.tables.length
                                       ? result.tables.join(", ")
                                       : t("reception.notAssigned")}
@@ -982,7 +980,7 @@ export function SeatLookupCounter({
                                 type="button"
                                 size="sm"
                                 variant={isSelected ? "default" : "outline"}
-                                className="h-8 flex-1 rounded-lg text-xs"
+                                className="flex-1 rounded-lg text-xs"
                                 onClick={() => selectReceptionGuest(result)}
                               >
                                 <UserRoundCheck className="mr-1 size-3.5" aria-hidden="true" />
@@ -992,7 +990,7 @@ export function SeatLookupCounter({
                                 type="button"
                                 size="sm"
                                 variant="ghost"
-                                className="h-8 rounded-lg text-xs"
+                                className="rounded-lg text-xs"
                                 onClick={() => startCompanionWalkIn(result)}
                                 disabled={
                                   !result.seats.some(
@@ -1224,28 +1222,26 @@ export function SeatLookupCounter({
               />
             ) : (
               /* Idle Desk State: Reception Policy Summary + Recent Session Check-ins */
-              <div className="space-y-4 rounded-3xl border border-dashed border-border bg-card/70 p-6">
-                <div className="flex flex-col items-center justify-center py-6 text-center">
-                  <span className="grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+              <div className="space-y-4 rounded-3xl border border-dashed border-border bg-card/70 p-4 lg:p-6">
+                {/* Stacked below lg, the search box is right above: keep only the rules and the recent list. */}
+                <div className="flex flex-col items-center justify-center text-center lg:py-6">
+                  <span className="hidden size-14 place-items-center lg:grid rounded-2xl bg-primary/10 text-primary-hover">
                     <Sparkles className="size-7" aria-hidden="true" />
                   </span>
-                  <h2 className="mt-3 font-display text-xl font-semibold text-foreground">
+                  <h2 className="mt-3 hidden font-display text-xl font-semibold text-foreground lg:block">
                     {t("reception.deskUi.idleTitle")}
                   </h2>
-                  <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                    {t("reception.deskUi.idleSubtitle")}
-                  </p>
 
                   {walkInSettings && (
-                    <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-center gap-2 text-xs lg:mt-4">
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 font-medium text-foreground">
-                        <ShieldCheck className="size-3.5 text-primary" aria-hidden="true" />
+                        <ShieldCheck className="size-3.5 text-primary-hover" aria-hidden="true" />
                         {walkInSettings.rsvpCheckInPolicy === "REQUIRED"
                           ? t("reception.deskUi.policyRsvpRequired")
                           : t("reception.deskUi.policyRsvpOptional")}
                       </span>
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-3 py-1 font-medium text-foreground">
-                        <UserPlus className="size-3.5 text-primary" aria-hidden="true" />
+                        <UserPlus className="size-3.5 text-primary-hover" aria-hidden="true" />
                         {walkInSettings.allowWalkIns
                           ? t("reception.deskUi.walkInsEnabledBadge")
                           : t("reception.deskUi.walkInsDisabledBadge")}
@@ -1287,7 +1283,7 @@ export function SeatLookupCounter({
                             </div>
                           </div>
                           {entry.tables.length > 0 && (
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary">
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 font-semibold text-primary-hover">
                               <Armchair className="size-3" aria-hidden="true" />
                               {entry.tables.join(", ")}
                             </span>
@@ -1304,7 +1300,11 @@ export function SeatLookupCounter({
               <p
                 role="status"
                 aria-live="polite"
-                className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-2.5 text-xs font-medium text-emerald-900"
+                className={
+                  screenAlreadyShows
+                    ? "sr-only"
+                    : "rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-2.5 text-xs font-medium text-emerald-900"
+                }
               >
                 {message}
               </p>

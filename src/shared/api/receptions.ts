@@ -468,12 +468,13 @@ export function startReception(
   receptionId: string,
   expectedVersion: number,
   enableWalkIns: boolean,
+  rsvpCheckInPolicy: "REQUIRED" | "OPTIONAL",
 ) {
   return api.request(
     `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/start-reception`,
     {
       method: "POST",
-      body: { expectedVersion, enableWalkIns },
+      body: { expectedVersion, enableWalkIns, rsvpCheckInPolicy },
       schema: receptionSchema,
     },
   );

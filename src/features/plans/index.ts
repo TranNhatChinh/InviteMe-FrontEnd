@@ -1,6 +1,5 @@
 export * from "./api/plans.api";
 export { FeatureLimitNotice } from "./components/feature-limit-notice";
-export { SharedGuestQuota } from "./components/shared-guest-quota";
 export { PlanEntitlementGate } from "./components/plan-entitlement-gate";
 export {
   canSendManualReminder,

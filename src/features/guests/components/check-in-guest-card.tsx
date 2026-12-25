@@ -22,6 +22,7 @@ import {
   declinedPeople,
   eligibleUncheckedPlaceIds,
   requiresExtraConfirmation,
+  tableText,
   undecidedPlaceIds,
 } from "../utils/check-in-counter";
 
@@ -228,17 +229,14 @@ export function CheckInGuestCard({
           <div className="flex min-w-0 items-center gap-3.5">
             <span
               aria-hidden="true"
-              className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary/15 text-base font-bold text-primary"
+              className="grid size-12 shrink-0 place-items-center rounded-2xl bg-primary/15 text-base font-bold text-primary-hover"
             >
               {guestInitials(guest.recipientName)}
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {t("reception.guestLabel")}
-                </span>
-                {"side" in guest && (
-                  <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                {"side" in guest && guest.side !== "UNSPECIFIED" && (
+                  <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary-hover">
                     {t("planning.sideValues." + guest.side, { defaultValue: guest.side })}
                   </span>
                 )}
@@ -246,7 +244,7 @@ export function CheckInGuestCard({
               <h2
                 ref={guestHeadingRef}
                 tabIndex={-1}
-                className="mt-0.5 truncate font-display text-xl font-semibold text-foreground sm:text-2xl"
+                className="mt-0.5 break-words font-display text-xl font-semibold text-foreground sm:text-2xl"
               >
                 {guest.honorific ? `${guest.honorific} ` : ""}
                 {guest.recipientName}
@@ -323,9 +321,11 @@ export function CheckInGuestCard({
               <h3 id="checkin-people-heading" className="text-sm font-semibold text-foreground">
                 {t("reception.eachInvitedPerson")}
               </h3>
-              <p className="text-xs text-muted-foreground">
-                {t("reception.selectedCount", { count: selectedIds.length })}
-              </p>
+              {selectedIds.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {t("reception.selectedCount", { count: selectedIds.length })}
+                </p>
+              )}
             </div>
             {eligibleIds.length > 0 && (
               <Button
@@ -338,7 +338,7 @@ export function CheckInGuestCard({
                   allEligibleSelected ? onClearSelection() : onSelectAllEligible(eligibleIds)
                 }
               >
-                <CheckCheck className="mr-1.5 size-3.5 text-primary" aria-hidden="true" />
+                <CheckCheck className="mr-1.5 size-3.5 text-primary-hover" aria-hidden="true" />
                 {allEligibleSelected
                   ? t("reception.deskUi.deselectAll")
                   : t("reception.deskUi.selectAllEligible", { count: eligibleIds.length })}
@@ -399,13 +399,13 @@ export function CheckInGuestCard({
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                               seat.table
-                                ? "bg-primary/10 text-primary"
+                                ? "bg-primary/10 text-primary-hover"
                                 : "bg-muted text-muted-foreground"
                             }`}
                           >
                             <Armchair className="size-3" aria-hidden="true" />
                             {seat.table
-                              ? `${t("reception.tableLabel")} ${seat.table}${
+                              ? `${tableText(t("reception.tableLabel"), seat.table)}${
                                   seat.seatNumber !== null
                                     ? ` · ${t("reception.seatNumber", { number: seat.seatNumber })}`
                                     : ""
@@ -579,12 +579,10 @@ export function CheckInGuestCard({
           </div>
 
           {/* Primary Action Footer */}
-          <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-muted-foreground">
-              {needsDialogConfirm
-                ? t("reception.confirmationHint")
-                : t("reception.deskUi.instantConfirmHint")}
-            </p>
+          <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-end sm:gap-4">
+            {needsDialogConfirm && (
+              <p className="text-xs text-muted-foreground">{t("reception.confirmationHint")}</p>
+            )}
             {renderSubmitButton("h-12 w-full rounded-xl px-6 text-sm font-semibold sm:w-auto")}
           </div>
         </div>

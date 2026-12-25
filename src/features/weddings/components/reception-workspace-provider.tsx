@@ -125,7 +125,7 @@ export function ReceptionWorkspaceProvider({
               <div className="flex min-w-0 items-center gap-2">
                 <CalendarHeart className="size-4 shrink-0 text-primary" aria-hidden="true" />
                 <div className="min-w-0">
-                  <p className="truncate font-semibold text-foreground">
+                  <p className="break-words text-sm font-semibold text-foreground">
                     {receptionDisplayName(reception.data)}
                   </p>
                   <p className="truncate text-[11px] text-muted-foreground">
@@ -148,7 +148,7 @@ export function ReceptionWorkspaceProvider({
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="shrink-0 rounded-lg border border-primary/25 bg-card px-2.5 py-1 font-medium text-primary hover:bg-primary/10"
+                className="min-h-10 shrink-0 rounded-lg border border-primary/25 bg-card px-3 font-medium text-primary-hover hover:bg-primary/10"
               >
                 Đổi tiệc
               </button>

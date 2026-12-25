@@ -11,7 +11,7 @@ import { Modal } from "@/shared/ui/modal";
 import { Button } from "@/shared/ui/button";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { invitationWorkspaceBase } from "@/shared/lib/invitation-scope";
-import { PlanEntitlementGate, SharedGuestQuota } from "@/features/plans";
+import { PlanEntitlementGate } from "@/features/plans";
 import { canLeaveReception } from "@/shared/lib/reception-switch";
 import { useLocale } from "@/i18n/language-context";
 import { formatNumber } from "@/i18n/format";
@@ -24,7 +24,11 @@ import {
   DemoCheckInPanel,
   getCheckInSummary,
   SeatLookupCounter,
+  UnansweredGuestPolicy,
+  useReceptionRoom,
   WalkInDesk,
+  WalkInRoomSummary,
+  type UnansweredPolicy,
 } from "@/features/guests";
 import { usePermission } from "@/shared/components/permission-guard";
 import { useRuntime } from "@/core/config/runtime";
@@ -45,6 +49,7 @@ function CheckInDeskWorkspace({
   const router = useRouter();
   const [startOpen, setStartOpen] = useState(false);
   const [allowWalkIns, setAllowWalkIns] = useState(true);
+  const [unansweredPolicy, setUnansweredPolicy] = useState<UnansweredPolicy>("OPTIONAL");
   const [finalizeOpen, setFinalizeOpen] = useState(false);
   const scope = useReceptionScope();
   const { isOwner, can } = usePermission();
@@ -93,7 +98,14 @@ function CheckInDeskWorkspace({
   const start = useMutation({
     mutationFn: () => {
       if (!receptionId || !reception.data) throw new Error("Reception is unavailable.");
-      return startReception(api, weddingId, receptionId, reception.data.version, allowWalkIns);
+      return startReception(
+        api,
+        weddingId,
+        receptionId,
+        reception.data.version,
+        allowWalkIns,
+        unansweredPolicy,
+      );
     },
     onSuccess: async (result) => {
       cache.setQueryData(receptionKeys.detail(weddingId, result.id), result);
@@ -110,6 +122,8 @@ function CheckInDeskWorkspace({
     queryFn: ({ signal }) => getRsvpSettings(api, weddingId, signal),
   });
 
+  const room = useReceptionRoom(weddingId, receptionId ?? "", startOpen && Boolean(receptionId));
+
   const arrivedCount = liveSummary.data?.checkedInExpected ?? liveSummary.data?.checkedIn ?? 0;
   const expectedCount = liveSummary.data?.expectedPlaces ?? 0;
   const arrivalPct =
@@ -122,13 +136,18 @@ function CheckInDeskWorkspace({
         ? "receiving"
         : "preparing";
 
+  // While guests are at the desk, phones show the counter first and the other actions below it.
+  const receivingNow = phase === "receiving";
+
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {/* Compact Unified Status & Live Pulse Strip */}
       {(receptionId && reception.data) || liveSummary.data ? (
         <section
           aria-label="Trạng thái đón khách"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs"
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs ${
+            receivingNow ? "max-md:contents" : ""
+          }`}
         >
           <div className="flex flex-wrap items-center gap-3">
             {receptionId && reception.data && (
@@ -162,7 +181,7 @@ function CheckInDeskWorkspace({
             {liveSummary.data && (
               <div className="flex items-center gap-2.5 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-foreground tabular-nums">
-                  <Users className="size-3.5 text-primary" aria-hidden="true" />
+                  <Users className="size-3.5 text-primary-hover" aria-hidden="true" />
                   {formatNumber(arrivedCount, language)} / {formatNumber(expectedCount, language)}{" "}
                   đã đến
                   {expectedCount > 0 && (
@@ -184,7 +203,11 @@ function CheckInDeskWorkspace({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            className={`flex flex-wrap items-center gap-2 ${
+              receivingNow ? "max-md:order-last max-md:justify-between" : ""
+            }`}
+          >
             <DemoCheckInPanel weddingId={weddingId} receptionId={scope?.receptionId} compact />
 
             {receptionId &&
@@ -213,7 +236,7 @@ function CheckInDeskWorkspace({
                 <Button
                   size="sm"
                   variant="outline"
-                  className="gap-1.5 rounded-full"
+                  className="gap-1.5 rounded-full md:ml-6"
                   onClick={() => setFinalizeOpen(true)}
                 >
                   <Square className="size-3" aria-hidden="true" />
@@ -246,8 +269,8 @@ function CheckInDeskWorkspace({
         >
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              RSVP online, cấp suất mời và xếp bàn tự động của tiệc này sẽ đóng. Tất cả bàn dự phòng
-              sẽ mở để tiếp nhận khách vãng lai.
+              Sau khi bắt đầu, khách không đổi câu trả lời trên thiệp được nữa, tiệc cũng ngừng mời
+              thêm và xếp bàn tự động. Tất cả bàn dự phòng sẽ mở cho khách vãng lai.
             </p>
             {!settings.data?.allowWalkIns && (
               <label className="flex items-center gap-2 text-sm">
@@ -257,9 +280,21 @@ function CheckInDeskWorkspace({
                   checked={allowWalkIns}
                   onChange={(event) => setAllowWalkIns(event.target.checked)}
                 />
-                Bật tiếp nhận khách vãng lai tại quầy
+                Cho quầy nhận khách vãng lai
               </label>
             )}
+            {receptionId && (
+              <WalkInRoomSummary
+                weddingId={weddingId}
+                receptionId={receptionId}
+                requestsHref={`${invitationWorkspaceBase(weddingId, scope)}/waitlist`}
+              />
+            )}
+            <UnansweredGuestPolicy
+              value={unansweredPolicy}
+              people={room.data?.unansweredPeople ?? 0}
+              onChange={setUnansweredPolicy}
+            />
             {start.isError && (
               <p role="alert" className="text-sm text-destructive">
                 {start.error instanceof ApiError
@@ -357,7 +392,7 @@ export function CheckInWorkspaceClient({
   }
 
   return (
-    <div className="space-y-4">
+    <div data-desk-page={showHeader ? undefined : ""} className="flex flex-col gap-4 pb-16 md:pb-0">
       {scope && showHeader && (
         <section
           className="rounded-2xl border border-border bg-card p-4 shadow-2xs"
@@ -383,16 +418,18 @@ export function CheckInWorkspaceClient({
         </section>
       )}
 
-      <SharedGuestQuota weddingId={weddingId} />
-
       {/* Top View & Quick Tools Bar */}
       {(canUseDesk && canViewOverview) || giftDeskHref || seatingHref ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 ${
+            currentView === "desk" ? "max-md:contents" : ""
+          }`}
+        >
           {canUseDesk && canViewOverview ? (
             <div
               role="tablist"
               aria-label={t("checkIn.viewsLabel")}
-              className="inline-flex max-w-full gap-1 rounded-full border border-border bg-muted/50 p-1"
+              className="inline-flex max-w-full gap-1 self-start rounded-full border border-border bg-muted/50 p-1"
             >
               {(
                 [
@@ -407,7 +444,7 @@ export function CheckInWorkspaceClient({
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition sm:text-sm ${
+                    className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-xs font-semibold transition sm:text-sm ${
                       active
                         ? "bg-primary text-primary-foreground shadow-2xs"
                         : "text-muted-foreground hover:text-foreground"
@@ -421,17 +458,16 @@ export function CheckInWorkspaceClient({
               })}
             </div>
           ) : (
-            <span />
+            <span className={currentView === "desk" ? "max-md:hidden" : undefined} />
           )}
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            className={`flex flex-wrap items-center gap-2 ${
+              currentView === "desk" ? "max-md:order-last" : ""
+            }`}
+          >
             {giftDeskHref && (
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="h-9 gap-1.5 rounded-full text-xs"
-              >
+              <Button asChild variant="outline" size="sm" className="gap-1.5 rounded-full text-xs">
                 <Link
                   href={giftDeskHref}
                   onClick={(event) => {
@@ -439,18 +475,13 @@ export function CheckInWorkspaceClient({
                       event.preventDefault();
                   }}
                 >
-                  <Gift className="size-3.5 text-primary" aria-hidden="true" />
+                  <Gift className="size-3.5 text-primary-hover" aria-hidden="true" />
                   <span>Quầy ghi quà</span>
                 </Link>
               </Button>
             )}
             {seatingHref && (
-              <Button
-                asChild
-                variant="outline"
-                size="sm"
-                className="h-9 gap-1.5 rounded-full text-xs"
-              >
+              <Button asChild variant="outline" size="sm" className="gap-1.5 rounded-full text-xs">
                 <Link
                   href={seatingHref}
                   onClick={(event) => {
@@ -458,7 +489,7 @@ export function CheckInWorkspaceClient({
                       event.preventDefault();
                   }}
                 >
-                  <Armchair className="size-3.5 text-primary" aria-hidden="true" />
+                  <Armchair className="size-3.5 text-primary-hover" aria-hidden="true" />
                   <span>{t("receptionTools.sections.seating.open")}</span>
                 </Link>
               </Button>

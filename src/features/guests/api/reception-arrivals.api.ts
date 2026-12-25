@@ -34,6 +34,13 @@ export const arrivalPageSchema = z.object({
     )
     .nullish(),
   isReceiving: z.boolean().optional(),
+  // Places left beyond the ones kept: negative when over, null when the reception has no capacity.
+  walkInRoom: z.number().nullish(),
+  confirmedPeople: z.number().optional(),
+  otherPeopleInside: z.number().optional(),
+  unansweredPeople: z.number().optional(),
+  pendingRsvpRequests: z.number().optional(),
+  declinedSeated: z.number().optional(),
   summary: z.object({
     recordedPeople: z.number(),
     waitingPeople: z.number(),
@@ -73,6 +80,8 @@ export const changeArrival = (
     body: { expectedVersion: row.version, status, reason, guestName, peopleCount },
     schema: arrivalSchema,
   });
+/** What the desk adds when the server asks: why a kept place is given away, or that a same-named guest is someone else. */
+export type AdmitOptions = { capacityOverrideReason?: string; confirmDifferentPerson?: boolean };
 export const admitArrival = (
   api: ApiClient,
   wedding: string,
@@ -80,16 +89,17 @@ export const admitArrival = (
   existingGuestId?: string | null,
   useExistingPlaces = false,
   memberNames?: string[],
+  options?: AdmitOptions,
 ) =>
   api.request(`${path(wedding)}/${row.id}/admit`, {
     method: "POST",
-    body: { expectedVersion: row.version, existingGuestId, useExistingPlaces, memberNames },
-    schema: arrivalSchema,
-  });
-export const admitArrivalOnly = (api: ApiClient, wedding: string, row: Arrival) =>
-  api.request(`${path(wedding)}/${row.id}/admit-walk-in`, {
-    method: "POST",
-    body: { expectedVersion: row.version },
+    body: {
+      expectedVersion: row.version,
+      existingGuestId,
+      useExistingPlaces,
+      memberNames,
+      ...options,
+    },
     schema: arrivalSchema,
   });
 export const assignArrivalTable = (

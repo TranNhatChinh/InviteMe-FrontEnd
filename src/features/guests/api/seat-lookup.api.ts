@@ -74,6 +74,7 @@ export const checkInResultSchema = z.object({
   recipientName: z.string(),
   honorific: z.string().nullable(),
   places: z.array(checkInPlaceResultSchema),
+  overCapacityBy: z.number().optional(),
 });
 export type CheckInResult = z.infer<typeof checkInResultSchema>;
 

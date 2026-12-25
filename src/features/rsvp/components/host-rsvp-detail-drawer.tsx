@@ -48,6 +48,7 @@ function statusTone(status: string) {
 function message(error: unknown, t: (key: string) => string) {
   if (error instanceof ApiError) {
     if (error.backendCode === "CONCURRENCY_CONFLICT") return t("hostRsvp.errors.conflict");
+    if (error.backendCode === "RSVP_NO_ROOM") return t("hostRsvp.errors.noRoom");
     if (error.backendCode === "RSVP_NOT_ATTENDING") return t("hostRsvp.errors.notAttending");
     if (error.status === 403) return t("hostRsvp.errors.forbidden");
   }

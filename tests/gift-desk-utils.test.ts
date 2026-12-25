@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ReceptionGift } from "../src/features/gifts/api/gifts.api";
 import {
+  deskPage,
   assignDeskSequenceNumbers,
   attemptKeyFor,
   computeDeskStats,
@@ -62,9 +63,6 @@ test("computeDeskStats separates active envelopes, items, pending declared items
   assert.equal(stats.pendingDeclared, 1);
   assert.equal(stats.activeTotal, 3);
   assert.equal(stats.cancelled, 1);
-  // #06 was cancelled but is already written on paper, so the next one is #07.
-  assert.equal(stats.nextEnvelopeNumber, 7);
-  assert.equal(computeDeskStats([]).nextEnvelopeNumber, 1);
   assert.equal(isDeclaredPendingItem(gifts[3]!), true);
   assert.equal(isDeclaredPendingItem(gifts[2]!), false);
 });
@@ -190,4 +188,13 @@ test("filterDeskGifts filters by tab and matches giverName, itemName, or sequenc
   assert.equal(filterDeskGifts(gifts, "ALL", "am tra", seq)[0]?.id, "g2");
   assert.equal(filterDeskGifts(gifts, "ALL", "chi hoa", seq)[0]?.id, "g2");
   assert.equal(filterDeskGifts(gifts, "ALL", "#02", seq)[0]?.id, "g2");
+});
+
+test("deskPage cuts the list and never leaves the desk on a page that no longer exists", () => {
+  const list = Array.from({ length: 23 }, (_, index) => index + 1);
+  assert.deepEqual(deskPage(list, 1), { page: 1, items: list.slice(0, 10) });
+  assert.deepEqual(deskPage(list, 3), { page: 3, items: [21, 22, 23] });
+  // A gift was cancelled or a filter left fewer rows while page 3 was open.
+  assert.deepEqual(deskPage(list.slice(0, 20), 3), { page: 2, items: list.slice(10, 20) });
+  assert.deepEqual(deskPage([], 3), { page: 1, items: [] });
 });

@@ -27,6 +27,11 @@ export function eligibleUncheckedPlaceIds(guest: SeatLookup | ReceptionGuest | n
     .map((seat) => seat.placeId);
 }
 
+/** "Bàn 1" already says it is a table; "DP 01" does not. */
+export function tableText(label: string, name: string) {
+  return name.toLowerCase().startsWith(`${label.toLowerCase()} `) ? name : `${label} ${name}`;
+}
+
 /** Who declined and is not here; `all` when nobody else is left on the invitation. */
 export function declinedPeople(seats: SeatLookup["seats"]) {
   const declined = seats.filter((seat) => seat.status === "UNUSED" && !seat.checkedInAt);
