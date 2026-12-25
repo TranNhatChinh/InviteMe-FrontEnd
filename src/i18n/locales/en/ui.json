@@ -115,7 +115,14 @@
     "paperCover": "Front cover",
     "paperInside": "Inside",
     "paperWeddingHelp": "Choose a wedding to make printed cards with this template, or create a new wedding.",
-    "paperPermissionRequired": "You need wedding editing permission to make printed cards for this wedding."
+    "paperPermissionRequired": "You need wedding editing permission to make printed cards for this wedding.",
+    "sections": {
+      "onlineBadge": "01 · Online Cards",
+      "onlineDescription": "Send via Email, SMS, or personal links — guests open on mobile, RSVP, and send gifts online.",
+      "paperBadge": "02 · Printed Paper Cards",
+      "websiteBadge": "03 · Wedding Websites",
+      "viewOnlySection": "View this category"
+    }
   },
   "storyTemplates": {
     "actionFailed": "Action failed.",

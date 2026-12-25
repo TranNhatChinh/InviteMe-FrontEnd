@@ -592,5 +592,191 @@
       "forbidden": "Bạn không có quyền thực hiện thao tác này cho nhóm khách hoặc buổi tiệc đã chọn.",
       "generic": "Không thể hoàn tất thao tác lúc này. Vui lòng thử lại."
     }
+  },
+  "templateHub": {
+    "title": "Mẫu thiệp cưới",
+    "subtitle": "Quản lý tách biệt Thiệp Online (gửi Email/SMS/link) và Thiệp Giấy In (xuất PDF kèm mã QR theo từng buổi tiệc).",
+    "filterAria": "Lọc loại mẫu thiệp",
+    "createFirstReception": "Tạo buổi tiệc đầu tiên",
+    "filters": {
+      "all": "Tất cả",
+      "online": "Thiệp Online",
+      "print": "Thiệp Giấy"
+    },
+    "online": {
+      "badge": "01 · Thiệp Online",
+      "title": "Mẫu thiệp online chung của đám cưới",
+      "description": "Gửi qua Email, SMS hoặc link cá nhân để khách mở trên điện thoại, xác nhận RSVP và mừng cưới trực tuyến. Một mẫu chung dùng cho mọi tiệc hoặc tùy biến riêng từng tiệc.",
+      "browseCatalog": "Kho mẫu online",
+      "receptionsTitle": "Áp dụng mẫu online ở từng buổi tiệc",
+      "receptionsDescription": "Theo dõi tiệc nào đang dùng mẫu chung hay thiết kế riêng và đi thẳng vào gửi thiệp online.",
+      "customMode": "Thiết kế riêng",
+      "sharedMode": "Mẫu chung{{version}}",
+      "statusLabel": "Trạng thái:",
+      "openSendOnline": "Gửi thiệp online",
+      "openReceptionHub": "Mở quản lý tiệc",
+      "receptionChannelHint": "Gửi qua Email, SMS hoặc chia sẻ link cá nhân cho khách của tiệc này.",
+      "previewAsGuest": "Xem thử theo khách mời",
+      "goToSend": "Đi tới gửi online",
+      "previewModalTitle": "Xem thử thiệp online · {{name}}",
+      "previewGuestSelectLabel": "Chọn khách mời để xem thử dữ liệu cá nhân:",
+      "previewGuestSelectAria": "Chọn khách mời xem thử",
+      "previewDefaultGuest": "Mặc định (Quý khách)",
+      "previewDefaultGuestShort": "Quý khách",
+      "previewLoading": "Đang dựng bản xem thử…",
+      "previewRecipient": "Người nhận:",
+      "previewWording": "Lời mời:",
+      "previewEmpty": "Chưa có thiết kế thiệp online để xem thử."
+    },
+    "print": {
+      "badge": "02 · Thiệp Giấy In",
+      "title": "Thiệp giấy in kèm mã QR theo từng buổi tiệc",
+      "description": "Thiết kế theo khổ in thực tế (phẳng, gấp đôi, gấp ba), tự điền tên từng khách, ngày âm lịch, mã QR check-in và VietQR để xuất PDF gửi thẳng tiệm in.",
+      "browseCatalog": "Kho mẫu giấy",
+      "openStudio": "Mở Studio thiệp giấy",
+      "byReceptionTitle": "Thiết kế thiệp giấy theo buổi tiệc",
+      "byReceptionHint": "Mỗi buổi tiệc có ngày giờ, địa điểm và danh sách khách in riêng.",
+      "noReceptionsTitle": "Chưa có buổi tiệc nào để gắn thiệp giấy",
+      "noReceptionsDescription": "Thiệp giấy cần thời gian, địa điểm và khách mời của một buổi tiệc cụ thể. Hãy tạo buổi tiệc đầu tiên hoặc xem trước kho mẫu giấy bên dưới.",
+      "notConfiguredHint": "Chưa có bản thiết kế thiệp giấy cho buổi tiệc này.",
+      "openExportTab": "Xuất PDF & phát tay",
+      "quickGalleryTitle": "Kho mẫu thiệp giấy có sẵn",
+      "quickGallerySubtitle": "Chọn mẫu bên dưới để mở thẳng Studio thiệp giấy với đủ 3 kiểu: phẳng, gấp đôi và gấp ba.",
+      "receptionChannelHint": "Thiết kế khổ in vật lý kèm tên khách & mã QR check-in, xuất PDF mang đi in."
+    }
+  },
+  "messagingUi": {
+    "compact": {
+      "sendVia": "Gửi qua:",
+      "quotaShort": "còn {{remaining}}",
+      "aiButton": "Viết bằng AI",
+      "testShort": "Gửi thử",
+      "continueToSend": "Tiếp tục: Chọn khách & Gửi",
+      "step1Label": "1. Nội dung",
+      "step2Label": "2. Chọn khách & Gửi",
+      "moreFilters": "Lọc thêm",
+      "quickFilterUnsent": "Chưa gửi",
+      "quickFilterEligible": "Đủ liên hệ",
+      "quickFilterAll": "Tất cả",
+      "readyToSend": "Sẵn sàng gửi",
+      "backToContent": "Quay lại soạn nội dung",
+      "savedShort": "Đã lưu",
+      "unsavedShort": "Chưa lưu",
+      "saveShort": "Lưu",
+      "fixInStep1": "Sửa ở Bước 1",
+      "refreshPreviewShort": "Cập nhật xem trước",
+      "totalSelected": "Tổng khách đã chọn"
+    },
+    "routingOverviewNote": "Mỗi người được chọn sẽ nhận thiệp qua kênh có liên hệ. Nhóm dùng chung 1 link RSVP; liên hệ trùng trong cùng nhóm tự động chỉ gửi 1 lần mỗi kênh.",
+    "channels": {
+      "heading": "Chọn kênh gửi thiệp Online",
+      "multiSelectHint": "Có thể chọn 1 kênh hoặc gửi đồng thời cả Email + SMS",
+      "emailTitle": "Gửi qua Email",
+      "emailDescription": "Thiệp HTML đầy đủ với lời mời riêng, nút mở thiệp, RSVP và mừng cưới trực tuyến.",
+      "smsTitle": "Gửi qua SMS",
+      "smsDescription": "Tin nhắn gọn nhẹ (tối đa 6 phần SMS), tự động gắn link RSVP cá nhân của từng khách.",
+      "contactsWithEmail": "{{count}} khách có Email",
+      "contactsWithPhone": "{{count}} khách có SĐT",
+      "quotaUnlimited": "Không giới hạn lượt",
+      "quotaRemaining": "Còn {{remaining}} lượt"
+    },
+    "compose": {
+      "emailEditorTitle": "Nội dung Email mời cưới",
+      "smsEditorTitle": "Nội dung tin nhắn SMS",
+      "bothChannelsHint": "Đang bật cả Email & SMS — chuyển qua lại để kiểm tra nội dung cả hai kênh.",
+      "emailHint": "Soạn tiêu đề và lời mời thuần văn bản; hệ thống tự gắn nút mở thiệp & RSVP.",
+      "smsHint": "Viết ngắn gọn để tiết kiệm số phần SMS; hệ thống tự cá nhân hoá tên và link RSVP.",
+      "editingEmailOnly": "Đang soạn kênh Email",
+      "editingSmsOnly": "Đang soạn kênh SMS"
+    },
+    "smsMeter": {
+      "title": "Độ dài tin nhắn SMS (giới hạn 6 phần)",
+      "badge": "{{segments}} / {{max}} phần",
+      "safeHint": "Độ dài tối ưu (1–3 phần SMS), gửi ổn định tới hầu hết nhà mạng."
+    },
+    "ai": {
+      "emailAssistantTitle": "Trợ lý AI gợi ý lời mời Email",
+      "smsAssistantTitle": "Trợ lý AI gợi ý tin nhắn SMS ngắn gọn"
+    },
+    "aiTones": {
+      "formal": "Trang trọng",
+      "formalPrompt": "Giọng văn trang trọng, lịch sự, phù hợp gửi họ hàng và đối tác.",
+      "warm": "Thân mật",
+      "warmPrompt": "Giọng văn ấm áp, gần gũi, chân thành như lời mời bạn bè thân thiết.",
+      "concise": "Ngắn gọn",
+      "concisePrompt": "Ngắn gọn, súc tích, đủ thông tin quan trọng và lời cảm ơn."
+    },
+    "preview": {
+      "approvedBadge": "Đã duyệt xem trước",
+      "pendingBadge": "Chưa duyệt xem trước"
+    },
+    "recipients": {
+      "emailRouteCount": "Khách nhận Email",
+      "smsRouteCount": "Khách nhận SMS",
+      "missingContactCount": "Thiếu liên hệ",
+      "sharedContactsWarning": "Có người nhận trùng email/SĐT trong đợt gửi này — liên hệ trùng trong cùng nhóm tự động chỉ gửi 1 lần mỗi kênh.",
+      "noContact": "Chưa có liên hệ"
+    },
+    "nav": {
+      "nextToRecipients": "Tiếp tục: Chọn khách nhận",
+      "nextToReview": "Tiếp tục: Kiểm tra & Gửi"
+    },
+    "review": {
+      "checklistTitle": "Checklist trước khi gửi thiệp",
+      "checklistSubtitle": "Đảm bảo cả 5 mục đều đạt để gửi thiệp chính xác và không lỗi.",
+      "allReady": "Đã sẵn sàng gửi",
+      "blockedCount": "Còn {{count}} mục cần xử lý",
+      "fixNow": "Đi tới sửa"
+    },
+    "checklist": {
+      "published": {
+        "title": "Thiệp mời đã xuất bản",
+        "reasons": {
+          "ready": "Thiệp đang hiển thị công khai qua link cá nhân của khách.",
+          "notPublished": "Cần xuất bản thiết kế thiệp ở tab Thiết kế trước khi gửi."
+        }
+      },
+      "draft": {
+        "title": "Nội dung Email / SMS hợp lệ & đã lưu",
+        "reasons": {
+          "ready": "Bản nháp đã lưu trên máy chủ và không có lỗi định dạng.",
+          "noDraft": "Chưa có bản nháp nội dung. Hãy soạn hoặc tạo bằng AI ở Bước 1.",
+          "conflict": "Bản nháp có xung đột phiên bản với máy khác. Hãy chọn giữ hoặc tải lại ở Bước 1.",
+          "invalidTemplate": "Nội dung còn lỗi định dạng cần sửa ở Bước 1.",
+          "unsavedDraft": "Bạn có chỉnh sửa chưa lưu — hãy lưu bản nháp ở Bước 1 hoặc bấm nút cập nhật xem trước."
+        }
+      },
+      "preview": {
+        "title": "Đã duyệt bản xem trước cá nhân hoá",
+        "reasons": {
+          "ready": "Đã xem trước chính xác nội dung máy chủ sẽ gửi cho phiên bản này.",
+          "previewRequired": "Bấm cập nhật bản xem trước thật cho phiên bản nháp hiện tại để mở khoá gửi."
+        }
+      },
+      "recipients": {
+        "title": "Danh sách khách nhận & liên hệ hợp lệ",
+        "reasons": {
+          "ready": "Đã chọn khách hợp lệ và đủ thông tin liên hệ cho kênh đã bật.",
+          "noGuestAccess": "Tài khoản cần quyền xem khách (GUEST_VIEW) để chọn người nhận.",
+          "noChannel": "Hãy bật ít nhất một kênh (Email hoặc SMS) ở đầu trang.",
+          "noRecipients": "Chưa có khách nào được chọn ở Bước 2.",
+          "tooManyRecipients": "Vượt quá giới hạn 5.000 khách mỗi lượt gửi.",
+          "missingContacts": "Có khách đang chọn bị thiếu email hoặc SĐT tương ứng kênh gửi."
+        }
+      },
+      "quotaAndSms": {
+        "title": "Hạn mức gói & Kiểm tra độ dài SMS",
+        "reasons": {
+          "ready": "Đủ hạn mức gói và tin nhắn SMS (nếu bật) hợp lệ cho mọi khách.",
+          "planChecking": "Đang kiểm tra hạn mức gói dịch vụ…",
+          "planUnavailable": "Chưa tải được thông tin gói dịch vụ.",
+          "quotaExceeded": "Gói hiện tại không đủ hạn mức cho số khách và kênh đã chọn.",
+          "smsPreflightPending": "Đang kiểm tra độ dài SMS cá nhân hoá cho từng khách…",
+          "smsPreflightError": "Không kiểm tra được độ dài SMS. Hãy thử lại.",
+          "smsIssues": "Có khách vượt giới hạn 6 phần SMS hoặc bị cắt ngắn — hãy rút gọn tin nhắn ở Bước 1.",
+          "smsPreferredLimit": "Tin nhắn dài 4–6 phần SMS (vẫn gửi được, nên rút gọn ≤ 3 phần nếu có thể)."
+        }
+      }
+    }
   }
 }

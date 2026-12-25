@@ -227,7 +227,58 @@
     "noDate": "Chưa chọn ngày",
     "guestCount": "{{count}} khách mời",
     "guestCount_one": "{{count}} khách mời",
-    "details": "Chi tiết"
+    "details": "Chi tiết",
+    "createReception": "Tạo tiệc",
+    "createFirstReception": "Tạo buổi tiệc đầu tiên",
+    "openInvitedSpace": "Mở không gian được mời",
+    "createOwnWedding": "Tạo đám cưới của bạn",
+    "selectWorkspaceRegion": "Chọn không gian cưới chính",
+    "multiWorkspacePrompt": "Tài khoản của bạn có {{count}} không gian cưới. Chọn không gian muốn làm việc hiện tại (bạn có thể chuyển lại bất cứ lúc nào từ menu tài khoản góc phải):",
+    "roleOwner": "Chủ tiệc",
+    "roleCoHost": "Đồng tổ chức",
+    "receptionsLabel": "Buổi tiệc",
+    "hubEntryGuide": "Bấm “Vào trung tâm quản trị” để mở đầy đủ menu Website, Thiệp mời, Khách mời, Sơ đồ bàn, Đón khách và Quà mừng.",
+    "noReceptionBanner": "Chưa có buổi tiệc nào — tạo tiệc đầu tiên để mở đếm ngược, danh sách khách, RSVP và gửi thiệp.",
+    "sendInvitationsNeedReception": "Hãy tạo buổi tiệc trước khi gửi thiệp cho khách mời.",
+    "waitingCoHostTitle": "Bạn đang chờ xác nhận lời mời đồng quản lý",
+    "waitingCoHostDescription": "Hãy mở liên kết lời mời Co-host trong email để bắt đầu hỗ trợ buổi tiệc được phân công.",
+    "hubDirectory": {
+      "title": "Đi nhanh vào Trung tâm quản trị",
+      "subtitle": "Chọn bất kỳ mục nào bên dưới để mở không gian quản trị đầy đủ kèm thanh menu bên trái.",
+      "coHostTitle": "Khu vực hỗ trợ được phân công",
+      "coHostSubtitle": "Mở không gian cưới để xem thanh menu và các buổi tiệc bạn được cấp quyền hỗ trợ.",
+      "startHereBadge": "Bắt đầu tại đây",
+      "receptionsCountBadge": "{{count}} buổi tiệc",
+      "quickLinksLabel": "Lối tắt phân khu quản trị",
+      "primary": {
+        "website": {
+          "title": "Website cưới",
+          "description": "Thiết kế trang chuyện tình yêu, album ảnh, sổ lưu bút chung và xuất bản đường dẫn công khai.",
+          "action": "Thiết kế website"
+        },
+        "invitations": {
+          "title": "Thiệp cưới & Studio",
+          "description": "Thiết kế thiệp mời online và thiệp giấy in mã QR cho từng khách mời.",
+          "action": "Mở quản lý thiệp"
+        },
+        "receptions": {
+          "title": "Quản lý buổi tiệc",
+          "description": "Tạo tiệc nhà trai, tiệc nhà gái hoặc tiệc chung với giờ, địa điểm, RSVP và sơ đồ bàn riêng.",
+          "action": "Mở danh sách tiệc"
+        }
+      },
+      "modules": {
+        "receptions": "Các buổi tiệc",
+        "guests": "Khách mời",
+        "rsvp": "Xác nhận tham dự",
+        "seating": "Sơ đồ chỗ ngồi",
+        "checkin": "Đón khách",
+        "gifts": "Quà mừng & lời chúc",
+        "giftDesk": "Quầy ghi quà",
+        "coHosts": "Đồng tổ chức",
+        "settings": "Cài đặt đám cưới"
+      }
+    }
   },
   "validation": {
     "dateTimeNotInTimeZone": "Ngày giờ không tồn tại trong múi giờ lễ cưới."

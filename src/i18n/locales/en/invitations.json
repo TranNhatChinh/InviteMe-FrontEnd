@@ -592,5 +592,191 @@
       "forbidden": "You don't have permission to perform this action for the selected group or reception.",
       "generic": "Couldn't complete the action right now. Please try again."
     }
+  },
+  "templateHub": {
+    "title": "Invitation templates",
+    "subtitle": "Manage Online Invitations (Email/SMS/personal links) and Printed Paper Cards (print-ready PDFs with QR codes per reception) in two clear sections.",
+    "filterAria": "Filter invitation template channels",
+    "createFirstReception": "Create first reception",
+    "filters": {
+      "all": "All",
+      "online": "Online cards",
+      "print": "Paper cards"
+    },
+    "online": {
+      "badge": "01 · Online Cards",
+      "title": "Shared online invitation template",
+      "description": "Send via Email, SMS, or personal links so guests can open on their phone, RSVP, and send gifts online. One shared design works across receptions or can be customized per reception.",
+      "browseCatalog": "Online templates",
+      "receptionsTitle": "Online design status by reception",
+      "receptionsDescription": "See whether each reception uses the shared design or a custom layout, and jump straight to online delivery.",
+      "customMode": "Custom design",
+      "sharedMode": "Shared{{version}}",
+      "statusLabel": "Status:",
+      "openSendOnline": "Send online",
+      "openReceptionHub": "Open reception hub",
+      "receptionChannelHint": "Send via Email, SMS, or share personal links with guests of this reception.",
+      "previewAsGuest": "Preview as guest",
+      "goToSend": "Go to online send",
+      "previewModalTitle": "Online invitation preview · {{name}}",
+      "previewGuestSelectLabel": "Choose a guest to preview personalized details:",
+      "previewGuestSelectAria": "Choose guest for preview",
+      "previewDefaultGuest": "Default (Guest)",
+      "previewDefaultGuestShort": "Guest",
+      "previewLoading": "Building preview…",
+      "previewRecipient": "Recipient:",
+      "previewWording": "Wording:",
+      "previewEmpty": "No online invitation design to preview yet."
+    },
+    "print": {
+      "badge": "02 · Printed Paper Cards",
+      "title": "Printed paper cards with QR codes per reception",
+      "description": "Design in physical print sizes (flat, bifold, trifold) with personalized guest names, lunar dates, check-in QR, and VietQR, then export print-ready PDFs.",
+      "browseCatalog": "Paper templates",
+      "openStudio": "Open paper studio",
+      "byReceptionTitle": "Paper card designs by reception",
+      "byReceptionHint": "Each reception has its own date, venue, and printed guest list.",
+      "noReceptionsTitle": "No receptions yet for paper cards",
+      "noReceptionsDescription": "Paper cards use a reception's date, venue, and guest list. Create your first reception or browse the paper templates below.",
+      "notConfiguredHint": "No paper card design created for this reception yet.",
+      "openExportTab": "Export PDF & handover",
+      "quickGalleryTitle": "Ready-to-print paper templates",
+      "quickGallerySubtitle": "Pick a template below to open the Paper Card Studio in flat, bifold, or trifold formats.",
+      "receptionChannelHint": "Physical print layout with guest names & check-in QR codes ready for the print shop."
+    }
+  },
+  "messagingUi": {
+    "compact": {
+      "sendVia": "Send via:",
+      "quotaShort": "{{remaining}} left",
+      "aiButton": "Write with AI",
+      "testShort": "Test",
+      "continueToSend": "Next: Select Guests & Send",
+      "step1Label": "1. Content",
+      "step2Label": "2. Select & Send",
+      "moreFilters": "More filters",
+      "quickFilterUnsent": "Not sent",
+      "quickFilterEligible": "Has contact",
+      "quickFilterAll": "All",
+      "readyToSend": "Ready to send",
+      "backToContent": "Back to content",
+      "savedShort": "Saved",
+      "unsavedShort": "Unsaved",
+      "saveShort": "Save",
+      "fixInStep1": "Edit in Step 1",
+      "refreshPreviewShort": "Refresh preview",
+      "totalSelected": "Total selected"
+    },
+    "routingOverviewNote": "Each selected guest receives the invitation on channels where they have contact details. Guests in the same party share one RSVP link, and duplicate contacts within a party are sent only once per channel.",
+    "channels": {
+      "heading": "Choose Online Delivery Channels",
+      "multiSelectHint": "Select one channel or send via both Email + SMS together",
+      "emailTitle": "Send via Email",
+      "emailDescription": "Rich HTML invitation with personal message, open-card button, RSVP, and online gifts.",
+      "smsTitle": "Send via SMS",
+      "smsDescription": "Concise text message (max 6 SMS segments) with each guest's personal RSVP link.",
+      "contactsWithEmail": "{{count}} with Email",
+      "contactsWithPhone": "{{count}} with Phone",
+      "quotaUnlimited": "Unlimited quota",
+      "quotaRemaining": "{{remaining}} left"
+    },
+    "compose": {
+      "emailEditorTitle": "Email Invitation Content",
+      "smsEditorTitle": "SMS Message Content",
+      "bothChannelsHint": "Both Email & SMS are enabled — switch tabs to review both drafts.",
+      "emailHint": "Write a clear subject and plain-text message; the system attaches the card & RSVP buttons.",
+      "smsHint": "Keep it brief to stay within SMS segments; guest name and RSVP link are inserted automatically.",
+      "editingEmailOnly": "Editing Email only",
+      "editingSmsOnly": "Editing SMS only"
+    },
+    "smsMeter": {
+      "title": "SMS length budget (6-segment max)",
+      "badge": "{{segments}} / {{max}} segments",
+      "safeHint": "Optimal length (1–3 SMS segments) for reliable delivery across carriers."
+    },
+    "ai": {
+      "emailAssistantTitle": "AI Email Invitation Assistant",
+      "smsAssistantTitle": "AI Concise SMS Assistant"
+    },
+    "aiTones": {
+      "formal": "Formal",
+      "formalPrompt": "Polite, formal tone suitable for relatives, elders, and colleagues.",
+      "warm": "Warm",
+      "warmPrompt": "Warm, heartfelt, friendly tone for close friends and loved ones.",
+      "concise": "Concise",
+      "concisePrompt": "Short, clear, and polite with essential wedding details."
+    },
+    "preview": {
+      "approvedBadge": "Preview approved",
+      "pendingBadge": "Preview needed"
+    },
+    "recipients": {
+      "emailRouteCount": "Email recipients",
+      "smsRouteCount": "SMS recipients",
+      "missingContactCount": "Missing contact",
+      "sharedContactsWarning": "Some selected guests share the same email or phone — duplicate contacts within a party are automatically sent only once per channel.",
+      "noContact": "No contact info"
+    },
+    "nav": {
+      "nextToRecipients": "Next: Choose Recipients",
+      "nextToReview": "Next: Review & Send"
+    },
+    "review": {
+      "checklistTitle": "Pre-send Readiness Checklist",
+      "checklistSubtitle": "Ensure all 5 checks pass for accurate, error-free delivery.",
+      "allReady": "Ready to send",
+      "blockedCount": "{{count}} item(s) to resolve",
+      "fixNow": "Fix now"
+    },
+    "checklist": {
+      "published": {
+        "title": "Invitation design published",
+        "reasons": {
+          "ready": "Your invitation design is live on personal guest links.",
+          "notPublished": "Publish your invitation design in the Card Design tab before sending."
+        }
+      },
+      "draft": {
+        "title": "Email / SMS draft valid & saved",
+        "reasons": {
+          "ready": "Draft is saved on the server with no formatting issues.",
+          "noDraft": "No draft saved yet. Compose or generate one with AI in Step 1.",
+          "conflict": "Draft version conflicts with another device. Resolve it in Step 1.",
+          "invalidTemplate": "Fix the highlighted draft validation issues in Step 1.",
+          "unsavedDraft": "You have unsaved edits — save the draft or refresh preview in Step 1."
+        }
+      },
+      "preview": {
+        "title": "Personalized server preview approved",
+        "reasons": {
+          "ready": "Exact server preview verified for the current draft version.",
+          "previewRequired": "Run the exact server preview for this draft version to unlock sending."
+        }
+      },
+      "recipients": {
+        "title": "Recipients & contact details ready",
+        "reasons": {
+          "ready": "Selected guests have valid contact info for the chosen channels.",
+          "noGuestAccess": "Guest view permission (GUEST_VIEW) is required to choose recipients.",
+          "noChannel": "Enable at least one delivery channel (Email or SMS) above.",
+          "noRecipients": "No guests selected yet in Step 2.",
+          "tooManyRecipients": "Selection exceeds the 5,000-recipient batch limit.",
+          "missingContacts": "Some selected guests are missing an email or phone for the enabled channel."
+        }
+      },
+      "quotaAndSms": {
+        "title": "Plan quota & SMS length preflight",
+        "reasons": {
+          "ready": "Plan quota is sufficient and SMS length (if enabled) passes for all guests.",
+          "planChecking": "Checking wedding plan delivery quota…",
+          "planUnavailable": "Could not load wedding plan limits.",
+          "quotaExceeded": "Your current plan quota is not enough for the selected recipients/channels.",
+          "smsPreflightPending": "Checking personalized SMS length for selected recipients…",
+          "smsPreflightError": "Could not run SMS length check. Please retry.",
+          "smsIssues": "Some guests exceed 6 SMS segments or would be shortened — shorten the SMS in Step 1.",
+          "smsPreferredLimit": "Message uses 4–6 SMS segments (sendable, though ≤ 3 segments is recommended)."
+        }
+      }
+    }
   }
 }

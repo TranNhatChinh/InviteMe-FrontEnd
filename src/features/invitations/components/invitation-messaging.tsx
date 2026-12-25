@@ -58,6 +58,7 @@ import { hasSmsTemplateTokens, isValidSmsTemplate } from "../utils/sms-template"
 import { useWeddingPlan } from "@/features/plans";
 import { useLocale } from "@/i18n/language-context";
 import { groupKind, groupLabels } from "@/shared/lib/planning-groups";
+import { syncComposeChannel } from "../lib/messaging-readiness";
 import { InvitationWorkspaceView, type OnlinePreferenceFilter } from "./invitation-workspace-view";
 
 const recipientSchema = z.object({
@@ -851,8 +852,8 @@ export function InvitationMessaging({
     setReviewedPreview(null);
   }
 
-  async function saveAndRefreshPreview() {
-    if (!previewGuestId) return;
+  async function saveAndRefreshPreview(): Promise<boolean> {
+    if (!previewGuestId) return false;
     let previewVersion = form.version;
     if (dirty) {
       try {
@@ -864,7 +865,7 @@ export function InvitationMessaging({
         });
         previewVersion = saved.version;
       } catch {
-        return;
+        return false;
       }
     }
     const queryKey = ["invitation-messaging", weddingId, "preview", previewGuestId] as const;
@@ -877,8 +878,10 @@ export function InvitationMessaging({
       queryClient.setQueryData(queryKey, nextPreview);
       setReviewedPreview({ guestId: previewGuestId, version: previewVersion });
       setSaveMessage("");
+      return true;
     } catch {
       await previewQuery.refetch();
+      return false;
     }
   }
 
@@ -945,96 +948,97 @@ export function InvitationMessaging({
     );
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-col gap-4 border-b pb-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="font-display text-2xl font-semibold">{t("workspaceTitle")}</h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            {t("workspaceDescription")}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span
-            role="status"
-            className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs ${dirty ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-800"}`}
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div
+          role="tablist"
+          aria-label={t("workspaceTabs")}
+          className="inline-flex flex-wrap gap-1 rounded-xl bg-muted/60 p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workspaceTab === "COMPOSE"}
+            onClick={() => setWorkspaceTab("COMPOSE")}
+            className={`min-h-8 rounded-lg px-3 text-xs font-semibold transition ${
+              workspaceTab === "COMPOSE"
+                ? "bg-card text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
           >
-            {dirty ? t("unsavedChanges") : draftQuery.data ? t("draftSaved") : t("noDraft")}
-          </span>
-          <div
-            role="tablist"
-            aria-label={t("workspaceTabs")}
-            className="inline-flex flex-wrap gap-1 rounded-xl bg-muted/60 p-1"
-          >
+            {t("composeTab")}
+          </button>
+          {scope && (
             <button
               type="button"
               role="tab"
-              aria-selected={workspaceTab === "COMPOSE"}
-              onClick={() => setWorkspaceTab("COMPOSE")}
-              className={`min-h-9 rounded-lg px-3 text-sm font-medium transition ${
-                workspaceTab === "COMPOSE"
+              aria-selected={workspaceTab === "LINK_SHARE"}
+              onClick={() => setWorkspaceTab("LINK_SHARE")}
+              className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+                workspaceTab === "LINK_SHARE"
                   ? "bg-card text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              {t("composeTab")}
+              <Link2 className="size-3.5" aria-hidden="true" />
+              {t("linkShareTab")}
             </button>
-            {scope && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={workspaceTab === "LINK_SHARE"}
-                onClick={() => setWorkspaceTab("LINK_SHARE")}
-                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition ${
-                  workspaceTab === "LINK_SHARE"
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Link2 className="size-3.5" aria-hidden="true" />
-                {t("linkShareTab")}
-              </button>
-            )}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={workspaceTab === "HISTORY"}
-              onClick={() => setWorkspaceTab("HISTORY")}
-              className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition ${
-                workspaceTab === "HISTORY"
-                  ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <History className="size-3.5" aria-hidden="true" />
-              {t("historyTab")}
-            </button>
-          </div>
-          {workspaceTab === "COMPOSE" && (
-            <Button
-              type="button"
-              className="min-h-10"
-              disabled={
-                !dirty ||
-                templateErrors.length > 0 ||
-                saveMutation.isPending ||
-                Boolean(conflictDraft)
-              }
-              onClick={() =>
-                saveMutation.mutate({ subject, content, smsContent, version: form.version })
-              }
-            >
-              {saveMutation.isPending ? <LoaderCircle className="animate-spin" /> : <Check />}
-              {saveMutation.isPending ? t("savingDraft") : t("saveDraft")}
-            </Button>
           )}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={workspaceTab === "HISTORY"}
+            onClick={() => setWorkspaceTab("HISTORY")}
+            className={`inline-flex min-h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+              workspaceTab === "HISTORY"
+                ? "bg-card text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <History className="size-3.5" aria-hidden="true" />
+            {t("historyTab")}
+          </button>
         </div>
-      </header>
-      {workspaceTab === "COMPOSE" && canViewGuests && (
-        <p className="text-sm text-muted-foreground">
-          Mỗi người được chọn sẽ nhận thiệp qua kênh có liên hệ. Nhóm dùng chung 1 link RSVP; liên
-          hệ trùng trong cùng nhóm tự động chỉ gửi 1 lần mỗi kênh.
-        </p>
-      )}
+
+        {workspaceTab === "COMPOSE" && (
+          <div className="flex items-center gap-2">
+            <span
+              role="status"
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${dirty ? "bg-amber-50 text-amber-800" : "bg-emerald-50 text-emerald-700"}`}
+            >
+              <span
+                className={`size-1.5 rounded-full ${dirty ? "bg-amber-500" : "bg-emerald-500"}`}
+                aria-hidden="true"
+              />
+              {dirty
+                ? t("messagingUi.compact.unsavedShort")
+                : draftQuery.data
+                  ? t("messagingUi.compact.savedShort")
+                  : t("noDraft")}
+            </span>
+            {dirty && (
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 rounded-full px-3 text-xs"
+                disabled={
+                  templateErrors.length > 0 || saveMutation.isPending || Boolean(conflictDraft)
+                }
+                onClick={() =>
+                  saveMutation.mutate({ subject, content, smsContent, version: form.version })
+                }
+              >
+                {saveMutation.isPending ? (
+                  <LoaderCircle className="mr-1 size-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Check className="mr-1 size-3.5" aria-hidden="true" />
+                )}
+                {saveMutation.isPending ? t("savingDraft") : t("messagingUi.compact.saveShort")}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
       {workspaceTab === "COMPOSE" ? (
         <InvitationWorkspaceView
           weddingId={weddingId}
@@ -1111,7 +1115,10 @@ export function InvitationMessaging({
           }
           onReloadRecipients={() => void recipientsQuery.refetch()}
           channels={channels}
-          onChannelsChange={setChannels}
+          onChannelsChange={(nextChannels) => {
+            setChannels(nextChannels);
+            setComposeChannel((current) => syncComposeChannel(current, nextChannels));
+          }}
           routing={routing}
           missingContactCount={missingContacts.length}
           onRemoveMissingContacts={removeMissingContacts}
@@ -1127,7 +1134,7 @@ export function InvitationMessaging({
           previewReviewed={
             reviewedPreview?.guestId === previewGuestId && reviewedPreview.version === form.version
           }
-          onRefreshPreview={() => void saveAndRefreshPreview()}
+          onRefreshPreview={saveAndRefreshPreview}
           canSend={canSend}
           sendPending={sendMutation.isPending}
           hasUncertainSend={Boolean(uncertainSend)}

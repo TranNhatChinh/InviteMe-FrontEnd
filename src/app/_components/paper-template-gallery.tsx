@@ -65,7 +65,13 @@ export function PaperCategoryPreview() {
   );
 }
 
-export function PaperTemplateGallery({ onUse }: { onUse: (id: string) => void }) {
+export function PaperTemplateGallery({
+  onUse,
+  hideHeading = false,
+}: {
+  onUse: (id: string) => void;
+  hideHeading?: boolean;
+}) {
   const { t } = useTranslation("ui", { keyPrefix: "catalog" });
   const templates = usePaperTemplates();
   const [opened, setOpened] = useState<{ id: string; name: string } | null>(null);
@@ -82,12 +88,25 @@ export function PaperTemplateGallery({ onUse }: { onUse: (id: string) => void })
   if (templates.data.length === 0)
     return <p className="mt-8 text-center text-sm text-muted-foreground">{t("noPaper")}</p>;
   return (
-    <section aria-labelledby="paper-templates" className="mt-8 mb-7">
-      <h2 id="paper-templates" className="font-display text-2xl">
-        {t("paperTab")}
-      </h2>
-      <p className="mt-1 text-sm text-muted-foreground">{t("paperHelp")}</p>
-      <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4 lg:gap-x-6">
+    <section
+      aria-labelledby={hideHeading ? undefined : "paper-templates"}
+      className={hideHeading ? "mt-2" : "mt-8 mb-7"}
+    >
+      {!hideHeading && (
+        <>
+          <h2 id="paper-templates" className="font-display text-2xl">
+            {t("paperTab")}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t("paperHelp")}</p>
+        </>
+      )}
+      <ul
+        className={
+          hideHeading
+            ? "grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-4 lg:gap-x-6"
+            : "mt-5 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4 lg:gap-x-6"
+        }
+      >
         {templates.data.map((template) => (
           <li key={template.id} className="flex flex-col gap-3">
             <button

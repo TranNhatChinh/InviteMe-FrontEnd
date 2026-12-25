@@ -61,5 +61,9 @@
   "weddingFallback": "Đám cưới",
   "loadingWeddingAccess": "Đang tải quyền truy cập và menu đám cưới…",
   "planFeatureLocked": "Một số thao tác cần gói cao hơn",
-  "printTemplates": "Mẫu thiệp giấy"
+  "printTemplates": "Mẫu thiệp giấy",
+  "openManagementHub": "Mở trung tâm quản trị",
+  "openManagementHubHint": "Mở đầy đủ menu Website, Thiệp, Khách mời, Sơ đồ bàn, Đón khách & Quà mừng.",
+  "ownerRole": "Chủ tiệc",
+  "coHostRole": "Đồng tổ chức"
 }
