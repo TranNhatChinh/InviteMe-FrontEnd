@@ -282,6 +282,9 @@ export const adminWeddingDetailSchema = z.object({
       publishedAt: z.iso.datetime({ offset: true }).nullable().optional(),
       updatedAt: z.iso.datetime({ offset: true }).nullable().optional(),
       version: z.number().int(),
+      adminLocked: z.boolean().optional().default(false),
+      adminLockReason: z.string().nullable().optional(),
+      adminLockedAt: z.iso.datetime({ offset: true }).nullable().optional(),
     })
     .nullable()
     .optional(),
@@ -654,6 +657,17 @@ export const adminApi = {
         weddingId: z.string(),
         status: z.string(),
         version: z.number().int(),
+        adminLocked: z.boolean().optional(),
+      }),
+    }),
+  unlockAnnouncement: (api: ApiClient, weddingId: string) =>
+    api.request(`/admin/weddings/${encodeURIComponent(weddingId)}/announcement/unlock`, {
+      method: "POST",
+      schema: z.object({
+        weddingId: z.string(),
+        status: z.string(),
+        version: z.number().int(),
+        adminLocked: z.boolean().optional(),
       }),
     }),
 };

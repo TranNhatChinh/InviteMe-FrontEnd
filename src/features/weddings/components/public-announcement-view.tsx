@@ -194,7 +194,9 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
     );
   }
 
-  const theme = resolveAnnouncementTemplate(announcement.templateKey, templateCatalog);
+  const theme = announcement.template
+    ? styleFromTemplateDto(announcement.template)
+    : resolveAnnouncementTemplate(announcement.templateKey, templateCatalog);
   const dynamicPageBg = `radial-gradient(circle at top, ${theme.bgCanvas} 0%, ${theme.bgCanvasEnd} 100%)`;
   const effectiveFont = resolveEffectiveFontPreset(theme.key, announcement.content.fontPreset);
   const wishes = wishesQuery.data ?? [];

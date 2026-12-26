@@ -48,55 +48,6 @@ export const announcementContentSchema = z.object({
 
 export type AnnouncementContent = z.infer<typeof announcementContentSchema>;
 
-export const announcementSchema = z.object({
-  weddingId: z.string().min(1),
-  slug: z.string(),
-  publicUrl: z.string(),
-  qrSvg: z.string(),
-  status: z.enum(["DRAFT", "PUBLISHED", "UNPUBLISHED"]),
-  templateKey: z.string(),
-  content: announcementContentSchema,
-  version: z.number().int().nonnegative(),
-  hasUnpublishedChanges: z.boolean(),
-  websitePublished: z.boolean(),
-  publishedAt: z.string().nullable().optional(),
-  updatedAt: z.string().nullable().optional(),
-});
-
-export type AnnouncementDto = z.infer<typeof announcementSchema>;
-
-export const publicAnnouncementSchema = z.object({
-  slug: z.string(),
-  weddingTitle: z.string(),
-  templateKey: z.string(),
-  content: announcementContentSchema,
-  brandingBadge: z.boolean(),
-  websitePublished: z.boolean(),
-  publishedAt: z.string().nullable().optional(),
-});
-
-export type PublicAnnouncementDto = z.infer<typeof publicAnnouncementSchema>;
-
-export const generatedAnnouncementCopySchema = z.object({
-  message: z.string(),
-  usedFallback: z.boolean(),
-  model: z.string(),
-});
-
-export type GeneratedAnnouncementCopyDto = z.infer<typeof generatedAnnouncementCopySchema>;
-
-export const announcementWishSchema = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-  message: z.string(),
-  createdAt: z.string(),
-  likeCount: z.number().int().nonnegative().optional().default(0),
-  commentCount: z.number().int().nonnegative().optional().default(0),
-  likedByMe: z.boolean().optional().default(false),
-});
-
-export type AnnouncementWishDto = z.infer<typeof announcementWishSchema>;
-
 export const announcementTemplateConfigSchema = z.object({
   bgCanvas: z.string(),
   bgCanvasEnd: z.string(),
@@ -126,6 +77,60 @@ export const publicAnnouncementTemplateSchema = z.object({
 });
 
 export type PublicAnnouncementTemplateDto = z.infer<typeof publicAnnouncementTemplateSchema>;
+
+export const announcementSchema = z.object({
+  weddingId: z.string().min(1),
+  slug: z.string(),
+  publicUrl: z.string(),
+  qrSvg: z.string(),
+  status: z.enum(["DRAFT", "PUBLISHED", "UNPUBLISHED"]),
+  templateKey: z.string(),
+  content: announcementContentSchema,
+  version: z.number().int().nonnegative(),
+  hasUnpublishedChanges: z.boolean(),
+  websitePublished: z.boolean(),
+  publishedAt: z.string().nullable().optional(),
+  updatedAt: z.string().nullable().optional(),
+  template: publicAnnouncementTemplateSchema.nullable().optional(),
+  adminLocked: z.boolean().optional().default(false),
+  adminLockReason: z.string().nullable().optional(),
+  adminLockedAt: z.string().nullable().optional(),
+});
+
+export type AnnouncementDto = z.infer<typeof announcementSchema>;
+
+export const publicAnnouncementSchema = z.object({
+  slug: z.string(),
+  weddingTitle: z.string(),
+  templateKey: z.string(),
+  content: announcementContentSchema,
+  brandingBadge: z.boolean(),
+  websitePublished: z.boolean(),
+  publishedAt: z.string().nullable().optional(),
+  template: publicAnnouncementTemplateSchema.nullable().optional(),
+});
+
+export type PublicAnnouncementDto = z.infer<typeof publicAnnouncementSchema>;
+
+export const generatedAnnouncementCopySchema = z.object({
+  message: z.string(),
+  usedFallback: z.boolean(),
+  model: z.string(),
+});
+
+export type GeneratedAnnouncementCopyDto = z.infer<typeof generatedAnnouncementCopySchema>;
+
+export const announcementWishSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  message: z.string(),
+  createdAt: z.string(),
+  likeCount: z.number().int().nonnegative().optional().default(0),
+  commentCount: z.number().int().nonnegative().optional().default(0),
+  likedByMe: z.boolean().optional().default(false),
+});
+
+export type AnnouncementWishDto = z.infer<typeof announcementWishSchema>;
 
 export function listPublicAnnouncementTemplates(api: ApiClient, signal?: AbortSignal) {
   return api.request("/announcement-templates", {

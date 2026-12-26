@@ -25,6 +25,8 @@ export const rsvpSettingsSchema = z.object({
   weddingId: z.string(),
   receptionId: z.uuid().nullable().optional(),
   plusOneLimit: count,
+  autoApproveExtraLimit: count.optional().default(0),
+  allowExtraSlotRequests: z.boolean().optional().default(true),
   version: count,
   rsvpDeadline: z.string().nullable(),
   rsvpCheckInPolicy: z.enum(["REQUIRED", "OPTIONAL"]),
@@ -209,10 +211,11 @@ export function saveRsvpSettings(
   plusOneLimit: number,
   rsvpCheckInPolicy?: RsvpSettings["rsvpCheckInPolicy"],
   allowWalkIns?: boolean,
+  autoApproveExtraLimit?: number,
 ) {
   return api.request(`${base(weddingId)}/rsvp-settings`, {
     method: "PUT",
-    body: { expectedVersion, plusOneLimit, rsvpCheckInPolicy, allowWalkIns },
+    body: { expectedVersion, plusOneLimit, rsvpCheckInPolicy, allowWalkIns, autoApproveExtraLimit },
     schema: rsvpSettingsSchema,
   });
 }

@@ -604,9 +604,11 @@ export function HostRsvpDashboard({
             <span>{t("hostRsvp.tabRules")}</span>
             {settings.data && (
               <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
-                {settings.data.plusOneLimit > 0
-                  ? t("hostRsvp.autoApproveBadge", { count: settings.data.plusOneLimit })
-                  : t("hostRsvp.autoApproveManualBadge")}
+                {!settings.data.allowExtraSlotRequests
+                  ? "Tắt xin thêm suất"
+                  : settings.data.autoApproveExtraLimit > 0
+                    ? t("hostRsvp.autoApproveBadge", { count: settings.data.autoApproveExtraLimit })
+                    : t("hostRsvp.autoApproveManualBadge")}
               </span>
             )}
           </button>
@@ -1071,14 +1073,14 @@ function SettingsEditor({
   const { language } = useLocale();
   const { api } = useRuntime();
   const cache = useQueryClient();
-  const [limit, setLimit] = useState(settings.plusOneLimit);
+  const [limit, setLimit] = useState(settings.autoApproveExtraLimit);
   const [checkInPolicy, setCheckInPolicy] = useState(settings.rsvpCheckInPolicy);
   const [allowWalkIns, setAllowWalkIns] = useState(settings.allowWalkIns);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const quickLimits = [0, 1, 2, 3, 5] as const;
   const hasChanges =
-    limit !== settings.plusOneLimit ||
+    limit !== settings.autoApproveExtraLimit ||
     checkInPolicy !== settings.rsvpCheckInPolicy ||
     allowWalkIns !== settings.allowWalkIns;
 
@@ -1114,9 +1116,10 @@ function SettingsEditor({
             api,
             weddingId,
             settings.version,
-            limit,
+            settings.plusOneLimit,
             checkInPolicy,
             allowWalkIns,
+            limit,
           )
             .then(() => cache.invalidateQueries({ queryKey: hostRsvpKeys.all(weddingId) }))
             .catch((cause) => setError(message(cause, t)))
@@ -1130,6 +1133,13 @@ function SettingsEditor({
           <legend className="px-1 text-sm font-semibold text-foreground">
             Ngưỡng tự động duyệt người đi cùng
           </legend>
+          {!settings.allowExtraSlotRequests && (
+            <p className="rounded-xl border border-amber-300/80 bg-amber-50/90 px-3 py-2 text-xs text-amber-900">
+              Tiệc này đang tắt công tắc <strong>&ldquo;Cho phép khách xin thêm suất&rdquo;</strong>{" "}
+              nên khách không thể tự thêm người đi cùng dù ngưỡng bên dưới lớn hơn 0. Hãy bật lại
+              trong phần cài đặt tiệc nếu bạn muốn áp dụng.
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             {quickLimits.map((preset) => {
               const active = limit === preset;
