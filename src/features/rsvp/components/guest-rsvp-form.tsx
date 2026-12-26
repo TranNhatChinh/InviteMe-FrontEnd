@@ -440,15 +440,47 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
 
   return (
     <div className="rounded-3xl border border-rose-100 bg-white/95 p-5 shadow-[0_12px_40px_-16px_rgba(166,43,76,0.18)] sm:p-7">
-      {!editing && (
-        <div
-          role="status"
-          className="mb-5 flex items-start gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-sm text-emerald-900"
-        >
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
-          <span>Đã nhận phản hồi của bạn.</span>
-        </div>
-      )}
+      {!editing && (() => {
+        const thankYouMessages = effectiveReceptions
+          .map((rec) => ({
+            type: rec.receptionType,
+            text: rec.rsvp.thankYouMessage?.trim() ?? "",
+          }))
+          .filter((item) => item.text.length > 0);
+        const uniqueThankYous = [...new Set(thankYouMessages.map((item) => item.text))];
+        const hasExtraPending = effectiveReceptions.some(
+          (rec) => rec.rsvp.pendingRequest?.reason === "EXTRA_PEOPLE",
+        );
+
+        return (
+          <div
+            role="status"
+            className="mb-5 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3.5 text-sm text-emerald-950"
+          >
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+            <div className="space-y-1">
+              {uniqueThankYous.length === 1 ? (
+                <p className="font-medium leading-relaxed">{uniqueThankYous[0]}</p>
+              ) : thankYouMessages.length > 1 ? (
+                thankYouMessages.map((item, idx) => (
+                  <p key={`${item.type}-${idx}`} className="leading-relaxed">
+                    <span className="font-semibold">{receptionTitle(item.type)}: </span>
+                    {item.text}
+                  </p>
+                ))
+              ) : (
+                <p className="font-medium">Đã nhận phản hồi của bạn.</p>
+              )}
+              {hasExtraPending && (
+                <p className="text-xs text-emerald-900/80">
+                  Các thành viên đã có trong thiệp được xác nhận ngay; thông tin người đi cùng bổ
+                  sung đã gửi tới cô dâu chú rể.
+                </p>
+              )}
+            </div>
+          </div>
+        );
+      })()}
       {effectiveReceptions
         .filter((rec) => rec.rsvp.changeRejected && rec.rsvp.receiptNotice)
         .map((rec) => (
@@ -600,11 +632,19 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                     ))}
                   </ul>
                   {(pendingReception || (pendingAttendees && pendingAttendees.length > 0)) && (
-                    <p className="mt-2.5 border-t border-rose-100/70 pt-2.5 text-xs text-[#8d616d]">
-                      {pending?.reason === "EXTRA_PEOPLE"
-                        ? "Người đi cùng đang chờ cô dâu chú rể duyệt."
-                        : "Đã gửi cập nhật của bạn đến cô dâu chú rể."}
-                    </p>
+                    <div
+                      role="status"
+                      className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950"
+                    >
+                      <Clock className="mt-0.5 size-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                      <span>
+                        {pending?.reason === "EXTRA_PEOPLE"
+                          ? rec.rsvp.receiptNotice?.trim() ||
+                            "Cảm ơn bạn đã chia sẻ thông tin người đi cùng bổ sung. Vì số lượng khách đi cùng tăng thêm so với dự kiến ban đầu của thiệp, thông tin đã được chuyển tới cô dâu chú rể để sắp xếp bàn tiệc chu đáo nhất và sẽ phản hồi lại bạn sớm."
+                          : rec.rsvp.receiptNotice?.trim() ||
+                            "Đã gửi cập nhật của bạn đến cô dâu chú rể."}
+                      </span>
+                    </div>
                   )}
                 </div>
               );
@@ -783,12 +823,46 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 Thêm người đi cùng
               </button>
 
-              {/* Total pill */}
-              <div className="flex justify-center">
-                <div className="inline-flex items-center gap-2 rounded-full border border-rose-100 bg-[#fdf7f8] px-5 py-2 text-sm font-medium text-[#6e3a48]">
-                  <Users className="size-4 text-[#c8647c]" />
-                  <span>Tổng cộng: {members.length} người</span>
+              {/* Total pill & subtle auto-approve / unusual-headcount guidance */}
+              <div className="space-y-2.5">
+                <div className="flex justify-center">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-rose-100 bg-[#fdf7f8] px-5 py-2 text-sm font-medium text-[#6e3a48]">
+                    <Users className="size-4 text-[#c8647c]" />
+                    <span>Tổng cộng: {members.length} người</span>
+                  </div>
                 </div>
+                {(() => {
+                  const newlyAddedCount = members.filter((m) => !m.isPersisted).length;
+                  if (newlyAddedCount <= 0) return null;
+                  const openReceptions = effectiveReceptions.filter(
+                    (rec) => !rec.rsvp.phase || rec.rsvp.phase === "OPEN",
+                  );
+                  const autoApproveLimit = openReceptions.length
+                    ? Math.min(
+                        ...openReceptions.map((rec) => rec.rsvp.autoApproveExtraRemaining ?? 0),
+                      )
+                    : 0;
+                  const exceedsAutoApprove =
+                    newlyAddedCount > autoApproveLimit || members.length > 12;
+                  return exceedsAutoApprove ? (
+                    <div
+                      role="status"
+                      className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950"
+                    >
+                      Cảm ơn bạn dự định đến chung vui đông đủ! Vì số lượng khách đi cùng tăng thêm
+                      so với dự kiến ban đầu của thiệp, phần khách bổ sung sẽ được chuyển tới cô dâu
+                      chú rể để sắp xếp bàn tiệc chu đáo nhất và phản hồi lại bạn sớm.
+                    </div>
+                  ) : (
+                    <p
+                      role="status"
+                      className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2 text-center text-xs text-emerald-900"
+                    >
+                      Thêm tối đa {autoApproveLimit} người đi cùng sẽ được xác nhận ngay khi bạn gửi
+                      phản hồi.
+                    </p>
+                  );
+                })()}
               </div>
 
               <button

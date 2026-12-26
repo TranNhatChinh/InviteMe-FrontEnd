@@ -95,6 +95,7 @@ export const rsvpSchema = z.object({
   // The last change was not accepted; receiptNotice explains it and the saved answer still stands.
   changeRejected: z.boolean().optional(),
   maybePartySize: z.number().int().nonnegative().optional(),
+  autoApproveExtraRemaining: z.number().int().nonnegative().optional(),
 });
 
 export const rsvpHubCompanionSchema = z.object({
