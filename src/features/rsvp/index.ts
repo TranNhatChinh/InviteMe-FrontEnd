@@ -38,6 +38,13 @@ export {
   saveHostRsvp,
   saveRsvpSettings,
 } from "./api/host-rsvp.api";
+export {
+  computeRsvpBreakdown,
+  formatCapacityTone,
+  rsvpGuestInitials,
+  type CapacityTone,
+  type RsvpBreakdown,
+} from "./utils/host-rsvp-metrics";
 export type {
   RsvpDashboard,
   RsvpGuestFilters,

@@ -206,89 +206,67 @@ export function RsvpReceptionDetail({
   const canOpenQueue = isWeddingWide("RSVP_VIEW");
   const base = receptionPath(weddingId, receptionId);
   const requestsHref = `${base}/waitlist`;
+  const remindersHref = `${base}/rsvp/reminders`;
+  const showOverviewLink = receptions.options.length > 1 || !can("RSVP_VIEW");
   function guardLink(event: MouseEvent) {
     if (!canLeaveReception(tTools("discardChanges"))) event.preventDefault();
   }
-  const navigation = (
+  const receptionSwitcher =
+    receptions.options.length > 1 ? (
+      <select
+        aria-label={t("switchReception")}
+        className="h-9 rounded-full border border-border bg-background px-3.5 text-xs font-medium text-foreground outline-none transition focus:border-primary/50"
+        value={current?.id ?? ""}
+        onChange={(event) => {
+          const nextId = event.target.value;
+          if (nextId === receptionId || !receptions.options.some((row) => row.id === nextId))
+            return;
+          if (!canLeaveReception(tTools("discardChanges"))) return;
+          router.push(responsePath(weddingId, nextId));
+        }}
+      >
+        {!current && (
+          <option value="" disabled>
+            {t("switchReception")}
+          </option>
+        )}
+        {receptions.options.map((row) => (
+          <option key={row.id} value={row.id}>
+            {row.name}
+          </option>
+        ))}
+      </select>
+    ) : null;
+
+  const fallbackNavigation = (
     <nav
       aria-label={t("navigation")}
-      className="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4"
     >
-      <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-2">
         {current && (
           <p className="text-sm font-semibold">
             {t("currentReception", { reception: current.name })}
           </p>
         )}
-        {receptions.options.length > 1 && (
-          <label className="mt-2 grid gap-1 text-sm">
-            {t("switchReception")}
-            <select
-              className="min-h-10 w-full rounded-lg border bg-background px-3 sm:w-auto"
-              value={current?.id ?? ""}
-              onChange={(event) => {
-                const nextId = event.target.value;
-                if (nextId === receptionId || !receptions.options.some((row) => row.id === nextId))
-                  return;
-                if (!canLeaveReception(tTools("discardChanges"))) return;
-                router.push(responsePath(weddingId, nextId));
-              }}
-            >
-              {!current && (
-                <option value="" disabled>
-                  {t("switchReception")}
-                </option>
-              )}
-              {receptions.options.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {receptions.pending && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {t("loadingReceptions")}
-          </p>
-        )}
-        {receptions.error && (
-          <button className="text-sm underline" type="button" onClick={receptions.retry}>
-            {t("retryReceptions")}
-          </button>
-        )}
+        {receptionSwitcher}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {(receptions.options.length > 1 || !can("RSVP_VIEW")) && (
-          <Button asChild size="sm" variant="outline">
-            <Link href={overviewPath(weddingId)} onClick={guardLink}>
-              {t("overview")}
-            </Link>
-          </Button>
-        )}
-        {canOpenQueue && (
-          <>
-            <Button asChild size="sm" variant="outline">
-              <Link href={`${base}/rsvp/reminders`} onClick={guardLink}>
-                {t("reminders")}
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href={requestsHref} onClick={guardLink}>
-                {t("requests")}
-              </Link>
-            </Button>
-          </>
-        )}
-      </div>
+      {showOverviewLink && (
+        <Button asChild size="sm" variant="outline" className="rounded-full">
+          <Link href={overviewPath(weddingId)} onClick={guardLink}>
+            {t("overview")}
+          </Link>
+        </Button>
+      )}
     </nav>
   );
+
   return (
     <PermissionGuard
       permission="RSVP_VIEW"
       fallback={
         <div className="space-y-4">
-          {navigation}
+          {fallbackNavigation}
           <RsvpPermissionFallback section="responses" />
         </div>
       }
@@ -296,8 +274,13 @@ export function RsvpReceptionDetail({
       <HostRsvpDashboard
         key={receptionId}
         weddingId={weddingId}
-        navigation={navigation}
-        requestsHref={requestsHref}
+        receptionName={current?.name}
+        receptionPhase={current?.rsvpPhase}
+        receptionSwitcher={receptionSwitcher}
+        overviewHref={showOverviewLink ? overviewPath(weddingId) : undefined}
+        remindersHref={canOpenQueue ? remindersHref : undefined}
+        requestsHref={canOpenQueue ? requestsHref : undefined}
+        onGuardNavigate={guardLink}
       />
     </PermissionGuard>
   );
