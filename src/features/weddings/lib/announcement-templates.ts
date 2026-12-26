@@ -3,11 +3,11 @@ import type {
   AnnouncementContent,
   AnnouncementFontPreset,
   AnnouncementPhotoFrame,
-  AnnouncementTemplateKey,
+  PublicAnnouncementTemplateDto,
 } from "../api/announcement.api";
 
 export interface AnnouncementTemplateStyle {
-  key: AnnouncementTemplateKey;
+  key: string;
   name: string;
   tagline: string;
   badge: string;
@@ -243,7 +243,54 @@ export const PHOTO_FRAME_OPTIONS: ReadonlyArray<{
   { key: "cinematic", label: "Tràn viền" },
 ];
 
-export function resolveAnnouncementTemplate(key: string): AnnouncementTemplateStyle {
+export function styleFromTemplateDto(
+  dto: PublicAnnouncementTemplateDto,
+): AnnouncementTemplateStyle {
+  const existing = ANNOUNCEMENT_TEMPLATES.find((item) => item.key === dto.key);
+  const c = dto.config;
+  return {
+    key: dto.key,
+    name: dto.name,
+    tagline: dto.tagline,
+    badge: dto.badge,
+    defaultFontPreset: c.defaultFontPreset,
+    defaultPhotoFrame: c.defaultPhotoFrame,
+    isDark: c.isDark,
+    ornamentStyle: c.ornamentStyle,
+    particleColor: c.particleColor,
+    bgCanvas: c.bgCanvas,
+    bgCanvasEnd: c.bgCanvasEnd,
+    surfaceCanvas: c.surfaceCanvas,
+    borderCanvas: c.borderCanvas,
+    accentCanvas: c.accentCanvas,
+    inkCanvas: c.inkCanvas,
+    mutedInkCanvas: c.mutedInkCanvas,
+    envelopeBodyBg: c.envelopeBodyBg,
+    envelopeFlapBg: c.envelopeFlapBg,
+    pageBgClass: existing?.pageBgClass ?? "",
+    cardBgClass: existing?.cardBgClass ?? "",
+    accentTextClass: existing?.accentTextClass ?? "",
+    headingTextClass: existing?.headingTextClass ?? "",
+    bodyTextClass: existing?.bodyTextClass ?? "",
+    pillClass: existing?.pillClass ?? "",
+    borderClass: existing?.borderClass ?? "",
+    sealBgClass:
+      existing?.sealBgClass ??
+      (c.isDark
+        ? "bg-gradient-to-br from-[#E9CB8E] to-[#98763A] border-[#FAF0D7]"
+        : "bg-gradient-to-br from-[#B5232F] to-[#7D131D] border-[#F4DBD2]"),
+    sealTextClass: existing?.sealTextClass ?? (c.isDark ? "text-[#18151B]" : "text-[#FFF9F2]"),
+  };
+}
+
+export function resolveAnnouncementTemplate(
+  key: string,
+  catalog?: readonly AnnouncementTemplateStyle[],
+): AnnouncementTemplateStyle {
+  if (catalog && catalog.length > 0) {
+    const dynamic = catalog.find((item) => item.key === key);
+    if (dynamic) return dynamic;
+  }
   return ANNOUNCEMENT_TEMPLATES.find((item) => item.key === key) ?? DEFAULT_ANNOUNCEMENT_TEMPLATE;
 }
 
@@ -431,6 +478,7 @@ function drawCornerOrnaments(
 
 export async function renderAnnouncementCardPng(options: {
   templateKey: string;
+  templateStyle?: AnnouncementTemplateStyle;
   content: AnnouncementContent;
   coverSrc: string | null;
   gallerySrcs?: string[];
@@ -438,7 +486,7 @@ export async function renderAnnouncementCardPng(options: {
   includeQr: boolean;
   format: AnnouncementExportFormat;
 }): Promise<Blob> {
-  const style = resolveAnnouncementTemplate(options.templateKey);
+  const style = options.templateStyle ?? resolveAnnouncementTemplate(options.templateKey);
   const effectiveFont = resolveEffectiveFontPreset(style.key, options.content.fontPreset);
   const effectiveFrame = resolveEffectivePhotoFrame(style.key, options.content.photoFrame);
   const width = 1080;

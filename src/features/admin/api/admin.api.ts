@@ -275,6 +275,16 @@ export const adminWeddingDetailSchema = z.object({
   smsInvitationsSent: z.number(),
   failedInvitationJobs: z.number(),
   pendingInvitationJobs: z.number(),
+  announcement: z
+    .object({
+      status: z.string(),
+      templateKey: z.string(),
+      publishedAt: z.iso.datetime({ offset: true }).nullable().optional(),
+      updatedAt: z.iso.datetime({ offset: true }).nullable().optional(),
+      version: z.number().int(),
+    })
+    .nullable()
+    .optional(),
 });
 export type AdminWeddingDetail = z.infer<typeof adminWeddingDetailSchema>;
 
@@ -636,4 +646,114 @@ export const adminApi = {
       signal,
       schema: planRevenueSchema,
     }),
+  forceUnpublishAnnouncement: (api: ApiClient, weddingId: string, reason: string) =>
+    api.request(`/admin/weddings/${encodeURIComponent(weddingId)}/announcement/unpublish`, {
+      method: "POST",
+      body: { reason },
+      schema: z.object({
+        weddingId: z.string(),
+        status: z.string(),
+        version: z.number().int(),
+      }),
+    }),
+};
+
+export const adminAnnouncementTemplateConfigSchema = z.object({
+  bgCanvas: z.string(),
+  bgCanvasEnd: z.string(),
+  surfaceCanvas: z.string(),
+  borderCanvas: z.string(),
+  accentCanvas: z.string(),
+  inkCanvas: z.string(),
+  mutedInkCanvas: z.string(),
+  envelopeBodyBg: z.string(),
+  envelopeFlapBg: z.string(),
+  particleColor: z.string(),
+  ornamentStyle: z.enum(["palace", "botanical", "sage", "starlight", "editorial", "cinematic"]),
+  defaultFontPreset: z.enum(["script", "classic", "modern"]),
+  defaultPhotoFrame: z.enum(["arch", "rounded", "polaroid", "cinematic"]),
+  isDark: z.boolean(),
+});
+
+export type AdminAnnouncementTemplateConfig = z.infer<typeof adminAnnouncementTemplateConfigSchema>;
+
+export const adminAnnouncementTemplateSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: z.string(),
+  tagline: z.string(),
+  badge: z.string(),
+  status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]),
+  sortOrder: z.number().int(),
+  config: adminAnnouncementTemplateConfigSchema,
+  version: z.number().int(),
+  usageCount: z.number().int().nonnegative(),
+  createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
+});
+
+export type AdminAnnouncementTemplate = z.infer<typeof adminAnnouncementTemplateSchema>;
+
+export const announcementTemplateAdminApi = {
+  list: (api: ApiClient, signal?: AbortSignal) =>
+    api.request("/admin/announcement-templates", {
+      signal,
+      schema: z.array(adminAnnouncementTemplateSchema),
+    }),
+  create: (
+    api: ApiClient,
+    input: {
+      key: string;
+      name: string;
+      tagline: string;
+      badge: string;
+      sortOrder: number;
+      config: AdminAnnouncementTemplateConfig;
+    },
+  ) =>
+    api.request("/admin/announcement-templates", {
+      method: "POST",
+      body: input,
+      schema: adminAnnouncementTemplateSchema,
+    }),
+  update: (
+    api: ApiClient,
+    id: string,
+    input: {
+      name: string;
+      tagline: string;
+      badge: string;
+      sortOrder: number;
+      config: AdminAnnouncementTemplateConfig;
+      expectedVersion: number;
+    },
+  ) =>
+    api.request(`/admin/announcement-templates/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: input,
+      schema: adminAnnouncementTemplateSchema,
+    }),
+  publish: (api: ApiClient, id: string, expectedVersion: number) =>
+    api.request(`/admin/announcement-templates/${encodeURIComponent(id)}/publish`, {
+      method: "POST",
+      body: { expectedVersion },
+      schema: adminAnnouncementTemplateSchema,
+    }),
+  archive: (api: ApiClient, id: string, expectedVersion: number) =>
+    api.request(`/admin/announcement-templates/${encodeURIComponent(id)}/archive`, {
+      method: "POST",
+      body: { expectedVersion },
+      schema: adminAnnouncementTemplateSchema,
+    }),
+  unarchive: (api: ApiClient, id: string, expectedVersion: number) =>
+    api.request(`/admin/announcement-templates/${encodeURIComponent(id)}/unarchive`, {
+      method: "POST",
+      body: { expectedVersion },
+      schema: adminAnnouncementTemplateSchema,
+    }),
+  remove: (api: ApiClient, id: string, expectedVersion: number) =>
+    api.request(
+      `/admin/announcement-templates/${encodeURIComponent(id)}?expectedVersion=${expectedVersion}`,
+      { method: "DELETE", schema: z.undefined() },
+    ),
 };

@@ -30,12 +30,12 @@ import { listWeddingMedia, mediaUrl, uploadWeddingMedia } from "../api/website.a
 import {
   generateAnnouncementCopy,
   getAnnouncement,
+  listPublicAnnouncementTemplates,
   publishAnnouncement,
   saveAnnouncement,
   unpublishAnnouncement,
   type AnnouncementContent,
   type AnnouncementDto,
-  type AnnouncementTemplateKey,
   type AnnouncementTone,
 } from "../api/announcement.api";
 import {
@@ -44,7 +44,9 @@ import {
   PHOTO_FRAME_OPTIONS,
   buildAnnouncementShareText,
   renderAnnouncementCardPng,
+  resolveAnnouncementTemplate,
   resolveEffectivePhotoFrame,
+  styleFromTemplateDto,
   type AnnouncementExportFormat,
 } from "../lib/announcement-templates";
 import { AnnouncementCardPreview } from "./announcement-card-preview";
@@ -68,13 +70,9 @@ const AI_QUICK_HINTS = [
 ] as const;
 
 type DraftState = {
-  templateKey: AnnouncementTemplateKey;
+  templateKey: string;
   content: AnnouncementContent;
 };
-
-function normalizeTemplateKey(key: string): AnnouncementTemplateKey {
-  return ANNOUNCEMENT_TEMPLATES.find((item) => item.key === key)?.key ?? "classic-red";
-}
 
 function friendlyAnnouncementError(error: unknown): string {
   if (!(error instanceof ApiError)) return "Không thể thực hiện thao tác lúc này. Vui lòng thử lại.";
@@ -166,13 +164,30 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
     enabled: isOwner,
   });
 
+  const templatesQuery = useQuery({
+    queryKey: ["public-announcement-templates"],
+    queryFn: ({ signal }) => listPublicAnnouncementTemplates(api, signal),
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const templateCatalog = useMemo(() => {
+    const remote = templatesQuery.data;
+    if (remote && remote.length > 0) return remote.map(styleFromTemplateDto);
+    return ANNOUNCEMENT_TEMPLATES;
+  }, [templatesQuery.data]);
+
   const server = announcementQuery.data;
   const activeDraft: DraftState | null = server
     ? (edits ?? {
-        templateKey: normalizeTemplateKey(server.templateKey),
+        templateKey: server.templateKey || "classic-red",
         content: server.content,
       })
     : null;
+
+  const activeTemplateStyle = activeDraft
+    ? resolveAnnouncementTemplate(activeDraft.templateKey, templateCatalog)
+    : undefined;
 
   const isDirty = Boolean(edits);
 
@@ -308,6 +323,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
         .filter((src): src is string => Boolean(src));
       const blob = await renderAnnouncementCardPng({
         templateKey: activeDraft.templateKey,
+        templateStyle: activeTemplateStyle,
         content: activeDraft.content,
         coverSrc,
         gallerySrcs,
@@ -567,7 +583,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {ANNOUNCEMENT_TEMPLATES.map((tpl) => {
+                  {templateCatalog.map((tpl) => {
                     const selected = activeDraft.templateKey === tpl.key;
                     return (
                       <button
@@ -1383,6 +1399,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                 <div className="max-h-[640px] overflow-y-auto rounded-[32px]">
                   <AnnouncementCardPreview
                     templateKey={activeDraft.templateKey}
+                    templateStyle={activeTemplateStyle}
                     content={activeDraft.content}
                     slug={server.slug}
                     websitePublished={server.websitePublished}
@@ -1403,6 +1420,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                 <div className="max-h-[640px] overflow-y-auto p-2">
                   <AnnouncementCardPreview
                     templateKey={activeDraft.templateKey}
+                    templateStyle={activeTemplateStyle}
                     content={activeDraft.content}
                     slug={server.slug}
                     websitePublished={server.websitePublished}

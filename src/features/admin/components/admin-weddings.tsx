@@ -2,8 +2,10 @@
 
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ExternalLink, EyeOff, Loader2 } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
+import { ApiError } from "@/core/api/api-error";
 import { PageHeader } from "@/shared/components/page-header";
 import { EmptyState } from "@/shared/feedback/empty-state";
 import { ErrorState } from "@/shared/feedback/error-state";
@@ -19,11 +21,31 @@ export function AdminWeddings() {
   const { t } = useTranslation("admin");
   const { language } = useLocale();
   const { api } = useRuntime();
+  const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [selectedWeddingId, setSelectedWeddingId] = useState<string | null>(null);
+  const [unpublishReason, setUnpublishReason] = useState("");
+  const [unpublishFeedback, setUnpublishFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const forceUnpublishMutation = useMutation({
+    mutationFn: () => {
+      if (!selectedWeddingId) throw new Error("No wedding selected");
+      return adminApi.forceUnpublishAnnouncement(api, selectedWeddingId, unpublishReason.trim());
+    },
+    onSuccess: async () => {
+      setUnpublishReason("");
+      setUnpublishFeedback({ kind: "ok", text: "Đã tạm ẩn Thông báo hỷ và ghi nhật ký kiểm duyệt." });
+      await queryClient.invalidateQueries({ queryKey: ["admin-wedding-detail", selectedWeddingId] });
+    },
+    onError: (err) => {
+      setUnpublishFeedback({
+        kind: "err",
+        text: err instanceof ApiError ? err.message : "Không thể tạm ẩn thông báo hỷ.",
+      });
+    },
+  });
   const weddings = useQuery({
     queryKey: ["admin-weddings", page, search, status],
     queryFn: ({ signal }) => adminApi.weddings(api, { page, pageSize: 20, search, status }, signal),
@@ -232,6 +254,89 @@ export function AdminWeddings() {
                   </div>
                 ))}
               </div>
+            </section>
+            <section className="rounded-xl border p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold text-sm">Thông báo hỷ</h3>
+                  <p className="text-xs text-muted-foreground">
+                    {selectedWedding.data.announcement
+                      ? `Mẫu: ${selectedWedding.data.announcement.templateKey} · v${selectedWedding.data.announcement.version}`
+                      : "Đám cưới chưa tạo thông báo hỷ."}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
+                    {selectedWedding.data.announcement?.status === "PUBLISHED"
+                      ? "Đang công khai"
+                      : selectedWedding.data.announcement?.status === "UNPUBLISHED"
+                        ? "Đang tạm ẩn"
+                        : selectedWedding.data.announcement?.status === "DRAFT"
+                          ? "Bản nháp"
+                          : "Chưa tạo"}
+                  </span>
+                  {selectedWedding.data.announcement?.status === "PUBLISHED" && (
+                    <a
+                      href={`/wedding/${encodeURIComponent(selectedWedding.data.wedding.slug)}/announcement`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
+                    >
+                      <ExternalLink className="size-3.5" />
+                      Mở xem
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {selectedWedding.data.announcement?.status === "PUBLISHED" && (
+                <div className="space-y-2 border-t border-border pt-3">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Tạm ẩn khẩn cấp (nếu phát hiện nội dung spam / vi phạm):
+                  </p>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <Input
+                      value={unpublishReason}
+                      maxLength={300}
+                      onChange={(e) => {
+                        setUnpublishReason(e.target.value);
+                        setUnpublishFeedback(null);
+                      }}
+                      placeholder="Nhập lý do tạm ẩn (tối thiểu 5 ký tự)..."
+                      className="flex-1 text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      disabled={
+                        forceUnpublishMutation.isPending || unpublishReason.trim().length < 5
+                      }
+                      onClick={() => forceUnpublishMutation.mutate()}
+                      className="gap-1.5 shrink-0"
+                    >
+                      {forceUnpublishMutation.isPending ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <EyeOff className="size-3.5" />
+                      )}
+                      Tạm ẩn ngay
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {unpublishFeedback && (
+                <p
+                  className={
+                    unpublishFeedback.kind === "ok"
+                      ? "text-xs font-medium text-emerald-700"
+                      : "text-xs font-medium text-rose-700"
+                  }
+                >
+                  {unpublishFeedback.text}
+                </p>
+              )}
             </section>
             <section>
               <h3 className="font-semibold">{t("planUsageTitle")}</h3>

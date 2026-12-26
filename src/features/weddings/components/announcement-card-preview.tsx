@@ -10,10 +10,12 @@ import {
   resolveAnnouncementTemplate,
   resolveEffectiveFontPreset,
   resolveEffectivePhotoFrame,
+  type AnnouncementTemplateStyle,
 } from "../lib/announcement-templates";
 
 export interface AnnouncementCardPreviewProps {
   templateKey: string;
+  templateStyle?: AnnouncementTemplateStyle;
   content: AnnouncementContent;
   slug?: string;
   websitePublished?: boolean;
@@ -85,6 +87,7 @@ function StarlightDivider({ className }: { className?: string }) {
 
 export function AnnouncementCardPreview({
   templateKey,
+  templateStyle,
   content,
   slug,
   websitePublished = false,
@@ -92,9 +95,10 @@ export function AnnouncementCardPreview({
   compact = false,
   onSelectPhoto,
 }: AnnouncementCardPreviewProps) {
-  const theme = resolveAnnouncementTemplate(templateKey);
+  const theme = templateStyle ?? resolveAnnouncementTemplate(templateKey);
   const effectiveFont = resolveEffectiveFontPreset(theme.key, content.fontPreset);
   const effectiveFrame = resolveEffectivePhotoFrame(theme.key, content.photoFrame);
+  const dynamicBg = `radial-gradient(circle at top, ${theme.bgCanvas} 0%, ${theme.bgCanvasEnd} 100%)`;
 
   const coverSrc = content.coverImageUrl ? mediaUrl(content.coverImageUrl) : null;
   const gallery = (content.galleryImageUrls ?? [])
@@ -143,6 +147,7 @@ export function AnnouncementCardPreview({
 
   return (
     <div
+      style={{ background: dynamicBg, borderColor: theme.borderCanvas }}
       className={cn(
         "relative overflow-hidden rounded-[28px] border shadow-xl transition-all duration-300",
         theme.pageBgClass,
@@ -157,6 +162,11 @@ export function AnnouncementCardPreview({
       />
 
       <div
+        style={{
+          backgroundColor: theme.surfaceCanvas,
+          color: theme.inkCanvas,
+          borderColor: theme.borderCanvas,
+        }}
         className={cn(
           "relative mx-auto overflow-hidden rounded-[24px] border shadow-md",
           theme.cardBgClass,
@@ -360,7 +370,7 @@ export function AnnouncementCardPreview({
                 {headlineDisplay}
               </p>
               <h1
-                style={coupleFontStyle}
+                style={{ ...coupleFontStyle, color: theme.accentCanvas }}
                 className={cn("leading-tight", coupleSizeClass, theme.accentTextClass)}
               >
                 {coupleDisplay}

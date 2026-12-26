@@ -16,7 +16,9 @@ import {
   resolveAnnouncementTemplate,
   resolveEffectiveFontPreset,
   resolveEffectivePhotoFrame,
+  styleFromTemplateDto,
 } from "@/features/weddings/lib/announcement-templates";
+import { announcementTemplateAdminApi } from "@/features/admin/api/admin.api";
 
 test("extractCoupleMonogram extracts initials from Vietnamese couple names", () => {
   assert.equal(extractCoupleMonogram("Minh Anh & Quốc Bảo"), "A & B");
@@ -164,4 +166,87 @@ test("announcement API client targets host and anonymous public endpoints with t
       `POST /public/weddings/minh-bao/announcement/wishes (none)`,
     ],
   );
+});
+
+test("styleFromTemplateDto maps custom admin template colors and admin API hits admin endpoints", async () => {
+  const customStyle = styleFromTemplateDto({
+    key: "lavender-silk",
+    name: "Lụa Tím Oải Hương",
+    tagline: "Dịu nhẹ lãng mạn",
+    badge: "Mới",
+    sortOrder: 7,
+    config: {
+      bgCanvas: "#3B2E58",
+      bgCanvasEnd: "#241B38",
+      surfaceCanvas: "#FAF6FF",
+      borderCanvas: "#C6B1E1",
+      accentCanvas: "#6B4E9B",
+      inkCanvas: "#2A1F3D",
+      mutedInkCanvas: "#6E5E88",
+      envelopeBodyBg: "#49386C",
+      envelopeFlapBg: "#342652",
+      particleColor: "#DECFF4",
+      ornamentStyle: "botanical",
+      defaultFontPreset: "script",
+      defaultPhotoFrame: "arch",
+      isDark: false,
+    },
+  });
+  assert.equal(customStyle.key, "lavender-silk");
+  assert.equal(customStyle.accentCanvas, "#6B4E9B");
+  assert.equal(resolveAnnouncementTemplate("lavender-silk", [customStyle]).name, "Lụa Tím Oải Hương");
+
+  const calls: string[] = [];
+  const sampleAdmin = {
+    id: "33333333-3333-4333-8333-333333333333",
+    key: "lavender-silk",
+    name: "Lụa Tím Oải Hương",
+    tagline: "Dịu nhẹ lãng mạn",
+    badge: "Mới",
+    status: "DRAFT",
+    sortOrder: 7,
+    config: {
+      bgCanvas: "#3B2E58",
+      bgCanvasEnd: "#241B38",
+      surfaceCanvas: "#FAF6FF",
+      borderCanvas: "#C6B1E1",
+      accentCanvas: "#6B4E9B",
+      inkCanvas: "#2A1F3D",
+      mutedInkCanvas: "#6E5E88",
+      envelopeBodyBg: "#49386C",
+      envelopeFlapBg: "#342652",
+      particleColor: "#DECFF4",
+      ornamentStyle: "botanical",
+      defaultFontPreset: "script",
+      defaultPhotoFrame: "arch",
+      isDark: false,
+    },
+    version: 1,
+    usageCount: 0,
+    createdAt: "2026-12-26T08:00:00Z",
+    updatedAt: "2026-12-26T08:00:00Z",
+  };
+
+  const api = {
+    request: async (
+      path: string,
+      options: { method?: string; schema?: { parse: (v: unknown) => unknown } } = {},
+    ) => {
+      calls.push(`${options.method ?? "GET"} ${path}`);
+      if (options.method === "DELETE") return options.schema ? options.schema.parse(undefined) : undefined;
+      if (!options.schema) return undefined;
+      return options.schema.parse(path === "/admin/announcement-templates" && !options.method ? [sampleAdmin] : sampleAdmin);
+    },
+  } as unknown as ApiClient;
+
+  await announcementTemplateAdminApi.list(api);
+  await announcementTemplateAdminApi.publish(api, sampleAdmin.id, 1);
+  await announcementTemplateAdminApi.archive(api, sampleAdmin.id, 2);
+  await announcementTemplateAdminApi.remove(api, sampleAdmin.id, 3);
+  assert.deepEqual(calls, [
+    "GET /admin/announcement-templates",
+    `POST /admin/announcement-templates/${sampleAdmin.id}/publish`,
+    `POST /admin/announcement-templates/${sampleAdmin.id}/archive`,
+    `DELETE /admin/announcement-templates/${sampleAdmin.id}?expectedVersion=3`,
+  ]);
 });
