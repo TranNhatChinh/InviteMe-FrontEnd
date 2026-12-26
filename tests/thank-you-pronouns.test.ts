@@ -56,20 +56,27 @@ test("guest names carry the honorific once", () => {
     [" Bác ", "Bạn", "", null].map((h) => isNotFriend(h)),
     [true, false, false, false],
   );
-  assert.equal(isNotFriend(null, "Chị Hoa"), true);
-  assert.equal(isNotFriend(null, "Lan"), false);
+  assert.equal(isNotFriend(null, "Anh Thư"), false);
+  assert.equal(isNotFriend("", "Anh Đào"), false);
+  assert.equal(isNotFriend(null, "Chị Hoa"), false);
+  assert.equal(isNotFriend("Chị", "Anh Thư"), true);
 });
 
-test("renderForGuest adapts Chị/Anh/Bác/Em pronouns including fixed chúng mình and bạn", () => {
+test("renderForGuest adapts explicit Chị/Anh/Bác/Em pronouns and never guesses honorific from name", () => {
   assert.deepEqual(resolveGuestVoice("Hoa", "Chị"), {
     name: "Chị Hoa",
     guestPronoun: "chị",
     couplePronoun: "chúng em",
   });
-  assert.deepEqual(resolveGuestVoice("Chị Hoa", null), {
-    name: "Chị Hoa",
-    guestPronoun: "chị",
-    couplePronoun: "chúng em",
+  assert.deepEqual(resolveGuestVoice("Anh Thư", null), {
+    name: "Anh Thư",
+    guestPronoun: "bạn",
+    couplePronoun: "chúng mình",
+  });
+  assert.deepEqual(resolveGuestVoice("Anh Đào", ""), {
+    name: "Anh Đào",
+    guestPronoun: "bạn",
+    couplePronoun: "chúng mình",
   });
   assert.deepEqual(resolveGuestVoice("Huy", "Em"), {
     name: "Em Huy",
@@ -84,7 +91,11 @@ test("renderForGuest adapts Chị/Anh/Bác/Em pronouns including fixed chúng m�
     "Gửi Chị Hoa thân thương,\nChúng em xin gửi lời cảm ơn chị đã dành tình cảm cho chúng em.",
   );
   assert.equal(
-    renderForGuest(letter, "Bác Hùng", null),
+    renderForGuest(letter, "Hùng", "Bác"),
     "Gửi Bác Hùng,\nChúng cháu cảm ơn bác. Bác nhớ giữ sức khỏe!",
+  );
+  assert.equal(
+    renderForGuest(letter, "Anh Thư", null),
+    "Gửi Anh Thư,\nChúng mình cảm ơn bạn. Bạn nhớ giữ sức khỏe!",
   );
 });

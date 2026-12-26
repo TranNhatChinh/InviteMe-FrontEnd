@@ -3,9 +3,14 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { ApiError } from "../src/core/api/api-error";
 import { createRuntime, RuntimeContext } from "../src/core/config/runtime";
 import { rsvpSchema, type Rsvp, type RsvpHub } from "../src/features/rsvp/api/rsvp.api";
-import { RsvpForm } from "../src/features/rsvp/components/guest-rsvp-form";
+import {
+  defaultDecisionForNewCompanion,
+  friendlyGuestRsvpError,
+  RsvpForm,
+} from "../src/features/rsvp/components/guest-rsvp-form";
 
 const notice = "Gia đình chưa thể áp dụng thay đổi chị gửi.";
 
@@ -172,4 +177,47 @@ test("an extra-people pending response renders the polite backend receipt notice
   assert.ok(html.includes(politeNotice));
   assert.ok(!html.includes("Người đi cùng đang chờ cô dâu chú rể duyệt."));
   assert.match(html, /Sẽ đến \(1 \+ 3 đi cùng\)/);
+});
+
+test("new companions default into open receptions and never silently disappear, while locked receptions stay untouched", () => {
+  assert.equal(defaultDecisionForNewCompanion("OPEN", 1), "ATTENDING");
+  assert.equal(defaultDecisionForNewCompanion(undefined, 1), "ATTENDING");
+  assert.equal(defaultDecisionForNewCompanion("OPEN", 2), "PENDING");
+  assert.equal(defaultDecisionForNewCompanion("LOCKED", 1), "NOT_REGISTERED");
+  assert.equal(defaultDecisionForNewCompanion("CLOSED", 1), "NOT_REGISTERED");
+});
+
+test("RSVP form disables extra companion button when allowExtraSlotRequests is false and translates 422 errors to Vietnamese", () => {
+  const html = render(
+    answer({
+      rsvpId: null,
+      version: 0,
+      status: "PENDING",
+      partySize: 0,
+      locked: false,
+      phase: "OPEN",
+      response: null,
+      receiptNotice: null,
+      allowExtraSlotRequests: false,
+      autoApproveExtraRemaining: 0,
+    }),
+  );
+  assert.match(html, /không mở xin thêm suất bổ sung/);
+  assert.doesNotMatch(html, /sẽ được chuyển tới cô dâu chú rể/);
+
+  const extraErr = new ApiError(
+    422,
+    "business-rule",
+    "This action cannot be completed with the current information.",
+    {},
+    "RSVP_EXTRA_PEOPLE",
+  );
+  const translated = friendlyGuestRsvpError(extraErr);
+  assert.doesNotMatch(translated, /This action cannot be completed/i);
+  assert.match(translated, /không mở xin thêm suất bổ sung/);
+
+  const generic422 = friendlyGuestRsvpError(
+    new ApiError(422, "business-rule", "This action cannot be completed with the current information."),
+  );
+  assert.doesNotMatch(generic422, /This action cannot be completed/i);
 });

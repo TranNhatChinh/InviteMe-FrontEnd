@@ -11,6 +11,7 @@ import {
 } from "@/features/weddings/api/announcement.api";
 import {
   ANNOUNCEMENT_TEMPLATES,
+  allocateMiddleExportSpace,
   buildAnnouncementShareText,
   computeAnnouncementExportLayout,
   computeCoverFrameBox,
@@ -430,4 +431,49 @@ test("toCanvasCorsUrl isolates cross-origin media cache for PNG export and layou
   });
   assert.ok(portraitPolaroid.width < portraitPolaroid.height);
   assert.equal(portraitPolaroid.height, 270);
+
+  // Custom Admin template defaultFontPreset & defaultPhotoFrame are honored when templateStyle is passed
+  const modernAdminStyle = styleFromTemplateDto({
+    key: "custom-modern-2026-long-template-key-exceeding-forty-chars",
+    name: "Hiện đại Tự tạo",
+    tagline: "Tối giản",
+    badge: "Mới",
+    sortOrder: 8,
+    config: {
+      bgCanvas: "#111827",
+      bgCanvasEnd: "#030712",
+      surfaceCanvas: "#FFFFFF",
+      borderCanvas: "#D1D5DB",
+      accentCanvas: "#2563EB",
+      inkCanvas: "#111827",
+      mutedInkCanvas: "#4B5563",
+      envelopeBodyBg: "#1F2937",
+      envelopeFlapBg: "#111827",
+      particleColor: "#93C5FD",
+      ornamentStyle: "editorial",
+      defaultFontPreset: "modern",
+      defaultPhotoFrame: "polaroid",
+      isDark: false,
+    },
+  });
+  assert.equal(resolveEffectiveFontPreset(modernAdminStyle.key, "default", modernAdminStyle), "modern");
+  assert.equal(resolveEffectivePhotoFrame(modernAdminStyle.key, "default", modernAdminStyle), "polaroid");
+
+  // Middle space budget with tall header (family + long headline + long couple name) never overflows footerTopY
+  const tightPostBudget = allocateMiddleExportSpace({
+    headerBottomY: 510,
+    footerTopY: 1084,
+    hasCover: true,
+    effectiveFrame: "polaroid",
+    preferredCoverHeight: 270,
+    hasGallery: true,
+    preferredGalleryHeight: 122,
+    isStory: false,
+  });
+  const totalAllocated =
+    (tightPostBudget.coverHeight > 0 ? tightPostBudget.coverHeight + 62 + tightPostBudget.coverGap : tightPostBudget.coverGap) +
+    tightPostBudget.messageHeight +
+    (tightPostBudget.galleryHeight > 0 ? tightPostBudget.galleryHeight + tightPostBudget.galleryGap : 0);
+  assert.ok(tightPostBudget.messageHeight >= 148);
+  assert.ok(totalAllocated <= 1084 - 510 + 1);
 });

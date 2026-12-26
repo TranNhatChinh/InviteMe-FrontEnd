@@ -739,7 +739,8 @@
       "smsRouteCount": "SMS recipients",
       "missingContactCount": "Missing contact",
       "sharedContactsWarning": "Some selected guests share the same email or phone — duplicate contacts within a party are automatically sent only once per channel.",
-      "noContact": "No contact info"
+      "noContact": "No contact info",
+      "phoneShort": "Phone"
     },
     "nav": {
       "nextToRecipients": "Next: Choose Recipients",

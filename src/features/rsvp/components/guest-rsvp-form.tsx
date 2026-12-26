@@ -106,6 +106,55 @@ function formatReceptionMeta(rec: RsvpHubReception): string[] {
   return parts;
 }
 
+export function defaultDecisionForNewCompanion(
+  phase: string | undefined,
+  openReceptionCount: number,
+): MemberDecision {
+  const isOpen = !phase || phase === "OPEN";
+  if (!isOpen) return "NOT_REGISTERED";
+  return openReceptionCount === 1 ? "ATTENDING" : "PENDING";
+}
+
+export function friendlyGuestRsvpError(cause: unknown): string {
+  if (!(cause instanceof ApiError)) {
+    return "Không thể gửi phản hồi lúc này. Vui lòng thử lại.";
+  }
+  switch (cause.backendCode) {
+    case "RSVP_EXTRA_PEOPLE":
+      return "Tiệc này hiện không mở xin thêm suất bổ sung hoặc đã hết hạn mức người đi cùng. Bạn vui lòng chỉ xác nhận cho khách có tên trong thiệp hoặc liên hệ gia đình.";
+    case "RSVP_COMPANION_NAME_REQUIRED":
+      return "Vui lòng nhập đầy đủ họ và tên người đi cùng.";
+    case "RSVP_INVALID_PARTICIPANT":
+      return "Danh sách thành viên của thiệp vừa thay đổi. Vui lòng tải lại trang rồi thử lại.";
+    case "RSVP_UNAVAILABLE":
+      return "Tiệc hiện chưa mở hoặc đã ngừng nhận phản hồi RSVP.";
+    case "RSVP_ALREADY_CHECKED_IN":
+      return "Khách đã check-in tại tiệc nên không thể thay đổi trạng thái tham dự.";
+    case "RSVP_ALREADY_EXISTS":
+    case "CONCURRENCY_CONFLICT":
+      return "Phản hồi của thiệp này vừa được cập nhật. Vui lòng tải lại trang để xem thông tin mới nhất.";
+    case "PARTY_SIZE_LIMIT":
+      return "Số lượng người đi cùng vượt quá giới hạn tối đa cho một thiệp. Bạn vui lòng liên hệ cô dâu chú rể.";
+    case "CAPACITY_EXCEEDED":
+    case "RECEPTION_CAPACITY_EXCEEDED":
+    case "WEDDING_CAPACITY_EXCEEDED":
+      return "Sức chứa của tiệc hiện không còn đủ chỗ cho số người bổ sung. Bạn vui lòng liên hệ gia đình.";
+    case "PLAN_LIMIT_REACHED":
+      return "Hiện chưa thể thêm khách mới cho thiệp này. Bạn vui lòng liên hệ cô dâu chú rể.";
+    default:
+      if (cause.status === 409) {
+        return "Phản hồi của thiệp này vừa thay đổi. Vui lòng tải lại trang rồi thử lại.";
+      }
+      if (cause.status === 422 || cause.status === 400) {
+        return "Không thể lưu phản hồi với thông tin hiện tại. Vui lòng kiểm tra lại hoặc liên hệ cô dâu chú rể.";
+      }
+      if (cause.status === 404 || cause.status === 410) {
+        return "Đường dẫn thiệp mời không còn khả dụng. Vui lòng kiểm tra lại với cô dâu chú rể.";
+      }
+      return "Không thể gửi phản hồi lúc này. Vui lòng thử lại sau ít phút.";
+  }
+}
+
 export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
   const { api } = useRuntime();
   const cache = useQueryClient();
@@ -174,6 +223,9 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
 
   function addCompanion() {
     if (members.length >= RSVP_MAX_PARTY_SIZE) return;
+    const openCount = effectiveReceptions.filter(
+      (rec) => !rec.rsvp.phase || rec.rsvp.phase === "OPEN",
+    ).length;
     const nextMember: WizardMember = {
       guestId: newIdentityId(),
       fullName: "",
@@ -183,9 +235,12 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     setMembers((prev) => [...prev, nextMember]);
     setDecisions((prev) => {
       const next: Record<string, MemberDecision[]> = {};
-      for (const rec of receptions) {
+      for (const rec of effectiveReceptions) {
         const arr = prev[rec.receptionInvitationId] ?? [];
-        next[rec.receptionInvitationId] = [...arr, "NOT_REGISTERED"];
+        next[rec.receptionInvitationId] = [
+          ...arr,
+          defaultDecisionForNewCompanion(rec.rsvp.phase, openCount),
+        ];
       }
       return next;
     });
@@ -427,11 +482,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
       refresh();
     } catch (cause) {
       setError(
-        `${submittingReception ? `${submittingReception}: ` : ""}${
-          cause instanceof ApiError
-            ? cause.message
-            : "Không thể gửi phản hồi lúc này. Vui lòng thử lại."
-        }`,
+        `${submittingReception ? `${submittingReception}: ` : ""}${friendlyGuestRsvpError(cause)}`,
       );
     } finally {
       setSaving(false);
@@ -812,58 +863,89 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 </p>
               )}
 
-              {/* Add companion button */}
-              <button
-                type="button"
-                disabled={members.length >= RSVP_MAX_PARTY_SIZE}
-                onClick={addCompanion}
-                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-rose-200 bg-rose-50/30 text-sm font-medium text-[#7d4955] transition hover:border-[#d86c86] hover:bg-rose-50/70 disabled:opacity-50"
-              >
-                <Plus className="size-4" />
-                Thêm người đi cùng
-              </button>
+              {/* Add companion button & extra-slot guidance */}
+              {(() => {
+                const newlyAddedCount = members.filter((m) => !m.isPersisted).length;
+                const openReceptions = effectiveReceptions.filter(
+                  (rec) => !rec.rsvp.phase || rec.rsvp.phase === "OPEN",
+                );
+                const extraRequestsDisabled =
+                  openReceptions.length > 0 &&
+                  openReceptions.every((rec) => rec.rsvp.allowExtraSlotRequests === false);
+                const autoApproveLimit = openReceptions.length
+                  ? Math.min(
+                      ...openReceptions.map((rec) => rec.rsvp.autoApproveExtraRemaining ?? 0),
+                    )
+                  : 0;
+                const canAddMore =
+                  members.length < RSVP_MAX_PARTY_SIZE &&
+                  (!extraRequestsDisabled || newlyAddedCount < autoApproveLimit);
+                const exceedsAutoApprove =
+                  newlyAddedCount > autoApproveLimit || members.length > 12;
 
-              {/* Total pill & subtle auto-approve / unusual-headcount guidance */}
-              <div className="space-y-2.5">
-                <div className="flex justify-center">
-                  <div className="inline-flex items-center gap-2 rounded-full border border-rose-100 bg-[#fdf7f8] px-5 py-2 text-sm font-medium text-[#6e3a48]">
-                    <Users className="size-4 text-[#c8647c]" />
-                    <span>Tổng cộng: {members.length} người</span>
-                  </div>
-                </div>
-                {(() => {
-                  const newlyAddedCount = members.filter((m) => !m.isPersisted).length;
-                  if (newlyAddedCount <= 0) return null;
-                  const openReceptions = effectiveReceptions.filter(
-                    (rec) => !rec.rsvp.phase || rec.rsvp.phase === "OPEN",
-                  );
-                  const autoApproveLimit = openReceptions.length
-                    ? Math.min(
-                        ...openReceptions.map((rec) => rec.rsvp.autoApproveExtraRemaining ?? 0),
-                      )
-                    : 0;
-                  const exceedsAutoApprove =
-                    newlyAddedCount > autoApproveLimit || members.length > 12;
-                  return exceedsAutoApprove ? (
-                    <div
-                      role="status"
-                      className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950"
+                return (
+                  <>
+                    <button
+                      type="button"
+                      disabled={!canAddMore}
+                      onClick={addCompanion}
+                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-rose-200 bg-rose-50/30 text-sm font-medium text-[#7d4955] transition hover:border-[#d86c86] hover:bg-rose-50/70 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Cảm ơn bạn dự định đến chung vui đông đủ! Vì số lượng khách đi cùng tăng thêm
-                      so với dự kiến ban đầu của thiệp, phần khách bổ sung sẽ được chuyển tới cô dâu
-                      chú rể để sắp xếp bàn tiệc chu đáo nhất và phản hồi lại bạn sớm.
+                      <Plus className="size-4" />
+                      Thêm người đi cùng
+                    </button>
+
+                    <div className="space-y-2.5">
+                      <div className="flex justify-center">
+                        <div className="inline-flex items-center gap-2 rounded-full border border-rose-100 bg-[#fdf7f8] px-5 py-2 text-sm font-medium text-[#6e3a48]">
+                          <Users className="size-4 text-[#c8647c]" />
+                          <span>Tổng cộng: {members.length} người</span>
+                        </div>
+                      </div>
+
+                      {extraRequestsDisabled && newlyAddedCount >= autoApproveLimit && (
+                        <div
+                          role="status"
+                          className="rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-[#6e3a48]"
+                        >
+                          {autoApproveLimit > 0
+                            ? `Thiệp này đã đủ ${autoApproveLimit} suất đi cùng dự phòng và tiệc không mở xin thêm suất bổ sung.`
+                            : "Tiệc này hiện chỉ nhận xác nhận cho khách có tên trong thiệp và không mở xin thêm suất bổ sung. Nếu cần hỗ trợ, bạn vui lòng liên hệ cô dâu chú rể."}
+                        </div>
+                      )}
+
+                      {newlyAddedCount > 0 &&
+                        (extraRequestsDisabled && exceedsAutoApprove ? (
+                          <div
+                            role="alert"
+                            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs leading-relaxed text-red-900"
+                          >
+                            Tiệc này không mở xin thêm suất bổ sung. Vui lòng bỏ bớt người đi cùng
+                            vượt quá suất của thiệp trước khi gửi.
+                          </div>
+                        ) : exceedsAutoApprove ? (
+                          <div
+                            role="status"
+                            className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950"
+                          >
+                            Cảm ơn bạn dự định đến chung vui đông đủ! Vì số lượng khách đi cùng tăng
+                            thêm so với dự kiến ban đầu của thiệp, phần khách bổ sung sẽ được chuyển
+                            tới cô dâu chú rể để sắp xếp bàn tiệc chu đáo nhất và phản hồi lại bạn
+                            sớm.
+                          </div>
+                        ) : (
+                          <p
+                            role="status"
+                            className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2 text-center text-xs text-emerald-900"
+                          >
+                            Thêm tối đa {autoApproveLimit} người đi cùng sẽ được xác nhận ngay khi
+                            bạn gửi phản hồi.
+                          </p>
+                        ))}
                     </div>
-                  ) : (
-                    <p
-                      role="status"
-                      className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2 text-center text-xs text-emerald-900"
-                    >
-                      Thêm tối đa {autoApproveLimit} người đi cùng sẽ được xác nhận ngay khi bạn gửi
-                      phản hồi.
-                    </p>
-                  );
-                })()}
-              </div>
+                  </>
+                );
+              })()}
 
               <button
                 type="button"

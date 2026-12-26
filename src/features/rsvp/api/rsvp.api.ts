@@ -96,6 +96,7 @@ export const rsvpSchema = z.object({
   changeRejected: z.boolean().optional(),
   maybePartySize: z.number().int().nonnegative().optional(),
   autoApproveExtraRemaining: z.number().int().nonnegative().optional(),
+  allowExtraSlotRequests: z.boolean().optional().default(true),
 });
 
 export const rsvpHubCompanionSchema = z.object({

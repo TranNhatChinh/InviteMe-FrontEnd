@@ -297,16 +297,18 @@ export function resolveAnnouncementTemplate(
 export function resolveEffectiveFontPreset(
   templateKey: string,
   fontPreset: string | undefined,
+  templateStyle?: AnnouncementTemplateStyle,
 ): Exclude<AnnouncementFontPreset, "default"> {
   if (fontPreset === "script" || fontPreset === "classic" || fontPreset === "modern") {
     return fontPreset;
   }
-  return resolveAnnouncementTemplate(templateKey).defaultFontPreset;
+  return (templateStyle ?? resolveAnnouncementTemplate(templateKey)).defaultFontPreset;
 }
 
 export function resolveEffectivePhotoFrame(
   templateKey: string,
   photoFrame: string | undefined,
+  templateStyle?: AnnouncementTemplateStyle,
 ): Exclude<AnnouncementPhotoFrame, "default"> {
   if (
     photoFrame === "arch" ||
@@ -316,7 +318,7 @@ export function resolveEffectivePhotoFrame(
   ) {
     return photoFrame;
   }
-  return resolveAnnouncementTemplate(templateKey).defaultPhotoFrame;
+  return (templateStyle ?? resolveAnnouncementTemplate(templateKey)).defaultPhotoFrame;
 }
 
 /** Extracts an elegant two-letter couple monogram such as "A & B" from couple names. */
@@ -352,11 +354,10 @@ export function buildAnnouncementShareText(content: AnnouncementContent, publicU
 
 export type AnnouncementExportFormat = "post-4-5" | "story-9-16";
 
-function wrapCanvasText(
+function wrapCanvasTextAll(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
-  maxLines: number,
 ): string[] {
   const paragraphs = text
     .split(/\r?\n/)
@@ -374,13 +375,125 @@ function wrapCanvasText(
       } else {
         if (current) lines.push(current);
         current = word;
-        if (lines.length >= maxLines) return lines.slice(0, maxLines);
       }
     }
     if (current) lines.push(current);
-    if (lines.length >= maxLines) return lines.slice(0, maxLines);
   }
-  return lines.slice(0, maxLines);
+  return lines;
+}
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  return wrapCanvasTextAll(ctx, text, maxWidth).slice(0, maxLines);
+}
+
+/**
+ * Fits text inside maxWidth × maxLines by smoothly stepping down fontSize until all words fit.
+ * Only appends a clean ellipsis if even minSize exceeds maxLines, guaranteeing no mid-word cutoff
+ * and no overflow beyond the allotted vertical budget.
+ */
+function fitCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+  buildFont: (size: number) => string,
+  maxSize: number,
+  minSize: number,
+  step = 2,
+): { fontSize: number; lines: string[]; truncated: boolean } {
+  const clean = text.trim();
+  if (!clean || maxLines <= 0) return { fontSize: maxSize, lines: [], truncated: false };
+
+  for (let size = maxSize; size >= minSize; size -= step) {
+    ctx.font = buildFont(size);
+    const lines = wrapCanvasTextAll(ctx, clean, maxWidth);
+    if (lines.length <= maxLines && lines.every((line) => ctx.measureText(line).width <= maxWidth)) {
+      return { fontSize: size, lines, truncated: false };
+    }
+  }
+
+  ctx.font = buildFont(minSize);
+  const all = wrapCanvasTextAll(ctx, clean, maxWidth);
+  if (all.length <= maxLines) {
+    return { fontSize: minSize, lines: all, truncated: false };
+  }
+  const clipped = all.slice(0, maxLines);
+  let last = clipped[clipped.length - 1] ?? "";
+  while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) {
+    const spaceIdx = last.lastIndexOf(" ");
+    last = spaceIdx > 0 ? last.slice(0, spaceIdx) : last.slice(0, -1);
+  }
+  clipped[clipped.length - 1] = `${last.replace(/[.,;:!?—-]+$/, "").trim()}…`;
+  return { fontSize: minSize, lines: clipped, truncated: true };
+}
+
+/**
+ * Dynamically budgets remaining vertical room between headerBottomY and footerTopY
+ * so cover photo, message text, and optional gallery strip NEVER collide with the QR footer.
+ */
+export function allocateMiddleExportSpace(options: {
+  headerBottomY: number;
+  footerTopY: number;
+  hasCover: boolean;
+  effectiveFrame: Exclude<AnnouncementPhotoFrame, "default">;
+  preferredCoverHeight: number;
+  hasGallery: boolean;
+  preferredGalleryHeight: number;
+  isStory: boolean;
+}) {
+  const available = Math.max(120, options.footerTopY - options.headerBottomY);
+  const polaroidExtra =
+    options.hasCover && options.effectiveFrame === "polaroid"
+      ? (options.isStory ? 60 : 44) + 18
+      : 0;
+  const coverGap = options.hasCover ? (options.isStory ? 30 : 20) : 24;
+  const galleryGap = options.hasGallery ? (options.isStory ? 22 : 16) : 0;
+
+  // Always reserve room for a full readable message block first so default copy never cuts mid-sentence.
+  const minMessageHeight = options.isStory ? 190 : 148;
+  const maxMediaBudget = Math.max(0, available - minMessageHeight);
+
+  let galleryHeight = 0;
+  if (options.hasGallery) {
+    const preferred = options.preferredGalleryHeight;
+    if (options.hasCover) {
+      const cap = Math.max(76, Math.floor(maxMediaBudget * 0.32));
+      galleryHeight = Math.min(preferred, cap);
+    } else {
+      galleryHeight = Math.min(preferred, Math.max(88, maxMediaBudget - galleryGap));
+    }
+    if (galleryHeight + galleryGap > maxMediaBudget) {
+      galleryHeight = Math.max(0, maxMediaBudget - galleryGap);
+    }
+  }
+
+  let coverHeight = 0;
+  if (options.hasCover) {
+    const remainingForCover = maxMediaBudget - (galleryHeight > 0 ? galleryHeight + galleryGap : 0) - coverGap - polaroidExtra;
+    if (remainingForCover >= 110) {
+      coverHeight = Math.min(options.preferredCoverHeight, Math.floor(remainingForCover));
+    } else {
+      coverHeight = Math.max(0, Math.floor(remainingForCover));
+    }
+  }
+
+  const usedMedia =
+    (coverHeight > 0 ? coverHeight + polaroidExtra + coverGap : coverGap) +
+    (galleryHeight > 0 ? galleryHeight + galleryGap : 0);
+  const messageHeight = Math.max(72, available - usedMedia);
+
+  return {
+    coverHeight,
+    galleryHeight,
+    messageHeight,
+    coverGap,
+    galleryGap,
+  };
 }
 
 /**
@@ -636,8 +749,8 @@ export async function renderAnnouncementCardPng(options: {
   format: AnnouncementExportFormat;
 }): Promise<Blob> {
   const style = options.templateStyle ?? resolveAnnouncementTemplate(options.templateKey);
-  const effectiveFont = resolveEffectiveFontPreset(style.key, options.content.fontPreset);
-  const effectiveFrame = resolveEffectivePhotoFrame(style.key, options.content.photoFrame);
+  const effectiveFont = resolveEffectiveFontPreset(style.key, options.content.fontPreset, style);
+  const effectiveFrame = resolveEffectivePhotoFrame(style.key, options.content.photoFrame, style);
   const width = 1080;
   const height = options.format === "story-9-16" ? 1920 : 1350;
 
@@ -808,64 +921,106 @@ export async function renderAnnouncementCardPng(options: {
     cursorY += compactPost ? 60 : 70;
   }
 
-  // Headline
+  // Headline (auto-fits so long headlines never drop trailing words)
   ctx.fillStyle = style.inkCanvas;
-  ctx.font =
+  const headlineFont = (size: number) =>
     effectiveFont === "modern"
-      ? `500 ${compactPost ? 26 : 30}px "Be Vietnam Pro", system-ui, sans-serif`
-      : `italic 400 ${compactPost ? 29 : 34}px "Noto Serif", Georgia, serif`;
-  const headlineLines = wrapCanvasText(ctx, options.content.headline.trim(), cardW - 140, 2);
-  for (const line of headlineLines) {
+      ? `500 ${size}px "Be Vietnam Pro", system-ui, sans-serif`
+      : `italic 400 ${size}px "Noto Serif", Georgia, serif`;
+  const fittedHeadline = fitCanvasText(
+    ctx,
+    options.content.headline.trim(),
+    cardW - 140,
+    2,
+    headlineFont,
+    compactPost ? 26 : 32,
+    18,
+  );
+  ctx.font = headlineFont(fittedHeadline.fontSize);
+  const headlineLineH = Math.round(fittedHeadline.fontSize * 1.28);
+  for (const line of fittedHeadline.lines) {
     ctx.fillText(line, centerX, cursorY);
-    cursorY += compactPost ? 34 : 40;
+    cursorY += headlineLineH;
   }
 
-  // Couple names
-  cursorY += compactPost ? 10 : 14;
+  // Couple names (auto-fits smoothly so long Vietnamese names never lose trailing words)
+  cursorY += compactPost ? 8 : 12;
   ctx.fillStyle = style.accentCanvas;
-  ctx.font =
+  const coupleFont = (size: number) =>
     effectiveFont === "script"
-      ? `400 ${compactPost ? 66 : 78}px "Great Vibes", "Noto Serif", Georgia, serif`
+      ? `400 ${size}px "Great Vibes", "Noto Serif", Georgia, serif`
       : effectiveFont === "modern"
-        ? `600 ${compactPost ? 42 : 50}px "Be Vietnam Pro", system-ui, sans-serif`
-        : `700 ${compactPost ? 46 : 56}px "Noto Serif", Georgia, serif`;
-  const coupleLines = wrapCanvasText(ctx, options.content.coupleNames.trim(), cardW - 110, 2);
-  for (const line of coupleLines) {
+        ? `600 ${size}px "Be Vietnam Pro", system-ui, sans-serif`
+        : `700 ${size}px "Noto Serif", Georgia, serif`;
+  const fittedCouple = fitCanvasText(
+    ctx,
+    options.content.coupleNames.trim(),
+    cardW - 110,
+    2,
+    coupleFont,
+    effectiveFont === "script" ? (compactPost ? 64 : 74) : compactPost ? 44 : 52,
+    effectiveFont === "script" ? 32 : 24,
+  );
+  ctx.font = coupleFont(fittedCouple.fontSize);
+  const coupleLineH = Math.round(
+    fittedCouple.fontSize * (effectiveFont === "script" ? 0.96 : 1.15),
+  );
+  for (const line of fittedCouple.lines) {
     ctx.fillText(line, centerX, cursorY);
-    cursorY += effectiveFont === "script" ? (compactPost ? 58 : 72) : compactPost ? 50 : 60;
+    cursorY += coupleLineH;
   }
 
   // Optional ceremony date pill
   if (options.content.showCeremonyDate && options.content.ceremonyDateText?.trim()) {
     const dateLabel = options.content.ceremonyDateText.trim();
-    ctx.font = `500 ${compactPost ? 20 : 23}px "Be Vietnam Pro", system-ui, sans-serif`;
-    const textW = Math.min(cardW - 160, ctx.measureText(dateLabel).width + 48);
+    const dateFont = (size: number) => `500 ${size}px "Be Vietnam Pro", system-ui, sans-serif`;
+    const fittedDate = fitCanvasText(ctx, dateLabel, cardW - 200, 1, dateFont, compactPost ? 19 : 22, 14);
+    ctx.font = dateFont(fittedDate.fontSize);
+    const renderedDate = fittedDate.lines[0] ?? dateLabel;
+    const textW = Math.min(cardW - 140, ctx.measureText(renderedDate).width + 44);
     ctx.save();
     ctx.strokeStyle = style.borderCanvas;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(centerX - textW / 2, cursorY - 24, textW, 38, 19);
+    ctx.roundRect(centerX - textW / 2, cursorY - 22, textW, 34, 17);
     ctx.stroke();
     ctx.restore();
 
     ctx.fillStyle = style.mutedInkCanvas;
-    ctx.fillText(dateLabel, centerX, cursorY);
-    cursorY += compactPost ? 28 : 38;
+    ctx.fillText(renderedDate, centerX, cursorY);
+    cursorY += compactPost ? 24 : 32;
   } else {
     cursorY += 8;
   }
 
+  // Hard footer ceiling: nothing drawn above may ever cross into QR / footer
+  const isStory = options.format === "story-9-16";
+  const qrBoxSize = layout.qrBoxSize;
+  const qrY = cardY + cardH - qrBoxSize - 70;
+  const footerTopY = options.includeQr && options.qrSvg ? qrY - 26 : cardY + cardH - 82;
+
+  const middleBudget = allocateMiddleExportSpace({
+    headerBottomY: cursorY,
+    footerTopY,
+    hasCover: Boolean(coverImg),
+    effectiveFrame,
+    preferredCoverHeight: layout.coverHeight,
+    hasGallery: layout.showGalleryStrip && loadedGallery.length > 0,
+    preferredGalleryHeight: layout.galleryTileHeight,
+    isStory,
+  });
+
   // Optional cover photo according to chosen PhotoFrame, adapting box ratio to the photo's natural aspect
-  if (coverImg) {
+  if (coverImg && middleBudget.coverHeight > 0) {
     if (effectiveFrame === "polaroid") {
-      const polaroidPad = 18;
-      const bottomStrip = options.format === "story-9-16" ? 60 : 48;
+      const polaroidPad = 16;
+      const bottomStrip = isStory ? 56 : 42;
       const maxImgW = cardW - 220 - polaroidPad * 2;
       const box = computeCoverFrameBox({
         imgWidth: coverImg.naturalWidth || coverImg.width,
         imgHeight: coverImg.naturalHeight || coverImg.height,
         maxWidth: maxImgW,
-        maxHeight: layout.coverHeight,
+        maxHeight: middleBudget.coverHeight,
         effectiveFrame,
       });
       const outerW = box.width + polaroidPad * 2;
@@ -893,11 +1048,21 @@ export async function renderAnnouncementCardPng(options: {
         0.18,
       );
       ctx.fillStyle = "#5A464B";
-      ctx.font = 'italic 400 21px "Noto Serif", Georgia, serif';
+      ctx.font = 'italic 400 20px "Noto Serif", Georgia, serif';
       const caption =
         options.content.photoCaption?.trim() || options.content.coupleNames.trim();
-      ctx.fillText(caption.slice(0, 42), centerX, cursorY + outerH - 16);
-      cursorY += outerH + (compactPost ? 24 : 36);
+      const fittedCaption = fitCanvasText(
+        ctx,
+        caption,
+        Math.max(120, outerW - 32),
+        1,
+        (s) => `italic 400 ${s}px "Noto Serif", Georgia, serif`,
+        20,
+        14,
+      );
+      ctx.font = `italic 400 ${fittedCaption.fontSize}px "Noto Serif", Georgia, serif`;
+      ctx.fillText(fittedCaption.lines[0] ?? "", centerX, cursorY + outerH - 14);
+      cursorY += outerH + middleBudget.coverGap;
     } else {
       const maxPhotoW =
         effectiveFrame === "arch"
@@ -909,7 +1074,7 @@ export async function renderAnnouncementCardPng(options: {
         imgWidth: coverImg.naturalWidth || coverImg.width,
         imgHeight: coverImg.naturalHeight || coverImg.height,
         maxWidth: maxPhotoW,
-        maxHeight: layout.coverHeight,
+        maxHeight: middleBudget.coverHeight,
         effectiveFrame,
       });
       const photoRadius: number | [number, number, number, number] =
@@ -936,7 +1101,7 @@ export async function renderAnnouncementCardPng(options: {
       ctx.roundRect(centerX - box.width / 2, cursorY, box.width, box.height, photoRadius);
       ctx.stroke();
       ctx.restore();
-      cursorY += box.height + (compactPost ? 24 : 36);
+      cursorY += box.height + middleBudget.coverGap;
     }
   } else {
     ctx.save();
@@ -947,63 +1112,101 @@ export async function renderAnnouncementCardPng(options: {
     ctx.lineTo(centerX + 110, cursorY);
     ctx.stroke();
     ctx.restore();
-    cursorY += 32;
+    cursorY += 24;
   }
 
-  // Announcement message
-  const msgLineHeight = compactPost ? 32 : 38;
+  // Reserve exact vertical band for gallery strip right above footerTopY
+  const galleryStripH =
+    layout.showGalleryStrip && loadedGallery.length > 0 ? middleBudget.galleryHeight : 0;
+  const messageCeilingY =
+    galleryStripH > 0 ? footerTopY - galleryStripH - middleBudget.galleryGap : footerTopY;
+  const availableMsgHeight = Math.max(40, messageCeilingY - cursorY);
+
+  // Announcement message: smoothly auto-fit font size so default messages show completely without cutting mid-sentence
   ctx.fillStyle = style.inkCanvas;
-  ctx.font =
+  const messageFont = (size: number) =>
     effectiveFont === "modern"
-      ? `400 ${compactPost ? 22 : 26}px "Be Vietnam Pro", system-ui, sans-serif`
-      : `400 ${compactPost ? 23 : 27}px "Noto Serif", Georgia, serif`;
-  const maxMessageLines = Math.max(
-    compactPost ? 2 : 3,
-    Math.floor((cardY + cardH - layout.footerReserve - cursorY) / msgLineHeight),
-  );
-  const messageLines = wrapCanvasText(
-    ctx,
-    options.content.message.trim(),
-    cardW - 156,
-    Math.min(maxMessageLines, compactPost ? 4 : 8),
-  );
-  for (const line of messageLines) {
-    ctx.fillText(line, centerX, cursorY);
-    cursorY += msgLineHeight;
+      ? `400 ${size}px "Be Vietnam Pro", system-ui, sans-serif`
+      : `400 ${size}px "Noto Serif", Georgia, serif`;
+  const msgMaxWidth = cardW - 144;
+  const maxMsgSize = isStory ? 27 : 24;
+  const minMsgSize = isStory ? 18 : 15;
+  let chosenMsgSize = minMsgSize;
+  let chosenMsgLines: string[] = [];
+  let msgFitted = false;
+  for (let size = maxMsgSize; size >= minMsgSize; size -= 1) {
+    ctx.font = messageFont(size);
+    const lineH = Math.round(size * 1.4);
+    const maxLinesAtSize = Math.max(1, Math.floor(availableMsgHeight / lineH));
+    const wrapped = wrapCanvasTextAll(ctx, options.content.message.trim(), msgMaxWidth);
+    if (wrapped.length <= maxLinesAtSize) {
+      chosenMsgSize = size;
+      chosenMsgLines = wrapped;
+      msgFitted = true;
+      break;
+    }
+  }
+  if (!msgFitted) {
+    const lineH = Math.round(minMsgSize * 1.4);
+    const maxLinesAtMin = Math.max(1, Math.floor(availableMsgHeight / lineH));
+    const fallbackFit = fitCanvasText(
+      ctx,
+      options.content.message.trim(),
+      msgMaxWidth,
+      maxLinesAtMin,
+      messageFont,
+      minMsgSize,
+      minMsgSize,
+    );
+    chosenMsgSize = fallbackFit.fontSize;
+    chosenMsgLines = fallbackFit.lines;
   }
 
-  // Render mini memory strip for BOTH post-4-5 and story-9-16 when gallery photos exist
-  if (layout.showGalleryStrip && loadedGallery.length > 0) {
+  const msgLineHeight = Math.round(chosenMsgSize * 1.4);
+  ctx.font = messageFont(chosenMsgSize);
+  // Vertically baseline-align message comfortably inside its band
+  let msgY = cursorY + Math.round(chosenMsgSize * 0.9);
+  for (const line of chosenMsgLines) {
+    if (msgY > messageCeilingY) break;
+    ctx.fillText(line, centerX, msgY);
+    msgY += msgLineHeight;
+  }
+  cursorY = Math.min(msgY, messageCeilingY);
+
+  // Render mini memory strip for BOTH post-4-5 and story-9-16 strictly above footerTopY
+  if (galleryStripH > 0 && loadedGallery.length > 0) {
     const gap = 16;
-    const tileW = layout.galleryTileWidth;
-    const tileH = layout.galleryTileHeight;
+    const scaleRatio =
+      layout.galleryTileHeight > 0 ? galleryStripH / layout.galleryTileHeight : 1;
+    const tileH = galleryStripH;
+    const tileW = Math.max(88, Math.round(layout.galleryTileWidth * Math.min(1, scaleRatio)));
     const totalW = loadedGallery.length * tileW + (loadedGallery.length - 1) * gap;
     const startX = centerX - totalW / 2;
-    const qrTop = options.includeQr
-      ? cardY + cardH - layout.qrBoxSize - 84
-      : cardY + cardH - 84;
-    const stripY = Math.min(cursorY + 12, qrTop - tileH - 16);
-    loadedGallery.forEach((img, idx) => {
-      const tx = startX + idx * (tileW + gap);
-      drawCoverImage(ctx, img, tx, stripY, tileW, tileH, 14, 0.14);
-      ctx.save();
-      ctx.strokeStyle = style.borderCanvas;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(tx, stripY, tileW, tileH, 14);
-      ctx.stroke();
-      ctx.restore();
-    });
+    const stripY = Math.max(
+      cursorY + 10,
+      Math.min(footerTopY - tileH, cursorY + Math.round((footerTopY - cursorY - tileH) / 2)),
+    );
+    if (stripY + tileH <= footerTopY + 2) {
+      loadedGallery.forEach((img, idx) => {
+        const tx = startX + idx * (tileW + gap);
+        drawCoverImage(ctx, img, tx, stripY, tileW, tileH, 14, 0.14);
+        ctx.save();
+        ctx.strokeStyle = style.borderCanvas;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(tx, stripY, tileW, tileH, 14);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
   }
 
   // Optional QR footer
   if (options.includeQr && options.qrSvg) {
     try {
       const runs = parseQrSvg(options.qrSvg);
-      const qrBoxSize = layout.qrBoxSize;
       const qrPad = 12;
       const qrX = centerX - qrBoxSize / 2;
-      const qrY = cardY + cardH - qrBoxSize - 74;
 
       ctx.save();
       ctx.fillStyle = "#FFFFFF";

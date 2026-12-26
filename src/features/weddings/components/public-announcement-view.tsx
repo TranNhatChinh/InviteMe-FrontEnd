@@ -198,7 +198,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
     ? styleFromTemplateDto(announcement.template)
     : resolveAnnouncementTemplate(announcement.templateKey, templateCatalog);
   const dynamicPageBg = `radial-gradient(circle at top, ${theme.bgCanvas} 0%, ${theme.bgCanvasEnd} 100%)`;
-  const effectiveFont = resolveEffectiveFontPreset(theme.key, announcement.content.fontPreset);
+  const effectiveFont = resolveEffectiveFontPreset(theme.key, announcement.content.fontPreset, theme);
   const wishes = wishesQuery.data ?? [];
   const monogram =
     theme.key === "classic-red" ? "囍" : extractCoupleMonogram(announcement.content.coupleNames);

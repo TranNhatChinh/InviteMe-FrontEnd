@@ -295,13 +295,13 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
       })),
     [guests.data, receptionNameById],
   );
-  const blockedRecipientIds = useMemo(
-    () => new Set(recipients.filter((guest) => guest.thankYouSendStatus).map((guest) => guest.id)),
+  const selectableRecipientIds = useMemo(
+    () => new Set(recipients.filter((guest) => !guest.thankYouSendStatus).map((guest) => guest.id)),
     [recipients],
   );
   const selectedGuestIds = useMemo(
-    () => rawSelectedGuestIds.filter((id) => !blockedRecipientIds.has(id)),
-    [blockedRecipientIds, rawSelectedGuestIds],
+    () => rawSelectedGuestIds.filter((id) => selectableRecipientIds.has(id)),
+    [selectableRecipientIds, rawSelectedGuestIds],
   );
   const selected = useMemo(() => new Set(selectedGuestIds), [selectedGuestIds]);
   const selectedGuests = useMemo(
@@ -1089,7 +1089,10 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
               duplicateGroupCount={duplicateContactGroups.length}
               receptions={receptionsQuery.data}
               receptionFilter={receptionFilter}
-              onReceptionFilterChange={setReceptionFilter}
+              onReceptionFilterChange={(next) => {
+                setReceptionFilter(next);
+                setSelectedGuestIds([]);
+              }}
               canSend={canSend}
               sending={send.isPending || preparingSend}
               hasUncertainSend={Boolean(uncertainSend)}

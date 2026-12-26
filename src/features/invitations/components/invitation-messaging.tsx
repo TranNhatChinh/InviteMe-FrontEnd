@@ -1169,13 +1169,14 @@ export function InvitationMessaging({
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative min-w-[220px] flex-1">
+            <div className="relative min-w-0 flex-1 sm:min-w-[220px]">
               <Search
                 className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                 aria-hidden="true"
               />
               <input
                 type="search"
+                aria-label={t("linkShareSearchPlaceholder")}
                 value={linkSearch}
                 onChange={(event) => setLinkSearch(event.target.value)}
                 placeholder={t("linkShareSearchPlaceholder")}
@@ -1257,7 +1258,7 @@ export function InvitationMessaging({
                       preference: pref,
                     });
                   }}
-                  className="h-9 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground disabled:opacity-50"
+                  className="h-9 max-w-full min-w-0 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground disabled:opacity-50"
                 >
                   <option value="">{t("assignPreferenceLabel")}…</option>
                   {invitationDeliveryPreferences.map((pref) => (

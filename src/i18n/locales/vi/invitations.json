@@ -739,7 +739,8 @@
       "smsRouteCount": "Khách nhận SMS",
       "missingContactCount": "Thiếu liên hệ",
       "sharedContactsWarning": "Có người nhận trùng email/SĐT trong đợt gửi này — liên hệ trùng trong cùng nhóm tự động chỉ gửi 1 lần mỗi kênh.",
-      "noContact": "Chưa có liên hệ"
+      "noContact": "Chưa có liên hệ",
+      "phoneShort": "SĐT"
     },
     "nav": {
       "nextToRecipients": "Tiếp tục: Chọn khách nhận",
