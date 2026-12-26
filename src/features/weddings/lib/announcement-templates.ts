@@ -383,14 +383,119 @@ function wrapCanvasText(
   return lines.slice(0, maxLines);
 }
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+/**
+ * Appends a cache-separation query param for cross-origin media URLs so Canvas does not reuse
+ * a browser-cached response loaded by a plain <img> tag without CORS headers.
+ */
+export function toCanvasCorsUrl(src: string, baseHref?: string): string {
+  try {
+    const base = baseHref ?? (typeof window !== "undefined" ? window.location.href : "http://localhost");
+    const url = new URL(src, base);
+    if (!url.protocol.startsWith("http")) return src;
+    if (url.origin === new URL(base).origin) return src;
+    url.searchParams.set("canvas", "1");
+    return url.href;
+  } catch {
+    return src;
+  }
+}
+
+export function computeAnnouncementExportLayout(options: {
+  format: AnnouncementExportFormat;
+  includeQr: boolean;
+  hasCover: boolean;
+  galleryCount: number;
+  effectiveFrame: Exclude<AnnouncementPhotoFrame, "default">;
+}) {
+  const isStory = options.format === "story-9-16";
+  const clampedGallery = Math.min(3, Math.max(0, options.galleryCount));
+  const showGalleryStrip = clampedGallery > 0;
+
+  let coverHeight = 0;
+  if (options.hasCover) {
+    if (isStory) {
+      coverHeight =
+        options.effectiveFrame === "polaroid"
+          ? 460
+          : options.effectiveFrame === "arch"
+            ? 500
+            : 470;
+    } else if (showGalleryStrip) {
+      coverHeight =
+        options.effectiveFrame === "polaroid"
+          ? options.includeQr
+            ? 200
+            : 240
+          : options.includeQr
+            ? 245
+            : 290;
+    } else {
+      coverHeight = options.effectiveFrame === "polaroid" ? 310 : 350;
+    }
+  }
+
+  let galleryTileHeight = 0;
+  let galleryTileWidth = 0;
+  if (showGalleryStrip) {
+    if (isStory) {
+      galleryTileHeight = options.hasCover ? 156 : 210;
+      galleryTileWidth = clampedGallery === 1 ? 260 : clampedGallery === 2 ? 220 : 164;
+    } else if (options.hasCover) {
+      galleryTileHeight = options.includeQr ? 114 : 138;
+      galleryTileWidth = clampedGallery === 1 ? 210 : clampedGallery === 2 ? 176 : 148;
+    } else {
+      galleryTileHeight = options.includeQr ? 196 : 236;
+      galleryTileWidth = clampedGallery === 1 ? 300 : clampedGallery === 2 ? 240 : 186;
+    }
+  }
+
+  const galleryReserve = showGalleryStrip ? galleryTileHeight + 38 : 0;
+  const qrBoxSize = options.includeQr ? (isStory ? 144 : showGalleryStrip && options.hasCover ? 122 : 136) : 0;
+  const footerReserve = (options.includeQr ? qrBoxSize + 92 : 98) + galleryReserve;
+
+  return {
+    coverHeight,
+    showGalleryStrip,
+    galleryTileWidth,
+    galleryTileHeight,
+    galleryReserve,
+    qrBoxSize,
+    footerReserve,
+  };
+}
+
+function loadImageElement(src: string, crossOrigin: boolean): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = "anonymous";
+    if (crossOrigin) img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
   });
+}
+
+async function loadImage(src: string): Promise<HTMLImageElement | null> {
+  const corsUrl = toCanvasCorsUrl(src);
+  const direct = await loadImageElement(corsUrl, true);
+  if (direct) return direct;
+
+  // Fallback: fetch with CORS & no-store into an object URL to bypass any non-CORS image cache entry.
+  if (typeof fetch !== "function" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+    return null;
+  }
+  try {
+    const response = await fetch(corsUrl, { mode: "cors", cache: "no-store" });
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      return await loadImageElement(objectUrl, false);
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    return null;
+  }
 }
 
 function drawCoverImage(
@@ -499,6 +604,23 @@ export async function renderAnnouncementCardPng(options: {
       // Proceed with fallback fonts
     }
   }
+
+  // Pre-load cover & up to 3 gallery photos concurrently so vertical spacing adapts accurately.
+  const miniSources = (options.gallerySrcs ?? []).slice(0, 3);
+  const [coverImg, rawGallery] = await Promise.all([
+    options.coverSrc ? loadImage(options.coverSrc) : Promise.resolve(null),
+    miniSources.length > 0
+      ? Promise.all(miniSources.map((src) => loadImage(src)))
+      : Promise.resolve([] as Array<HTMLImageElement | null>),
+  ]);
+  const loadedGallery = rawGallery.filter((img): img is HTMLImageElement => Boolean(img));
+  const layout = computeAnnouncementExportLayout({
+    format: options.format,
+    includeQr: options.includeQr,
+    hasCover: Boolean(coverImg),
+    galleryCount: loadedGallery.length,
+    effectiveFrame,
+  });
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -682,72 +804,64 @@ export async function renderAnnouncementCardPng(options: {
   }
 
   // Optional cover photo according to chosen PhotoFrame
-  if (options.coverSrc) {
-    const img = await loadImage(options.coverSrc);
-    if (img) {
-      if (effectiveFrame === "polaroid") {
-        const outerW = cardW - 220;
-        const imgH = options.format === "story-9-16" ? 470 : 310;
-        const polaroidPad = 20;
-        const bottomStrip = 68;
-        const outerH = imgH + polaroidPad + bottomStrip;
-        const px = centerX - outerW / 2;
+  if (coverImg) {
+    if (effectiveFrame === "polaroid") {
+      const outerW = cardW - 220;
+      const imgH = layout.coverHeight;
+      const polaroidPad = 18;
+      const bottomStrip = options.format === "story-9-16" ? 64 : 52;
+      const outerH = imgH + polaroidPad + bottomStrip;
+      const px = centerX - outerW / 2;
 
-        ctx.save();
-        ctx.shadowColor = "rgba(0,0,0,0.16)";
-        ctx.shadowBlur = 24;
-        ctx.shadowOffsetY = 10;
-        ctx.fillStyle = "#FFFFFF";
-        ctx.beginPath();
-        ctx.roundRect(px, cursorY, outerW, outerH, 10);
-        ctx.fill();
-        ctx.restore();
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.16)";
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.roundRect(px, cursorY, outerW, outerH, 10);
+      ctx.fill();
+      ctx.restore();
 
-        drawCoverImage(
-          ctx,
-          img,
-          px + polaroidPad,
-          cursorY + polaroidPad,
-          outerW - polaroidPad * 2,
-          imgH,
-          4,
-        );
-        ctx.fillStyle = "#5A464B";
-        ctx.font = 'italic 400 24px "Noto Serif", Georgia, serif';
-        const caption =
-          options.content.photoCaption?.trim() || options.content.coupleNames.trim();
-        ctx.fillText(caption.slice(0, 48), centerX, cursorY + outerH - 24);
-        cursorY += outerH + 40;
-      } else {
-        const photoW =
-          effectiveFrame === "arch"
-            ? cardW - 240
-            : effectiveFrame === "cinematic"
-              ? cardW - 96
-              : cardW - 140;
-        const photoH =
-          options.format === "story-9-16"
-            ? effectiveFrame === "arch"
-              ? 520
-              : 490
-            : 350;
-        const photoRadius: number | [number, number, number, number] =
-          effectiveFrame === "arch"
-            ? [photoW / 2, photoW / 2, 22, 22]
-            : effectiveFrame === "cinematic"
-              ? 28
-              : 20;
+      drawCoverImage(
+        ctx,
+        coverImg,
+        px + polaroidPad,
+        cursorY + polaroidPad,
+        outerW - polaroidPad * 2,
+        imgH,
+        4,
+      );
+      ctx.fillStyle = "#5A464B";
+      ctx.font = 'italic 400 22px "Noto Serif", Georgia, serif';
+      const caption =
+        options.content.photoCaption?.trim() || options.content.coupleNames.trim();
+      ctx.fillText(caption.slice(0, 48), centerX, cursorY + outerH - 18);
+      cursorY += outerH + (layout.showGalleryStrip && options.format !== "story-9-16" ? 28 : 40);
+    } else {
+      const photoW =
+        effectiveFrame === "arch"
+          ? cardW - 240
+          : effectiveFrame === "cinematic"
+            ? cardW - 96
+            : cardW - 140;
+      const photoH = layout.coverHeight;
+      const photoRadius: number | [number, number, number, number] =
+        effectiveFrame === "arch"
+          ? [photoW / 2, photoW / 2, 22, 22]
+          : effectiveFrame === "cinematic"
+            ? 28
+            : 20;
 
-        drawCoverImage(ctx, img, centerX - photoW / 2, cursorY, photoW, photoH, photoRadius);
-        ctx.save();
-        ctx.strokeStyle = style.borderCanvas;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(centerX - photoW / 2, cursorY, photoW, photoH, photoRadius);
-        ctx.stroke();
-        ctx.restore();
-        cursorY += photoH + 40;
-      }
+      drawCoverImage(ctx, coverImg, centerX - photoW / 2, cursorY, photoW, photoH, photoRadius);
+      ctx.save();
+      ctx.strokeStyle = style.borderCanvas;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(centerX - photoW / 2, cursorY, photoW, photoH, photoRadius);
+      ctx.stroke();
+      ctx.restore();
+      cursorY += photoH + (layout.showGalleryStrip && options.format !== "story-9-16" ? 28 : 40);
     }
   } else {
     ctx.save();
@@ -758,68 +872,64 @@ export async function renderAnnouncementCardPng(options: {
     ctx.lineTo(centerX + 110, cursorY);
     ctx.stroke();
     ctx.restore();
-    cursorY += 38;
+    cursorY += 34;
   }
 
-  // Mini 3-photo memory strip on Story 9:16 if gallery photos exist
-  const miniSources = (options.gallerySrcs ?? []).slice(0, 3);
-  const reserveMiniStrip = options.format === "story-9-16" && miniSources.length > 0 ? 205 : 0;
-
   // Announcement message
+  const compactPost = options.format !== "story-9-16" && layout.showGalleryStrip && Boolean(coverImg);
+  const msgLineHeight = compactPost ? 34 : 40;
   ctx.fillStyle = style.inkCanvas;
   ctx.font =
     effectiveFont === "modern"
-      ? '400 26px "Be Vietnam Pro", system-ui, sans-serif'
-      : '400 27px "Noto Serif", Georgia, serif';
-  const availableFooter = (options.includeQr ? 245 : 108) + reserveMiniStrip;
+      ? `400 ${compactPost ? 23 : 26}px "Be Vietnam Pro", system-ui, sans-serif`
+      : `400 ${compactPost ? 24 : 27}px "Noto Serif", Georgia, serif`;
   const maxMessageLines = Math.max(
-    3,
-    Math.floor((cardY + cardH - availableFooter - cursorY) / 40),
+    compactPost ? 2 : 3,
+    Math.floor((cardY + cardH - layout.footerReserve - cursorY) / msgLineHeight),
   );
   const messageLines = wrapCanvasText(
     ctx,
     options.content.message.trim(),
     cardW - 156,
-    Math.min(maxMessageLines, 8),
+    Math.min(maxMessageLines, compactPost ? 4 : 8),
   );
   for (const line of messageLines) {
     ctx.fillText(line, centerX, cursorY);
-    cursorY += 40;
+    cursorY += msgLineHeight;
   }
 
-  // Render mini memory strip on Story 9:16
-  if (reserveMiniStrip > 0) {
-    const loaded = (await Promise.all(miniSources.map((src) => loadImage(src)))).filter(
-      (img): img is HTMLImageElement => Boolean(img),
-    );
-    if (loaded.length > 0) {
-      const gap = 18;
-      const tileSize = 156;
-      const totalW = loaded.length * tileSize + (loaded.length - 1) * gap;
-      const startX = centerX - totalW / 2;
-      const stripY = Math.min(cursorY + 24, cardY + cardH - (options.includeQr ? 425 : 275));
-      loaded.forEach((img, idx) => {
-        const tx = startX + idx * (tileSize + gap);
-        drawCoverImage(ctx, img, tx, stripY, tileSize, tileSize, 16);
-        ctx.save();
-        ctx.strokeStyle = style.borderCanvas;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(tx, stripY, tileSize, tileSize, 16);
-        ctx.stroke();
-        ctx.restore();
-      });
-    }
+  // Render mini memory strip for BOTH post-4-5 and story-9-16 when gallery photos exist
+  if (layout.showGalleryStrip && loadedGallery.length > 0) {
+    const gap = 16;
+    const tileW = layout.galleryTileWidth;
+    const tileH = layout.galleryTileHeight;
+    const totalW = loadedGallery.length * tileW + (loadedGallery.length - 1) * gap;
+    const startX = centerX - totalW / 2;
+    const qrTop = options.includeQr
+      ? cardY + cardH - layout.qrBoxSize - 92
+      : cardY + cardH - 94;
+    const stripY = Math.min(cursorY + 14, qrTop - tileH - 18);
+    loadedGallery.forEach((img, idx) => {
+      const tx = startX + idx * (tileW + gap);
+      drawCoverImage(ctx, img, tx, stripY, tileW, tileH, 14);
+      ctx.save();
+      ctx.strokeStyle = style.borderCanvas;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(tx, stripY, tileW, tileH, 14);
+      ctx.stroke();
+      ctx.restore();
+    });
   }
 
   // Optional QR footer
   if (options.includeQr && options.qrSvg) {
     try {
       const runs = parseQrSvg(options.qrSvg);
-      const qrBoxSize = 144;
+      const qrBoxSize = layout.qrBoxSize;
       const qrPad = 12;
       const qrX = centerX - qrBoxSize / 2;
-      const qrY = cardY + cardH - qrBoxSize - 78;
+      const qrY = cardY + cardH - qrBoxSize - 74;
 
       ctx.save();
       ctx.fillStyle = "#FFFFFF";

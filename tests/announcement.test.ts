@@ -12,11 +12,13 @@ import {
 import {
   ANNOUNCEMENT_TEMPLATES,
   buildAnnouncementShareText,
+  computeAnnouncementExportLayout,
   extractCoupleMonogram,
   resolveAnnouncementTemplate,
   resolveEffectiveFontPreset,
   resolveEffectivePhotoFrame,
   styleFromTemplateDto,
+  toCanvasCorsUrl,
 } from "@/features/weddings/lib/announcement-templates";
 import { adminApi, announcementTemplateAdminApi } from "@/features/admin/api/admin.api";
 
@@ -354,4 +356,56 @@ test("archived custom template and admin moderation lock fields parse cleanly on
   const unlocked = await adminApi.unlockAnnouncement(api, weddingId);
   assert.equal(unlocked.adminLocked, false);
   assert.equal(calls.at(-1), `POST /admin/weddings/${weddingId}/announcement/unlock`);
+});
+
+test("toCanvasCorsUrl isolates cross-origin media cache for PNG export and layout includes gallery in both 4:5 and 9:16", () => {
+  assert.equal(
+    toCanvasCorsUrl(
+      "https://localhost:7043/media/wedding-covers/abc/cover.jpg",
+      "http://localhost:3000/weddings/1/announcement",
+    ),
+    "https://localhost:7043/media/wedding-covers/abc/cover.jpg?canvas=1",
+  );
+  assert.equal(
+    toCanvasCorsUrl("/local/photo.jpg", "http://localhost:3000/weddings/1/announcement"),
+    "/local/photo.jpg",
+  );
+  assert.equal(
+    toCanvasCorsUrl("blob:http://localhost:3000/123", "http://localhost:3000/weddings/1/announcement"),
+    "blob:http://localhost:3000/123",
+  );
+
+  const postWithAll = computeAnnouncementExportLayout({
+    format: "post-4-5",
+    includeQr: true,
+    hasCover: true,
+    galleryCount: 3,
+    effectiveFrame: "rounded",
+  });
+  assert.equal(postWithAll.showGalleryStrip, true);
+  assert.ok(postWithAll.coverHeight > 0);
+  assert.ok(postWithAll.galleryTileHeight > 0);
+  assert.ok(postWithAll.coverHeight + postWithAll.footerReserve < 700);
+
+  const storyWithAll = computeAnnouncementExportLayout({
+    format: "story-9-16",
+    includeQr: true,
+    hasCover: true,
+    galleryCount: 3,
+    effectiveFrame: "arch",
+  });
+  assert.equal(storyWithAll.showGalleryStrip, true);
+  assert.ok(storyWithAll.coverHeight >= 450);
+  assert.ok(storyWithAll.galleryTileHeight >= 150);
+
+  const noGallery = computeAnnouncementExportLayout({
+    format: "post-4-5",
+    includeQr: true,
+    hasCover: true,
+    galleryCount: 0,
+    effectiveFrame: "rounded",
+  });
+  assert.equal(noGallery.showGalleryStrip, false);
+  assert.equal(noGallery.galleryTileHeight, 0);
+  assert.equal(noGallery.coverHeight, 350);
 });
