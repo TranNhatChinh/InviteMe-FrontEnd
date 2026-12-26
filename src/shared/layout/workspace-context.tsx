@@ -22,6 +22,7 @@ export type WorkspaceNavigationIcon =
   | "plans"
   | "overview"
   | "website"
+  | "announcement"
   | "invitations"
   | "rsvp"
   | "reminders"

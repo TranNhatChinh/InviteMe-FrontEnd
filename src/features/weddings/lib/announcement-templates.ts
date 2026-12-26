@@ -1,0 +1,816 @@
+import { parseQrSvg } from "@/shared/print-card/qr";
+import type {
+  AnnouncementContent,
+  AnnouncementFontPreset,
+  AnnouncementPhotoFrame,
+  AnnouncementTemplateKey,
+} from "../api/announcement.api";
+
+export interface AnnouncementTemplateStyle {
+  key: AnnouncementTemplateKey;
+  name: string;
+  tagline: string;
+  badge: string;
+  defaultFontPreset: Exclude<AnnouncementFontPreset, "default">;
+  defaultPhotoFrame: Exclude<AnnouncementPhotoFrame, "default">;
+  isDark: boolean;
+  ornamentStyle: "palace" | "botanical" | "editorial" | "cinematic" | "sage" | "starlight";
+  particleColor: string;
+  bgCanvas: string;
+  bgCanvasEnd: string;
+  surfaceCanvas: string;
+  borderCanvas: string;
+  accentCanvas: string;
+  inkCanvas: string;
+  mutedInkCanvas: string;
+  envelopeBodyBg: string;
+  envelopeFlapBg: string;
+  /** Tailwind classes for interactive web preview & public page */
+  pageBgClass: string;
+  cardBgClass: string;
+  accentTextClass: string;
+  headingTextClass: string;
+  bodyTextClass: string;
+  pillClass: string;
+  borderClass: string;
+  sealBgClass: string;
+  sealTextClass: string;
+}
+
+export const DEFAULT_ANNOUNCEMENT_TEMPLATE: AnnouncementTemplateStyle = {
+  key: "classic-red",
+  name: "Truyền thống Son Vàng",
+  tagline: "Đỏ son cung đình, ép kim Song Hỷ & vòm ảnh cưới",
+  badge: "Phổ biến",
+  defaultFontPreset: "classic",
+  defaultPhotoFrame: "arch",
+  isDark: false,
+  ornamentStyle: "palace",
+  particleColor: "#EBC882",
+  bgCanvas: "#6A111D",
+  bgCanvasEnd: "#420912",
+  surfaceCanvas: "#FFF9F0",
+  borderCanvas: "#D4A359",
+  accentCanvas: "#A91D29",
+  inkCanvas: "#3A191D",
+  mutedInkCanvas: "#7E595C",
+  envelopeBodyBg: "#7D1623",
+  envelopeFlapBg: "#62101B",
+  pageBgClass:
+    "bg-[radial-gradient(circle_at_top,_#8B1D2C_0%,_#66111D_48%,_#400911_100%)]",
+  cardBgClass: "bg-[#FFF9F0] text-[#3A191D]",
+  accentTextClass: "text-[#A91D29]",
+  headingTextClass: "text-[#7A1622]",
+  bodyTextClass: "text-[#4D2D31]",
+  pillClass: "bg-[#A91D29]/8 text-[#921924] border-[#D4A359]/55",
+  borderClass: "border-[#D4A359]/65",
+  sealBgClass: "bg-gradient-to-br from-[#E6BE73] via-[#C99646] to-[#986926] border-[#F8E2B0]",
+  sealTextClass: "text-[#4C0D16]",
+};
+
+export const ANNOUNCEMENT_TEMPLATES: readonly AnnouncementTemplateStyle[] = [
+  DEFAULT_ANNOUNCEMENT_TEMPLATE,
+  {
+    key: "elegant-ivory",
+    name: "Thanh lịch Kem Ngà",
+    tagline: "Thư pháp lãng mạn, hoa lá nét mảnh & sắc hồng phấn",
+    badge: "Tinh tế",
+    defaultFontPreset: "script",
+    defaultPhotoFrame: "rounded",
+    isDark: false,
+    ornamentStyle: "botanical",
+    particleColor: "#E8A5B4",
+    bgCanvas: "#FBF3F0",
+    bgCanvasEnd: "#EEDCD5",
+    surfaceCanvas: "#FFFFFF",
+    borderCanvas: "#DFC0B6",
+    accentCanvas: "#A65363",
+    inkCanvas: "#3A2329",
+    mutedInkCanvas: "#7E6068",
+    envelopeBodyBg: "#F4E3DC",
+    envelopeFlapBg: "#E9CFC6",
+    pageBgClass:
+      "bg-[radial-gradient(circle_at_top,_#FFF9F7_0%,_#F7EAE6_55%,_#ECD9D2_100%)]",
+    cardBgClass: "bg-white/95 text-[#3A2329]",
+    accentTextClass: "text-[#A65363]",
+    headingTextClass: "text-[#5E2E39]",
+    bodyTextClass: "text-[#553D43]",
+    pillClass: "bg-[#A65363]/8 text-[#8C4150] border-[#DFC0B6]",
+    borderClass: "border-[#E4C8BF]",
+    sealBgClass: "bg-gradient-to-br from-[#C47786] to-[#984A5A] border-[#F4DBD2]",
+    sealTextClass: "text-[#FFF9F7]",
+  },
+  {
+    key: "botanical-sage",
+    name: "Xanh Lá Xô Thơm",
+    tagline: "Xanh sage & kem ấm áp, thanh lịch kiểu vườn châu Âu",
+    badge: "Mới",
+    defaultFontPreset: "script",
+    defaultPhotoFrame: "polaroid",
+    isDark: false,
+    ornamentStyle: "sage",
+    particleColor: "#9AB39D",
+    bgCanvas: "#E8EFE8",
+    bgCanvasEnd: "#D6E2D7",
+    surfaceCanvas: "#FCFDFB",
+    borderCanvas: "#B7C9B8",
+    accentCanvas: "#43614B",
+    inkCanvas: "#243428",
+    mutedInkCanvas: "#5E7263",
+    envelopeBodyBg: "#DCE6DC",
+    envelopeFlapBg: "#C9D7C9",
+    pageBgClass:
+      "bg-[radial-gradient(circle_at_top,_#F2F6F1_0%,_#E3ECE3_55%,_#D2DFD3_100%)]",
+    cardBgClass: "bg-[#FCFDFB] text-[#243428]",
+    accentTextClass: "text-[#43614B]",
+    headingTextClass: "text-[#2E4836]",
+    bodyTextClass: "text-[#3B4F40]",
+    pillClass: "bg-[#43614B]/8 text-[#35503C] border-[#B7C9B8]",
+    borderClass: "border-[#B7C9B8]",
+    sealBgClass: "bg-gradient-to-br from-[#5B7D63] to-[#3B5742] border-[#D8E5D8]",
+    sealTextClass: "text-[#F8FBF8]",
+  },
+  {
+    key: "midnight-gold",
+    name: "Nhung Đêm Ánh Kim",
+    tagline: "Xanh navy đêm sâu điểm chỉ vàng champagne sang trọng",
+    badge: "Mới",
+    defaultFontPreset: "classic",
+    defaultPhotoFrame: "arch",
+    isDark: true,
+    ornamentStyle: "starlight",
+    particleColor: "#EBD09B",
+    bgCanvas: "#111B2E",
+    bgCanvasEnd: "#0A101D",
+    surfaceCanvas: "#162238",
+    borderCanvas: "#D8B97E",
+    accentCanvas: "#E9CB8E",
+    inkCanvas: "#F8F3E8",
+    mutedInkCanvas: "#C7CEDB",
+    envelopeBodyBg: "#18253E",
+    envelopeFlapBg: "#101A2D",
+    pageBgClass:
+      "bg-[radial-gradient(circle_at_top,_#1F3152_0%,_#111B2E_52%,_#090F1B_100%)]",
+    cardBgClass: "bg-[#152137]/95 text-[#F8F3E8]",
+    accentTextClass: "text-[#E9CB8E]",
+    headingTextClass: "text-[#FFF6E3]",
+    bodyTextClass: "text-[#DDE2EC]",
+    pillClass: "bg-[#E9CB8E]/12 text-[#F3DBAA] border-[#D8B97E]/40",
+    borderClass: "border-[#D8B97E]/40",
+    sealBgClass: "bg-gradient-to-br from-[#E9CB8E] via-[#C9A45D] to-[#98763A] border-[#FAF0D7]",
+    sealTextClass: "text-[#111B2E]",
+  },
+  {
+    key: "minimal-editorial",
+    name: "Tối giản Tạp chí",
+    tagline: "Bố cục tạp chí cưới có Drop Cap, tinh gọn & hiện đại",
+    badge: "Editorial",
+    defaultFontPreset: "modern",
+    defaultPhotoFrame: "rounded",
+    isDark: false,
+    ornamentStyle: "editorial",
+    particleColor: "#C8C3BA",
+    bgCanvas: "#F4F2EE",
+    bgCanvasEnd: "#E8E4DC",
+    surfaceCanvas: "#FFFFFF",
+    borderCanvas: "#D4CFC7",
+    accentCanvas: "#1F242B",
+    inkCanvas: "#18181B",
+    mutedInkCanvas: "#66645F",
+    envelopeBodyBg: "#EAE6DF",
+    envelopeFlapBg: "#DDD7CE",
+    pageBgClass: "bg-gradient-to-b from-[#F6F4F0] via-[#EFECE6] to-[#E6E1D9]",
+    cardBgClass: "bg-white text-[#18181B]",
+    accentTextClass: "text-[#18181B]",
+    headingTextClass: "text-[#111827]",
+    bodyTextClass: "text-[#3F3F46]",
+    pillClass: "bg-stone-100 text-stone-800 border-stone-300",
+    borderClass: "border-stone-200",
+    sealBgClass: "bg-stone-900 border-stone-400",
+    sealTextClass: "text-stone-50",
+  },
+  {
+    key: "photo-story",
+    name: "Ảnh cưới Điện ảnh",
+    tagline: "Ảnh cưới tràn khung kèm thẻ kính mờ, hợp đăng Story",
+    badge: "Story",
+    defaultFontPreset: "script",
+    defaultPhotoFrame: "cinematic",
+    isDark: true,
+    ornamentStyle: "cinematic",
+    particleColor: "#F2C7B3",
+    bgCanvas: "#21191D",
+    bgCanvasEnd: "#120D0F",
+    surfaceCanvas: "#261D21",
+    borderCanvas: "#E5C2B2",
+    accentCanvas: "#F0C5B0",
+    inkCanvas: "#FFF8F5",
+    mutedInkCanvas: "#DECBC3",
+    envelopeBodyBg: "#2E2328",
+    envelopeFlapBg: "#22191D",
+    pageBgClass:
+      "bg-[radial-gradient(circle_at_top,_#34262C_0%,_#20181C_52%,_#120D0F_100%)]",
+    cardBgClass: "bg-[#241B1F]/95 text-[#FFF8F5]",
+    accentTextClass: "text-[#F2C7B3]",
+    headingTextClass: "text-[#FFF8F5]",
+    bodyTextClass: "text-[#EFE1DA]",
+    pillClass: "bg-white/10 text-[#F5D6C7] border-white/20",
+    borderClass: "border-[#E5C2B2]/25",
+    sealBgClass: "bg-gradient-to-br from-[#D4A38D] to-[#9E6E5A] border-[#F6DED2]",
+    sealTextClass: "text-[#1F1518]",
+  },
+] as const;
+
+export const FONT_PRESET_OPTIONS: ReadonlyArray<{
+  key: AnnouncementFontPreset;
+  label: string;
+  sample: string;
+}> = [
+  { key: "default", label: "Theo mẫu", sample: "Tự động" },
+  { key: "script", label: "Thư pháp", sample: "Great Vibes" },
+  { key: "classic", label: "Cổ điển", sample: "Noto Serif" },
+  { key: "modern", label: "Hiện đại", sample: "Thanh thoát" },
+];
+
+export const PHOTO_FRAME_OPTIONS: ReadonlyArray<{
+  key: AnnouncementPhotoFrame;
+  label: string;
+}> = [
+  { key: "default", label: "Theo mẫu" },
+  { key: "arch", label: "Vòm cưới" },
+  { key: "rounded", label: "Bo góc" },
+  { key: "polaroid", label: "Polaroid" },
+  { key: "cinematic", label: "Tràn viền" },
+];
+
+export function resolveAnnouncementTemplate(key: string): AnnouncementTemplateStyle {
+  return ANNOUNCEMENT_TEMPLATES.find((item) => item.key === key) ?? DEFAULT_ANNOUNCEMENT_TEMPLATE;
+}
+
+export function resolveEffectiveFontPreset(
+  templateKey: string,
+  fontPreset: string | undefined,
+): Exclude<AnnouncementFontPreset, "default"> {
+  if (fontPreset === "script" || fontPreset === "classic" || fontPreset === "modern") {
+    return fontPreset;
+  }
+  return resolveAnnouncementTemplate(templateKey).defaultFontPreset;
+}
+
+export function resolveEffectivePhotoFrame(
+  templateKey: string,
+  photoFrame: string | undefined,
+): Exclude<AnnouncementPhotoFrame, "default"> {
+  if (
+    photoFrame === "arch" ||
+    photoFrame === "rounded" ||
+    photoFrame === "polaroid" ||
+    photoFrame === "cinematic"
+  ) {
+    return photoFrame;
+  }
+  return resolveAnnouncementTemplate(templateKey).defaultPhotoFrame;
+}
+
+/** Extracts an elegant two-letter couple monogram such as "A & B" from couple names. */
+export function extractCoupleMonogram(coupleNames: string): string {
+  const parts = coupleNames
+    .split(/\s*(?:&|và|\+|♥|❤|-)\s*/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    const firstWords = parts[0]?.split(/\s+/).filter(Boolean) ?? [];
+    const secondWords = parts[1]?.split(/\s+/).filter(Boolean) ?? [];
+    const a = firstWords[firstWords.length - 1]?.[0]?.toUpperCase() ?? "H";
+    const b = secondWords[secondWords.length - 1]?.[0]?.toUpperCase() ?? "Y";
+    return `${a} & ${b}`;
+  }
+  const single = coupleNames.trim();
+  return single ? single.charAt(0).toUpperCase() : "囍";
+}
+
+export function buildAnnouncementShareText(content: AnnouncementContent, publicUrl: string): string {
+  const lines = [
+    `${content.headline.trim()} — ${content.coupleNames.trim()}`,
+    content.showCeremonyDate && content.ceremonyDateText?.trim()
+      ? `Ngày vui: ${content.ceremonyDateText.trim()}`
+      : null,
+    "",
+    content.message.trim(),
+    "",
+    `Xem thiệp báo hỷ & gửi lời chúc tại: ${publicUrl}`,
+  ].filter((line): line is string => line !== null);
+  return lines.join("\n");
+}
+
+export type AnnouncementExportFormat = "post-4-5" | "story-9-16";
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const paragraphs = text
+    .split(/\r?\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const lines: string[] = [];
+
+  for (const paragraph of paragraphs) {
+    const words = paragraph.split(/\s+/);
+    let current = "";
+    for (const word of words) {
+      const candidate = current ? `${current} ${word}` : word;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+      } else {
+        if (current) lines.push(current);
+        current = word;
+        if (lines.length >= maxLines) return lines.slice(0, maxLines);
+      }
+    }
+    if (current) lines.push(current);
+    if (lines.length >= maxLines) return lines.slice(0, maxLines);
+  }
+  return lines.slice(0, maxLines);
+}
+
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number | [number, number, number, number],
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.clip();
+
+  const imgRatio = img.width / img.height;
+  const boxRatio = w / h;
+  let drawW = w;
+  let drawH = h;
+  let offsetX = x;
+  let offsetY = y;
+  if (imgRatio > boxRatio) {
+    drawW = h * imgRatio;
+    offsetX = x - (drawW - w) / 2;
+  } else {
+    drawH = w / imgRatio;
+    offsetY = y - (drawH - h) / 2;
+  }
+  ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+  ctx.restore();
+}
+
+function drawPaperTexture(ctx: CanvasRenderingContext2D, width: number, height: number, dark: boolean) {
+  ctx.save();
+  ctx.fillStyle = dark ? "rgba(255,255,255,0.03)" : "rgba(60,40,35,0.025)";
+  let seed = 42;
+  const nextRand = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < 900; i++) {
+    const px = nextRand() * width;
+    const py = nextRand() * height;
+    const size = 1 + nextRand() * 1.6;
+    ctx.fillRect(px, py, size, size);
+  }
+  ctx.restore();
+}
+
+function drawCornerOrnaments(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+) {
+  const len = 42;
+  const inset = 34;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.globalAlpha = 0.85;
+  const corners: Array<[number, number, number, number]> = [
+    [x + inset, y + inset, 1, 1],
+    [x + w - inset, y + inset, -1, 1],
+    [x + inset, y + h - inset, 1, -1],
+    [x + w - inset, y + h - inset, -1, -1],
+  ];
+  for (const [cx, cy, dx, dy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + dy * len);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + dx * len, cy);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx + dx * 10, cy + dy * 10, 3, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export async function renderAnnouncementCardPng(options: {
+  templateKey: string;
+  content: AnnouncementContent;
+  coverSrc: string | null;
+  gallerySrcs?: string[];
+  qrSvg: string;
+  includeQr: boolean;
+  format: AnnouncementExportFormat;
+}): Promise<Blob> {
+  const style = resolveAnnouncementTemplate(options.templateKey);
+  const effectiveFont = resolveEffectiveFontPreset(style.key, options.content.fontPreset);
+  const effectiveFrame = resolveEffectivePhotoFrame(style.key, options.content.photoFrame);
+  const width = 1080;
+  const height = options.format === "story-9-16" ? 1920 : 1350;
+
+  if (typeof document !== "undefined" && "fonts" in document) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // Proceed with fallback fonts
+    }
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas context is unavailable.");
+
+  // Background gradient
+  const bgGradient = ctx.createLinearGradient(0, 0, 0, height);
+  bgGradient.addColorStop(0, style.bgCanvas);
+  bgGradient.addColorStop(1, style.bgCanvasEnd);
+  ctx.fillStyle = bgGradient;
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle ambient glow
+  const glow = ctx.createRadialGradient(width / 2, height * 0.14, 40, width / 2, height * 0.2, 680);
+  glow.addColorStop(0, `${style.borderCanvas}2D`);
+  glow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, width, height);
+
+  const pad = 54;
+  const cardX = pad;
+  const cardY = pad;
+  const cardW = width - pad * 2;
+  const cardH = height - pad * 2;
+
+  // Inner card surface
+  ctx.save();
+  ctx.fillStyle = style.surfaceCanvas;
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 36);
+  ctx.fill();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = style.borderCanvas;
+  ctx.stroke();
+  ctx.restore();
+
+  // Paper texture grain inside card
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, cardH, 36);
+  ctx.clip();
+  drawPaperTexture(ctx, width, height, style.isDark);
+  ctx.restore();
+
+  // Inner hairline frame & corner ornaments
+  ctx.save();
+  ctx.strokeStyle = style.borderCanvas;
+  ctx.globalAlpha = 0.45;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(cardX + 18, cardY + 18, cardW - 36, cardH - 36, 26);
+  ctx.stroke();
+  ctx.restore();
+
+  if (style.ornamentStyle !== "editorial" && style.ornamentStyle !== "cinematic") {
+    drawCornerOrnaments(ctx, cardX, cardY, cardW, cardH, style.borderCanvas);
+  }
+
+  const centerX = width / 2;
+  let cursorY = cardY + (options.format === "story-9-16" ? 96 : 74);
+
+  // Emblem seal with subtle metallic gradient
+  const emblem =
+    style.key === "classic-red" ? "囍" : extractCoupleMonogram(options.content.coupleNames);
+  ctx.save();
+  const sealGrad = ctx.createLinearGradient(centerX - 34, cursorY - 34, centerX + 34, cursorY + 34);
+  if (style.key === "classic-red" || style.key === "midnight-gold") {
+    sealGrad.addColorStop(0, "#F3D99B");
+    sealGrad.addColorStop(0.5, "#D2A354");
+    sealGrad.addColorStop(1, "#9D7129");
+  } else {
+    sealGrad.addColorStop(0, style.accentCanvas);
+    sealGrad.addColorStop(1, style.accentCanvas);
+  }
+  ctx.beginPath();
+  ctx.arc(centerX, cursorY, 34, 0, Math.PI * 2);
+  ctx.fillStyle = sealGrad;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = style.borderCanvas;
+  ctx.stroke();
+  ctx.fillStyle =
+    style.key === "classic-red"
+      ? "#4A0B14"
+      : style.key === "midnight-gold" || style.key === "photo-story"
+        ? "#18151B"
+        : "#FFF9F2";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font =
+    style.key === "classic-red"
+      ? '700 32px "Noto Serif", Georgia, serif'
+      : '600 21px "Noto Serif", Georgia, serif';
+  ctx.fillText(emblem, centerX, cursorY + 1);
+  ctx.restore();
+  cursorY += 62;
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = style.mutedInkCanvas;
+  ctx.font = '600 19px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.fillText("T H Ô N G   B Á O   H Ỷ", centerX, cursorY);
+  cursorY += 42;
+
+  // Optional Family Info (Nhà trai / Nhà gái)
+  const hasFamily =
+    options.content.showFamilyInfo &&
+    (options.content.groomFamilyLabel?.trim() || options.content.brideFamilyLabel?.trim());
+  if (hasFamily) {
+    const colW = (cardW - 160) / 2;
+    const leftX = centerX - colW / 2 - 12;
+    const rightX = centerX + colW / 2 + 12;
+    ctx.font = '600 16px "Be Vietnam Pro", system-ui, sans-serif';
+    ctx.fillStyle = style.mutedInkCanvas;
+    if (options.content.groomFamilyLabel?.trim()) {
+      ctx.fillText("NHÀ TRAI", leftX, cursorY);
+      ctx.font = '500 20px "Noto Serif", Georgia, serif';
+      ctx.fillStyle = style.inkCanvas;
+      const gLines = wrapCanvasText(ctx, options.content.groomFamilyLabel.trim(), colW, 2);
+      gLines.forEach((line, idx) => ctx.fillText(line, leftX, cursorY + 26 + idx * 24));
+    }
+    if (options.content.brideFamilyLabel?.trim()) {
+      ctx.font = '600 16px "Be Vietnam Pro", system-ui, sans-serif';
+      ctx.fillStyle = style.mutedInkCanvas;
+      ctx.fillText("NHÀ GÁI", rightX, cursorY);
+      ctx.font = '500 20px "Noto Serif", Georgia, serif';
+      ctx.fillStyle = style.inkCanvas;
+      const bLines = wrapCanvasText(ctx, options.content.brideFamilyLabel.trim(), colW, 2);
+      bLines.forEach((line, idx) => ctx.fillText(line, rightX, cursorY + 26 + idx * 24));
+    }
+    cursorY += 74;
+  }
+
+  // Headline
+  ctx.fillStyle = style.inkCanvas;
+  ctx.font =
+    effectiveFont === "modern"
+      ? '500 30px "Be Vietnam Pro", system-ui, sans-serif'
+      : 'italic 400 34px "Noto Serif", Georgia, serif';
+  const headlineLines = wrapCanvasText(ctx, options.content.headline.trim(), cardW - 140, 2);
+  for (const line of headlineLines) {
+    ctx.fillText(line, centerX, cursorY);
+    cursorY += 42;
+  }
+
+  // Couple names
+  cursorY += 16;
+  ctx.fillStyle = style.accentCanvas;
+  ctx.font =
+    effectiveFont === "script"
+      ? '400 78px "Great Vibes", "Noto Serif", Georgia, serif'
+      : effectiveFont === "modern"
+        ? '600 50px "Be Vietnam Pro", system-ui, sans-serif'
+        : '700 56px "Noto Serif", Georgia, serif';
+  const coupleLines = wrapCanvasText(ctx, options.content.coupleNames.trim(), cardW - 110, 2);
+  for (const line of coupleLines) {
+    ctx.fillText(line, centerX, cursorY);
+    cursorY += effectiveFont === "script" ? 74 : 62;
+  }
+
+  // Optional ceremony date pill
+  if (options.content.showCeremonyDate && options.content.ceremonyDateText?.trim()) {
+    const dateLabel = options.content.ceremonyDateText.trim();
+    ctx.font = '500 23px "Be Vietnam Pro", system-ui, sans-serif';
+    const textW = Math.min(cardW - 160, ctx.measureText(dateLabel).width + 52);
+    ctx.save();
+    ctx.strokeStyle = style.borderCanvas;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(centerX - textW / 2, cursorY - 27, textW, 42, 21);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = style.mutedInkCanvas;
+    ctx.fillText(dateLabel, centerX, cursorY);
+    cursorY += 42;
+  } else {
+    cursorY += 10;
+  }
+
+  // Optional cover photo according to chosen PhotoFrame
+  if (options.coverSrc) {
+    const img = await loadImage(options.coverSrc);
+    if (img) {
+      if (effectiveFrame === "polaroid") {
+        const outerW = cardW - 220;
+        const imgH = options.format === "story-9-16" ? 470 : 310;
+        const polaroidPad = 20;
+        const bottomStrip = 68;
+        const outerH = imgH + polaroidPad + bottomStrip;
+        const px = centerX - outerW / 2;
+
+        ctx.save();
+        ctx.shadowColor = "rgba(0,0,0,0.16)";
+        ctx.shadowBlur = 24;
+        ctx.shadowOffsetY = 10;
+        ctx.fillStyle = "#FFFFFF";
+        ctx.beginPath();
+        ctx.roundRect(px, cursorY, outerW, outerH, 10);
+        ctx.fill();
+        ctx.restore();
+
+        drawCoverImage(
+          ctx,
+          img,
+          px + polaroidPad,
+          cursorY + polaroidPad,
+          outerW - polaroidPad * 2,
+          imgH,
+          4,
+        );
+        ctx.fillStyle = "#5A464B";
+        ctx.font = 'italic 400 24px "Noto Serif", Georgia, serif';
+        const caption =
+          options.content.photoCaption?.trim() || options.content.coupleNames.trim();
+        ctx.fillText(caption.slice(0, 48), centerX, cursorY + outerH - 24);
+        cursorY += outerH + 40;
+      } else {
+        const photoW =
+          effectiveFrame === "arch"
+            ? cardW - 240
+            : effectiveFrame === "cinematic"
+              ? cardW - 96
+              : cardW - 140;
+        const photoH =
+          options.format === "story-9-16"
+            ? effectiveFrame === "arch"
+              ? 520
+              : 490
+            : 350;
+        const photoRadius: number | [number, number, number, number] =
+          effectiveFrame === "arch"
+            ? [photoW / 2, photoW / 2, 22, 22]
+            : effectiveFrame === "cinematic"
+              ? 28
+              : 20;
+
+        drawCoverImage(ctx, img, centerX - photoW / 2, cursorY, photoW, photoH, photoRadius);
+        ctx.save();
+        ctx.strokeStyle = style.borderCanvas;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(centerX - photoW / 2, cursorY, photoW, photoH, photoRadius);
+        ctx.stroke();
+        ctx.restore();
+        cursorY += photoH + 40;
+      }
+    }
+  } else {
+    ctx.save();
+    ctx.strokeStyle = style.borderCanvas;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(centerX - 110, cursorY);
+    ctx.lineTo(centerX + 110, cursorY);
+    ctx.stroke();
+    ctx.restore();
+    cursorY += 38;
+  }
+
+  // Mini 3-photo memory strip on Story 9:16 if gallery photos exist
+  const miniSources = (options.gallerySrcs ?? []).slice(0, 3);
+  const reserveMiniStrip = options.format === "story-9-16" && miniSources.length > 0 ? 205 : 0;
+
+  // Announcement message
+  ctx.fillStyle = style.inkCanvas;
+  ctx.font =
+    effectiveFont === "modern"
+      ? '400 26px "Be Vietnam Pro", system-ui, sans-serif'
+      : '400 27px "Noto Serif", Georgia, serif';
+  const availableFooter = (options.includeQr ? 245 : 108) + reserveMiniStrip;
+  const maxMessageLines = Math.max(
+    3,
+    Math.floor((cardY + cardH - availableFooter - cursorY) / 40),
+  );
+  const messageLines = wrapCanvasText(
+    ctx,
+    options.content.message.trim(),
+    cardW - 156,
+    Math.min(maxMessageLines, 8),
+  );
+  for (const line of messageLines) {
+    ctx.fillText(line, centerX, cursorY);
+    cursorY += 40;
+  }
+
+  // Render mini memory strip on Story 9:16
+  if (reserveMiniStrip > 0) {
+    const loaded = (await Promise.all(miniSources.map((src) => loadImage(src)))).filter(
+      (img): img is HTMLImageElement => Boolean(img),
+    );
+    if (loaded.length > 0) {
+      const gap = 18;
+      const tileSize = 156;
+      const totalW = loaded.length * tileSize + (loaded.length - 1) * gap;
+      const startX = centerX - totalW / 2;
+      const stripY = Math.min(cursorY + 24, cardY + cardH - (options.includeQr ? 425 : 275));
+      loaded.forEach((img, idx) => {
+        const tx = startX + idx * (tileSize + gap);
+        drawCoverImage(ctx, img, tx, stripY, tileSize, tileSize, 16);
+        ctx.save();
+        ctx.strokeStyle = style.borderCanvas;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(tx, stripY, tileSize, tileSize, 16);
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+  }
+
+  // Optional QR footer
+  if (options.includeQr && options.qrSvg) {
+    try {
+      const runs = parseQrSvg(options.qrSvg);
+      const qrBoxSize = 144;
+      const qrPad = 12;
+      const qrX = centerX - qrBoxSize / 2;
+      const qrY = cardY + cardH - qrBoxSize - 78;
+
+      ctx.save();
+      ctx.fillStyle = "#FFFFFF";
+      ctx.beginPath();
+      ctx.roundRect(qrX - qrPad, qrY - qrPad, qrBoxSize + qrPad * 2, qrBoxSize + qrPad * 2, 16);
+      ctx.fill();
+      ctx.strokeStyle = style.borderCanvas;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const scale = qrBoxSize / runs.size;
+      ctx.fillStyle = "#18181B";
+      for (const run of runs.runs) {
+        ctx.fillRect(
+          qrX + run.x * scale,
+          qrY + run.y * scale,
+          run.width * scale + 0.35,
+          scale + 0.35,
+        );
+      }
+      ctx.restore();
+
+      ctx.fillStyle = style.mutedInkCanvas;
+      ctx.font = '500 20px "Be Vietnam Pro", system-ui, sans-serif';
+      ctx.fillText("Quét mã để mở thiệp báo hỷ & gửi lời chúc", centerX, cardY + cardH - 34);
+    } catch {
+      // Ignore QR error
+    }
+  } else {
+    ctx.fillStyle = style.mutedInkCanvas;
+    ctx.font = 'italic 400 22px "Noto Serif", Georgia, serif';
+    ctx.fillText("Trân trọng chia sẻ niềm vui cùng gia đình & bạn bè", centerX, cardY + cardH - 42);
+  }
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("Could not export PNG."))),
+      "image/png",
+      1,
+    );
+  });
+}
