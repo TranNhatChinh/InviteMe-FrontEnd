@@ -27,6 +27,7 @@ import {
   getWeddingPlanOrders,
   type PlanOrderDto,
 } from "../api/plans.api";
+import { quotaProgressState } from "../lib/quota-status";
 import { VietQrPaymentModal } from "./vietqr-payment-modal";
 
 interface WeddingPlanManagerProps {
@@ -114,9 +115,14 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
     max: number | null | undefined,
     unit: string,
   ) => {
-    const isUnlimited = max === null || max === undefined;
-    const percentage = isUnlimited ? 0 : Math.min(100, Math.round((used / max) * 100));
-    const isNearLimit = !isUnlimited && percentage >= 85;
+    const { isUnlimited, percentage, status } = quotaProgressState(used, max);
+    const barClass = isUnlimited
+      ? "bg-primary w-full opacity-40"
+      : status === "reached"
+        ? "bg-rose-500"
+        : status === "near"
+          ? "bg-amber-500"
+          : "bg-primary";
 
     return (
       <div className="space-y-1.5 rounded-xl border border-border bg-card p-4">
@@ -129,18 +135,15 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
         </div>
         <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
           <div
-            className={`h-full transition-all duration-300 ${
-              isUnlimited
-                ? "bg-primary w-full opacity-40"
-                : isNearLimit
-                  ? "bg-amber-500"
-                  : "bg-primary"
-            }`}
+            className={`h-full transition-all duration-300 ${barClass}`}
             style={{ width: isUnlimited ? "100%" : `${percentage}%` }}
           />
         </div>
-        {!isUnlimited && isNearLimit && (
+        {status === "near" && (
           <p className="text-xs text-amber-600 font-medium">{t("manager.nearLimit")}</p>
+        )}
+        {status === "reached" && (
+          <p className="text-xs text-rose-600 font-medium">{t("manager.limitReached")}</p>
         )}
       </div>
     );

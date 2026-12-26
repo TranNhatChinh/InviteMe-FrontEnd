@@ -157,6 +157,7 @@ function friendlyError(error: unknown, t: (key: string) => string): string {
     return t("errors.invalidInvitationLink");
   if (error.backendCode === "CONCURRENCY_CONFLICT" || error.status === 409)
     return t("errors.conflict");
+  if (error.status === 429) return t("errors.rateLimited");
   if (error.status === 422) return t("errors.invalidRequest");
   if (error.status === 404) return t("errors.notFound");
   return t("errors.generic");

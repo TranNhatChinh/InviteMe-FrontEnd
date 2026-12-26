@@ -130,6 +130,7 @@
       "runs": "{{count}} lượt"
     },
     "nearLimit": "Sắp đạt hạn mức của gói",
+    "limitReached": "Đã đạt hạn mức của gói",
     "currentPlan": "Gói hiện tại",
     "legacy": "Legacy (Vĩnh viễn)",
     "websiteOpenUntil": "Website mở đến:",

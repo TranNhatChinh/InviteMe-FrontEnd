@@ -146,6 +146,7 @@
     "conflict": "The data changed elsewhere. Load the latest version and confirm before overwriting.",
     "invalidRequest": "The server rejected the content or recipient list. Check plain-text content, contact details, the 5,000-recipient limit, and SMS length.",
     "notFound": "Required data could not be found. Reload the page and try again.",
+    "rateLimited": "You are generating AI copy too quickly. Please wait about a minute and try again.",
     "draftNotFound": "The invitation draft is missing on the server. Reload the page; if it is still missing, create or save content before sending.",
     "guestNotFound": "The guest list has changed. Reload it, review the list, and select your recipients again.",
     "weddingNotFound": "The wedding could not be found, or you no longer have access to it.",
