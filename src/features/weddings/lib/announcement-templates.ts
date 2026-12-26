@@ -400,6 +400,34 @@ export function toCanvasCorsUrl(src: string, baseHref?: string): string {
   }
 }
 
+export function computeCoverFrameBox(options: {
+  imgWidth: number;
+  imgHeight: number;
+  maxWidth: number;
+  maxHeight: number;
+  effectiveFrame: Exclude<AnnouncementPhotoFrame, "default">;
+}): { width: number; height: number } {
+  const safeW = Math.max(1, options.imgWidth);
+  const safeH = Math.max(1, options.imgHeight);
+  const naturalRatio = safeW / safeH;
+
+  const [minRatio, maxRatio] =
+    options.effectiveFrame === "arch"
+      ? [0.74, 1.08]
+      : options.effectiveFrame === "cinematic"
+        ? [1.15, 1.65]
+        : [0.78, 1.55];
+
+  const targetRatio = Math.min(maxRatio, Math.max(minRatio, naturalRatio));
+  let width = Math.round(options.maxHeight * targetRatio);
+  let height = options.maxHeight;
+  if (width > options.maxWidth) {
+    width = options.maxWidth;
+    height = Math.round(width / targetRatio);
+  }
+  return { width: Math.max(160, width), height: Math.max(160, height) };
+}
+
 export function computeAnnouncementExportLayout(options: {
   format: AnnouncementExportFormat;
   includeQr: boolean;
@@ -416,21 +444,28 @@ export function computeAnnouncementExportLayout(options: {
     if (isStory) {
       coverHeight =
         options.effectiveFrame === "polaroid"
-          ? 460
+          ? 470
           : options.effectiveFrame === "arch"
-            ? 500
-            : 470;
+            ? 510
+            : 480;
     } else if (showGalleryStrip) {
       coverHeight =
         options.effectiveFrame === "polaroid"
           ? options.includeQr
-            ? 200
-            : 240
+            ? 270
+            : 320
           : options.includeQr
-            ? 245
-            : 290;
+            ? 295
+            : 345;
     } else {
-      coverHeight = options.effectiveFrame === "polaroid" ? 310 : 350;
+      coverHeight =
+        options.effectiveFrame === "polaroid"
+          ? options.includeQr
+            ? 340
+            : 400
+          : options.includeQr
+            ? 380
+            : 440;
     }
   }
 
@@ -438,20 +473,27 @@ export function computeAnnouncementExportLayout(options: {
   let galleryTileWidth = 0;
   if (showGalleryStrip) {
     if (isStory) {
-      galleryTileHeight = options.hasCover ? 156 : 210;
-      galleryTileWidth = clampedGallery === 1 ? 260 : clampedGallery === 2 ? 220 : 164;
+      galleryTileHeight = options.hasCover ? 162 : 220;
+      galleryTileWidth = clampedGallery === 1 ? 230 : clampedGallery === 2 ? 190 : 162;
     } else if (options.hasCover) {
-      galleryTileHeight = options.includeQr ? 114 : 138;
-      galleryTileWidth = clampedGallery === 1 ? 210 : clampedGallery === 2 ? 176 : 148;
+      galleryTileHeight = options.includeQr ? 122 : 146;
+      galleryTileWidth =
+        clampedGallery === 1 ? 176 : clampedGallery === 2 ? 142 : 126;
     } else {
-      galleryTileHeight = options.includeQr ? 196 : 236;
-      galleryTileWidth = clampedGallery === 1 ? 300 : clampedGallery === 2 ? 240 : 186;
+      galleryTileHeight = options.includeQr ? 210 : 250;
+      galleryTileWidth = clampedGallery === 1 ? 260 : clampedGallery === 2 ? 210 : 182;
     }
   }
 
-  const galleryReserve = showGalleryStrip ? galleryTileHeight + 38 : 0;
-  const qrBoxSize = options.includeQr ? (isStory ? 144 : showGalleryStrip && options.hasCover ? 122 : 136) : 0;
-  const footerReserve = (options.includeQr ? qrBoxSize + 92 : 98) + galleryReserve;
+  const galleryReserve = showGalleryStrip ? galleryTileHeight + 34 : 0;
+  const qrBoxSize = options.includeQr
+    ? isStory
+      ? 144
+      : showGalleryStrip && options.hasCover
+        ? 116
+        : 132
+    : 0;
+  const footerReserve = (options.includeQr ? qrBoxSize + 84 : 88) + galleryReserve;
 
   return {
     coverHeight,
@@ -506,6 +548,7 @@ function drawCoverImage(
   w: number,
   h: number,
   radius: number | [number, number, number, number],
+  focusY = 0.18,
 ) {
   ctx.save();
   ctx.beginPath();
@@ -523,7 +566,8 @@ function drawCoverImage(
     offsetX = x - (drawW - w) / 2;
   } else {
     drawH = w / imgRatio;
-    offsetY = y - (drawH - h) / 2;
+    // Upper portrait bias (default 0.18) preserves couple faces/heads instead of slicing them at 50%.
+    offsetY = y - (drawH - h) * focusY;
   }
   ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
   ctx.restore();
@@ -682,13 +726,21 @@ export async function renderAnnouncementCardPng(options: {
   }
 
   const centerX = width / 2;
-  let cursorY = cardY + (options.format === "story-9-16" ? 96 : 74);
+  const compactPost =
+    options.format !== "story-9-16" && layout.showGalleryStrip && Boolean(coverImg);
+  let cursorY = cardY + (options.format === "story-9-16" ? 92 : compactPost ? 56 : 70);
 
   // Emblem seal with subtle metallic gradient
+  const sealR = compactPost ? 26 : 34;
   const emblem =
     style.key === "classic-red" ? "囍" : extractCoupleMonogram(options.content.coupleNames);
   ctx.save();
-  const sealGrad = ctx.createLinearGradient(centerX - 34, cursorY - 34, centerX + 34, cursorY + 34);
+  const sealGrad = ctx.createLinearGradient(
+    centerX - sealR,
+    cursorY - sealR,
+    centerX + sealR,
+    cursorY + sealR,
+  );
   if (style.key === "classic-red" || style.key === "midnight-gold") {
     sealGrad.addColorStop(0, "#F3D99B");
     sealGrad.addColorStop(0.5, "#D2A354");
@@ -698,7 +750,7 @@ export async function renderAnnouncementCardPng(options: {
     sealGrad.addColorStop(1, style.accentCanvas);
   }
   ctx.beginPath();
-  ctx.arc(centerX, cursorY, 34, 0, Math.PI * 2);
+  ctx.arc(centerX, cursorY, sealR, 0, Math.PI * 2);
   ctx.fillStyle = sealGrad;
   ctx.fill();
   ctx.lineWidth = 2;
@@ -714,18 +766,18 @@ export async function renderAnnouncementCardPng(options: {
   ctx.textBaseline = "middle";
   ctx.font =
     style.key === "classic-red"
-      ? '700 32px "Noto Serif", Georgia, serif'
-      : '600 21px "Noto Serif", Georgia, serif';
+      ? `700 ${compactPost ? 26 : 32}px "Noto Serif", Georgia, serif`
+      : `600 ${compactPost ? 17 : 21}px "Noto Serif", Georgia, serif`;
   ctx.fillText(emblem, centerX, cursorY + 1);
   ctx.restore();
-  cursorY += 62;
+  cursorY += compactPost ? 48 : 60;
 
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = style.mutedInkCanvas;
-  ctx.font = '600 19px "Be Vietnam Pro", system-ui, sans-serif';
+  ctx.font = `600 ${compactPost ? 16 : 19}px "Be Vietnam Pro", system-ui, sans-serif`;
   ctx.fillText("T H Ô N G   B Á O   H Ỷ", centerX, cursorY);
-  cursorY += 42;
+  cursorY += compactPost ? 32 : 40;
 
   // Optional Family Info (Nhà trai / Nhà gái)
   const hasFamily =
@@ -735,82 +787,89 @@ export async function renderAnnouncementCardPng(options: {
     const colW = (cardW - 160) / 2;
     const leftX = centerX - colW / 2 - 12;
     const rightX = centerX + colW / 2 + 12;
-    ctx.font = '600 16px "Be Vietnam Pro", system-ui, sans-serif';
+    ctx.font = '600 15px "Be Vietnam Pro", system-ui, sans-serif';
     ctx.fillStyle = style.mutedInkCanvas;
     if (options.content.groomFamilyLabel?.trim()) {
       ctx.fillText("NHÀ TRAI", leftX, cursorY);
-      ctx.font = '500 20px "Noto Serif", Georgia, serif';
+      ctx.font = '500 19px "Noto Serif", Georgia, serif';
       ctx.fillStyle = style.inkCanvas;
       const gLines = wrapCanvasText(ctx, options.content.groomFamilyLabel.trim(), colW, 2);
-      gLines.forEach((line, idx) => ctx.fillText(line, leftX, cursorY + 26 + idx * 24));
+      gLines.forEach((line, idx) => ctx.fillText(line, leftX, cursorY + 24 + idx * 22));
     }
     if (options.content.brideFamilyLabel?.trim()) {
-      ctx.font = '600 16px "Be Vietnam Pro", system-ui, sans-serif';
+      ctx.font = '600 15px "Be Vietnam Pro", system-ui, sans-serif';
       ctx.fillStyle = style.mutedInkCanvas;
       ctx.fillText("NHÀ GÁI", rightX, cursorY);
-      ctx.font = '500 20px "Noto Serif", Georgia, serif';
+      ctx.font = '500 19px "Noto Serif", Georgia, serif';
       ctx.fillStyle = style.inkCanvas;
       const bLines = wrapCanvasText(ctx, options.content.brideFamilyLabel.trim(), colW, 2);
-      bLines.forEach((line, idx) => ctx.fillText(line, rightX, cursorY + 26 + idx * 24));
+      bLines.forEach((line, idx) => ctx.fillText(line, rightX, cursorY + 24 + idx * 22));
     }
-    cursorY += 74;
+    cursorY += compactPost ? 60 : 70;
   }
 
   // Headline
   ctx.fillStyle = style.inkCanvas;
   ctx.font =
     effectiveFont === "modern"
-      ? '500 30px "Be Vietnam Pro", system-ui, sans-serif'
-      : 'italic 400 34px "Noto Serif", Georgia, serif';
+      ? `500 ${compactPost ? 26 : 30}px "Be Vietnam Pro", system-ui, sans-serif`
+      : `italic 400 ${compactPost ? 29 : 34}px "Noto Serif", Georgia, serif`;
   const headlineLines = wrapCanvasText(ctx, options.content.headline.trim(), cardW - 140, 2);
   for (const line of headlineLines) {
     ctx.fillText(line, centerX, cursorY);
-    cursorY += 42;
+    cursorY += compactPost ? 34 : 40;
   }
 
   // Couple names
-  cursorY += 16;
+  cursorY += compactPost ? 10 : 14;
   ctx.fillStyle = style.accentCanvas;
   ctx.font =
     effectiveFont === "script"
-      ? '400 78px "Great Vibes", "Noto Serif", Georgia, serif'
+      ? `400 ${compactPost ? 66 : 78}px "Great Vibes", "Noto Serif", Georgia, serif`
       : effectiveFont === "modern"
-        ? '600 50px "Be Vietnam Pro", system-ui, sans-serif'
-        : '700 56px "Noto Serif", Georgia, serif';
+        ? `600 ${compactPost ? 42 : 50}px "Be Vietnam Pro", system-ui, sans-serif`
+        : `700 ${compactPost ? 46 : 56}px "Noto Serif", Georgia, serif`;
   const coupleLines = wrapCanvasText(ctx, options.content.coupleNames.trim(), cardW - 110, 2);
   for (const line of coupleLines) {
     ctx.fillText(line, centerX, cursorY);
-    cursorY += effectiveFont === "script" ? 74 : 62;
+    cursorY += effectiveFont === "script" ? (compactPost ? 58 : 72) : compactPost ? 50 : 60;
   }
 
   // Optional ceremony date pill
   if (options.content.showCeremonyDate && options.content.ceremonyDateText?.trim()) {
     const dateLabel = options.content.ceremonyDateText.trim();
-    ctx.font = '500 23px "Be Vietnam Pro", system-ui, sans-serif';
-    const textW = Math.min(cardW - 160, ctx.measureText(dateLabel).width + 52);
+    ctx.font = `500 ${compactPost ? 20 : 23}px "Be Vietnam Pro", system-ui, sans-serif`;
+    const textW = Math.min(cardW - 160, ctx.measureText(dateLabel).width + 48);
     ctx.save();
     ctx.strokeStyle = style.borderCanvas;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(centerX - textW / 2, cursorY - 27, textW, 42, 21);
+    ctx.roundRect(centerX - textW / 2, cursorY - 24, textW, 38, 19);
     ctx.stroke();
     ctx.restore();
 
     ctx.fillStyle = style.mutedInkCanvas;
     ctx.fillText(dateLabel, centerX, cursorY);
-    cursorY += 42;
+    cursorY += compactPost ? 28 : 38;
   } else {
-    cursorY += 10;
+    cursorY += 8;
   }
 
-  // Optional cover photo according to chosen PhotoFrame
+  // Optional cover photo according to chosen PhotoFrame, adapting box ratio to the photo's natural aspect
   if (coverImg) {
     if (effectiveFrame === "polaroid") {
-      const outerW = cardW - 220;
-      const imgH = layout.coverHeight;
       const polaroidPad = 18;
-      const bottomStrip = options.format === "story-9-16" ? 64 : 52;
-      const outerH = imgH + polaroidPad + bottomStrip;
+      const bottomStrip = options.format === "story-9-16" ? 60 : 48;
+      const maxImgW = cardW - 220 - polaroidPad * 2;
+      const box = computeCoverFrameBox({
+        imgWidth: coverImg.naturalWidth || coverImg.width,
+        imgHeight: coverImg.naturalHeight || coverImg.height,
+        maxWidth: maxImgW,
+        maxHeight: layout.coverHeight,
+        effectiveFrame,
+      });
+      const outerW = box.width + polaroidPad * 2;
+      const outerH = box.height + polaroidPad + bottomStrip;
       const px = centerX - outerW / 2;
 
       ctx.save();
@@ -828,40 +887,56 @@ export async function renderAnnouncementCardPng(options: {
         coverImg,
         px + polaroidPad,
         cursorY + polaroidPad,
-        outerW - polaroidPad * 2,
-        imgH,
+        box.width,
+        box.height,
         4,
+        0.18,
       );
       ctx.fillStyle = "#5A464B";
-      ctx.font = 'italic 400 22px "Noto Serif", Georgia, serif';
+      ctx.font = 'italic 400 21px "Noto Serif", Georgia, serif';
       const caption =
         options.content.photoCaption?.trim() || options.content.coupleNames.trim();
-      ctx.fillText(caption.slice(0, 48), centerX, cursorY + outerH - 18);
-      cursorY += outerH + (layout.showGalleryStrip && options.format !== "story-9-16" ? 28 : 40);
+      ctx.fillText(caption.slice(0, 42), centerX, cursorY + outerH - 16);
+      cursorY += outerH + (compactPost ? 24 : 36);
     } else {
-      const photoW =
+      const maxPhotoW =
         effectiveFrame === "arch"
           ? cardW - 240
           : effectiveFrame === "cinematic"
             ? cardW - 96
             : cardW - 140;
-      const photoH = layout.coverHeight;
+      const box = computeCoverFrameBox({
+        imgWidth: coverImg.naturalWidth || coverImg.width,
+        imgHeight: coverImg.naturalHeight || coverImg.height,
+        maxWidth: maxPhotoW,
+        maxHeight: layout.coverHeight,
+        effectiveFrame,
+      });
       const photoRadius: number | [number, number, number, number] =
         effectiveFrame === "arch"
-          ? [photoW / 2, photoW / 2, 22, 22]
+          ? [box.width / 2, box.width / 2, 22, 22]
           : effectiveFrame === "cinematic"
             ? 28
             : 20;
 
-      drawCoverImage(ctx, coverImg, centerX - photoW / 2, cursorY, photoW, photoH, photoRadius);
+      drawCoverImage(
+        ctx,
+        coverImg,
+        centerX - box.width / 2,
+        cursorY,
+        box.width,
+        box.height,
+        photoRadius,
+        0.18,
+      );
       ctx.save();
       ctx.strokeStyle = style.borderCanvas;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.roundRect(centerX - photoW / 2, cursorY, photoW, photoH, photoRadius);
+      ctx.roundRect(centerX - box.width / 2, cursorY, box.width, box.height, photoRadius);
       ctx.stroke();
       ctx.restore();
-      cursorY += photoH + (layout.showGalleryStrip && options.format !== "story-9-16" ? 28 : 40);
+      cursorY += box.height + (compactPost ? 24 : 36);
     }
   } else {
     ctx.save();
@@ -872,17 +947,16 @@ export async function renderAnnouncementCardPng(options: {
     ctx.lineTo(centerX + 110, cursorY);
     ctx.stroke();
     ctx.restore();
-    cursorY += 34;
+    cursorY += 32;
   }
 
   // Announcement message
-  const compactPost = options.format !== "story-9-16" && layout.showGalleryStrip && Boolean(coverImg);
-  const msgLineHeight = compactPost ? 34 : 40;
+  const msgLineHeight = compactPost ? 32 : 38;
   ctx.fillStyle = style.inkCanvas;
   ctx.font =
     effectiveFont === "modern"
-      ? `400 ${compactPost ? 23 : 26}px "Be Vietnam Pro", system-ui, sans-serif`
-      : `400 ${compactPost ? 24 : 27}px "Noto Serif", Georgia, serif`;
+      ? `400 ${compactPost ? 22 : 26}px "Be Vietnam Pro", system-ui, sans-serif`
+      : `400 ${compactPost ? 23 : 27}px "Noto Serif", Georgia, serif`;
   const maxMessageLines = Math.max(
     compactPost ? 2 : 3,
     Math.floor((cardY + cardH - layout.footerReserve - cursorY) / msgLineHeight),
@@ -906,12 +980,12 @@ export async function renderAnnouncementCardPng(options: {
     const totalW = loadedGallery.length * tileW + (loadedGallery.length - 1) * gap;
     const startX = centerX - totalW / 2;
     const qrTop = options.includeQr
-      ? cardY + cardH - layout.qrBoxSize - 92
-      : cardY + cardH - 94;
-    const stripY = Math.min(cursorY + 14, qrTop - tileH - 18);
+      ? cardY + cardH - layout.qrBoxSize - 84
+      : cardY + cardH - 84;
+    const stripY = Math.min(cursorY + 12, qrTop - tileH - 16);
     loadedGallery.forEach((img, idx) => {
       const tx = startX + idx * (tileW + gap);
-      drawCoverImage(ctx, img, tx, stripY, tileW, tileH, 14);
+      drawCoverImage(ctx, img, tx, stripY, tileW, tileH, 14, 0.14);
       ctx.save();
       ctx.strokeStyle = style.borderCanvas;
       ctx.lineWidth = 2;

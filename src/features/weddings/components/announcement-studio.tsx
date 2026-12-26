@@ -148,6 +148,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
   const [statusBanner, setStatusBanner] = useState("");
   const [errorBanner, setErrorBanner] = useState("");
   const [includeQrInPng, setIncludeQrInPng] = useState(true);
+  const [includeGalleryInPng, setIncludeGalleryInPng] = useState(true);
   const [exportingFormat, setExportingFormat] = useState<AnnouncementExportFormat | null>(null);
   const [copiedKey, setCopiedKey] = useState<"link" | "share" | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -326,9 +327,11 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       const coverSrc = activeDraft.content.coverImageUrl
         ? (mediaUrl(activeDraft.content.coverImageUrl) ?? null)
         : null;
-      const gallerySrcs = (activeDraft.content.galleryImageUrls ?? [])
-        .map((item) => mediaUrl(item))
-        .filter((src): src is string => Boolean(src));
+      const gallerySrcs = includeGalleryInPng
+        ? (activeDraft.content.galleryImageUrls ?? [])
+            .map((item) => mediaUrl(item))
+            .filter((src): src is string => Boolean(src))
+        : [];
       const blob = await renderAnnouncementCardPng({
         templateKey: activeDraft.templateKey,
         templateStyle: activeTemplateStyle,
@@ -1301,6 +1304,15 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                   label="Gắn mã QR vào cuối ảnh"
                   description="Người xem ảnh có thể quét mã QR để mở trang báo hỷ và gửi lời chúc."
                 />
+
+                {(activeDraft.content.galleryImageUrls?.length ?? 0) > 0 && (
+                  <ToggleSwitch
+                    checked={includeGalleryInPng}
+                    onChange={setIncludeGalleryInPng}
+                    label="Gắn dải ảnh album kỷ niệm"
+                    description="Tắt đi nếu bạn muốn phóng to tối đa ảnh bìa chính trên ảnh bài đăng 4:5."
+                  />
+                )}
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <button
