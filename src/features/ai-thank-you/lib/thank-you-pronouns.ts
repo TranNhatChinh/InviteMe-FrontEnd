@@ -36,29 +36,6 @@ export const fromFixedWords = (text: string) =>
 
 const capitalize = (word: string) => word.charAt(0).toLocaleUpperCase("vi") + word.slice(1);
 
-const KNOWN_LEADING_HONORIFICS = [
-  "Cô giáo",
-  "Thầy giáo",
-  "Cô chú",
-  "Anh/Chị",
-  "Anh chị",
-  "Ông bà",
-  "Ông",
-  "Bà",
-  "Bác",
-  "Cô",
-  "Chú",
-  "Dì",
-  "Cậu",
-  "Mợ",
-  "Dượng",
-  "Thầy",
-  "Anh",
-  "Chị",
-  "Em",
-  "Bạn",
-] as const;
-
 const ELDER_KEYS = new Set([
   "ông",
   "bà",
@@ -73,19 +50,6 @@ const ELDER_KEYS = new Set([
   "cô giáo",
   "thầy giáo",
 ]);
-
-function inferHonorificFromName(name: string): string {
-  const clean = name.normalize("NFC").trim().replace(/\s+/g, " ");
-  if (!clean) return "";
-  const lower = clean.toLocaleLowerCase("vi");
-  for (const candidate of KNOWN_LEADING_HONORIFICS) {
-    const prefix = `${candidate.toLocaleLowerCase("vi")} `;
-    if (lower.startsWith(prefix) && clean.length > candidate.length + 1) {
-      return candidate;
-    }
-  }
-  return "";
-}
 
 function couplePronounFor(honorific: string): string {
   if (!honorific) return "chúng mình";
@@ -113,8 +77,7 @@ export function resolveGuestVoice(
 ): ResolvedGuestVoice {
   const cleanName = recipientName.normalize("NFC").trim().replace(/\s+/g, " ");
   const explicit = (honorific ?? "").normalize("NFC").trim().replace(/\s+/g, " ");
-  const effectiveHonorific =
-    explicit && !/[{}<>]/.test(explicit) ? explicit : inferHonorificFromName(cleanName);
+  const effectiveHonorific = explicit && !/[{}<>]/.test(explicit) ? explicit : "";
   const couplePronoun = couplePronounFor(effectiveHonorific);
   if (!effectiveHonorific) {
     return { name: cleanName, guestPronoun: "bạn", couplePronoun };
@@ -164,9 +127,8 @@ export function guestDisplayName(honorific: string | null | undefined, name: str
   return `${capitalize(title)} ${name}`;
 }
 
-/** Guests a fixed "bạn" does not suit. */
-export const isNotFriend = (honorific: string | null | undefined, name?: string | null) => {
+/** Guests a fixed "bạn" does not suit (only based on explicit honorific, never guessed from name). */
+export const isNotFriend = (honorific: string | null | undefined, _name?: string | null) => {
   const explicit = honorific?.trim().toLocaleLowerCase("vi") ?? "";
-  const effective = explicit || (name ? inferHonorificFromName(name).toLocaleLowerCase("vi") : "");
-  return effective !== "" && effective !== "bạn";
+  return explicit !== "" && explicit !== "bạn";
 };

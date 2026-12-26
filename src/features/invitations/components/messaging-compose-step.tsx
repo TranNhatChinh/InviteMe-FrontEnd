@@ -222,7 +222,7 @@ export function MessagingComposeStep({
         {/* LEFT (7/12): Clean, Distraction-Free Editor */}
         <section
           aria-label={t("stepComposeTitle")}
-          className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5 lg:col-span-7"
+          className="min-w-0 space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5 lg:col-span-7"
         >
           {/* Single Compact Editor Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -306,6 +306,7 @@ export function MessagingComposeStep({
                 ))}
               </div>
               <textarea
+                aria-label={t("aiInstructionsPlaceholder")}
                 className="min-h-16 w-full resize-y rounded-lg border bg-background px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 rows={2}
                 maxLength={500}
@@ -579,13 +580,13 @@ export function MessagingComposeStep({
         {/* RIGHT (5/12): Clean Live Preview */}
         <section
           aria-label={t("livePreview")}
-          className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5 lg:sticky lg:top-6 lg:col-span-5"
+          className="min-w-0 space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5 lg:sticky lg:top-6 lg:col-span-5"
         >
           {/* Single-row Preview Toolbar */}
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <select
               aria-label={t("previewRecipient")}
-              className="h-9 min-w-0 flex-1 rounded-xl border bg-background px-3 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 w-full max-w-full min-w-0 flex-1 rounded-xl border bg-background px-3 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={previewGuestId}
               disabled={recipientsPending || recipientsError}
               onChange={(event) => onPreviewGuestIdChange(event.target.value)}

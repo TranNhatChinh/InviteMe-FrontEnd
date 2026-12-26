@@ -1025,8 +1025,8 @@ export function ReceptionForm({
                         Cho phép khách xin thêm suất đi cùng khi RSVP
                       </span>
                       <span className="mt-0.5 block text-xs text-muted-foreground">
-                        Khách có thể gửi đề nghị thêm người đi cùng; bạn vẫn là người duyệt trước
-                        khi cộng vào sức chứa.
+                        Khách có thể thêm người đi cùng theo ngưỡng tự duyệt ở mục RSVP; phần vượt
+                        ngưỡng (hoặc khi ngưỡng = 0) sẽ chuyển vào hàng chờ để bạn duyệt.
                       </span>
                     </span>
                   </button>

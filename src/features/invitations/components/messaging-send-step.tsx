@@ -212,7 +212,7 @@ export function MessagingSendStep({
         {/* LEFT (8/12): Clean Recipient List */}
         <section
           aria-label={t("stepRecipientsTitle")}
-          className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5 lg:col-span-8"
+          className="min-w-0 space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5 lg:col-span-8"
         >
           {/* Single Compact Filter & Mode Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -323,7 +323,7 @@ export function MessagingSendStep({
               <select
                 id={`guest-group-filter-${weddingId}`}
                 aria-label={t("filterGroup")}
-                className="h-8 rounded-lg border bg-background px-2.5 text-xs"
+                className="h-8 max-w-full min-w-0 rounded-lg border bg-background px-2.5 text-xs"
                 value={recipientGroupFilter}
                 onChange={(event) => onRecipientGroupFilterChange(event.target.value)}
               >
@@ -338,7 +338,7 @@ export function MessagingSendStep({
               <select
                 id={`guest-status-filter-${weddingId}`}
                 aria-label={t("filterDeliveryStatus")}
-                className="h-8 rounded-lg border bg-background px-2.5 text-xs"
+                className="h-8 max-w-full min-w-0 rounded-lg border bg-background px-2.5 text-xs"
                 value={recipientStatusFilter}
                 onChange={(event) => onRecipientStatusFilterChange(event.target.value)}
               >
@@ -353,7 +353,7 @@ export function MessagingSendStep({
               <select
                 id={`guest-contact-filter-${weddingId}`}
                 aria-label={t("filterContact")}
-                className="h-8 rounded-lg border bg-background px-2.5 text-xs"
+                className="h-8 max-w-full min-w-0 rounded-lg border bg-background px-2.5 text-xs"
                 value={recipientContactFilter}
                 onChange={(event) =>
                   onRecipientContactFilterChange(
@@ -370,7 +370,7 @@ export function MessagingSendStep({
                 <select
                   id={`guest-preference-filter-${weddingId}`}
                   aria-label={t("filterPreference")}
-                  className="h-8 rounded-lg border bg-background px-2.5 text-xs"
+                  className="h-8 max-w-full min-w-0 rounded-lg border bg-background px-2.5 text-xs"
                   value={recipientPreferenceFilter}
                   onChange={(event) =>
                     onRecipientPreferenceFilterChange(event.target.value as OnlinePreferenceFilter)
@@ -390,7 +390,7 @@ export function MessagingSendStep({
             <div className="flex flex-wrap items-center gap-2.5 rounded-xl border bg-muted/20 p-3">
               <select
                 aria-label={t("guestGroup")}
-                className="h-9 min-w-[200px] flex-1 rounded-lg border bg-background px-3 text-sm"
+                className="h-9 w-full max-w-full min-w-0 flex-1 rounded-lg border bg-background px-3 text-sm sm:min-w-[200px]"
                 value={groupId}
                 onChange={(event) => onGroupIdChange(event.target.value)}
               >
@@ -521,7 +521,11 @@ export function MessagingSendStep({
                         {!hasEmail && wantsEmail && !bothChannels && (
                           <span className="text-rose-700">{t("missingEmail")}</span>
                         )}
-                        {hasPhone && <span className="text-emerald-700">SĐT</span>}
+                        {hasPhone && (
+                          <span className="text-emerald-700">
+                            {t("messagingUi.recipients.phoneShort")}
+                          </span>
+                        )}
                         {!hasPhone && wantsSms && !bothChannels && (
                           <span className="text-rose-700">{t("missingPhone")}</span>
                         )}
@@ -551,7 +555,7 @@ export function MessagingSendStep({
         </section>
 
         {/* RIGHT (4/12): Sticky Send Summary Card */}
-        <aside className="space-y-3.5 rounded-2xl border border-primary/20 bg-gradient-to-b from-primary/5 via-card to-card p-4 sm:p-5 lg:sticky lg:top-6 lg:col-span-4">
+        <aside className="min-w-0 space-y-3.5 rounded-2xl border border-primary/20 bg-gradient-to-b from-primary/5 via-card to-card p-4 sm:p-5 lg:sticky lg:top-6 lg:col-span-4">
           {/* Compact Totals */}
           <div className="flex items-baseline justify-between border-b pb-3">
             <span className="text-xs font-medium text-muted-foreground">

@@ -554,7 +554,7 @@ export function RsvpWindowDialog({
               disabled={!editable || closed || busy}
               onChange={(event) => setAllowExtra(event.target.checked)}
             />
-            Cho phép khách xin thêm người đi cùng, chờ bạn duyệt
+            Cho phép khách xin thêm người đi cùng (tự duyệt theo ngưỡng RSVP hoặc chờ bạn duyệt)
           </label>
 
           {started && !isOpen && (

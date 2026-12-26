@@ -96,8 +96,8 @@ export function AnnouncementCardPreview({
   onSelectPhoto,
 }: AnnouncementCardPreviewProps) {
   const theme = templateStyle ?? resolveAnnouncementTemplate(templateKey);
-  const effectiveFont = resolveEffectiveFontPreset(theme.key, content.fontPreset);
-  const effectiveFrame = resolveEffectivePhotoFrame(theme.key, content.photoFrame);
+  const effectiveFont = resolveEffectiveFontPreset(theme.key, content.fontPreset, theme);
+  const effectiveFrame = resolveEffectivePhotoFrame(theme.key, content.photoFrame, theme);
   const dynamicBg = `radial-gradient(circle at top, ${theme.bgCanvas} 0%, ${theme.bgCanvasEnd} 100%)`;
 
   const coverSrc = content.coverImageUrl ? mediaUrl(content.coverImageUrl) : null;

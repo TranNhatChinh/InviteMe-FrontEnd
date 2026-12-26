@@ -745,6 +745,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                 {resolveEffectivePhotoFrame(
                   activeDraft.templateKey,
                   activeDraft.content.photoFrame,
+                  activeTemplateStyle,
                 ) === "polaroid" && (
                   <div className="space-y-1.5">
                     <label className="text-xs font-medium text-foreground">
