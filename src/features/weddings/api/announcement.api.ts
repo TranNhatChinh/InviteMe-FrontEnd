@@ -97,6 +97,44 @@ export const announcementWishSchema = z.object({
 
 export type AnnouncementWishDto = z.infer<typeof announcementWishSchema>;
 
+export const announcementTemplateConfigSchema = z.object({
+  bgCanvas: z.string(),
+  bgCanvasEnd: z.string(),
+  surfaceCanvas: z.string(),
+  borderCanvas: z.string(),
+  accentCanvas: z.string(),
+  inkCanvas: z.string(),
+  mutedInkCanvas: z.string(),
+  envelopeBodyBg: z.string(),
+  envelopeFlapBg: z.string(),
+  particleColor: z.string(),
+  ornamentStyle: z.enum(["palace", "botanical", "sage", "starlight", "editorial", "cinematic"]).default("botanical"),
+  defaultFontPreset: z.enum(["script", "classic", "modern"]).default("script"),
+  defaultPhotoFrame: z.enum(["arch", "rounded", "polaroid", "cinematic"]).default("rounded"),
+  isDark: z.boolean().default(false),
+});
+
+export type AnnouncementTemplateConfigDto = z.infer<typeof announcementTemplateConfigSchema>;
+
+export const publicAnnouncementTemplateSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  tagline: z.string(),
+  badge: z.string(),
+  sortOrder: z.number().int(),
+  config: announcementTemplateConfigSchema,
+});
+
+export type PublicAnnouncementTemplateDto = z.infer<typeof publicAnnouncementTemplateSchema>;
+
+export function listPublicAnnouncementTemplates(api: ApiClient, signal?: AbortSignal) {
+  return api.request("/announcement-templates", {
+    auth: "none",
+    schema: z.array(publicAnnouncementTemplateSchema),
+    signal,
+  });
+}
+
 export function getAnnouncement(api: ApiClient, weddingId: string, signal?: AbortSignal) {
   return api.request(`/weddings/${encodeURIComponent(weddingId)}/announcement`, {
     schema: announcementSchema,
@@ -108,7 +146,7 @@ export function saveAnnouncement(
   api: ApiClient,
   weddingId: string,
   input: {
-    templateKey: AnnouncementTemplateKey;
+    templateKey: string;
     content: AnnouncementContent;
     expectedVersion: number;
   },

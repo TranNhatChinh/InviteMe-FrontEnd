@@ -7,6 +7,7 @@ export { AdminTemplates } from "./components/admin-templates";
 export { AdminPrintTemplates } from "./components/admin-print-templates";
 export { adminApi } from "./api/admin.api";
 export { AdminStoryTemplates } from "./components/admin-story-templates";
+export { AdminAnnouncementTemplates } from "./components/admin-announcement-templates";
 export { AdminUsers } from "./components/admin-users";
 export { AdminWeddings } from "./components/admin-weddings";
 export { AdminMusic } from "./components/admin-music";

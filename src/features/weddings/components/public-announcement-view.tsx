@@ -23,13 +23,16 @@ import { mediaUrl } from "../api/website.api";
 import {
   addPublicAnnouncementWish,
   getPublicAnnouncement,
+  listPublicAnnouncementTemplates,
   listPublicAnnouncementWishes,
   type PublicAnnouncementDto,
 } from "../api/announcement.api";
 import {
+  ANNOUNCEMENT_TEMPLATES,
   extractCoupleMonogram,
   resolveAnnouncementTemplate,
   resolveEffectiveFontPreset,
+  styleFromTemplateDto,
 } from "../lib/announcement-templates";
 import { AnnouncementCardPreview } from "./announcement-card-preview";
 
@@ -81,6 +84,19 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
     initialData: initial,
     retry: false,
   });
+
+  const templatesQuery = useQuery({
+    queryKey: ["public-announcement-templates"],
+    queryFn: ({ signal }) => listPublicAnnouncementTemplates(api, signal),
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const templateCatalog = useMemo(() => {
+    const remote = templatesQuery.data;
+    if (remote && remote.length > 0) return remote.map(styleFromTemplateDto);
+    return ANNOUNCEMENT_TEMPLATES;
+  }, [templatesQuery.data]);
 
   const announcement = announcementQuery.data;
   const allowWishes = Boolean(announcement?.content.allowWishes);
@@ -178,7 +194,8 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
     );
   }
 
-  const theme = resolveAnnouncementTemplate(announcement.templateKey);
+  const theme = resolveAnnouncementTemplate(announcement.templateKey, templateCatalog);
+  const dynamicPageBg = `radial-gradient(circle at top, ${theme.bgCanvas} 0%, ${theme.bgCanvasEnd} 100%)`;
   const effectiveFont = resolveEffectiveFontPreset(theme.key, announcement.content.fontPreset);
   const wishes = wishesQuery.data ?? [];
   const monogram =
@@ -252,6 +269,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
     const isOpening = envelopePhase === "opening";
     return (
       <main
+        style={{ background: dynamicPageBg }}
         className={cn(
           "relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-10",
           theme.pageBgClass,
@@ -395,7 +413,10 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
     lightboxIndex !== null ? (gallerySources[lightboxIndex] ?? null) : null;
 
   return (
-    <main className={cn("relative min-h-screen px-3 py-6 sm:px-6 sm:py-12", theme.pageBgClass)}>
+    <main
+      style={{ background: dynamicPageBg }}
+      className={cn("relative min-h-screen px-3 py-6 sm:px-6 sm:py-12", theme.pageBgClass)}
+    >
       {ambientOverlay}
 
       <div className="relative mx-auto max-w-3xl space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -429,6 +450,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
 
         <AnnouncementCardPreview
           templateKey={announcement.templateKey}
+          templateStyle={theme}
           content={announcement.content}
           slug={announcement.slug}
           websitePublished={announcement.websitePublished}

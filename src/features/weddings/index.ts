@@ -91,6 +91,7 @@ export {
   publishAnnouncement,
   unpublishAnnouncement,
   generateAnnouncementCopy,
+  listPublicAnnouncementTemplates,
   getPublicAnnouncement,
   listPublicAnnouncementWishes,
   addPublicAnnouncementWish,
@@ -98,7 +99,14 @@ export {
   publicAnnouncementSchema,
   type AnnouncementDto,
   type PublicAnnouncementDto,
+  type PublicAnnouncementTemplateDto,
+  type AnnouncementTemplateConfigDto,
   type AnnouncementContent,
   type AnnouncementTemplateKey,
   type AnnouncementTone,
 } from "./api/announcement.api";
+export {
+  ANNOUNCEMENT_TEMPLATES,
+  styleFromTemplateDto,
+  type AnnouncementTemplateStyle,
+} from "./lib/announcement-templates";
