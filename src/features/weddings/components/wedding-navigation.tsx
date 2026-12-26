@@ -62,6 +62,13 @@ const sharedSections: SharedSection[] = [
     ownerOnly: true,
   },
   {
+    slug: "announcement",
+    label: "Thông báo hỷ",
+    permission: "WEDDING_VIEW",
+    group: "Không gian cưới",
+    icon: "announcement",
+  },
+  {
     slug: "invitations",
     label: "Mẫu thiệp",
     permission: "WEDDING_EDIT",
