@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, EyeOff, Loader2 } from "lucide-react";
+import { ExternalLink, EyeOff, Loader2, LockOpen } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
 import { PageHeader } from "@/shared/components/page-header";
@@ -29,6 +29,12 @@ export function AdminWeddings() {
   const [selectedWeddingId, setSelectedWeddingId] = useState<string | null>(null);
   const [unpublishReason, setUnpublishReason] = useState("");
   const [unpublishFeedback, setUnpublishFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const permissions = useQuery({
+    queryKey: ["admin-permissions"],
+    queryFn: ({ signal }) => adminApi.myPermissions(api, signal),
+  });
+  const canManageWeddings = permissions.data?.includes("ADMIN_WEDDINGS_MANAGE") ?? false;
+
   const forceUnpublishMutation = useMutation({
     mutationFn: () => {
       if (!selectedWeddingId) throw new Error("No wedding selected");
@@ -36,13 +42,35 @@ export function AdminWeddings() {
     },
     onSuccess: async () => {
       setUnpublishReason("");
-      setUnpublishFeedback({ kind: "ok", text: "Đã tạm ẩn Thông báo hỷ và ghi nhật ký kiểm duyệt." });
+      setUnpublishFeedback({
+        kind: "ok",
+        text: "Đã tạm ẩn và khóa kiểm duyệt Thông báo hỷ. Chủ tiệc không thể tự xuất bản lại cho đến khi Admin mở khóa.",
+      });
       await queryClient.invalidateQueries({ queryKey: ["admin-wedding-detail", selectedWeddingId] });
     },
     onError: (err) => {
       setUnpublishFeedback({
         kind: "err",
         text: err instanceof ApiError ? err.message : "Không thể tạm ẩn thông báo hỷ.",
+      });
+    },
+  });
+  const unlockAnnouncementMutation = useMutation({
+    mutationFn: () => {
+      if (!selectedWeddingId) throw new Error("No wedding selected");
+      return adminApi.unlockAnnouncement(api, selectedWeddingId);
+    },
+    onSuccess: async () => {
+      setUnpublishFeedback({
+        kind: "ok",
+        text: "Đã mở khóa Thông báo hỷ. Chủ tiệc có thể xuất bản lại khi sẵn sàng.",
+      });
+      await queryClient.invalidateQueries({ queryKey: ["admin-wedding-detail", selectedWeddingId] });
+    },
+    onError: (err) => {
+      setUnpublishFeedback({
+        kind: "err",
+        text: err instanceof ApiError ? err.message : "Không thể mở khóa thông báo hỷ.",
       });
     },
   });
@@ -267,13 +295,15 @@ export function AdminWeddings() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
-                    {selectedWedding.data.announcement?.status === "PUBLISHED"
-                      ? "Đang công khai"
-                      : selectedWedding.data.announcement?.status === "UNPUBLISHED"
-                        ? "Đang tạm ẩn"
-                        : selectedWedding.data.announcement?.status === "DRAFT"
-                          ? "Bản nháp"
-                          : "Chưa tạo"}
+                    {selectedWedding.data.announcement?.adminLocked
+                      ? "Đang bị khóa kiểm duyệt"
+                      : selectedWedding.data.announcement?.status === "PUBLISHED"
+                        ? "Đang công khai"
+                        : selectedWedding.data.announcement?.status === "UNPUBLISHED"
+                          ? "Đang tạm ẩn"
+                          : selectedWedding.data.announcement?.status === "DRAFT"
+                            ? "Bản nháp"
+                            : "Chưa tạo"}
                   </span>
                   {selectedWedding.data.announcement?.status === "PUBLISHED" && (
                     <a
@@ -289,10 +319,10 @@ export function AdminWeddings() {
                 </div>
               </div>
 
-              {selectedWedding.data.announcement?.status === "PUBLISHED" && (
+              {canManageWeddings && selectedWedding.data.announcement?.status === "PUBLISHED" && (
                 <div className="space-y-2 border-t border-border pt-3">
                   <p className="text-xs font-medium text-muted-foreground">
-                    Tạm ẩn khẩn cấp (nếu phát hiện nội dung spam / vi phạm):
+                    Tạm ẩn &amp; khóa kiểm duyệt (nếu phát hiện nội dung spam / vi phạm):
                   </p>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Input
@@ -320,9 +350,37 @@ export function AdminWeddings() {
                       ) : (
                         <EyeOff className="size-3.5" />
                       )}
-                      Tạm ẩn ngay
+                      Tạm ẩn &amp; khóa
                     </Button>
                   </div>
+                </div>
+              )}
+
+              {selectedWedding.data.announcement?.adminLocked && (
+                <div className="space-y-2 border-t border-border pt-3">
+                  <p className="text-xs text-rose-700">
+                    Đang bị khóa kiểm duyệt
+                    {selectedWedding.data.announcement.adminLockReason
+                      ? `: ${selectedWedding.data.announcement.adminLockReason}`
+                      : "."}
+                  </p>
+                  {canManageWeddings && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={unlockAnnouncementMutation.isPending}
+                      onClick={() => unlockAnnouncementMutation.mutate()}
+                      className="gap-1.5"
+                    >
+                      {unlockAnnouncementMutation.isPending ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <LockOpen className="size-3.5" />
+                      )}
+                      Mở khóa để chủ tiệc xuất bản lại
+                    </Button>
+                  )}
                 </div>
               )}
 

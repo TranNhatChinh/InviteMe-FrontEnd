@@ -18,7 +18,7 @@ import {
   resolveEffectivePhotoFrame,
   styleFromTemplateDto,
 } from "@/features/weddings/lib/announcement-templates";
-import { announcementTemplateAdminApi } from "@/features/admin/api/admin.api";
+import { adminApi, announcementTemplateAdminApi } from "@/features/admin/api/admin.api";
 
 test("extractCoupleMonogram extracts initials from Vietnamese couple names", () => {
   assert.equal(extractCoupleMonogram("Minh Anh & Quốc Bảo"), "A & B");
@@ -249,4 +249,109 @@ test("styleFromTemplateDto maps custom admin template colors and admin API hits 
     `POST /admin/announcement-templates/${sampleAdmin.id}/archive`,
     `DELETE /admin/announcement-templates/${sampleAdmin.id}?expectedVersion=3`,
   ]);
+});
+
+test("archived custom template and admin moderation lock fields parse cleanly on announcement API", async () => {
+  const weddingId = "44444444-4444-4444-8444-444444444444";
+  const archivedTemplate = {
+    key: "rose-archived",
+    name: "Hồng Cổ Đã Lưu Trữ",
+    tagline: "Mẫu tự tạo đã lưu trữ",
+    badge: "Cũ",
+    sortOrder: 9,
+    config: {
+      bgCanvas: "#7A1F3D",
+      bgCanvasEnd: "#4A1023",
+      surfaceCanvas: "#FFF8FA",
+      borderCanvas: "#DFB0BE",
+      accentCanvas: "#A82B54",
+      inkCanvas: "#3A1723",
+      mutedInkCanvas: "#7C5663",
+      envelopeBodyBg: "#8B2245",
+      envelopeFlapBg: "#661732",
+      particleColor: "#F2C6D4",
+      ornamentStyle: "botanical" as const,
+      defaultFontPreset: "script" as const,
+      defaultPhotoFrame: "arch" as const,
+      isDark: false,
+    },
+  };
+  const calls: string[] = [];
+  const api = {
+    request: async (
+      path: string,
+      options: { method?: string; schema?: { parse: (v: unknown) => unknown } } = {},
+    ) => {
+      calls.push(`${options.method ?? "GET"} ${path}`);
+      if (!options.schema) return undefined;
+      if (path.endsWith("/unlock")) {
+        return options.schema.parse({
+          weddingId,
+          status: "UNPUBLISHED",
+          version: 5,
+          adminLocked: false,
+        });
+      }
+      if (path.startsWith("/public/")) {
+        return options.schema.parse({
+          slug: "archived-demo",
+          weddingTitle: "Lễ cưới Demo",
+          templateKey: "rose-archived",
+          template: archivedTemplate,
+          content: {
+            headline: "Trân trọng báo tin vui",
+            coupleNames: "Minh & Lan",
+            message: "Chúng mình xin gửi lời báo hỷ chân thành đến mọi người.",
+            galleryImageUrls: [],
+            showCeremonyDate: true,
+            allowWishes: true,
+            showWebsiteLink: false,
+          },
+          brandingBadge: false,
+          websitePublished: false,
+          publishedAt: "2026-12-26T08:00:00Z",
+        });
+      }
+      return options.schema.parse({
+        weddingId,
+        slug: "archived-demo",
+        publicUrl: "https://inviteme.asia/wedding/archived-demo/announcement",
+        qrSvg: "<svg></svg>",
+        status: "UNPUBLISHED",
+        templateKey: "rose-archived",
+        template: archivedTemplate,
+        content: {
+          headline: "Trân trọng báo tin vui",
+          coupleNames: "Minh & Lan",
+          message: "Chúng mình xin gửi lời báo hỷ chân thành đến mọi người.",
+          galleryImageUrls: [],
+          showCeremonyDate: true,
+          allowWishes: true,
+          showWebsiteLink: false,
+        },
+        version: 4,
+        hasUnpublishedChanges: true,
+        websitePublished: false,
+        publishedAt: "2026-12-26T08:00:00Z",
+        updatedAt: "2026-12-26T09:00:00Z",
+        adminLocked: true,
+        adminLockReason: "Vi phạm chính sách nội dung",
+        adminLockedAt: "2026-12-26T09:00:00Z",
+      });
+    },
+  } as unknown as ApiClient;
+
+  const hostDto = await getAnnouncement(api, weddingId);
+  assert.equal(hostDto.adminLocked, true);
+  assert.equal(hostDto.adminLockReason, "Vi phạm chính sách nội dung");
+  assert.equal(hostDto.template?.key, "rose-archived");
+  assert.equal(styleFromTemplateDto(hostDto.template!).bgCanvas, "#7A1F3D");
+
+  const pubDto = await getPublicAnnouncement(api, "archived-demo");
+  assert.equal(pubDto.template?.key, "rose-archived");
+  assert.equal(styleFromTemplateDto(pubDto.template!).accentCanvas, "#A82B54");
+
+  const unlocked = await adminApi.unlockAnnouncement(api, weddingId);
+  assert.equal(unlocked.adminLocked, false);
+  assert.equal(calls.at(-1), `POST /admin/weddings/${weddingId}/announcement/unlock`);
 });

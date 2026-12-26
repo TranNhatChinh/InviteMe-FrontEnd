@@ -142,7 +142,9 @@ test("HostRsvpDashboard defaults to guest responses tab with KPIs, pending banne
     runtime.queryClient.setQueryData(hostRsvpKeys.settings(weddingId), {
       weddingId,
       receptionId: null,
-      plusOneLimit: 2,
+      plusOneLimit: 0,
+      autoApproveExtraLimit: 2,
+      allowExtraSlotRequests: true,
       version: 1,
       rsvpDeadline: "2026-12-30T11:00:00Z",
       rsvpCheckInPolicy: "REQUIRED",
@@ -243,4 +245,96 @@ test("HostRsvpDashboard defaults to guest responses tab with KPIs, pending banne
   } finally {
     runtime.queryClient.clear();
   }
+});
+
+test("HostRsvpDashboard badge respects allowExtraSlotRequests=false and ignores legacy plusOneLimit", () => {
+  const weddingId = "22222222-2222-4222-8222-222222222222";
+  const renderWithSettings = (settings: {
+    plusOneLimit: number;
+    autoApproveExtraLimit: number;
+    allowExtraSlotRequests: boolean;
+  }) => {
+    const runtime = createRuntime();
+    try {
+      runtime.queryClient.setQueryData(
+        hostRsvpKeys.dashboard(weddingId, undefined),
+        sampleDashboard({ weddingId }),
+      );
+      runtime.queryClient.setQueryData(hostRsvpKeys.settings(weddingId), {
+        weddingId,
+        receptionId: null,
+        ...settings,
+        version: 1,
+        rsvpDeadline: null,
+        rsvpCheckInPolicy: "REQUIRED",
+        allowWalkIns: false,
+      });
+      runtime.queryClient.setQueryData(
+        hostRsvpKeys.guests(weddingId, {
+          status: undefined,
+          search: "",
+          side: undefined,
+          page: 1,
+          pageSize: 25,
+        }),
+        { items: [], page: 1, pageSize: 25, totalCount: 0 },
+      );
+      return renderToStaticMarkup(
+        createElement(
+          I18nextProvider,
+          { i18n: createI18nInstance("vi") },
+          createElement(
+            LanguageProvider as ComponentType<{
+              language: string;
+              setLanguage: () => void;
+              children?: ReactNode;
+            }>,
+            { language: "vi", setLanguage: () => undefined },
+            createElement(
+              RuntimeContext.Provider,
+              { value: runtime },
+              createElement(
+                QueryClientProvider,
+                { client: runtime.queryClient },
+                createElement(
+                  WeddingAccessContext.Provider,
+                  {
+                    value: {
+                      weddingId,
+                      isOwner: true,
+                      permissions: ["RSVP_VIEW", "GUEST_EDIT", "GUEST_VIEW"],
+                    },
+                  },
+                  createElement(HostRsvpDashboard, {
+                    weddingId,
+                    receptionName: "Tiệc nhà gái",
+                    receptionPhase: "OPEN",
+                    requestsHref: `/weddings/${weddingId}/waitlist`,
+                    remindersHref: `/weddings/${weddingId}/rsvp/reminders`,
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    } finally {
+      runtime.queryClient.clear();
+    }
+  };
+
+  const disabledSwitchHtml = renderWithSettings({
+    plusOneLimit: 0,
+    autoApproveExtraLimit: 3,
+    allowExtraSlotRequests: false,
+  });
+  assert.match(disabledSwitchHtml, /Tắt xin thêm suất/);
+  assert.doesNotMatch(disabledSwitchHtml, /Tự duyệt \+3/);
+
+  const legacyOnlyHtml = renderWithSettings({
+    plusOneLimit: 4,
+    autoApproveExtraLimit: 0,
+    allowExtraSlotRequests: true,
+  });
+  assert.doesNotMatch(legacyOnlyHtml, /Tự duyệt \+4/);
 });

@@ -80,6 +80,8 @@ function friendlyAnnouncementError(error: unknown): string {
     return "Bạn tạo nội dung AI quá nhanh. Vui lòng đợi khoảng 1 phút rồi thử lại.";
   if (error.status === 409 || error.backendCode === "CONCURRENCY_CONFLICT")
     return "Thông báo hỷ vừa thay đổi ở nơi khác. Hãy tải lại trang trước khi lưu.";
+  if (error.backendCode === "ANNOUNCEMENT_ADMIN_LOCKED")
+    return error.message || "Trang thông báo hỷ đang bị quản trị viên tạm khóa kiểm duyệt.";
   if (error.status === 403)
     return "Chỉ chủ tiệc mới có quyền chỉnh sửa hoặc xuất bản thông báo hỷ.";
   return error.message || "Không thể thực hiện thao tác lúc này. Vui lòng thử lại.";
@@ -185,8 +187,14 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       })
     : null;
 
+  const studioTemplateLookup = useMemo(() => {
+    if (!server?.template) return templateCatalog;
+    if (templateCatalog.some((t) => t.key === server.template!.key)) return templateCatalog;
+    return [styleFromTemplateDto(server.template), ...templateCatalog];
+  }, [server?.template, templateCatalog]);
+
   const activeTemplateStyle = activeDraft
-    ? resolveAnnouncementTemplate(activeDraft.templateKey, templateCatalog)
+    ? resolveAnnouncementTemplate(activeDraft.templateKey, studioTemplateLookup)
     : undefined;
 
   const isDirty = Boolean(edits);
@@ -439,9 +447,11 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                 />
                 {isPublished
                   ? "Đang công khai"
-                  : server.status === "UNPUBLISHED"
-                    ? "Đang tạm ẩn"
-                    : "Bản nháp"}
+                  : server.adminLocked
+                    ? "Bị quản trị viên tạm khóa"
+                    : server.status === "UNPUBLISHED"
+                      ? "Đang tạm ẩn"
+                      : "Bản nháp"}
               </span>
               {(isDirty || server.hasUnpublishedChanges) && isPublished && (
                 <span className="rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
@@ -501,7 +511,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                 )}
                 <Button
                   size="sm"
-                  disabled={busy}
+                  disabled={busy || Boolean(server.adminLocked)}
                   onClick={() => publishMutation.mutate()}
                   className="gap-1.5 rounded-full px-5 shadow-xs"
                 >
@@ -516,6 +526,21 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
             )}
           </div>
         </div>
+
+        {server.adminLocked && (
+          <div className="relative mt-4 rounded-2xl border border-rose-300 bg-rose-50/95 px-4 py-3 text-xs text-rose-800 space-y-1">
+            <p className="font-semibold">
+              Trang thông báo hỷ đang bị quản trị viên tạm khóa kiểm duyệt
+            </p>
+            <p className="leading-relaxed">
+              {server.adminLockReason
+                ? `Lý do: ${server.adminLockReason}. `
+                : ""}
+              Bạn vẫn có thể chỉnh sửa và lưu nháp nội dung để khắc phục, sau đó liên hệ bộ phận hỗ
+              trợ để được mở khóa xuất bản lại.
+            </p>
+          </div>
+        )}
 
         {statusBanner && (
           <div className="relative mt-4 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-2.5 text-xs font-medium text-emerald-800">
