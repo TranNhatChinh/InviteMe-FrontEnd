@@ -146,6 +146,7 @@
     "conflict": "Dữ liệu đã thay đổi trên máy khác. Hãy tải bản mới và xác nhận trước khi ghi đè.",
     "invalidRequest": "Máy chủ từ chối nội dung hoặc danh sách gửi. Kiểm tra nội dung thuần văn bản, thông tin liên hệ, giới hạn 5,000 khách và độ dài SMS.",
     "notFound": "Không tìm thấy dữ liệu cần thiết. Hãy tải lại trang và thử lại.",
+    "rateLimited": "Bạn tạo nội dung AI quá nhanh. Vui lòng đợi khoảng 1 phút rồi thử lại.",
     "draftNotFound": "Không tìm thấy bản nháp trên máy chủ. Hãy tải lại trang; nếu vẫn chưa có, tạo hoặc lưu nội dung trước khi gửi.",
     "guestNotFound": "Danh sách khách đã thay đổi. Hãy tải lại danh sách khách, kiểm tra rồi chọn lại người nhận.",
     "weddingNotFound": "Không tìm thấy đám cưới hoặc bạn không còn quyền truy cập.",

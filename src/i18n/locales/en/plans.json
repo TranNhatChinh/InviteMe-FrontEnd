@@ -130,6 +130,7 @@
       "runs": "{{count}} runs"
     },
     "nearLimit": "Almost at your plan limit",
+    "limitReached": "Plan limit reached",
     "currentPlan": "Current plan",
     "legacy": "Legacy (lifetime)",
     "websiteOpenUntil": "Website open until:",
