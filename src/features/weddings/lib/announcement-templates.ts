@@ -619,6 +619,118 @@ export function computeAnnouncementExportLayout(options: {
   };
 }
 
+export interface AnnouncementTypography {
+  headlineStyle: { fontFamily: string };
+  headlineItalic: boolean;
+  coupleStyle: { fontFamily: string };
+  bodyStyle: { fontFamily: string } | undefined;
+  envelopeCoupleClass: string;
+}
+
+export function getAnnouncementTypography(
+  effectiveFont: "classic" | "script" | "modern",
+): AnnouncementTypography {
+  if (effectiveFont === "script") {
+    return {
+      headlineStyle: { fontFamily: '"Noto Serif", Georgia, serif' },
+      headlineItalic: true,
+      coupleStyle: { fontFamily: '"Great Vibes", "Noto Serif", Georgia, serif' },
+      bodyStyle: undefined,
+      envelopeCoupleClass: "text-4xl font-normal",
+    };
+  }
+  if (effectiveFont === "modern") {
+    return {
+      headlineStyle: { fontFamily: '"Be Vietnam Pro", system-ui, sans-serif' },
+      headlineItalic: false,
+      coupleStyle: { fontFamily: '"Be Vietnam Pro", system-ui, sans-serif' },
+      bodyStyle: { fontFamily: '"Be Vietnam Pro", system-ui, sans-serif' },
+      envelopeCoupleClass: "text-2xl font-semibold tracking-tight",
+    };
+  }
+  return {
+    headlineStyle: { fontFamily: '"Noto Serif", Georgia, serif' },
+    headlineItalic: true,
+    coupleStyle: { fontFamily: '"Noto Serif", Georgia, serif' },
+    bodyStyle: undefined,
+    envelopeCoupleClass: "text-2xl font-semibold",
+  };
+}
+
+export interface AnnouncementHeaderStackMetrics {
+  headlineLineH: number;
+  headlineBottomY: number;
+  coupleFirstBaselineY: number;
+  coupleTopY: number;
+  coupleLineH: number;
+  coupleBottomY: number;
+  dateBaselineY: number;
+  afterCoupleNoDateY: number;
+}
+
+/**
+ * Computes baseline and ink-box positions for the headline -> couple names -> ceremony date stack
+ * on a 2D canvas with `textBaseline = "alphabetic"`. Explicitly accounts for tall script ascenders
+ * (e.g. Great Vibes + Vietnamese diacritics) and descenders so couple names never collide with the
+ * headline above or the ceremony date pill below.
+ */
+export function computeAnnouncementHeaderStack(options: {
+  startY: number;
+  headlineFontSize: number;
+  headlineLines: number;
+  coupleFontSize: number;
+  coupleLines: number;
+  effectiveFont: "classic" | "script" | "modern";
+  compactPost: boolean;
+  measuredHeadlineDescent?: number;
+  measuredCoupleAscent?: number;
+  measuredCoupleDescent?: number;
+}): AnnouncementHeaderStackMetrics {
+  const headlineLineH = Math.round(options.headlineFontSize * 1.28);
+  const headlineLineCount = Math.max(1, options.headlineLines);
+  const headlineDescent = Math.max(
+    options.measuredHeadlineDescent ?? 0,
+    Math.round(options.headlineFontSize * 0.28),
+  );
+  const lastHeadlineBaselineY = options.startY + (headlineLineCount - 1) * headlineLineH;
+  const headlineBottomY = lastHeadlineBaselineY + headlineDescent;
+
+  const coupleAscent = Math.max(
+    options.measuredCoupleAscent ?? 0,
+    Math.round(options.coupleFontSize * (options.effectiveFont === "script" ? 0.94 : 0.8)),
+  );
+  const coupleDescent = Math.max(
+    options.measuredCoupleDescent ?? 0,
+    Math.round(options.coupleFontSize * (options.effectiveFont === "script" ? 0.34 : 0.24)),
+  );
+
+  const gapHeadlineToCouple = options.compactPost ? 14 : 18;
+  const coupleTopY = headlineBottomY + gapHeadlineToCouple;
+  const coupleFirstBaselineY = coupleTopY + coupleAscent;
+
+  const coupleLineH = Math.round(
+    options.coupleFontSize * (options.effectiveFont === "script" ? 1.18 : 1.16),
+  );
+  const coupleLineCount = Math.max(1, options.coupleLines);
+  const coupleLastBaselineY = coupleFirstBaselineY + (coupleLineCount - 1) * coupleLineH;
+  const coupleBottomY = coupleLastBaselineY + coupleDescent;
+
+  // Date pill top is drawn at `dateBaselineY - 22`; add explicit clearance below couple descenders.
+  const dateBaselineY = coupleBottomY + 22 + (options.compactPost ? 10 : 14);
+  const afterCoupleNoDateY = coupleBottomY + (options.compactPost ? 14 : 18);
+
+  return {
+    headlineLineH,
+    headlineBottomY,
+    coupleFirstBaselineY,
+    coupleTopY,
+    coupleLineH,
+    coupleBottomY,
+    dateBaselineY,
+    afterCoupleNoDateY,
+  };
+}
+
 function loadImageElement(src: string, crossOrigin: boolean): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -738,6 +850,14 @@ function drawCornerOrnaments(
   ctx.restore();
 }
 
+export interface AnnouncementPngLabels {
+  banner?: string;
+  groomFamily?: string;
+  brideFamily?: string;
+  qrCaption?: string;
+  footerCaption?: string;
+}
+
 export async function renderAnnouncementCardPng(options: {
   templateKey: string;
   templateStyle?: AnnouncementTemplateStyle;
@@ -747,6 +867,7 @@ export async function renderAnnouncementCardPng(options: {
   qrSvg: string;
   includeQr: boolean;
   format: AnnouncementExportFormat;
+  labels?: AnnouncementPngLabels;
 }): Promise<Blob> {
   const style = options.templateStyle ?? resolveAnnouncementTemplate(options.templateKey);
   const effectiveFont = resolveEffectiveFontPreset(style.key, options.content.fontPreset, style);
@@ -889,7 +1010,7 @@ export async function renderAnnouncementCardPng(options: {
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = style.mutedInkCanvas;
   ctx.font = `600 ${compactPost ? 16 : 19}px "Be Vietnam Pro", system-ui, sans-serif`;
-  ctx.fillText("T H Ô N G   B Á O   H Ỷ", centerX, cursorY);
+  ctx.fillText(options.labels?.banner ?? "T H Ô N G   B Á O   H Ỷ", centerX, cursorY);
   cursorY += compactPost ? 32 : 40;
 
   // Optional Family Info (Nhà trai / Nhà gái)
@@ -903,7 +1024,7 @@ export async function renderAnnouncementCardPng(options: {
     ctx.font = '600 15px "Be Vietnam Pro", system-ui, sans-serif';
     ctx.fillStyle = style.mutedInkCanvas;
     if (options.content.groomFamilyLabel?.trim()) {
-      ctx.fillText("NHÀ TRAI", leftX, cursorY);
+      ctx.fillText(options.labels?.groomFamily ?? "NHÀ TRAI", leftX, cursorY);
       ctx.font = '500 19px "Noto Serif", Georgia, serif';
       ctx.fillStyle = style.inkCanvas;
       const gLines = wrapCanvasText(ctx, options.content.groomFamilyLabel.trim(), colW, 2);
@@ -912,7 +1033,7 @@ export async function renderAnnouncementCardPng(options: {
     if (options.content.brideFamilyLabel?.trim()) {
       ctx.font = '600 15px "Be Vietnam Pro", system-ui, sans-serif';
       ctx.fillStyle = style.mutedInkCanvas;
-      ctx.fillText("NHÀ GÁI", rightX, cursorY);
+      ctx.fillText(options.labels?.brideFamily ?? "NHÀ GÁI", rightX, cursorY);
       ctx.font = '500 19px "Noto Serif", Georgia, serif';
       ctx.fillStyle = style.inkCanvas;
       const bLines = wrapCanvasText(ctx, options.content.brideFamilyLabel.trim(), colW, 2);
@@ -921,8 +1042,7 @@ export async function renderAnnouncementCardPng(options: {
     cursorY += compactPost ? 60 : 70;
   }
 
-  // Headline (auto-fits so long headlines never drop trailing words)
-  ctx.fillStyle = style.inkCanvas;
+  // Headline & Couple names (ink-box aware stack so tall Great Vibes ascenders never overlap headline)
   const headlineFont = (size: number) =>
     effectiveFont === "modern"
       ? `500 ${size}px "Be Vietnam Pro", system-ui, sans-serif`
@@ -937,15 +1057,9 @@ export async function renderAnnouncementCardPng(options: {
     18,
   );
   ctx.font = headlineFont(fittedHeadline.fontSize);
-  const headlineLineH = Math.round(fittedHeadline.fontSize * 1.28);
-  for (const line of fittedHeadline.lines) {
-    ctx.fillText(line, centerX, cursorY);
-    cursorY += headlineLineH;
-  }
+  const lastHeadlineLine = fittedHeadline.lines[fittedHeadline.lines.length - 1] ?? "";
+  const headlineMetrics = ctx.measureText(lastHeadlineLine);
 
-  // Couple names (auto-fits smoothly so long Vietnamese names never lose trailing words)
-  cursorY += compactPost ? 8 : 12;
-  ctx.fillStyle = style.accentCanvas;
   const coupleFont = (size: number) =>
     effectiveFont === "script"
       ? `400 ${size}px "Great Vibes", "Noto Serif", Georgia, serif`
@@ -962,16 +1076,39 @@ export async function renderAnnouncementCardPng(options: {
     effectiveFont === "script" ? 32 : 24,
   );
   ctx.font = coupleFont(fittedCouple.fontSize);
-  const coupleLineH = Math.round(
-    fittedCouple.fontSize * (effectiveFont === "script" ? 0.96 : 1.15),
-  );
-  for (const line of fittedCouple.lines) {
-    ctx.fillText(line, centerX, cursorY);
-    cursorY += coupleLineH;
-  }
+  const firstCoupleLine = fittedCouple.lines[0] ?? "";
+  const lastCoupleLine = fittedCouple.lines[fittedCouple.lines.length - 1] ?? "";
+  const firstCoupleMetrics = ctx.measureText(firstCoupleLine);
+  const lastCoupleMetrics = ctx.measureText(lastCoupleLine);
+
+  const headerStack = computeAnnouncementHeaderStack({
+    startY: cursorY,
+    headlineFontSize: fittedHeadline.fontSize,
+    headlineLines: fittedHeadline.lines.length,
+    coupleFontSize: fittedCouple.fontSize,
+    coupleLines: fittedCouple.lines.length,
+    effectiveFont,
+    compactPost,
+    measuredHeadlineDescent: headlineMetrics.actualBoundingBoxDescent,
+    measuredCoupleAscent: firstCoupleMetrics.actualBoundingBoxAscent,
+    measuredCoupleDescent: lastCoupleMetrics.actualBoundingBoxDescent,
+  });
+
+  ctx.fillStyle = style.inkCanvas;
+  ctx.font = headlineFont(fittedHeadline.fontSize);
+  fittedHeadline.lines.forEach((line, idx) => {
+    ctx.fillText(line, centerX, cursorY + idx * headerStack.headlineLineH);
+  });
+
+  ctx.fillStyle = style.accentCanvas;
+  ctx.font = coupleFont(fittedCouple.fontSize);
+  fittedCouple.lines.forEach((line, idx) => {
+    ctx.fillText(line, centerX, headerStack.coupleFirstBaselineY + idx * headerStack.coupleLineH);
+  });
 
   // Optional ceremony date pill
   if (options.content.showCeremonyDate && options.content.ceremonyDateText?.trim()) {
+    cursorY = headerStack.dateBaselineY;
     const dateLabel = options.content.ceremonyDateText.trim();
     const dateFont = (size: number) => `500 ${size}px "Be Vietnam Pro", system-ui, sans-serif`;
     const fittedDate = fitCanvasText(ctx, dateLabel, cardW - 200, 1, dateFont, compactPost ? 19 : 22, 14);
@@ -990,7 +1127,7 @@ export async function renderAnnouncementCardPng(options: {
     ctx.fillText(renderedDate, centerX, cursorY);
     cursorY += compactPost ? 24 : 32;
   } else {
-    cursorY += 8;
+    cursorY = headerStack.afterCoupleNoDateY;
   }
 
   // Hard footer ceiling: nothing drawn above may ever cross into QR / footer
@@ -1231,14 +1368,22 @@ export async function renderAnnouncementCardPng(options: {
 
       ctx.fillStyle = style.mutedInkCanvas;
       ctx.font = '500 20px "Be Vietnam Pro", system-ui, sans-serif';
-      ctx.fillText("Quét mã để mở thiệp báo hỷ & gửi lời chúc", centerX, cardY + cardH - 34);
+      ctx.fillText(
+        options.labels?.qrCaption ?? "Quét mã để mở thiệp báo hỷ & gửi lời chúc",
+        centerX,
+        cardY + cardH - 34,
+      );
     } catch {
       // Ignore QR error
     }
   } else {
     ctx.fillStyle = style.mutedInkCanvas;
     ctx.font = 'italic 400 22px "Noto Serif", Georgia, serif';
-    ctx.fillText("Trân trọng chia sẻ niềm vui cùng gia đình & bạn bè", centerX, cardY + cardH - 42);
+    ctx.fillText(
+      options.labels?.footerCaption ?? "Trân trọng chia sẻ niềm vui cùng gia đình & bạn bè",
+      centerX,
+      cardY + cardH - 42,
+    );
   }
 
   return new Promise<Blob>((resolve, reject) => {

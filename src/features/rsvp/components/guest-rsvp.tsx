@@ -91,18 +91,20 @@ export function GuestRsvp({ token, embedded = false }: { token: string; embedded
               href={`/invite/${token}`}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8d616d] transition hover:text-[#a62b4c]"
             >
-              <ArrowLeft className="size-3.5" />
-              <span>Quay lại thiệp</span>
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              <span>{t("rsvp.backToInvitation").replace(/^←\s*/, "")}</span>
             </Link>
           </div>
         )}
 
         <header className="space-y-2 text-center">
           <h1 className="font-serif text-3xl font-semibold tracking-tight text-[#4c1d2b] sm:text-4xl">
-            Xác nhận tham dự
+            {t("rsvp.title")}
           </h1>
           {recipientDisplay && (
-            <p className="text-sm text-[#7d5862]">Thiệp mời {recipientDisplay}</p>
+            <p className="text-sm text-[#7d5862]">
+              {t("rsvp.invitationFor", { name: recipientDisplay })}
+            </p>
           )}
           <div className="flex items-center justify-center gap-3 pt-1">
             <span className="h-px w-14 bg-rose-200" />

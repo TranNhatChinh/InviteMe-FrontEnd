@@ -3,8 +3,11 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { I18nextProvider } from "react-i18next";
 import { ApiError } from "../src/core/api/api-error";
 import { createRuntime, RuntimeContext } from "../src/core/config/runtime";
+import { createI18nInstance } from "../src/i18n/client";
+import type { Language } from "../src/i18n/config";
 import { rsvpSchema, type Rsvp, type RsvpHub } from "../src/features/rsvp/api/rsvp.api";
 import {
   defaultDecisionForNewCompanion,
@@ -61,22 +64,27 @@ function answer(changes: Partial<Rsvp>): Rsvp {
   });
 }
 
-function render(rsvp: Rsvp, hub: RsvpHub | null = null) {
+function render(rsvp: Rsvp, hub: RsvpHub | null = null, language: Language = "vi") {
   const runtime = createRuntime();
+  const i18n = createI18nInstance(language);
   try {
     return renderToStaticMarkup(
       createElement(
-        RuntimeContext.Provider,
-        { value: runtime },
+        I18nextProvider,
+        { i18n },
         createElement(
-          QueryClientProvider,
-          { client: runtime.queryClient },
-          createElement(RsvpForm, {
-            token: "a".repeat(64),
-            hub,
-            fallbackRsvp: rsvp,
-            refresh: () => undefined,
-          }),
+          RuntimeContext.Provider,
+          { value: runtime },
+          createElement(
+            QueryClientProvider,
+            { client: runtime.queryClient },
+            createElement(RsvpForm, {
+              token: "a".repeat(64),
+              hub,
+              fallbackRsvp: rsvp,
+              refresh: () => undefined,
+            }),
+          ),
         ),
       ),
     );
@@ -220,4 +228,39 @@ test("RSVP form disables extra companion button when allowExtraSlotRequests is f
     new ApiError(422, "business-rule", "This action cannot be completed with the current information."),
   );
   assert.doesNotMatch(generic422, /This action cannot be completed/i);
+});
+
+test("RSVP form and friendlyGuestRsvpError render in English when locale is en", () => {
+  const html = render(
+    answer({
+      rsvpId: null,
+      version: 0,
+      status: "PENDING",
+      partySize: 0,
+      locked: false,
+      phase: "OPEN",
+      response: null,
+      receiptNotice: null,
+      allowExtraSlotRequests: false,
+      autoApproveExtraRemaining: 0,
+    }),
+    null,
+    "en",
+  );
+  assert.match(html, /People in your party/);
+  assert.match(html, /does not allow extra seat requests/);
+  assert.doesNotMatch(html, /Thành viên trong nhóm|không mở xin thêm suất bổ sung/);
+
+  const enExtra = friendlyGuestRsvpError(
+    new ApiError(422, "business-rule", "raw", {}, "RSVP_EXTRA_PEOPLE"),
+    "en",
+  );
+  assert.match(enExtra, /does not allow extra seat requests/i);
+  assert.doesNotMatch(enExtra, /không mở/);
+
+  const enCapacity = friendlyGuestRsvpError(
+    new ApiError(422, "business-rule", "raw", {}, "RECEPTION_CAPACITY_EXCEEDED"),
+    "en",
+  );
+  assert.match(enCapacity, /remaining capacity/i);
 });

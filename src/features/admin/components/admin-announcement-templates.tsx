@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import {
   Archive,
   Copy,
@@ -90,29 +91,26 @@ const STARTER_CONFIG: AdminAnnouncementTemplateConfig = {
   isDark: false,
 };
 
-const COLOR_FIELDS: Array<{ key: keyof AdminAnnouncementTemplateConfig; label: string }> = [
-  { key: "bgCanvas", label: "Nền trên" },
-  { key: "bgCanvasEnd", label: "Nền dưới" },
-  { key: "surfaceCanvas", label: "Mặt thiệp" },
-  { key: "borderCanvas", label: "Đường viền" },
-  { key: "accentCanvas", label: "Màu nhấn / Tên" },
-  { key: "inkCanvas", label: "Chữ chính" },
-  { key: "mutedInkCanvas", label: "Chữ phụ" },
-  { key: "envelopeBodyBg", label: "Thân phong bì" },
-  { key: "envelopeFlapBg", label: "Nắp phong bì" },
-  { key: "particleColor", label: "Hạt lấp lánh" },
+const COLOR_KEYS: ReadonlyArray<keyof AdminAnnouncementTemplateConfig> = [
+  "bgCanvas",
+  "bgCanvasEnd",
+  "surfaceCanvas",
+  "borderCanvas",
+  "accentCanvas",
+  "inkCanvas",
+  "mutedInkCanvas",
+  "envelopeBodyBg",
+  "envelopeFlapBg",
+  "particleColor",
 ];
 
-const ORNAMENT_OPTIONS: Array<{
-  value: AdminAnnouncementTemplateConfig["ornamentStyle"];
-  label: string;
-}> = [
-  { value: "palace", label: "Cung đình (Song Hỷ)" },
-  { value: "botanical", label: "Hoa lá nét mảnh" },
-  { value: "sage", label: "Vườn Xô Thơm" },
-  { value: "starlight", label: "Sao ánh kim" },
-  { value: "editorial", label: "Tạp chí (Drop Cap)" },
-  { value: "cinematic", label: "Điện ảnh tràn khung" },
+const ORNAMENT_VALUES: ReadonlyArray<AdminAnnouncementTemplateConfig["ornamentStyle"]> = [
+  "palace",
+  "botanical",
+  "sage",
+  "starlight",
+  "editorial",
+  "cinematic",
 ];
 
 function toDraft(tpl: AdminAnnouncementTemplate): EditorDraft {
@@ -130,22 +128,19 @@ function toDraft(tpl: AdminAnnouncementTemplate): EditorDraft {
   };
 }
 
-function statusPill(status: AdminAnnouncementTemplate["status"]) {
-  if (status === "PUBLISHED") {
-    return { label: "Đang xuất bản", className: "bg-emerald-500/15 text-emerald-800" };
-  }
-  if (status === "ARCHIVED") {
-    return { label: "Đã lưu trữ", className: "bg-amber-500/15 text-amber-800" };
-  }
-  return { label: "Bản nháp", className: "bg-muted text-muted-foreground" };
+function statusPillClass(status: AdminAnnouncementTemplate["status"]) {
+  if (status === "PUBLISHED") return "bg-emerald-500/15 text-emerald-800";
+  if (status === "ARCHIVED") return "bg-amber-500/15 text-amber-800";
+  return "bg-muted text-muted-foreground";
 }
 
-function errorText(error: unknown): string {
-  if (error instanceof ApiError) return error.message || "Không thể hoàn tất thao tác.";
-  return "Không thể hoàn tất thao tác. Vui lòng thử lại.";
+function errorText(error: unknown, fallback: string): string {
+  if (error instanceof ApiError) return error.message || fallback;
+  return fallback;
 }
 
 export function AdminAnnouncementTemplates() {
+  const { t } = useTranslation("admin");
   const { api } = useRuntime();
   const queryClient = useQueryClient();
 
@@ -206,9 +201,9 @@ export function AdminAnnouncementTemplates() {
     setDraft({
       id: null,
       key: from ? `${from.key}-copy` : "",
-      name: from ? `${from.name} (Bản sao)` : "",
-      tagline: from ? from.tagline : "Thiết kế báo hỷ tinh tế cho cặp đôi",
-      badge: "Mới",
+      name: from ? t("announcementTemplates.copyNameSuffix", { name: from.name }) : "",
+      tagline: from ? from.tagline : t("announcementTemplates.defaultTagline"),
+      badge: t("announcementTemplates.defaultBadge"),
       sortOrder: nextOrder,
       config: from ? { ...from.config } : { ...STARTER_CONFIG },
       version: 1,
@@ -254,10 +249,10 @@ export function AdminAnnouncementTemplates() {
       void refreshAndSelect(
         saved,
         activeDraft?.id === null
-          ? "Đã tạo mẫu Thông báo hỷ mới ở trạng thái Bản nháp."
-          : "Đã lưu thay đổi mẫu Thông báo hỷ.",
+          ? t("announcementTemplates.feedback.created")
+          : t("announcementTemplates.feedback.saved"),
       ),
-    onError: (err) => setErrorBanner(errorText(err)),
+    onError: (err) => setErrorBanner(errorText(err, t("announcementTemplates.feedback.errorGeneric"))),
   });
 
   const publishMutation = useMutation({
@@ -266,11 +261,8 @@ export function AdminAnnouncementTemplates() {
       return announcementTemplateAdminApi.publish(api, activeDraft.id, activeDraft.version);
     },
     onSuccess: (saved) =>
-      void refreshAndSelect(
-        saved,
-        "Đã xuất bản mẫu! Toàn bộ chủ tiệc có thể chọn và xuất PNG với mẫu này ngay bây giờ.",
-      ),
-    onError: (err) => setErrorBanner(errorText(err)),
+      void refreshAndSelect(saved, t("announcementTemplates.feedback.published")),
+    onError: (err) => setErrorBanner(errorText(err, t("announcementTemplates.feedback.errorGeneric"))),
   });
 
   const archiveMutation = useMutation({
@@ -284,10 +276,10 @@ export function AdminAnnouncementTemplates() {
       void refreshAndSelect(
         saved,
         archive
-          ? "Đã lưu trữ mẫu (ẩn khỏi danh sách chọn mới, không ảnh hưởng đám cưới đang dùng)."
-          : "Đã khôi phục mẫu về Bản nháp.",
+          ? t("announcementTemplates.feedback.archived")
+          : t("announcementTemplates.feedback.restored"),
       ),
-    onError: (err) => setErrorBanner(errorText(err)),
+    onError: (err) => setErrorBanner(errorText(err, t("announcementTemplates.feedback.errorGeneric"))),
   });
 
   const deleteMutation = useMutation({
@@ -299,12 +291,12 @@ export function AdminAnnouncementTemplates() {
       setDraft(null);
       setSelectedId(null);
       setErrorBanner("");
-      setNotice("Đã xóa mẫu Thông báo hỷ.");
+      setNotice(t("announcementTemplates.feedback.deleted"));
       await queryClient.invalidateQueries({ queryKey: ["admin-announcement-templates"] });
       await queryClient.invalidateQueries({ queryKey: ["public-announcement-templates"] });
     },
     onError: (err) => {
-      setErrorBanner(errorText(err));
+      setErrorBanner(errorText(err, t("announcementTemplates.feedback.errorGeneric")));
     },
   });
 
@@ -312,13 +304,13 @@ export function AdminAnnouncementTemplates() {
     if (!activeDraft) return undefined;
     return styleFromTemplateDto({
       key: activeDraft.key || "custom-preview",
-      name: activeDraft.name || "Mẫu mới",
+      name: activeDraft.name || t("announcementTemplates.newTemplateNameFallback"),
       tagline: activeDraft.tagline,
       badge: activeDraft.badge,
       sortOrder: activeDraft.sortOrder,
       config: activeDraft.config,
     });
-  }, [activeDraft]);
+  }, [activeDraft, t]);
 
   const busy =
     saveMutation.isPending ||
@@ -330,13 +322,13 @@ export function AdminAnnouncementTemplates() {
     <div className="space-y-6 pb-12">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <PageHeader
-          title="Mẫu Thông báo hỷ"
-          description="Quản lý thư viện màu sắc, họa tiết và bố cục cho trang Thông báo hỷ & ảnh PNG xuất ra."
+          title={t("announcementTemplates.title")}
+          description={t("announcementTemplates.description")}
         />
         {canManage && (
           <Button onClick={() => startCreate()} className="gap-1.5 rounded-full">
-            <Plus className="size-4" />
-            Tạo mẫu mới
+            <Plus className="size-4" aria-hidden="true" />
+            {t("announcementTemplates.createNew")}
           </Button>
         )}
       </div>
@@ -352,7 +344,7 @@ export function AdminAnnouncementTemplates() {
         </div>
       )}
 
-      {listQuery.isPending && <LoadingState label="Đang tải thư viện mẫu Thông báo hỷ..." />}
+      {listQuery.isPending && <LoadingState label={t("announcementTemplates.loading")} />}
       {listQuery.isError && (
         <ErrorState error={listQuery.error} retry={() => void listQuery.refetch()} />
       )}
@@ -362,11 +354,12 @@ export function AdminAnnouncementTemplates() {
           {/* Left Column: Template Catalog List */}
           <section className="space-y-4 rounded-3xl border border-border bg-card p-4 shadow-xs self-start">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <Input
                 value={search}
+                aria-label={t("announcementTemplates.searchAria")}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Tìm theo tên hoặc mã mẫu..."
+                placeholder={t("announcementTemplates.searchPlaceholder")}
                 className="pl-9"
               />
             </div>
@@ -374,18 +367,27 @@ export function AdminAnnouncementTemplates() {
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { key: "ALL", label: `Tất cả (${templates.length})` },
+                  {
+                    key: "ALL",
+                    label: t("announcementTemplates.filters.all", { count: templates.length }),
+                  },
                   {
                     key: "PUBLISHED",
-                    label: `Xuất bản (${templates.filter((t) => t.status === "PUBLISHED").length})`,
+                    label: t("announcementTemplates.filters.published", {
+                      count: templates.filter((item) => item.status === "PUBLISHED").length,
+                    }),
                   },
                   {
                     key: "DRAFT",
-                    label: `Nháp (${templates.filter((t) => t.status === "DRAFT").length})`,
+                    label: t("announcementTemplates.filters.draft", {
+                      count: templates.filter((item) => item.status === "DRAFT").length,
+                    }),
                   },
                   {
                     key: "ARCHIVED",
-                    label: `Lưu trữ (${templates.filter((t) => t.status === "ARCHIVED").length})`,
+                    label: t("announcementTemplates.filters.archived", {
+                      count: templates.filter((item) => item.status === "ARCHIVED").length,
+                    }),
                   },
                 ] as const
               ).map((tab) => (
@@ -408,7 +410,8 @@ export function AdminAnnouncementTemplates() {
             <div className="max-h-[620px] space-y-2.5 overflow-y-auto pr-1">
               {filtered.map((tpl) => {
                 const selected = activeDraft?.id === tpl.id;
-                const pill = statusPill(tpl.status);
+                const pillClass = statusPillClass(tpl.status);
+                const pillLabel = t(`announcementTemplates.status.${tpl.status}`);
                 return (
                   <button
                     key={tpl.id}
@@ -450,12 +453,16 @@ export function AdminAnnouncementTemplates() {
                         <span className="truncate text-sm font-semibold text-foreground">
                           {tpl.name}
                         </span>
-                        <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium", pill.className)}>
-                          {pill.label}
+                        <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium", pillClass)}>
+                          {pillLabel}
                         </span>
                       </div>
                       <p className="truncate text-[11px] text-muted-foreground">
-                        {tpl.key} · #{tpl.sortOrder} · {tpl.usageCount} đám cưới
+                        {t("announcementTemplates.usageShort", {
+                          key: tpl.key,
+                          order: tpl.sortOrder,
+                          count: tpl.usageCount,
+                        })}
                       </p>
                     </div>
                   </button>
@@ -473,21 +480,26 @@ export function AdminAnnouncementTemplates() {
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="font-semibold text-lg text-foreground">
-                        {activeDraft.id === null ? "Tạo mẫu mới" : activeDraft.name}
+                        {activeDraft.id === null
+                          ? t("announcementTemplates.createNew")
+                          : activeDraft.name}
                       </h2>
                       <span
                         className={cn(
                           "rounded-full px-2.5 py-0.5 text-xs font-medium",
-                          statusPill(activeDraft.status).className,
+                          statusPillClass(activeDraft.status),
                         )}
                       >
-                        {statusPill(activeDraft.status).label}
+                        {t(`announcementTemplates.status.${activeDraft.status}`)}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {activeDraft.id === null
-                        ? "Nhập mã key và tinh chỉnh màu sắc trước khi lưu."
-                        : `Phiên bản v${activeDraft.version} · ${activeDraft.usageCount} đám cưới đang dùng`}
+                        ? t("announcementTemplates.newDraftHint")
+                        : t("announcementTemplates.versionMeta", {
+                            version: activeDraft.version,
+                            count: activeDraft.usageCount,
+                          })}
                     </p>
                   </div>
 
@@ -502,8 +514,8 @@ export function AdminAnnouncementTemplates() {
                           onClick={() => startCreate(activeDraft)}
                           className="gap-1.5"
                         >
-                          <Copy className="size-3.5" />
-                          Nhân bản
+                          <Copy className="size-3.5" aria-hidden="true" />
+                          {t("announcementTemplates.actions.duplicate")}
                         </Button>
                       )}
                       <Button
@@ -515,11 +527,11 @@ export function AdminAnnouncementTemplates() {
                         className="gap-1.5"
                       >
                         {saveMutation.isPending ? (
-                          <Loader2 className="size-3.5 animate-spin" />
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                         ) : (
-                          <Save className="size-3.5" />
+                          <Save className="size-3.5" aria-hidden="true" />
                         )}
-                        Lưu
+                        {t("announcementTemplates.actions.save")}
                       </Button>
                       {activeDraft.id && activeDraft.status === "DRAFT" && (
                         <Button
@@ -529,8 +541,8 @@ export function AdminAnnouncementTemplates() {
                           onClick={() => publishMutation.mutate()}
                           className="gap-1.5"
                         >
-                          <Globe className="size-3.5" />
-                          Xuất bản
+                          <Globe className="size-3.5" aria-hidden="true" />
+                          {t("announcementTemplates.actions.publish")}
                         </Button>
                       )}
                       {activeDraft.id && activeDraft.status !== "ARCHIVED" && (
@@ -542,8 +554,8 @@ export function AdminAnnouncementTemplates() {
                           onClick={() => archiveMutation.mutate(true)}
                           className="gap-1.5"
                         >
-                          <Archive className="size-3.5" />
-                          Lưu trữ
+                          <Archive className="size-3.5" aria-hidden="true" />
+                          {t("announcementTemplates.actions.archive")}
                         </Button>
                       )}
                       {activeDraft.id && activeDraft.status === "ARCHIVED" && (
@@ -555,16 +567,18 @@ export function AdminAnnouncementTemplates() {
                           onClick={() => archiveMutation.mutate(false)}
                           className="gap-1.5"
                         >
-                          <RotateCcw className="size-3.5" />
-                          Khôi phục
+                          <RotateCcw className="size-3.5" aria-hidden="true" />
+                          {t("announcementTemplates.actions.restore")}
                         </Button>
                       )}
                       {activeDraft.id && (
                         <ConfirmDialog
-                          title="Xóa mẫu Thông báo hỷ?"
-                          description={`Mẫu "${activeDraft.name}" sẽ bị xóa vĩnh viễn khỏi thư viện Admin.`}
-                          confirmLabel="Xóa mẫu"
-                          cancelLabel="Hủy"
+                          title={t("announcementTemplates.actions.deleteTitle")}
+                          description={t("announcementTemplates.actions.deleteDescription", {
+                            name: activeDraft.name,
+                          })}
+                          confirmLabel={t("announcementTemplates.actions.deleteConfirm")}
+                          cancelLabel={t("announcementTemplates.actions.cancel")}
                           onConfirm={() => deleteMutation.mutate()}
                           trigger={
                             <Button
@@ -574,13 +588,13 @@ export function AdminAnnouncementTemplates() {
                               disabled={busy || activeDraft.usageCount > 0}
                               title={
                                 activeDraft.usageCount > 0
-                                  ? "Mẫu đang có đám cưới sử dụng, hãy lưu trữ thay vì xóa."
-                                  : "Xóa vĩnh viễn mẫu này"
+                                  ? t("announcementTemplates.actions.deleteBlockedHint")
+                                  : t("announcementTemplates.actions.deleteHint")
                               }
                               className="gap-1.5"
                             >
-                              <Trash2 className="size-3.5" />
-                              Xóa
+                              <Trash2 className="size-3.5" aria-hidden="true" />
+                              {t("announcementTemplates.actions.delete")}
                             </Button>
                           }
                         />
@@ -592,44 +606,74 @@ export function AdminAnnouncementTemplates() {
                 {/* Metadata */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-foreground">Mã mẫu (key)</label>
+                    <label
+                      htmlFor="admin-tpl-key"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcementTemplates.fields.key")}
+                    </label>
                     <Input
+                      id="admin-tpl-key"
                       value={activeDraft.key}
                       disabled={!canManage || activeDraft.id !== null}
                       onChange={(e) => setDraft({ ...activeDraft, key: e.target.value })}
-                      placeholder="vd: lavender-silk"
+                      placeholder={t("announcementTemplates.fields.keyPlaceholder")}
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-foreground">Tên hiển thị</label>
+                    <label
+                      htmlFor="admin-tpl-name"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcementTemplates.fields.name")}
+                    </label>
                     <Input
+                      id="admin-tpl-name"
                       value={activeDraft.name}
                       disabled={!canManage}
                       onChange={(e) => setDraft({ ...activeDraft, name: e.target.value })}
-                      placeholder="Lụa Tím Oải Hương"
+                      placeholder={t("announcementTemplates.fields.namePlaceholder")}
                     />
                   </div>
                   <div className="space-y-1.5 sm:col-span-2">
-                    <label className="text-xs font-medium text-foreground">Mô tả ngắn</label>
+                    <label
+                      htmlFor="admin-tpl-tagline"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcementTemplates.fields.tagline")}
+                    </label>
                     <Input
+                      id="admin-tpl-tagline"
                       value={activeDraft.tagline}
                       disabled={!canManage}
                       onChange={(e) => setDraft({ ...activeDraft, tagline: e.target.value })}
-                      placeholder="Sắc tím dịu nhẹ, tinh tế và lãng mạn"
+                      placeholder={t("announcementTemplates.fields.taglinePlaceholder")}
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-foreground">Nhãn (badge)</label>
+                    <label
+                      htmlFor="admin-tpl-badge"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcementTemplates.fields.badge")}
+                    </label>
                     <Input
+                      id="admin-tpl-badge"
                       value={activeDraft.badge}
                       disabled={!canManage}
                       onChange={(e) => setDraft({ ...activeDraft, badge: e.target.value })}
-                      placeholder="Mới / Phổ biến / Editorial"
+                      placeholder={t("announcementTemplates.fields.badgePlaceholder")}
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-foreground">Thứ tự hiển thị</label>
+                    <label
+                      htmlFor="admin-tpl-order"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcementTemplates.fields.sortOrder")}
+                    </label>
                     <Input
+                      id="admin-tpl-order"
                       type="number"
                       min={0}
                       max={9999}
@@ -648,8 +692,14 @@ export function AdminAnnouncementTemplates() {
                 {/* Style & Defaults */}
                 <div className="grid grid-cols-1 gap-4 border-t border-border pt-4 sm:grid-cols-3">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-foreground">Bộ họa tiết</label>
+                    <label
+                      htmlFor="admin-tpl-ornament"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcementTemplates.fields.ornament")}
+                    </label>
                     <select
+                      id="admin-tpl-ornament"
                       disabled={!canManage}
                       value={activeDraft.config.ornamentStyle}
                       onChange={(e) =>
@@ -664,17 +714,23 @@ export function AdminAnnouncementTemplates() {
                       }
                       className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs"
                     >
-                      {ORNAMENT_OPTIONS.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
+                      {ORNAMENT_VALUES.map((val) => (
+                        <option key={val} value={val}>
+                          {t(`announcementTemplates.ornaments.${val}`)}
                         </option>
                       ))}
                     </select>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-foreground">Font mặc định</label>
+                    <label
+                      htmlFor="admin-tpl-font"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcementTemplates.fields.defaultFont")}
+                    </label>
                     <select
+                      id="admin-tpl-font"
                       disabled={!canManage}
                       value={activeDraft.config.defaultFontPreset}
                       onChange={(e) =>
@@ -689,15 +745,21 @@ export function AdminAnnouncementTemplates() {
                       }
                       className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs"
                     >
-                      <option value="script">Thư pháp (Great Vibes)</option>
-                      <option value="classic">Cổ điển (Noto Serif)</option>
-                      <option value="modern">Hiện đại (Be Vietnam Pro)</option>
+                      <option value="script">{t("announcementTemplates.fonts.script")}</option>
+                      <option value="classic">{t("announcementTemplates.fonts.classic")}</option>
+                      <option value="modern">{t("announcementTemplates.fonts.modern")}</option>
                     </select>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-foreground">Khung ảnh mặc định</label>
+                    <label
+                      htmlFor="admin-tpl-frame"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcementTemplates.fields.defaultFrame")}
+                    </label>
                     <select
+                      id="admin-tpl-frame"
                       disabled={!canManage}
                       value={activeDraft.config.defaultPhotoFrame}
                       onChange={(e) =>
@@ -712,10 +774,10 @@ export function AdminAnnouncementTemplates() {
                       }
                       className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs"
                     >
-                      <option value="arch">Vòm cưới</option>
-                      <option value="rounded">Bo góc</option>
-                      <option value="polaroid">Polaroid</option>
-                      <option value="cinematic">Tràn viền</option>
+                      <option value="arch">{t("announcementTemplates.frames.arch")}</option>
+                      <option value="rounded">{t("announcementTemplates.frames.rounded")}</option>
+                      <option value="polaroid">{t("announcementTemplates.frames.polaroid")}</option>
+                      <option value="cinematic">{t("announcementTemplates.frames.cinematic")}</option>
                     </select>
                   </div>
                 </div>
@@ -733,17 +795,20 @@ export function AdminAnnouncementTemplates() {
                     }
                     className="size-4 rounded border-border accent-primary"
                   />
-                  Mẫu nền tối (Dark theme — tự chỉnh màu chữ sáng trên phong bì & thẻ kính mờ)
+                  {t("announcementTemplates.fields.isDark")}
                 </label>
 
                 {/* Color Palette Pickers */}
                 <div className="space-y-3 border-t border-border pt-4">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="size-4 text-primary-hover" />
-                    <h3 className="text-sm font-semibold text-foreground">Bảng màu thiết kế</h3>
+                    <Sparkles className="size-4 text-primary-hover" aria-hidden="true" />
+                    <h3 className="text-sm font-semibold text-foreground">
+                      {t("announcementTemplates.fields.paletteTitle")}
+                    </h3>
                   </div>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                    {COLOR_FIELDS.map(({ key, label }) => {
+                    {COLOR_KEYS.map((key) => {
+                      const label = t(`announcementTemplates.colors.${key}`);
                       const val = String(activeDraft.config[key]);
                       return (
                         <div
@@ -757,6 +822,9 @@ export function AdminAnnouncementTemplates() {
                             <input
                               type="color"
                               disabled={!canManage}
+                              aria-label={t("announcementTemplates.fields.colorPickerAria", {
+                                label,
+                              })}
                               value={/^#[0-9A-Fa-f]{6}$/.test(val) ? val : "#FFFFFF"}
                               onChange={(e) =>
                                 setDraft({
@@ -773,6 +841,7 @@ export function AdminAnnouncementTemplates() {
                               type="text"
                               disabled={!canManage}
                               maxLength={7}
+                              aria-label={t("announcementTemplates.fields.colorHexAria", { label })}
                               value={val}
                               onChange={(e) =>
                                 setDraft({
@@ -796,7 +865,9 @@ export function AdminAnnouncementTemplates() {
               {/* Live Preview */}
               <section className="space-y-3 rounded-3xl border border-border bg-card p-4 shadow-xs self-start xl:sticky xl:top-20">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-foreground">Xem trước trực tiếp</h3>
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {t("announcementTemplates.previewTitle")}
+                  </h3>
                   <div className="inline-flex rounded-full border border-border bg-muted/40 p-0.5">
                     <button
                       type="button"

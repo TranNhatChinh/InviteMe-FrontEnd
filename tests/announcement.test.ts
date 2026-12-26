@@ -14,8 +14,10 @@ import {
   allocateMiddleExportSpace,
   buildAnnouncementShareText,
   computeAnnouncementExportLayout,
+  computeAnnouncementHeaderStack,
   computeCoverFrameBox,
   extractCoupleMonogram,
+  getAnnouncementTypography,
   resolveAnnouncementTemplate,
   resolveEffectiveFontPreset,
   resolveEffectivePhotoFrame,
@@ -476,4 +478,55 @@ test("toCanvasCorsUrl isolates cross-origin media cache for PNG export and layou
     (tightPostBudget.galleryHeight > 0 ? tightPostBudget.galleryHeight + tightPostBudget.galleryGap : 0);
   assert.ok(tightPostBudget.messageHeight >= 148);
   assert.ok(totalAllocated <= 1084 - 510 + 1);
+});
+
+test("computeAnnouncementHeaderStack guarantees non-overlapping clearance for script Great Vibes names and date pill", () => {
+  // Script 74px names below 32px headline (normal 4:5 or 9:16)
+  const scriptNormal = computeAnnouncementHeaderStack({
+    startY: 260,
+    headlineFontSize: 32,
+    headlineLines: 1,
+    coupleFontSize: 74,
+    coupleLines: 1,
+    effectiveFont: "script",
+    compactPost: false,
+  });
+  assert.ok(
+    scriptNormal.coupleTopY - scriptNormal.headlineBottomY >= 14,
+    `Expected >= 14px clearance, got ${scriptNormal.coupleTopY - scriptNormal.headlineBottomY}`,
+  );
+  // Pill top is dateBaselineY - 22; must sit clearly below couple descender bottom
+  assert.ok(scriptNormal.dateBaselineY - 22 >= scriptNormal.coupleBottomY + 8);
+
+  // Two-line script names in compact 4:5 mode must have enough line-height for Vietnamese diacritics
+  const scriptTwoLines = computeAnnouncementHeaderStack({
+    startY: 240,
+    headlineFontSize: 26,
+    headlineLines: 2,
+    coupleFontSize: 64,
+    coupleLines: 2,
+    effectiveFont: "script",
+    compactPost: true,
+    measuredCoupleAscent: 62,
+    measuredCoupleDescent: 24,
+  });
+  assert.ok(scriptTwoLines.coupleTopY - scriptTwoLines.headlineBottomY >= 12);
+  assert.ok(scriptTwoLines.coupleLineH >= Math.round(64 * 1.15));
+  assert.ok(scriptTwoLines.dateBaselineY - 22 >= scriptTwoLines.coupleBottomY + 8);
+});
+
+test("getAnnouncementTypography applies modern sans-serif without italic on both card and envelope", () => {
+  const modern = getAnnouncementTypography("modern");
+  assert.equal(modern.headlineItalic, false);
+  assert.match(modern.headlineStyle.fontFamily, /Be Vietnam Pro/);
+  assert.match(modern.coupleStyle.fontFamily, /Be Vietnam Pro/);
+  assert.match(modern.envelopeCoupleClass, /tracking-tight/);
+
+  const script = getAnnouncementTypography("script");
+  assert.equal(script.headlineItalic, true);
+  assert.match(script.coupleStyle.fontFamily, /Great Vibes/);
+
+  const classic = getAnnouncementTypography("classic");
+  assert.equal(classic.headlineItalic, true);
+  assert.match(classic.coupleStyle.fontFamily, /Noto Serif/);
 });

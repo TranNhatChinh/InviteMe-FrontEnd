@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,9 +23,11 @@ import {
   X,
 } from "lucide-react";
 import { z } from "zod";
-import { phaseLabels } from "@/shared/lib/rsvp-lifecycle";
 import { ApiError } from "@/core/api/api-error";
 import { useRuntime } from "@/core/config/runtime";
+import { createI18nInstance } from "@/i18n/client";
+import { getIntlLocale, type Language } from "@/i18n/config";
+import { resources } from "@/i18n/resources";
 import { Button } from "@/shared/ui/button";
 import {
   RSVP_DIETARY_NOTE_MAX,
@@ -55,20 +58,7 @@ import {
 } from "../utils/rsvp-wizard-state";
 
 const DECISIONS: readonly MemberDecision[] = ["ATTENDING", "MAYBE", "DECLINED"];
-
-const DECISION_LABELS: Record<MemberDecision, string> = {
-  PENDING: "Chưa phản hồi",
-  NOT_REGISTERED: "Không chọn cho tiệc này",
-  ATTENDING: "Sẽ đến",
-  MAYBE: "Phân vân",
-  DECLINED: "Không thể đến",
-};
-
-const RECEPTION_LABELS: Record<string, string> = {
-  GROOM: "Nhà trai",
-  BRIDE: "Nhà gái",
-  JOINT: "Tiệc chung",
-};
+const FALLBACK_I18N = createI18nInstance("vi");
 
 interface WizardProps {
   token: string;
@@ -77,22 +67,19 @@ interface WizardProps {
   refresh: () => void;
 }
 
-function receptionTitle(type: string): string {
-  return RECEPTION_LABELS[type] ?? type;
-}
-
-function formatReceptionMeta(rec: RsvpHubReception): string[] {
+function formatReceptionMeta(rec: RsvpHubReception, language: Language): string[] {
   const parts: string[] = [];
+  const locale = getIntlLocale(language);
   if (rec.startsAt) {
     const dt = new Date(rec.startsAt);
     if (!Number.isNaN(dt.getTime())) {
-      const dateStr = dt.toLocaleDateString("vi-VN", {
+      const dateStr = dt.toLocaleDateString(locale, {
         weekday: "long",
         day: "2-digit",
         month: "2-digit",
         year: "numeric",
       });
-      const timeStr = dt.toLocaleTimeString("vi-VN", {
+      const timeStr = dt.toLocaleTimeString(locale, {
         hour: "2-digit",
         minute: "2-digit",
         hour12: false,
@@ -115,49 +102,60 @@ export function defaultDecisionForNewCompanion(
   return openReceptionCount === 1 ? "ATTENDING" : "PENDING";
 }
 
-export function friendlyGuestRsvpError(cause: unknown): string {
+type RsvpWizardErrorKey = keyof typeof resources.vi.guests.rsvp.wizard.errors;
+
+export function guestRsvpErrorKey(cause: unknown): RsvpWizardErrorKey {
   if (!(cause instanceof ApiError)) {
-    return "Không thể gửi phản hồi lúc này. Vui lòng thử lại.";
+    return "generic";
   }
   switch (cause.backendCode) {
     case "RSVP_EXTRA_PEOPLE":
-      return "Tiệc này hiện không mở xin thêm suất bổ sung hoặc đã hết hạn mức người đi cùng. Bạn vui lòng chỉ xác nhận cho khách có tên trong thiệp hoặc liên hệ gia đình.";
+      return "extraPeople";
     case "RSVP_COMPANION_NAME_REQUIRED":
-      return "Vui lòng nhập đầy đủ họ và tên người đi cùng.";
+      return "companionNameRequired";
     case "RSVP_INVALID_PARTICIPANT":
-      return "Danh sách thành viên của thiệp vừa thay đổi. Vui lòng tải lại trang rồi thử lại.";
+      return "invalidParticipant";
     case "RSVP_UNAVAILABLE":
-      return "Tiệc hiện chưa mở hoặc đã ngừng nhận phản hồi RSVP.";
+      return "unavailable";
     case "RSVP_ALREADY_CHECKED_IN":
-      return "Khách đã check-in tại tiệc nên không thể thay đổi trạng thái tham dự.";
+      return "alreadyCheckedIn";
     case "RSVP_ALREADY_EXISTS":
     case "CONCURRENCY_CONFLICT":
-      return "Phản hồi của thiệp này vừa được cập nhật. Vui lòng tải lại trang để xem thông tin mới nhất.";
+      return "conflict";
     case "PARTY_SIZE_LIMIT":
-      return "Số lượng người đi cùng vượt quá giới hạn tối đa cho một thiệp. Bạn vui lòng liên hệ cô dâu chú rể.";
+      return "partySizeLimit";
     case "CAPACITY_EXCEEDED":
     case "RECEPTION_CAPACITY_EXCEEDED":
     case "WEDDING_CAPACITY_EXCEEDED":
-      return "Sức chứa của tiệc hiện không còn đủ chỗ cho số người bổ sung. Bạn vui lòng liên hệ gia đình.";
+      return "capacityExceeded";
     case "PLAN_LIMIT_REACHED":
-      return "Hiện chưa thể thêm khách mới cho thiệp này. Bạn vui lòng liên hệ cô dâu chú rể.";
+      return "planLimitReached";
     default:
-      if (cause.status === 409) {
-        return "Phản hồi của thiệp này vừa thay đổi. Vui lòng tải lại trang rồi thử lại.";
-      }
-      if (cause.status === 422 || cause.status === 400) {
-        return "Không thể lưu phản hồi với thông tin hiện tại. Vui lòng kiểm tra lại hoặc liên hệ cô dâu chú rể.";
-      }
-      if (cause.status === 404 || cause.status === 410) {
-        return "Đường dẫn thiệp mời không còn khả dụng. Vui lòng kiểm tra lại với cô dâu chú rể.";
-      }
-      return "Không thể gửi phản hồi lúc này. Vui lòng thử lại sau ít phút.";
+      if (cause.status === 409) return "changedConflict";
+      if (cause.status === 422 || cause.status === 400) return "unprocessable";
+      if (cause.status === 404 || cause.status === 410) return "notFound";
+      return "serverRetry";
   }
 }
 
+export function friendlyGuestRsvpError(cause: unknown, language: Language = "vi"): string {
+  const key = guestRsvpErrorKey(cause);
+  return resources[language].guests.rsvp.wizard.errors[key];
+}
+
 export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
+  const { t: rawT, i18n } = useTranslation("guests");
+  const t = i18n.isInitialized ? rawT : FALLBACK_I18N.getFixedT("vi", "guests");
+  const activeLanguage: Language =
+    i18n.isInitialized && i18n.language?.startsWith("en") ? "en" : "vi";
+  const intlLocale = getIntlLocale(activeLanguage);
   const { api } = useRuntime();
   const cache = useQueryClient();
+
+  const receptionTitle = (type: string): string =>
+    t(`rsvp.wizard.receptionType.${type}`, { defaultValue: type });
+  const decisionLabel = (decision: MemberDecision): string =>
+    t(`rsvp.wizard.decision.${decision}`, { defaultValue: decision });
 
   const receptions: RsvpHubReception[] =
     hub && hub.receptions.length > 0
@@ -265,17 +263,17 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     members.forEach((m, idx) => {
       if (m.isPersisted) return;
       if (!m.fullName.trim() && !Object.values(m.participantIdByGuest).some(Boolean)) {
-        nextErrors[idx] = "Vui lòng nhập họ và tên hoặc bấm Bỏ nếu không có người này.";
+        nextErrors[idx] = t("rsvp.wizard.validation.missingNameOrRemove");
       }
       if (
         matchingMemberIndexes(members, idx).length &&
         m.duplicateConfirmedName !== normalizedMemberName(m.fullName)
       )
-        nextErrors[idx] = "Chọn người đã có hoặc xác nhận đây là người khác trùng tên.";
+        nextErrors[idx] = t("rsvp.wizard.validation.duplicateUnconfirmed");
     });
     if (Object.keys(nextErrors).length > 0) {
       setStep1Errors(nextErrors);
-      setError("Vui lòng nhập đầy đủ tên người đi cùng trước khi tiếp tục.");
+      setError(t("rsvp.wizard.validation.missingCompanionNames"));
       return;
     }
     setStep1Errors({});
@@ -306,7 +304,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         (rec) => rec.rsvp.phase !== "NOT_OPEN" && rec.rsvp.phase !== "CLOSED",
       );
       if (!editable.length) {
-        setError("Tiệc chưa mở hoặc đã ngừng nhận phản hồi.");
+        setError(t("rsvp.wizard.validation.noEditableReception"));
         return;
       }
       const hasOpenReception = editable.some((rec) => rec.rsvp.phase === "OPEN");
@@ -328,7 +326,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
       );
       if (!responding.length) {
         if (!allResponded) {
-          setError("Vui lòng chọn phản hồi cho ít nhất một tiệc.");
+          setError(t("rsvp.wizard.validation.selectAtLeastOneReception"));
           return;
         }
         setEditing(false);
@@ -336,7 +334,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         return;
       }
       if (responding.some((rec) => decisions[rec.receptionInvitationId]?.includes("PENDING"))) {
-        setError("Vui lòng chọn phản hồi cho tất cả thành viên đã chọn.");
+        setError(t("rsvp.wizard.validation.selectAllMembers"));
         return;
       }
       const knownIds = new Set(
@@ -482,7 +480,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
       refresh();
     } catch (cause) {
       setError(
-        `${submittingReception ? `${submittingReception}: ` : ""}${friendlyGuestRsvpError(cause)}`,
+        `${submittingReception ? `${submittingReception}: ` : ""}${friendlyGuestRsvpError(cause, activeLanguage)}`,
       );
     } finally {
       setSaving(false);
@@ -520,12 +518,11 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   </p>
                 ))
               ) : (
-                <p className="font-medium">Đã nhận phản hồi của bạn.</p>
+                <p className="font-medium">{t("rsvp.wizard.receivedDefault")}</p>
               )}
               {hasExtraPending && (
                 <p className="text-xs text-emerald-900/80">
-                  Các thành viên đã có trong thiệp được xác nhận ngay; thông tin người đi cùng bổ
-                  sung đã gửi tới cô dâu chú rể.
+                  {t("rsvp.wizard.extraPendingSummary")}
                 </p>
               )}
             </div>
@@ -552,9 +549,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         <div className="space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs text-[#8d616d]">
-                Bạn có thể thêm người hoặc đổi câu trả lời của từng thành viên.
-              </p>
+              <p className="text-xs text-[#8d616d]">{t("rsvp.wizard.editHint")}</p>
             </div>
             <button
               type="button"
@@ -566,14 +561,14 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
               }}
               className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-medium text-[#a62b4c] transition hover:bg-rose-100"
             >
-              <PenLine className="size-3.5" />
-              Chỉnh sửa phản hồi
+              <PenLine className="size-3.5" aria-hidden="true" />
+              {t("rsvp.wizard.editButton")}
             </button>
           </div>
 
           <div className="space-y-3">
             {effectiveReceptions.map((rec) => {
-              const meta = formatReceptionMeta(rec);
+              const meta = formatReceptionMeta(rec, activeLanguage);
               const pending = rec.rsvp.pendingRequest;
               const pendingReception =
                 pending?.reason === "LOCKED" || pending?.reason === "DEADLINE_PASSED";
@@ -611,18 +606,24 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 0;
               const statusText =
                 rec.rsvp.response?.attendees?.length === 0 && rec.rsvp.rsvpId
-                  ? "Đã gửi — chưa chọn thành viên nào"
+                  ? t("rsvp.wizard.statusNoMembers")
                   : rec.rsvp.status === "ATTENDING"
                     ? pendingExtraCount > 0
-                      ? `Sẽ đến (${rec.rsvp.partySize} + ${pendingExtraCount} đi cùng)`
-                      : `Sẽ đến (${rec.rsvp.partySize} người)`
+                      ? t("rsvp.wizard.statusAttendingWithExtra", {
+                          count: rec.rsvp.partySize,
+                          extra: pendingExtraCount,
+                        })
+                      : t("rsvp.wizard.statusAttending", { count: rec.rsvp.partySize })
                     : rec.rsvp.status === "MAYBE"
                       ? pendingExtraCount > 0
-                        ? `Phân vân (${rec.rsvp.partySize} + ${pendingExtraCount} đi cùng)`
-                        : `Phân vân (${rec.rsvp.partySize} người)`
+                        ? t("rsvp.wizard.statusMaybeWithExtra", {
+                            count: rec.rsvp.partySize,
+                            extra: pendingExtraCount,
+                          })
+                        : t("rsvp.wizard.statusMaybe", { count: rec.rsvp.partySize })
                       : rec.rsvp.status === "DECLINED"
-                        ? "Không thể đến"
-                        : "Chưa xác nhận";
+                        ? t("rsvp.wizard.statusDeclined")
+                        : t("rsvp.wizard.statusPending");
               return (
                 <div
                   key={rec.receptionInvitationId}
@@ -646,7 +647,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   </div>
                   {memberIndexes.length === 0 && !pendingWithoutRosterEntry?.length && (
                     <p className="mt-3 text-xs text-[#8d616d]">
-                      Chưa chọn thành viên nào cho tiệc này.
+                      {t("rsvp.wizard.noMembersForReception")}
                     </p>
                   )}
                   <ul className="mt-3 divide-y divide-rose-100/70 border-t border-rose-100/70 pt-2 text-sm">
@@ -658,14 +659,12 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           key={member.guestId ?? index}
                           className="flex items-center justify-between gap-3 py-1.5 text-[#5e2333]"
                         >
-                          <span>{member.fullName || "Suất chưa có tên"}</span>
+                          <span>{member.fullName || t("rsvp.wizard.unnamedSlot")}</span>
                           <span className="text-xs text-[#8d616d]">
-                            {
-                              DECISION_LABELS[
-                                initial.decisions[rec.receptionInvitationId]?.[index] ??
-                                  "NOT_REGISTERED"
-                              ]
-                            }
+                            {decisionLabel(
+                              initial.decisions[rec.receptionInvitationId]?.[index] ??
+                                "NOT_REGISTERED",
+                            )}
                           </span>
                         </li>
                       );
@@ -675,9 +674,9 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         key={attendee.guestId ?? attendee.participantId ?? `pending-${index}`}
                         className="flex items-center justify-between gap-3 py-1.5 text-[#5e2333]"
                       >
-                        <span>{attendee.fullName || "Suất chưa có tên"}</span>
+                        <span>{attendee.fullName || t("rsvp.wizard.unnamedSlot")}</span>
                         <span className="text-xs text-[#8d616d]">
-                          {DECISION_LABELS[attendee.decision]}
+                          {decisionLabel(attendee.decision)}
                         </span>
                       </li>
                     ))}
@@ -691,9 +690,9 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                       <span>
                         {pending?.reason === "EXTRA_PEOPLE"
                           ? rec.rsvp.receiptNotice?.trim() ||
-                            "Cảm ơn bạn đã chia sẻ thông tin người đi cùng bổ sung. Vì số lượng khách đi cùng tăng thêm so với dự kiến ban đầu của thiệp, thông tin đã được chuyển tới cô dâu chú rể để sắp xếp bàn tiệc chu đáo nhất và sẽ phản hồi lại bạn sớm."
+                            t("rsvp.wizard.extraPendingFallback")
                           : rec.rsvp.receiptNotice?.trim() ||
-                            "Đã gửi cập nhật của bạn đến cô dâu chú rể."}
+                            t("rsvp.wizard.pendingUpdateFallback")}
                       </span>
                     </div>
                   )}
@@ -707,7 +706,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
           {/* Stepper indicator */}
           <div className="flex items-center gap-3">
             <span className="shrink-0 rounded-full bg-rose-100/90 px-3 py-1 text-xs font-semibold text-[#b44864]">
-              Bước {step} / 2
+              {t("rsvp.wizard.stepIndicator", { step })}
             </span>
             <div className="flex flex-1 items-center">
               <span
@@ -730,11 +729,11 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
             <div className="space-y-5">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-[#5e2333]">
-                  <Users className="size-5 text-[#c8647c]" />
-                  <h2 className="text-lg font-semibold">Thành viên trong nhóm</h2>
+                  <Users className="size-5 text-[#c8647c]" aria-hidden="true" />
+                  <h2 className="text-lg font-semibold">{t("rsvp.wizard.step1Title")}</h2>
                 </div>
                 <p className="text-xs leading-relaxed text-[#8d616d]">
-                  Bạn có thể trả lời thay cả nhóm. Tên khách đã lưu không thể sửa hoặc xóa tại đây.
+                  {t("rsvp.wizard.step1Hint")}
                 </p>
               </div>
 
@@ -749,17 +748,17 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           htmlFor={`companion-${idx}`}
                           className="block text-xs font-medium text-[#5e2333]"
                         >
-                          Thành viên {idx + 1}
+                          {t("rsvp.wizard.memberLabel", { number: idx + 1 })}
                         </label>
                         {!member.isPersisted && members.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeCompanion(idx)}
                             className="inline-flex items-center gap-1 text-[11px] text-[#a97d87] hover:text-[#a62b4c]"
-                            aria-label={`Xóa thành viên ${idx + 1}`}
+                            aria-label={t("rsvp.wizard.removeMemberAria", { number: idx + 1 })}
                           >
-                            <Trash2 className="size-3" />
-                            Bỏ
+                            <Trash2 className="size-3" aria-hidden="true" />
+                            {t("rsvp.wizard.remove")}
                           </button>
                         )}
                       </div>
@@ -770,14 +769,14 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                             : "border-rose-200/80 focus-within:border-[#d86c86] focus-within:ring-rose-100"
                         }`}
                       >
-                        <User className="size-4 shrink-0 text-[#b78a95]" />
+                        <User className="size-4 shrink-0 text-[#b78a95]" aria-hidden="true" />
                         <input
                           id={`companion-${idx}`}
                           type="text"
                           value={member.fullName}
                           readOnly={member.isPersisted}
                           maxLength={150}
-                          placeholder="Nhập họ và tên"
+                          placeholder={t("rsvp.wizard.fullNamePlaceholder")}
                           aria-invalid={Boolean(fieldError)}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -800,14 +799,13 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           className="w-full bg-transparent outline-none placeholder:text-[#bfa3aa]"
                         />
                       </div>
-                      {member.isPersisted && <p className="text-xs text-[#8d616d]">Tên đã lưu</p>}
+                      {member.isPersisted && (
+                        <p className="text-xs text-[#8d616d]">{t("rsvp.wizard.savedNameBadge")}</p>
+                      )}
                       {duplicates.length > 0 &&
                         member.duplicateConfirmedName !== normalizedMemberName(member.fullName) && (
                           <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-                            <p>
-                              Trong nhóm đã có người tên này. Bạn muốn dùng người đã có hay thêm một
-                              người khác trùng tên?
-                            </p>
+                            <p>{t("rsvp.wizard.duplicatePrompt")}</p>
                             <div className="flex flex-wrap gap-2">
                               {duplicates.map((matchIndex) => (
                                 <button
@@ -816,7 +814,9 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                   onClick={() => removeCompanion(idx)}
                                   className="rounded-lg border border-amber-300 bg-white px-3 py-2"
                                 >
-                                  Dùng {members[matchIndex]?.fullName}
+                                  {t("rsvp.wizard.useExistingPerson", {
+                                    name: members[matchIndex]?.fullName ?? "",
+                                  })}
                                 </button>
                               ))}
                               <button
@@ -842,10 +842,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                 }}
                                 className="rounded-lg border border-amber-300 bg-white px-3 py-2"
                               >
-                                Đây là người khác trùng tên
+                                {t("rsvp.wizard.confirmDifferentPerson")}
                               </button>
                             </div>
-                            <p>Dùng người đã có sẽ giữ nguyên lựa chọn hiện tại của người đó.</p>
+                            <p>{t("rsvp.wizard.duplicateKeepNote")}</p>
                           </div>
                         )}
                       {fieldError && <p className="text-xs text-red-600">{fieldError}</p>}
@@ -891,15 +891,15 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                       onClick={addCompanion}
                       className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-rose-200 bg-rose-50/30 text-sm font-medium text-[#7d4955] transition hover:border-[#d86c86] hover:bg-rose-50/70 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Plus className="size-4" />
-                      Thêm người đi cùng
+                      <Plus className="size-4" aria-hidden="true" />
+                      {t("rsvp.wizard.addCompanion")}
                     </button>
 
                     <div className="space-y-2.5">
                       <div className="flex justify-center">
                         <div className="inline-flex items-center gap-2 rounded-full border border-rose-100 bg-[#fdf7f8] px-5 py-2 text-sm font-medium text-[#6e3a48]">
-                          <Users className="size-4 text-[#c8647c]" />
-                          <span>Tổng cộng: {members.length} người</span>
+                          <Users className="size-4 text-[#c8647c]" aria-hidden="true" />
+                          <span>{t("rsvp.wizard.totalPeople", { count: members.length })}</span>
                         </div>
                       </div>
 
@@ -909,8 +909,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           className="rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-[#6e3a48]"
                         >
                           {autoApproveLimit > 0
-                            ? `Thiệp này đã đủ ${autoApproveLimit} suất đi cùng dự phòng và tiệc không mở xin thêm suất bổ sung.`
-                            : "Tiệc này hiện chỉ nhận xác nhận cho khách có tên trong thiệp và không mở xin thêm suất bổ sung. Nếu cần hỗ trợ, bạn vui lòng liên hệ cô dâu chú rể."}
+                            ? t("rsvp.wizard.extraDisabledWithRemaining", {
+                                limit: autoApproveLimit,
+                              })
+                            : t("rsvp.wizard.extraDisabledZero")}
                         </div>
                       )}
 
@@ -920,26 +922,21 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                             role="alert"
                             className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs leading-relaxed text-red-900"
                           >
-                            Tiệc này không mở xin thêm suất bổ sung. Vui lòng bỏ bớt người đi cùng
-                            vượt quá suất của thiệp trước khi gửi.
+                            {t("rsvp.wizard.extraDisabledOverLimitAlert")}
                           </div>
                         ) : exceedsAutoApprove ? (
                           <div
                             role="status"
                             className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950"
                           >
-                            Cảm ơn bạn dự định đến chung vui đông đủ! Vì số lượng khách đi cùng tăng
-                            thêm so với dự kiến ban đầu của thiệp, phần khách bổ sung sẽ được chuyển
-                            tới cô dâu chú rể để sắp xếp bàn tiệc chu đáo nhất và phản hồi lại bạn
-                            sớm.
+                            {t("rsvp.wizard.extraApprovalNotice")}
                           </div>
                         ) : (
                           <p
                             role="status"
                             className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2 text-center text-xs text-emerald-900"
                           >
-                            Thêm tối đa {autoApproveLimit} người đi cùng sẽ được xác nhận ngay khi
-                            bạn gửi phản hồi.
+                            {t("rsvp.wizard.autoApproveNotice", { limit: autoApproveLimit })}
                           </p>
                         ))}
                     </div>
@@ -952,20 +949,18 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 onClick={validateStep1AndNext}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#df768e] to-[#d2607b] text-sm font-semibold text-white shadow-sm transition hover:brightness-105"
               >
-                <span>Tiếp theo</span>
-                <ArrowRight className="size-4" />
+                <span>{t("rsvp.wizard.nextStep")}</span>
+                <ArrowRight className="size-4" aria-hidden="true" />
               </button>
             </div>
           ) : (
             <div className="space-y-5">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-[#5e2333]">
-                  <CalendarCheck className="size-5 text-[#c8647c]" />
-                  <h2 className="text-lg font-semibold">Ai sẽ tham dự?</h2>
+                  <CalendarCheck className="size-5 text-[#c8647c]" aria-hidden="true" />
+                  <h2 className="text-lg font-semibold">{t("rsvp.wizard.step2Title")}</h2>
                 </div>
-                <p className="text-xs text-[#8d616d]">
-                  Chọn câu trả lời cho từng người trong thiệp.
-                </p>
+                <p className="text-xs text-[#8d616d]">{t("rsvp.wizard.step2Hint")}</p>
               </div>
 
               {/* Per-reception cards */}
@@ -985,7 +980,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   const readOnly =
                     saving || rec.rsvp.phase === "NOT_OPEN" || rec.rsvp.phase === "CLOSED";
                   const dateLabel = rec.startsAt
-                    ? new Date(rec.startsAt).toLocaleDateString("vi-VN", {
+                    ? new Date(rec.startsAt).toLocaleDateString(intlLocale, {
                         weekday: "long",
                         day: "2-digit",
                         month: "2-digit",
@@ -993,7 +988,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                       })
                     : null;
                   const timeLabel = rec.startsAt
-                    ? new Date(rec.startsAt).toLocaleTimeString("vi-VN", {
+                    ? new Date(rec.startsAt).toLocaleTimeString(intlLocale, {
                         hour: "2-digit",
                         minute: "2-digit",
                         hour12: false,
@@ -1007,7 +1002,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                     >
                       <div className="flex items-start gap-3 border-b border-rose-100/80 pb-3">
                         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-rose-100 bg-rose-50 text-[#d86c86]">
-                          <Home className="size-4" />
+                          <Home className="size-4" aria-hidden="true" />
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1019,19 +1014,19 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#8d616d]">
                               {dateLabel && (
                                 <span className="inline-flex items-center gap-1">
-                                  <Calendar className="size-3 text-[#c8647c]" />
+                                  <Calendar className="size-3 text-[#c8647c]" aria-hidden="true" />
                                   {dateLabel}
                                 </span>
                               )}
                               {timeLabel && (
                                 <span className="inline-flex items-center gap-1">
-                                  <Clock className="size-3 text-[#c8647c]" />
+                                  <Clock className="size-3 text-[#c8647c]" aria-hidden="true" />
                                   {timeLabel}
                                 </span>
                               )}
                               {rec.venueName && (
                                 <span className="inline-flex items-center gap-1">
-                                  <MapPin className="size-3 text-[#c8647c]" />
+                                  <MapPin className="size-3 text-[#c8647c]" aria-hidden="true" />
                                   {rec.venueName}
                                 </span>
                               )}
@@ -1042,27 +1037,30 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
 
                       {rec.rsvp.phase && rec.rsvp.phase !== "OPEN" && (
                         <p className="mt-3 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
-                          {phaseLabels[rec.rsvp.phase]}.{" "}
+                          {t(`rsvp.wizard.phaseLabels.${rec.rsvp.phase}`, {
+                            defaultValue: rec.rsvp.phase,
+                          })}
+                          .{" "}
                           {rec.rsvp.phase === "NOT_OPEN"
-                            ? "Bạn có thể xem thông tin và quay lại khi tiệc mở RSVP."
+                            ? t("rsvp.wizard.phaseNotOpen")
                             : rec.rsvp.phase === "CLOSED"
-                              ? "Tiệc đã kết thúc, không thể gửi phản hồi."
-                              : "Thay đổi gửi lúc này là yêu cầu chờ Couple xử lý; phản hồi hiện tại chưa tự thay đổi."}
+                              ? t("rsvp.wizard.phaseClosed")
+                              : t("rsvp.wizard.phaseLocked")}
                         </p>
                       )}
-                      <p className="mt-3 text-xs text-[#7d5862]">
-                        Chọn “Không thể đến” cho người vắng mặt.
-                      </p>
+                      <p className="mt-3 text-xs text-[#7d5862]">{t("rsvp.wizard.declinedTip")}</p>
                       <div className="mt-3 divide-y divide-rose-100/60">
                         {selectedIndexes.length === 0 && (
                           <p className="py-4 text-sm text-[#8d616d]">
-                            Chưa chọn thành viên nào cho tiệc này.
+                            {t("rsvp.wizard.noMembersForReception")}
                           </p>
                         )}
                         {selectedIndexes.map((idx) => {
                           const member = members[idx];
                           if (!member) return null;
-                          const label = member.fullName.trim() || "Thành viên " + (idx + 1);
+                          const label =
+                            member.fullName.trim() ||
+                            t("rsvp.wizard.memberLabel", { number: idx + 1 });
                           const currentDecision = recDecisions[idx] ?? "NOT_REGISTERED";
                           return (
                             <div key={member.guestId ?? idx} className="flex flex-col gap-2 py-3">
@@ -1071,7 +1069,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                   {label}
                                   {currentDecision === "PENDING" && (
                                     <span className="ml-2 inline-block text-xs font-normal text-amber-700">
-                                      Chưa phản hồi
+                                      {decisionLabel("PENDING")}
                                     </span>
                                   )}
                                 </span>
@@ -1087,10 +1085,13 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                         "NOT_REGISTERED",
                                       )
                                     }
-                                    aria-label={`Bỏ ${label} khỏi ${receptionTitle(rec.receptionType)}`}
+                                    aria-label={t("rsvp.wizard.removeFromReceptionAria", {
+                                      name: label,
+                                      reception: receptionTitle(rec.receptionType),
+                                    })}
                                     className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[#8d616d] transition hover:bg-rose-100 hover:text-[#9c324e] disabled:opacity-40"
                                   >
-                                    <X className="size-4" />
+                                    <X className="size-4" aria-hidden="true" />
                                   </button>
                                 )}
                               </div>
@@ -1116,7 +1117,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                         }
                                         className="accent-[#d86c86]"
                                       />
-                                      <span>{DECISION_LABELS[dec]}</span>
+                                      <span>{decisionLabel(dec)}</span>
                                     </label>
                                   );
                                 })}
@@ -1141,8 +1142,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         }
                         className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-sm font-medium text-[#9c324e] transition hover:bg-rose-50 disabled:opacity-40"
                       >
-                        <Plus className="size-4" />
-                        {availableIndexes.length ? "Chọn thành viên" : "Thêm người đi cùng"}
+                        <Plus className="size-4" aria-hidden="true" />
+                        {availableIndexes.length
+                          ? t("rsvp.wizard.chooseMembers")
+                          : t("rsvp.wizard.addCompanion")}
                       </button>
                       {memberPicker === rec.receptionInvitationId && (
                         <div
@@ -1150,17 +1153,17 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           className="mt-3 space-y-2 border-t border-rose-100 pt-3"
                         >
                           <p className="text-xs font-medium text-[#7d5862]">
-                            Chọn từ danh sách thành viên chung
+                            {t("rsvp.wizard.chooseFromSharedList")}
                           </p>
                           {availableIndexes.length === 0 && (
                             <p className="text-xs text-[#8d616d]">
-                              Không còn thành viên chưa chọn cho tiệc này.
+                              {t("rsvp.wizard.noRemainingMembers")}
                             </p>
                           )}
                           {availableIndexes.map((idx) => {
                             const member = members[idx];
                             if (!member) return null;
-                            const label = member.fullName.trim() || "Suất chưa có tên";
+                            const label = member.fullName.trim() || t("rsvp.wizard.unnamedSlot");
                             return (
                               <button
                                 type="button"
@@ -1173,7 +1176,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                 className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-rose-100 bg-white px-3 py-2 text-left text-sm text-[#5e2333] transition hover:bg-rose-50 disabled:opacity-40"
                               >
                                 <span>{label}</span>
-                                <Plus className="size-4 shrink-0 text-[#c8647c]" />
+                                <Plus className="size-4 shrink-0 text-[#c8647c]" aria-hidden="true" />
                               </button>
                             );
                           })}
@@ -1187,7 +1190,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                               setStep(1);
                             }}
                           >
-                            + Thêm thành viên
+                            {t("rsvp.wizard.addMemberShort")}
                           </Button>
                         </div>
                       )}
@@ -1203,15 +1206,15 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                     htmlFor="rsvp-dietary"
                     className="flex items-center gap-1.5 text-xs font-medium text-[#5e2333]"
                   >
-                    <Utensils className="size-3.5 text-[#c8647c]" />
-                    <span>Ăn kiêng / dị ứng (không bắt buộc)</span>
+                    <Utensils className="size-3.5 text-[#c8647c]" aria-hidden="true" />
+                    <span>{t("rsvp.dietaryLabel")}</span>
                   </label>
                   <input
                     id="rsvp-dietary"
                     value={dietary}
                     maxLength={RSVP_DIETARY_NOTE_MAX}
                     onChange={(e) => setDietary(e.target.value)}
-                    placeholder="Ví dụ: ăn chay, dị ứng hải sản"
+                    placeholder={t("rsvp.dietaryPlaceholder")}
                     className="h-11 w-full rounded-xl border border-rose-200/80 bg-[#fffbfc] px-3.5 text-sm text-[#5e2333] outline-none placeholder:text-[#bfa3aa] focus:border-[#d86c86] focus:ring-2 focus:ring-rose-100"
                   />
                 </div>
@@ -1220,8 +1223,8 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                     htmlFor="rsvp-note"
                     className="flex items-center gap-1.5 text-xs font-medium text-[#5e2333]"
                   >
-                    <PenLine className="size-3.5 text-[#c8647c]" />
-                    <span>Ghi chú cho cô dâu chú rể (không bắt buộc)</span>
+                    <PenLine className="size-3.5 text-[#c8647c]" aria-hidden="true" />
+                    <span>{t("rsvp.noteLabel")}</span>
                   </label>
                   <textarea
                     id="rsvp-note"
@@ -1229,7 +1232,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                     maxLength={RSVP_NOTE_MAX}
                     onChange={(e) => setNote(e.target.value)}
                     rows={3}
-                    placeholder="Lời nhắn của bạn..."
+                    placeholder={t("rsvp.notePlaceholder")}
                     className="w-full rounded-xl border border-rose-200/80 bg-[#fffbfc] p-3.5 text-sm text-[#5e2333] outline-none placeholder:text-[#bfa3aa] focus:border-[#d86c86] focus:ring-2 focus:ring-rose-100"
                   />
                 </div>
@@ -1242,7 +1245,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 >
                   <p>{error}</p>
                   <button type="button" onClick={refresh} className="font-medium underline">
-                    Tải lại dữ liệu mới nhất
+                    {t("rsvp.reloadLatest")}
                   </button>
                 </div>
               )}
@@ -1254,8 +1257,8 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   onClick={() => setStep(1)}
                   className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white text-sm font-medium text-[#6e3a48] transition hover:bg-rose-50 disabled:opacity-50"
                 >
-                  <ArrowLeft className="size-4" />
-                  <span>Quay lại</span>
+                  <ArrowLeft className="size-4" aria-hidden="true" />
+                  <span>{t("rsvp.wizard.back")}</span>
                 </button>
                 <button
                   type="submit"
@@ -1267,8 +1270,8 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   }
                   className="flex h-12 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#df768e] to-[#d2607b] text-sm font-semibold text-white shadow-sm transition hover:brightness-105 disabled:opacity-50"
                 >
-                  <Send className="size-4" />
-                  <span>{saving ? "Đang gửi..." : "Gửi phản hồi"}</span>
+                  <Send className="size-4" aria-hidden="true" />
+                  <span>{saving ? t("rsvp.sending") : t("rsvp.ux.sendResponse")}</span>
                 </button>
               </div>
             </div>

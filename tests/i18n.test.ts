@@ -107,3 +107,30 @@ test("audit dictionaries define both English and Vietnamese labels for newly add
     assert.ok(resources.vi.audit.actions[key]?.trim(), `Missing VI audit label for ${key}`);
   }
 });
+
+test("screen-reader labels on invitations and thank-you pages exist in both Vietnamese and English", () => {
+  const invitationAriaKeys = [
+    "workspaceTabs",
+    "composeChannel",
+    "recipientMode",
+    "workflowSteps",
+    "deliveryChannels",
+    "aiInstructionsPlaceholder",
+    "linkShareSearchPlaceholder",
+    "assignPreferenceLabel",
+  ] as const;
+  for (const key of invitationAriaKeys) {
+    assert.ok(resources.vi.invitations[key]?.trim(), `Missing VI invitations.${key}`);
+    assert.ok(resources.en.invitations[key]?.trim(), `Missing EN invitations.${key}`);
+  }
+
+  assert.ok(resources.vi.thankYou.compact.aiInstructionsPlaceholder?.trim());
+  assert.ok(resources.en.thankYou.compact.aiInstructionsPlaceholder?.trim());
+  assert.ok(resources.vi.thankYou.compact.aiSmsInstructionsPlaceholder?.trim());
+  assert.ok(resources.en.thankYou.compact.aiSmsInstructionsPlaceholder?.trim());
+
+  assert.ok(resources.vi.admin.accessPermissionNames.ADMIN_WEDDINGS_MANAGE?.trim());
+  assert.ok(resources.en.admin.accessPermissionNames.ADMIN_WEDDINGS_MANAGE?.trim());
+  assert.ok(resources.vi.weddings.announcement.public.openEnvelopeAria?.trim());
+  assert.ok(resources.en.weddings.announcement.public.openEnvelopeAria?.trim());
+});

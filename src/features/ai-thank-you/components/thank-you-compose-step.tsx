@@ -369,6 +369,7 @@ export function ThankYouComposeStep({
                   <textarea
                     rows={2}
                     maxLength={500}
+                    aria-label={t("compact.aiInstructionsPlaceholder")}
                     value={aiInstructions}
                     onChange={(event) => onAiInstructionsChange(event.target.value)}
                     placeholder={t("compact.aiInstructionsPlaceholder")}
@@ -424,6 +425,7 @@ export function ThankYouComposeStep({
                   <textarea
                     rows={2}
                     maxLength={300}
+                    aria-label={t("compact.aiSmsInstructionsPlaceholder")}
                     value={aiSmsInstructions}
                     onChange={(event) => onAiSmsInstructionsChange(event.target.value)}
                     placeholder={t("compact.aiSmsInstructionsPlaceholder")}

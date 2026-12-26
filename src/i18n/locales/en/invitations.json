@@ -178,6 +178,8 @@
   "composeTitle": "Compose invitation",
   "workspaceEyebrow": "Invitation delivery workspace",
   "workspaceTabs": "Compose and delivery history",
+  "composeChannel": "Choose channel to compose",
+  "recipientMode": "Recipient selection mode",
   "composeTab": "Compose and send",
   "historyTab": "Send history",
   "workspacePanes": "Message, preview, and recipients",
