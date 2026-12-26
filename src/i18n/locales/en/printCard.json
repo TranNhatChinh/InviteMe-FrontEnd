@@ -219,6 +219,17 @@
     "title": "Print files from your design",
     "active": "{{type}}, {{size}} cm. Guest names and codes are printed on every card.",
     "none": "You have not finalised a paper card design yet.",
+    "outdatedTitle": "Paper card design needs re-finalising",
+    "emptyJourneyHint": "Finalise a paper card layout first so each guest's name and check-in QR code are placed automatically into your print-ready PDF.",
+    "journeySteps": {
+      "design": "Design & finalise paper card",
+      "export": "Select guests & download PDF",
+      "handover": "Check off hand-delivered cards"
+    },
+    "closeOptions": "Close layout options",
+    "printShopGuide": "Print shop guide",
+    "printShopGuideSubtitle": "Share these specs with your print shop so cutting, folding, and QR scanning come out sharp.",
+    "goHandoverAfterExport": "Go to Step 2: Handover checklist",
     "loadFailed": "The paper card design could not be loaded.",
     "retry": "Try again",
     "reprint_one": "{{count}} guest changed after printing and needs a new card.",
@@ -311,6 +322,10 @@
   "preview": {
     "title": "Paper card preview",
     "guest": "Card for {{name}}. Use the eye icon in the list to see another guest.",
+    "zoomButton": "Zoom",
+    "zoomTitle": "Detailed card preview for {{name}}",
+    "prevGuest": "Previous guest",
+    "nextGuest": "Next guest",
     "sampleGuest": "Mr. Nguyen Van An",
     "unfinalized": "You have changes that are not finalised. This picture shows them, but print files still use the last finalised version.",
     "failed": "Some pictures of the card did not load. Reload the page to try again.",

@@ -20,10 +20,16 @@ import {
   setInvitationLinkShared,
 } from "@/features/invitations/api/printed-cards.api";
 import {
+  buildHandoverChecklistCsv,
+  computePrintedProgress,
   friendlyPrintedCardError,
+  groupPrintedCardTargets,
   PrintedQrCardsPanel,
+  resolveAdjacentPreviewId,
   resolveAllowedPrintedCardGroups,
   resolveEffectiveReceptionPublished,
+  resolveHandoverDefaultFilter,
+  resolvePrimaryCardStatus,
 } from "@/features/invitations";
 import {
   buildFolderZip,
@@ -1109,4 +1115,209 @@ test("PrintedQrCardsPanel previews the finalised paper card and offers no previe
   assert.match(without, /Bạn chưa chốt thiết kế thiệp giấy nào/);
   assert.match(without, /Bác Nguyễn Văn An/);
   assert.doesNotMatch(without, /<canvas|Xem thử thiệp/);
+});
+
+test("printed card workflow helpers compute progress, primary status, grouping, preview navigation and safe CSV", () => {
+  const sampleTargets = [
+    {
+      partyId: "p-1",
+      receptionId: "r-1",
+      receptionInvitationId: "inv-1",
+      recipientName: "Nguyễn Văn An",
+      honorific: "Bác",
+      group: "FRIENDS" as const,
+      phone: "0901111111",
+      email: null,
+      expectedPeople: 2,
+      invitationSent: false,
+      handDelivered: false,
+      handDeliveredAt: null,
+      deliveryPreference: "PRINTED" as const,
+      printedExportedAt: "2026-12-25T10:00:00Z",
+      linkSharedAt: null,
+    },
+    {
+      partyId: "p-2",
+      receptionId: "r-1",
+      receptionInvitationId: "inv-2",
+      recipientName: "=SUM(A1)",
+      honorific: "Cô",
+      group: "FAMILY" as const,
+      phone: "0902222222",
+      email: "co@example.com",
+      expectedPeople: 1,
+      invitationSent: true,
+      handDelivered: true,
+      handDeliveredAt: "2026-12-26T08:00:00Z",
+      deliveryPreference: "BOTH" as const,
+      printedExportedAt: "2026-12-25T10:00:00Z",
+      linkSharedAt: null,
+    },
+    {
+      partyId: "p-3",
+      receptionId: "r-1",
+      receptionInvitationId: "inv-3",
+      recipientName: "Lê Minh, Tuấn",
+      honorific: null,
+      group: "FAMILY" as const,
+      phone: null,
+      email: null,
+      expectedPeople: 3,
+      invitationSent: false,
+      handDelivered: false,
+      handDeliveredAt: null,
+      deliveryPreference: "UNASSIGNED" as const,
+      printedExportedAt: null,
+      linkSharedAt: null,
+    },
+  ];
+
+  assert.equal(resolvePrimaryCardStatus(sampleTargets[0]!), "EXPORTED");
+  assert.equal(resolvePrimaryCardStatus(sampleTargets[1]!), "HAND_DELIVERED");
+  assert.equal(resolvePrimaryCardStatus(sampleTargets[2]!), "NOT_EXPORTED");
+
+  const progress = computePrintedProgress(sampleTargets);
+  assert.equal(progress.total, 3);
+  assert.equal(progress.handDelivered, 1);
+  assert.equal(progress.exported, 2);
+  assert.equal(progress.exportedNotDelivered, 1);
+  assert.equal(progress.notExported, 1);
+  assert.equal(progress.preferPrinted, 2);
+  assert.equal(progress.notSentAny, 2);
+  assert.equal(progress.deliveredPct, 33);
+  assert.equal(progress.exportedPendingPct, 33);
+  assert.equal(progress.isAllDelivered, false);
+
+  const allDone = computePrintedProgress([sampleTargets[1]!]);
+  assert.equal(allDone.deliveredPct, 100);
+  assert.equal(allDone.isAllDelivered, true);
+
+  const emptyProgress = computePrintedProgress([]);
+  assert.equal(emptyProgress.total, 0);
+  assert.equal(emptyProgress.isAllDelivered, false);
+
+  const buckets = groupPrintedCardTargets(sampleTargets, ["FAMILY", "VIP", "FRIENDS"]);
+  assert.deepEqual(
+    buckets.map((b) => ({ group: b.group, handed: b.handedCount, total: b.totalCount })),
+    [
+      { group: "FAMILY", handed: 1, total: 2 },
+      { group: "FRIENDS", handed: 0, total: 1 },
+    ],
+  );
+
+  assert.equal(resolveAdjacentPreviewId(sampleTargets, "inv-1", "next"), "inv-2");
+  assert.equal(resolveAdjacentPreviewId(sampleTargets, "inv-3", "next"), "inv-1");
+  assert.equal(resolveAdjacentPreviewId(sampleTargets, "inv-1", "prev"), "inv-3");
+  assert.equal(resolveAdjacentPreviewId([], "inv-1", "next"), null);
+
+  assert.equal(
+    resolveHandoverDefaultFilter({ exportedNotDelivered: 2, notDelivered: 5 }),
+    "EXPORTED_NOT_DELIVERED",
+  );
+  assert.equal(
+    resolveHandoverDefaultFilter({ exportedNotDelivered: 0, notDelivered: 3 }),
+    "NOT_DELIVERED",
+  );
+  assert.equal(resolveHandoverDefaultFilter({ exportedNotDelivered: 0, notDelivered: 0 }), "ALL");
+
+  const csv = buildHandoverChecklistCsv(sampleTargets, {
+    headers: ["STT", "Khách", "Nhóm", "Suất", "SĐT", "Trạng thái", "Online", "Trao tay"],
+    groupLabel: (g) => g,
+    statusLabel: (s) => s,
+    yesLabel: "Có",
+    noLabel: "Chưa",
+  });
+  assert.ok(csv.startsWith("\uFEFFSTT,"));
+  assert.match(csv, /"Lê Minh, Tuấn"/);
+  assert.match(csv, /Cô =SUM\(A1\)/);
+
+  const dangerousFormula = buildHandoverChecklistCsv(
+    [{ ...sampleTargets[2]!, recipientName: "=cmd|' /C calc'!A0" }],
+    {
+      headers: ["STT", "Khách", "Nhóm", "Suất", "SĐT", "Trạng thái", "Online", "Trao tay"],
+      groupLabel: (g) => g,
+      statusLabel: (s) => s,
+      yesLabel: "Có",
+      noLabel: "Chưa",
+    },
+  );
+  assert.match(dangerousFormula, /'=cmd\|' \/C calc'!A0/);
+});
+
+test("PrintedQrCardsPanel Step 2 handover mode renders distraction-free checklist, CSV export, group toggle, and celebration state", () => {
+  const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
+  const receptionId = "c0861487-8158-443b-b6e8-9f70a7809952";
+  const runtime = createRuntime();
+  try {
+    runtime.queryClient.setQueryData(
+      ["printed-card-targets", weddingId, receptionId],
+      [
+        {
+          partyId: "party-1",
+          receptionId,
+          receptionInvitationId: "inv-1",
+          recipientName: "Nguyễn Văn An",
+          honorific: "Bác",
+          group: "FAMILY",
+          phone: "0901234567",
+          email: null,
+          expectedPeople: 2,
+          invitationSent: false,
+          handDelivered: true,
+          handDeliveredAt: "2026-12-26T08:00:00Z",
+          printedExportedAt: "2026-12-25T10:00:00Z",
+        },
+      ],
+    );
+    const html = renderToStaticMarkup(
+      createElement(
+        I18nextProvider,
+        { i18n: createI18nInstance("vi") },
+        createElement(
+          RuntimeContext.Provider,
+          { value: runtime },
+          createElement(
+            QueryClientProvider,
+            { client: runtime.queryClient },
+            createElement(
+              WeddingAccessContext.Provider,
+              {
+                value: { weddingId, isOwner: true, permissions: ["INVITATION_SEND", "GUEST_VIEW"] },
+              },
+              createElement(
+                ReceptionScopeContext.Provider,
+                {
+                  value: {
+                    weddingId,
+                    receptionId,
+                    name: "Tiệc nhà trai",
+                    startsAt: "2026-12-28T11:00:00Z",
+                    timezone: "Asia/Ho_Chi_Minh",
+                    venueName: "White Palace",
+                  },
+                },
+                createElement(
+                  WorkspaceContextProvider,
+                  null,
+                  createElement(PrintedQrCardsPanel, {
+                    weddingId,
+                    isPublished: true,
+                    initialStep: "handover",
+                    initialDeliveryFilter: "ALL",
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    assert.match(html, /Gộp theo nhóm/);
+    assert.match(html, /Tải checklist CSV/);
+    assert.match(html, /Hoàn tác/);
+    assert.match(html, /Tuyệt vời! Bạn đã trao đủ 1\/1 thiệp giấy/);
+    assert.doesNotMatch(html, /<canvas/);
+  } finally {
+    runtime.queryClient.clear();
+  }
 });
