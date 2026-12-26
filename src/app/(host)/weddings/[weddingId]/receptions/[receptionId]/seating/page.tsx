@@ -9,10 +9,14 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ weddingId: string; receptionId: string }>;
-  searchParams: Promise<{ view?: string | string[] }>;
+  searchParams: Promise<{ view?: string | string[]; filter?: string | string[] }>;
 }) {
-  const [{ weddingId, receptionId }, { view }] = await Promise.all([params, searchParams]);
+  const [{ weddingId, receptionId }, { view, filter }] = await Promise.all([params, searchParams]);
   const initialView = view === "floor" || view === "list" ? view : undefined;
+  const initialQueueFilter =
+    filter === "arrived-unseated" || filter === "unassigned" || filter === "assigned"
+      ? filter
+      : undefined;
   return (
     <PermissionGuard permission="SEATING_VIEW" fallback={<ReceptionToolAccessNotice />}>
       <PlanningSeating
@@ -20,6 +24,7 @@ export default async function Page({
         weddingId={weddingId}
         receptionId={receptionId}
         initialView={initialView}
+        initialQueueFilter={initialQueueFilter}
         headerAction={
           <>
             <ReceptionSelector weddingId={weddingId} selectedId={receptionId} seatingStudio />

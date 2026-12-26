@@ -116,8 +116,13 @@ export function SeatingTableDrawer({
         )}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Thông tin bàn
+            <p
+              className={cn(
+                "mb-2 text-[11px] font-medium uppercase tracking-wider",
+                table.isReserve ? "text-violet-700" : "text-muted-foreground",
+              )}
+            >
+              {table.isReserve ? t("reserveTable") : "Thông tin bàn"}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <h2
@@ -128,6 +133,18 @@ export function SeatingTableDrawer({
               >
                 {table.name}
               </h2>
+              {table.isReserve && (
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                    table.reserveOpenedAt
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-violet-100 text-violet-800",
+                  )}
+                >
+                  {t(table.reserveOpenedAt ? "reserveOpen" : "reserveClosed")}
+                </span>
+              )}
               <Chip tone={occupied === table.capacity ? "success" : "neutral"}>
                 {!occupied ? "Trống" : !free ? "Đầy" : `Còn ${free} chỗ`}
               </Chip>
@@ -174,7 +191,17 @@ export function SeatingTableDrawer({
       <div className="shrink-0 border-b px-5 py-3 text-sm">
         {table.side ? t(table.side) : t("neutralSide")}
       </div>
-      {editable && (
+      {editable && table.isReserve && (
+        <div className="border-b border-foreground/10 bg-violet-50/60 px-5 py-3 text-xs text-violet-950">
+          Bàn dự phòng được cấu hình đồng bộ tại mục <strong>Dự trù bàn tiệc</strong>.
+          {table.reserveOpenedAt
+            ? " Bàn đã mở đón khách nên không thể xóa."
+            : occupied > 0
+              ? " Hãy chuyển khách ra khỏi bàn trước khi xóa."
+              : " Bạn có thể xóa bàn dự phòng chưa mở ngay bên dưới."}
+        </div>
+      )}
+      {editable && !table.isReserve && (
         <section
           className="border-b border-foreground/10 bg-white px-5 py-4"
           aria-labelledby={`${id}-edit`}
@@ -419,7 +446,7 @@ export function SeatingTableDrawer({
 
       <footer className="shrink-0 border-t border-foreground/10 bg-white px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex gap-2">
-          {editable && (
+          {editable && !table.isReserve && (
             <Button type="submit" className="min-h-11 flex-1" disabled={saving || !dirty || !valid}>
               {saving ? "Đang lưu…" : draft ? draftText("applyDraftEdits") : "Lưu thay đổi"}
             </Button>
@@ -440,7 +467,7 @@ export function SeatingTableDrawer({
               variant="ghost"
               size="sm"
               className="h-8 gap-1 px-0 text-[11px] text-destructive hover:bg-transparent hover:text-destructive/80"
-              disabled={saving}
+              disabled={saving || Boolean(table.isReserve && (table.reserveOpenedAt || occupied > 0))}
               onClick={() => confirmationRef.current?.showModal()}
             >
               <Trash2 aria-hidden="true" />

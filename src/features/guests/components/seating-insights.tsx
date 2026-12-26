@@ -12,10 +12,18 @@ export function SeatingInsights({
   plan,
   kind,
   onLocate,
+  editable = false,
+  saving = false,
+  onReleaseDeclined,
+  onOpenArrange,
 }: {
   plan: SeatingPlan;
   kind: "attention" | "tools";
   onLocate: (tableId: string) => void;
+  editable?: boolean;
+  saving?: boolean;
+  onReleaseDeclined?: (placeIds: string[]) => void;
+  onOpenArrange?: () => void;
 }) {
   const id = useId();
   const [statsOpen, setStatsOpen] = useState(false);
@@ -97,10 +105,46 @@ export function SeatingInsights({
           </p>
           <div className="divide-y border-t text-sm">
             {declinedGuests > 0 && (
-              <div className="py-3">
-                <p className="font-medium text-red-800">{declinedGuests} khách đã từ chối</p>
-                <p className="text-xs text-muted-foreground">Vẫn đang giữ chỗ tại bàn.</p>
-                <p className="mt-1 text-xs text-red-700">Nên giải phóng ghế.</p>
+              <div className="space-y-2 py-3">
+                <div>
+                  <p className="font-medium text-red-800">{declinedGuests} khách đã từ chối</p>
+                  <p className="text-xs text-muted-foreground">Vẫn đang giữ chỗ tại bàn.</p>
+                  <p className="mt-1 text-xs text-red-700">Nên giải phóng ghế.</p>
+                </div>
+                {editable && (onReleaseDeclined || onOpenArrange) && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {onReleaseDeclined && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={saving}
+                        className="h-8 border-red-200 bg-red-50/70 px-2.5 text-xs text-red-800 hover:bg-red-100"
+                        onClick={() => {
+                          closePopover();
+                          onReleaseDeclined(declined.map((a) => a.placeId));
+                        }}
+                      >
+                        Giải phóng ngay ({declined.length})
+                      </Button>
+                    )}
+                    {onOpenArrange && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={saving}
+                        className="h-8 px-2.5 text-xs"
+                        onClick={() => {
+                          closePopover();
+                          onOpenArrange();
+                        }}
+                      >
+                        Gỡ & xếp bù
+                      </Button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
             {unused.length > 0 && (
@@ -229,12 +273,20 @@ export function SeatingInsights({
           </div>
           <ul className="space-y-2">
             {filtered.map((table) => {
-              const count = assigned.get(table.id)?.length ?? 0;
-              const color = table.side === "BRIDE" ? "bg-pink-300" : "bg-sky-300";
+              const arrivalCount =
+                plan.arrivalSeats?.filter((seat) => seat.tableId === table.id).length ?? 0;
+              const count = (assigned.get(table.id)?.length ?? 0) + arrivalCount;
+              const color = table.isReserve
+                ? "bg-violet-400"
+                : table.side === "BRIDE"
+                  ? "bg-pink-300"
+                  : "bg-sky-300";
               return (
                 <li key={table.id}>
                   <button
-                    className="w-full rounded-xl border p-3 text-left hover:bg-muted"
+                    className={`w-full rounded-xl border p-3 text-left hover:bg-muted ${
+                      table.isReserve ? "border-dashed border-violet-300 bg-violet-50/50" : ""
+                    }`}
                     onClick={() => {
                       setStatsOpen(false);
                       onLocate(table.id);
@@ -242,15 +294,24 @@ export function SeatingInsights({
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div>
-                        <p className="text-sm font-medium">
-                          {table.name} · {groupNames(table.id) || "Chưa có nhóm"}
+                        <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+                          <span>{table.name}</span>
+                          {table.isReserve ? (
+                            <span className="rounded-full bg-violet-700 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                              Dự phòng · {table.reserveOpenedAt ? "Đã mở" : "Chưa mở"}
+                            </span>
+                          ) : (
+                            <span>· {groupNames(table.id) || "Chưa có nhóm"}</span>
+                          )}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {table.side === "BRIDE"
-                            ? "Nhà gái"
-                            : table.side === "GROOM"
-                              ? "Nhà trai"
-                              : "Chưa phân phía"}
+                          {table.isReserve
+                            ? "Bàn dự phòng"
+                            : table.side === "BRIDE"
+                              ? "Nhà gái"
+                              : table.side === "GROOM"
+                                ? "Nhà trai"
+                                : "Chưa phân phía"}
                         </p>
                       </div>
                       <div className="shrink-0 text-right text-xs">

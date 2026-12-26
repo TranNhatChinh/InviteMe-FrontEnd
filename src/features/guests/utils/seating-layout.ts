@@ -72,12 +72,34 @@ export function validSlotMove(
     column <= width
   );
 }
-export function generationIssues(plan: SeatingPlan, capacity: number) {
+export function hasMainTables(plan: Pick<SeatingPlan, "tables">): boolean {
+  return plan.tables.some((table) => !table.isReserve);
+}
+export function canGenerateSeatingPlan(
+  plan: SeatingPlan,
+  capacity: number,
+  excludeDeclined = false,
+): boolean {
+  const issues = generationIssues(plan, capacity, excludeDeclined);
+  return issues.activePlaces > 0 && !hasMainTables(plan) && issues.oversized.length === 0;
+}
+export function generationIssues(plan: SeatingPlan, capacity: number, excludeDeclined = false) {
   const sizes = new Map<string, number>();
-  for (const place of plan.places) sizes.set(place.guestId, (sizes.get(place.guestId) ?? 0) + 1);
+  let activePlaces = 0;
+  let declinedPlaces = 0;
+  for (const place of plan.places) {
+    if (place.isDeclined) {
+      declinedPlaces++;
+      if (excludeDeclined) continue;
+    }
+    activePlaces++;
+    sizes.set(place.guestId, (sizes.get(place.guestId) ?? 0) + 1);
+  }
   return {
     oversized: plan.guests.filter((g) => (sizes.get(g.id) ?? 0) > capacity),
-    lowerBound: Math.ceil(plan.places.length / capacity),
+    lowerBound: Math.ceil(activePlaces / capacity),
+    activePlaces,
+    declinedPlaces,
   };
 }
 export function wouldSplitParty(plan: SeatingPlan, ids: string[], target: string | null) {

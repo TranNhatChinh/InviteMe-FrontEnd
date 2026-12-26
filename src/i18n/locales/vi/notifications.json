@@ -10,6 +10,7 @@
   "loadFailed": "Không tải được thông báo.",
   "aGuest": "Một khách",
   "aGiftItem": "quà hiện vật",
+  "aTable": "bàn dự phòng",
   "noAmount": "chưa rõ số tiền",
   "generic": "Có cập nhật mới trong đám cưới.",
   "prevPage": "Trước",
@@ -38,7 +39,10 @@
     "reviewRequest": "Xem yêu cầu",
     "reconcileGift": "Đối soát",
     "matchTransaction": "Xem giao dịch",
-    "reviewArrival": "Kiểm tra quầy"
+    "reviewArrival": "Kiểm tra quầy",
+    "assignSeat": "Xếp bàn ngay",
+    "manageCapacity": "Mở bàn / Sơ đồ",
+    "reviewException": "Kiểm tra & xếp chỗ"
   },
   "titles": {
     "rsvpSubmitted": {
@@ -55,6 +59,14 @@
     "giftReceived": "Đã nhận quà mừng",
     "giftUnmatched": "Giao dịch chưa khớp khách",
     "arrivalPendingReview": "Khách tại quầy chờ duyệt",
+    "receptionStarted": "Buổi tiệc đã bắt đầu",
+    "vipGuestArrived": "Khách VIP / Gia đình đã đến",
+    "checkInNoSeat": "Khách đã đến chưa có ghế",
+    "reserveTableOpened": "Đã mở bàn dự phòng",
+    "capacityExceeded": "Sức chứa sảnh vượt ngưỡng",
+    "arrivalMilestone": "Mốc tiến độ đón khách",
+    "exceptionArrival": "Khách ngoại lệ vừa đến",
+    "duplicateQrAlert": "Cảnh báo quét trùng mã QR",
     "generic": "Cập nhật mới"
   },
   "rsvpSubmitted": {
@@ -79,5 +91,14 @@
   "giftItemDeclared": "{{giver}} khai báo tặng {{itemName}}",
   "giftReceived": "Đã nhận {{amount}} từ {{giver}} (tự động khớp)",
   "giftUnmatched": "Có giao dịch {{amount}} từ {{giver}} chưa khớp khách mời",
-  "arrivalPendingReview": "{{name}} ({{people}} người) đang chờ duyệt tại quầy lễ tân"
+  "arrivalPendingReview": "{{name}} ({{people}} người) đang chờ duyệt tại quầy lễ tân",
+  "receptionStarted": "{{name}} ({{people}} người) vừa check-in đầu tiên — buổi tiệc chính thức đón khách",
+  "vipGuestArrived": "{{name}} ({{people}} người) vừa check-in tại quầy lễ tân",
+  "checkInNoSeat": "{{name}} ({{people}} người) đã check-in nhưng chưa có bàn ngồi",
+  "reserveTableOpened": "{{actor}} vừa mở {{tableName}} ({{capacity}} chỗ)",
+  "reserveTableOpenedAnonymous": "Đã mở {{tableName}} ({{capacity}} chỗ)",
+  "capacityExceeded": "Số khách đang vượt sức chứa tối đa {{over}} người — cân nhắc mở bàn dự phòng",
+  "arrivalMilestone": "Đã đón {{milestone}}% khách dự kiến ({{arrived}}/{{expected}} người)",
+  "exceptionArrival": "{{name}} ({{people}} người) từng báo vắng / từ chối nhưng vừa có mặt tại quầy",
+  "duplicateQrAlert": "Mã QR của {{name}} vừa bị quét lại sau {{minutes}} phút kể từ lần check-in trước"
 }

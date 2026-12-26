@@ -59,6 +59,9 @@ export const receptionSchema = z.object({
   maxCapacity: z.number().int().positive().nullable(),
   defaultPartySlots: z.number().int().min(1).max(10).optional(),
   allowExtraSlotRequests: z.boolean().optional(),
+  notifyOnReceptionStart: z.boolean().optional(),
+  notifyOnVipArrival: z.boolean().optional(),
+  notifyOnCheckInExceptions: z.boolean().optional(),
   receptionStartedAt: z.string().nullable().optional(),
   finalizedAt: z.string().nullable().optional(),
   finalizedBy: z.uuid().nullable().optional(),
@@ -80,6 +83,9 @@ export type CreateReceptionInput = {
   maxCapacity?: number | null;
   defaultPartySlots?: number;
   allowExtraSlotRequests?: boolean;
+  notifyOnReceptionStart?: boolean;
+  notifyOnVipArrival?: boolean;
+  notifyOnCheckInExceptions?: boolean;
 };
 export type ReceptionInformation = Pick<
   Reception,
@@ -98,6 +104,9 @@ export type ReceptionInformation = Pick<
   mapUrl?: string | null;
   defaultPartySlots?: number;
   allowExtraSlotRequests?: boolean;
+  notifyOnReceptionStart?: boolean;
+  notifyOnVipArrival?: boolean;
+  notifyOnCheckInExceptions?: boolean;
   confirmInvitationImpact?: boolean | null;
 };
 

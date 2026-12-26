@@ -95,6 +95,7 @@ export const seatingPlanSchema = z.object({
     }),
   ),
   arrivalSeats: z.array(z.object({ arrivalId: z.string(), tableId: z.string(), seatNumber: z.number().int(), guestName: z.string() })).nullish(),
+  maxCapacity: z.number().int().positive().nullish(),
   assignments: z.array(
     z.object({ placeId: z.string(), tableId: z.string(), seatNumber: z.number().int() }),
   ),
@@ -133,7 +134,13 @@ export type SeatingChange =
   | { action: "MOVE_TABLE_SLOT"; tableId: string; targetRow: number; targetColumn: number }
   | { action: "UPDATE_LAYOUT"; brideTablesPerRow: number; groomTablesPerRow: number }
   | { action: "DELETE_TABLE"; tableId: string }
-  | { action: "MOVE_PLACES"; placeIds: string[]; tableId: string | null; seatNumber?: number };
+  | {
+      action: "MOVE_PLACES";
+      placeIds: string[];
+      tableId: string | null;
+      seatNumber?: number;
+      releasePlaceIds?: string[];
+    };
 
 export const seatingKey = (id: string, receptionId?: string) =>
   receptionId
@@ -214,6 +221,8 @@ export type SeatingGenerationConfig = {
   tableCapacity: SeatingCapacity;
   positionPriority?: PositionPriority;
   tablesPerRow: { bride: number; groom: number };
+  optimizeForCapacity?: boolean;
+  excludeDeclined?: boolean;
 };
 export const seatingGenerationSchema = z.object({
   receptionMode: z.enum(["JOINT", "GROOM", "BRIDE"]).optional(),
@@ -292,6 +301,7 @@ export type ArrangeSeatingInput = {
   expectedVersion: number;
   sourceFingerprint?: string;
   algorithmVersion?: string;
+  allowCrossGroupFill?: boolean;
 };
 export const seatingArrangementSchema = z.object({
   sourceVersion: z.number().int(),

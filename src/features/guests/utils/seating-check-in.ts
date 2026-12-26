@@ -10,5 +10,10 @@ export function seatingCheckedInCount(
 }
 
 export function changesSeatingCheckIn(type: string) {
-  return ["GuestCheckedIn", "GuestCheckInVoided", "PlanningWalkInAdded"].includes(type);
+  return [
+    "GuestCheckedIn",
+    "GuestCheckInVoided",
+    "PlanningWalkInAdded",
+    "ReceptionArrivalChanged",
+  ].includes(type);
 }

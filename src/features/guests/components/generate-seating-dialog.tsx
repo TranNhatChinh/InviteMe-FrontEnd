@@ -20,7 +20,7 @@ import {
   type SeatingPlan,
   type ReceptionMode,
 } from "../api/planning-seating.api";
-import { generationIssues } from "../utils/seating-layout";
+import { canGenerateSeatingPlan, generationIssues } from "../utils/seating-layout";
 
 export function GenerateSeatingDialog({
   plan,
@@ -46,19 +46,23 @@ export function GenerateSeatingDialog({
   const [priority, setPriority] = useState<PositionPriority>([
     ...(plan.positionPriority ?? defaultPositionPriority),
   ]);
+  const [optimizeForCapacity, setOptimizeForCapacity] = useState(Boolean(plan.maxCapacity));
+  const [excludeDeclined, setExcludeDeclined] = useState(false);
   const draggedGroup = useRef<PositionPriority[number] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
-  const issues = generationIssues(plan, capacity);
-  const invalid = !plan.places.length || plan.tables.length > 0 || issues.oversized.length > 0;
+  const issues = generationIssues(plan, capacity, excludeDeclined);
+  const invalid = !canGenerateSeatingPlan(plan, capacity, excludeDeclined);
   const config: SeatingGenerationConfig = {
     receptionMode,
     expectedVersion: plan.version,
     tableCapacity: capacity,
     positionPriority: priority,
     tablesPerRow: { bride: columns, groom: columns },
+    optimizeForCapacity,
+    excludeDeclined,
   };
   function reset() {
     request.current?.abort();
@@ -111,6 +115,8 @@ export function GenerateSeatingDialog({
           reset();
           setPriority([...(plan.positionPriority ?? defaultPositionPriority)]);
           setReceptionMode(plan.canvasLayout?.receptionMode ?? "JOINT");
+          setOptimizeForCapacity(Boolean(plan.maxCapacity));
+          setExcludeDeclined(false);
           setOpen(true);
         }}
       >
@@ -258,12 +264,58 @@ export function GenerateSeatingDialog({
               </ul>
             </div>
           )}
+          <fieldset disabled={busy || disabled} className="space-y-2.5 rounded-xl border p-3">
+            <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+              <input
+                type="checkbox"
+                checked={optimizeForCapacity}
+                onChange={(event) => {
+                  reset();
+                  setOptimizeForCapacity(event.target.checked);
+                }}
+                className="mt-0.5 size-4 rounded border-input accent-primary"
+              />
+              <span>
+                <span className="block font-medium">{t("optimizeForCapacity")}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  {t("optimizeForCapacityHint")}
+                </span>
+              </span>
+            </label>
+            {issues.declinedPlaces > 0 && (
+              <label className="flex cursor-pointer items-center gap-2.5 border-t pt-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={excludeDeclined}
+                  onChange={(event) => {
+                    reset();
+                    setExcludeDeclined(event.target.checked);
+                  }}
+                  className="size-4 rounded border-input accent-primary"
+                />
+                <span>{t("excludeDeclined", { count: issues.declinedPlaces })}</span>
+              </label>
+            )}
+          </fieldset>
           {
             <div className="rounded-xl bg-muted/40 p-4 text-sm">
               <p className="font-medium">{t("estimate")}</p>
-              <p className="my-3 text-sm">
-                {t("total")} <strong>{issues.lowerBound}</strong>
-              </p>
+              <dl className="my-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div>
+                  <dt className="text-xs text-muted-foreground">{t("placesToSeat")}</dt>
+                  <dd className="text-base font-semibold tabular-nums">{issues.activePlaces}</dd>
+                </div>
+                {plan.maxCapacity != null && (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">{t("receptionCapacity")}</dt>
+                    <dd className="text-base font-semibold tabular-nums">{plan.maxCapacity}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt className="text-xs text-muted-foreground">{t("total")}</dt>
+                  <dd className="text-base font-semibold tabular-nums">{issues.lowerBound}</dd>
+                </div>
+              </dl>
               <p className="text-xs text-muted-foreground">{t("lowerBound")}</p>
             </div>
           }

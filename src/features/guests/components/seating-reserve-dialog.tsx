@@ -130,13 +130,18 @@ export function SeatingReserveDialog({
         [t("declined"), seats.declined, "bg-red-600", "text-red-700"],
       ] as const)
     : [];
-  const disabledReason = hasDraft ? t("saveDraft") : estimate.mainTables === 0 ? t("noTables") : "";
+  const disabledReason = hasDraft
+    ? t("saveDraft")
+    : estimate.mainTables === 0 && savedReserves.length === 0
+      ? t("noTables")
+      : "";
 
   const reserveChanged =
     savedReserves.length !== estimate.reserveTables ||
     savedReserves.some((table) => table.capacity !== tableSize);
-  async function saveReserve() {
+  async function saveReserve(overrideCount?: number) {
     if (!receptionId) return;
+    const nextCount = overrideCount ?? estimate.reserveTables;
     setSavingReserve(true);
     setReserveFeedback("");
     setReserveFailed(false);
@@ -147,21 +152,28 @@ export function SeatingReserveDialog({
         plan.version,
         {
           action: "SET_RESERVE_TABLES",
-          tableCount: estimate.reserveTables,
+          tableCount: nextCount,
           capacity: tableSize,
         },
         undefined,
         receptionId,
       );
       cache.setQueryData(seatingKey(weddingId, receptionId), updated);
-      setReserveFeedback("Đã lưu bàn dự phòng trên sơ đồ.");
+      setReserveFeedback(
+        nextCount === 0
+          ? "Đã xóa toàn bộ bàn dự phòng khỏi sơ đồ."
+          : "Đã lưu bàn dự phòng trên sơ đồ.",
+      );
+      if (nextCount === 0 && estimate.mainTables === 0) setOpen(false);
     } catch (cause) {
       setReserveFailed(true);
       setReserveFeedback(
         sharedGuestQuotaError(cause) ??
           (cause instanceof ApiError && cause.code === "conflict"
             ? "Sơ đồ vừa thay đổi. Kiểm tra lại số bàn rồi lưu."
-            : "Chưa lưu được bàn dự phòng. Kiểm tra quyền, số bàn và thử lại."),
+            : cause instanceof ApiError && cause.status === 422 && cause.message
+              ? cause.message
+              : "Chưa lưu được bàn dự phòng. Kiểm tra quyền, số bàn và thử lại."),
       );
       await cache.invalidateQueries({ queryKey: seatingKey(weddingId, receptionId) });
     } finally {
@@ -301,7 +313,38 @@ export function SeatingReserveDialog({
           className="max-w-[940px]! border-slate-200 bg-white [font-family:var(--font-template)] [--border:var(--color-slate-200)] [--foreground:var(--color-slate-950)] [--muted:var(--color-slate-100)] [--muted-foreground:var(--color-slate-600)] [--ring:var(--color-slate-500)] [&>div]:p-0 [&>header]:px-4 [&>header]:py-2.5 sm:[&>header]:px-6 [&>header>button]:size-9 [&_h2]:text-lg"
         >
           {estimate.mainTables === 0 ? (
-            <p className={"p-5 " + warning}>{t("noTables")}</p>
+            <div className="space-y-3 p-5">
+              <p className={warning}>{t("noTables")}</p>
+              {savedReserves.length > 0 &&
+                receptionId &&
+                canManageReserve &&
+                reception.data?.status === "ACTIVE" &&
+                !reception.data.receptionStartedAt && (
+                  <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-950">
+                    <p>
+                      Hiện vẫn còn <strong>{savedReserves.length} bàn dự phòng</strong> chưa mở trên
+                      sơ đồ. Bạn có thể xóa nhanh để làm sạch sơ đồ hoặc tạo lại bàn chính bằng Gợi ý
+                      xếp bàn.
+                    </p>
+                    {reserveFeedback && (
+                      <p role={reserveFailed ? "alert" : "status"} className={reserveFailed ? error : "text-emerald-800"}>
+                        {reserveFeedback}
+                      </p>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      disabled={savingReserve}
+                      onClick={() => void saveReserve(0)}
+                    >
+                      {savingReserve
+                        ? "Đang xóa…"
+                        : `Xóa toàn bộ ${format(savedReserves.length)} bàn dự phòng`}
+                    </Button>
+                  </div>
+                )}
+            </div>
           ) : (
             <div className="px-4 sm:px-6" onChange={() => setCopyFeedback("")}>
               <section className="space-y-2 border-b py-3" aria-label={t("rsvpHeading")}>

@@ -152,7 +152,10 @@ export function ReceptionForm({
       row.mapUrl ||
       row.endsAt ||
       (row.defaultPartySlots != null && row.defaultPartySlots !== 1) ||
-      row.allowExtraSlotRequests === false),
+      row.allowExtraSlotRequests === false ||
+      row.notifyOnReceptionStart === false ||
+      row.notifyOnVipArrival === false ||
+      row.notifyOnCheckInExceptions === false),
   );
 
   const [dirty, setDirty] = useState(false);
@@ -173,6 +176,15 @@ export function ReceptionForm({
   const [defaultPartySlots, setDefaultPartySlots] = useState(row?.defaultPartySlots ?? 1);
   const [allowExtraSlotRequests, setAllowExtraSlotRequests] = useState(
     row?.allowExtraSlotRequests ?? true,
+  );
+  const [notifyOnReceptionStart, setNotifyOnReceptionStart] = useState(
+    row?.notifyOnReceptionStart ?? true,
+  );
+  const [notifyOnVipArrival, setNotifyOnVipArrival] = useState(
+    row?.notifyOnVipArrival ?? true,
+  );
+  const [notifyOnCheckInExceptions, setNotifyOnCheckInExceptions] = useState(
+    row?.notifyOnCheckInExceptions ?? true,
   );
 
   const [showPresets, setShowPresets] = useState(!row);
@@ -401,6 +413,9 @@ export function ReceptionForm({
         maxCapacity: parsedMaxCapacity,
         defaultPartySlots,
         allowExtraSlotRequests,
+        notifyOnReceptionStart,
+        notifyOnVipArrival,
+        notifyOnCheckInExceptions,
       });
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "Thông tin chưa hợp lệ.");
@@ -1030,6 +1045,79 @@ export function ReceptionForm({
                       </span>
                     </span>
                   </button>
+                </div>
+
+                <div className="space-y-3 rounded-xl border bg-muted/20 p-3.5">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">
+                      Thông báo trong ngày tiệc
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Chọn các nhóm thông báo được gửi vào chuông khi buổi tiệc bắt đầu đón khách.
+                    </p>
+                  </div>
+                  {(
+                    [
+                      {
+                        key: "start",
+                        checked: notifyOnReceptionStart,
+                        toggle: () => {
+                          setNotifyOnReceptionStart((prev) => !prev);
+                          markChanged();
+                        },
+                        title: "Khai tiệc & mốc tiến độ đón khách (25% / 50% / 75% / 90% / 100%)",
+                        desc: "Báo khi có lượt check-in đầu tiên và khi tổng khách đến đạt các mốc quan trọng.",
+                      },
+                      {
+                        key: "vip",
+                        checked: notifyOnVipArrival,
+                        toggle: () => {
+                          setNotifyOnVipArrival((prev) => !prev);
+                          markChanged();
+                        },
+                        title: "Khách VIP & Gia đình đã đến",
+                        desc: "Thông báo ngay khi khách thuộc nhóm VIP hoặc Gia đình check-in để kịp đón tiếp.",
+                      },
+                      {
+                        key: "exceptions",
+                        checked: notifyOnCheckInExceptions,
+                        toggle: () => {
+                          setNotifyOnCheckInExceptions((prev) => !prev);
+                          markChanged();
+                        },
+                        title: "Cảnh báo cần xử lý (chưa có ghế, chờ duyệt, vượt sức chứa, trùng QR)",
+                        desc: "Khuyến nghị luôn bật để đội vận hành kịp xếp bàn hoặc xử lý tình huống phát sinh.",
+                      },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="switch"
+                      aria-checked={item.checked}
+                      onClick={item.toggle}
+                      className="flex w-full items-start gap-3 border-t pt-3 text-left first:border-t-0 first:pt-0"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
+                          item.checked
+                            ? "justify-end bg-primary"
+                            : "justify-start bg-muted-foreground/30"
+                        }`}
+                      >
+                        <span className="size-4 rounded-full bg-white shadow-xs" />
+                      </span>
+                      <span>
+                        <span className="block text-sm font-medium text-foreground">
+                          {item.title}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {item.desc}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </div>
             )}

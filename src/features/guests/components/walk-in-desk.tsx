@@ -89,9 +89,18 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
   );
 
   const tables = query.data?.reserveTables ?? [];
+  const mainTables = query.data?.mainTables ?? [];
   const openTables = tables.filter((table) => table.isOpen);
   const closedTables = tables.filter((table) => !table.isOpen);
-  const selectedTable = selection
+  const selectedMainTable = selection
+    ? mainTables.find((table) => {
+        const needed = seatedCount(selection);
+        const directFree = table.capacity - table.occupied;
+        const declined = table.declinedSeated ?? 0;
+        return table.id === tableId && table.id !== selection.tableId && directFree + declined >= needed;
+      })
+    : undefined;
+  const selectedReserveTable = selection
     ? openTables.find(
         (table) =>
           table.id === tableId &&
@@ -99,6 +108,12 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
           table.capacity - table.occupied >= seatedCount(selection),
       )
     : undefined;
+  const selectedTable = selectedMainTable ?? selectedReserveTable;
+  const selectedNeedsDeclinedRelease = Boolean(
+    selection &&
+      selectedMainTable &&
+      selectedMainTable.capacity - selectedMainTable.occupied < seatedCount(selection),
+  );
   const canLetIn = can("WALK_IN_MANAGE");
   const openCount = openTables.length;
   const pageCount = Math.max(1, Math.ceil((query.data?.totalItems ?? 0) / 20));
@@ -128,11 +143,19 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
 
   function chooseTable(row: Arrival) {
     setSelection(row);
-    setTableId(
-      openTables.find(
-        (table) => table.id !== row.tableId && table.capacity - table.occupied >= seatedCount(row),
-      )?.id ?? "",
+    const needed = seatedCount(row);
+    const directMain = mainTables.find(
+      (table) => table.id !== row.tableId && table.capacity - table.occupied >= needed,
     );
+    const replaceableMain = mainTables.find(
+      (table) =>
+        table.id !== row.tableId &&
+        table.capacity - table.occupied + (table.declinedSeated ?? 0) >= needed,
+    );
+    const openReserve = openTables.find(
+      (table) => table.id !== row.tableId && table.capacity - table.occupied >= needed,
+    );
+    setTableId((directMain ?? replaceableMain ?? openReserve)?.id ?? "");
     setError("");
   }
 
@@ -148,7 +171,8 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
         options,
       );
       setQuestion(null);
-      if (openTables.length > 0 && !admitted.tableId) chooseTable(admitted);
+      if ((mainTables.length > 0 || openTables.length > 0) && !admitted.tableId)
+        chooseTable(admitted);
     } catch (cause) {
       if (!(cause instanceof ApiError)) throw cause;
       if (cause.backendCode === "WALK_IN_DUPLICATE_GUEST" && !options.confirmDifferentPerson)
@@ -539,7 +563,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                         </p>
                       )}
                       <p className="mt-1 text-xs font-medium text-foreground/80">
-                        {arrivalStatusText(row, tables)}
+                        {arrivalStatusText(row, [...tables, ...mainTables])}
                       </p>
                     </div>
 
@@ -695,14 +719,14 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
         </Modal>
       )}
 
-      {/* Modal: Assign Reserve Table */}
+      {/* Modal: Assign Table (Main free/declined seats or Open Reserve Table) */}
       {selection && (
         <Modal
           open
           onClose={() => {
             if (!busy) setSelection(null);
           }}
-          title="Xếp bàn dự phòng"
+          title="Xếp bàn cho khách vãng lai"
         >
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3">
@@ -724,9 +748,88 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
               </p>
             )}
 
-            {openTables.length ? (
+            {mainTables.length > 0 && (
               <fieldset className="space-y-2">
                 <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Bàn chính còn trống / có ghế khách từ chối
+                </legend>
+                <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
+                  {mainTables.map((table) => {
+                    const needed = seatedCount(selection);
+                    const directFree = Math.max(0, table.capacity - table.occupied);
+                    const declined = table.declinedSeated ?? 0;
+                    const effectiveFree = directFree + declined;
+                    const current = table.id === selection.tableId;
+                    const full = effectiveFree < needed;
+                    const needsReplace = !full && directFree < needed;
+                    const sideLabel =
+                      table.side === "GROOM"
+                        ? "Nhà trai"
+                        : table.side === "BRIDE"
+                          ? "Nhà gái"
+                          : null;
+                    return (
+                      <label
+                        key={table.id}
+                        className={`flex items-center gap-3 rounded-xl border p-3 text-sm transition ${
+                          current || full
+                            ? "cursor-default border-border/60 bg-muted/20 text-muted-foreground"
+                            : tableId === table.id
+                              ? "cursor-pointer border-primary bg-primary/5"
+                              : "cursor-pointer border-border hover:border-primary/40"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="walkin-table"
+                          className="size-4 shrink-0 accent-primary"
+                          checked={tableId === table.id}
+                          onChange={() => setTableId(table.id)}
+                          disabled={busy || current || full}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5 truncate font-semibold text-foreground">
+                            <span>{table.name}</span>
+                            {sideLabel && (
+                              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                {sideLabel}
+                              </span>
+                            )}
+                          </span>
+                          <span className="block text-xs tabular-nums text-muted-foreground">
+                            {table.occupied}/{table.capacity} chỗ đã dùng
+                            {declined > 0 ? ` · ${declined} ghế từ chối` : ""}
+                          </span>
+                        </span>
+                        <span
+                          className={`shrink-0 text-xs font-semibold tabular-nums ${
+                            current
+                              ? "text-muted-foreground"
+                              : full
+                                ? "text-destructive"
+                                : needsReplace
+                                  ? "text-amber-700"
+                                  : "text-emerald-700"
+                          }`}
+                        >
+                          {current
+                            ? "Bàn hiện tại"
+                            : full
+                              ? "Không đủ chỗ"
+                              : needsReplace
+                                ? `Gỡ ${needed - directFree} ghế từ chối`
+                                : `Còn ${directFree} chỗ`}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+
+            {openTables.length ? (
+              <fieldset className="space-y-2">
+                <legend className="text-xs font-semibold uppercase tracking-wide text-violet-800">
                   Bàn dự phòng đã mở
                 </legend>
                 {openTables.map((table) => {
@@ -740,13 +843,13 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                         current || full
                           ? "cursor-default border-border/60 bg-muted/20 text-muted-foreground"
                           : tableId === table.id
-                            ? "cursor-pointer border-primary bg-primary/5"
-                            : "cursor-pointer border-border hover:border-primary/40"
+                            ? "cursor-pointer border-violet-500 bg-violet-50/70"
+                            : "cursor-pointer border-violet-200 hover:border-violet-400"
                       }`}
                     >
                       <input
                         type="radio"
-                        name="reserve-table"
+                        name="walkin-table"
                         className="size-4 shrink-0 accent-primary"
                         checked={tableId === table.id}
                         onChange={() => setTableId(table.id)}
@@ -776,14 +879,16 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                 })}
               </fieldset>
             ) : (
-              <p role="status" className="text-sm text-muted-foreground">
-                Chưa có bàn dự phòng nào được mở.
-              </p>
+              mainTables.length === 0 && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Chưa có bàn chính còn trống hoặc bàn dự phòng nào được mở.
+                </p>
+              )
             )}
 
             {closedTables.length > 0 && (
               <p className="text-xs text-muted-foreground">
-                Bàn chưa mở: {closedTables.map((table) => table.name).join(", ")}.
+                Bàn dự phòng chưa mở: {closedTables.map((table) => table.name).join(", ")}.
               </p>
             )}
 
@@ -794,7 +899,13 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
               onClick={() => {
                 if (!selectedTable) return;
                 void run(async () => {
-                  await assignArrivalTable(api, weddingId, selection, selectedTable.id);
+                  await assignArrivalTable(
+                    api,
+                    weddingId,
+                    selection,
+                    selectedTable.id,
+                    selectedNeedsDeclinedRelease,
+                  );
                   setSelection(null);
                 });
               }}
@@ -802,7 +913,9 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
               {busy
                 ? "Đang xếp…"
                 : selectedTable
-                  ? `Xếp ${seatedCount(selection)} khách vào ${selectedTable.name}`
+                  ? selectedNeedsDeclinedRelease
+                    ? `Gỡ ghế từ chối & xếp ${seatedCount(selection)} khách vào ${selectedTable.name}`
+                    : `Xếp ${seatedCount(selection)} khách vào ${selectedTable.name}`
                   : "Chọn bàn còn đủ chỗ"}
             </Button>
             <Button

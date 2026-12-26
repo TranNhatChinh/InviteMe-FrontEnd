@@ -41,6 +41,18 @@ export const arrivalPageSchema = z.object({
   unansweredPeople: z.number().optional(),
   pendingRsvpRequests: z.number().optional(),
   declinedSeated: z.number().optional(),
+  mainTables: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        capacity: z.number(),
+        occupied: z.number(),
+        side: z.string().nullish(),
+        declinedSeated: z.number().optional(),
+      }),
+    )
+    .nullish(),
   summary: z.object({
     recordedPeople: z.number(),
     waitingPeople: z.number(),
@@ -107,10 +119,15 @@ export const assignArrivalTable = (
   wedding: string,
   row: Arrival,
   tableId: string,
+  releaseDeclinedSeats?: boolean,
 ) =>
   api.request(`${path(wedding)}/${row.id}/table`, {
     method: "PUT",
-    body: { expectedVersion: row.version, tableId },
+    body: {
+      expectedVersion: row.version,
+      tableId,
+      ...(releaseDeclinedSeats ? { releaseDeclinedSeats: true } : {}),
+    },
     schema: arrivalSchema,
   });
 export const openReserveTable = (api: ApiClient, wedding: string, tableId: string) =>
