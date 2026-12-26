@@ -312,6 +312,7 @@
     "ADMIN_USERS_VIEW": "Xem tài khoản",
     "ADMIN_USERS_MANAGE": "Quản lý tài khoản",
     "ADMIN_WEDDINGS_VIEW": "Tra cứu đám cưới",
+    "ADMIN_WEDDINGS_MANAGE": "Kiểm duyệt & quản lý đám cưới",
     "ADMIN_TEMPLATES_VIEW": "Xem mẫu",
     "ADMIN_TEMPLATES_MANAGE": "Quản lý mẫu",
     "ADMIN_AUDIT_VIEW": "Xem nhật ký kiểm toán",
@@ -324,6 +325,7 @@
     "ADMIN_USERS_VIEW": "Tìm và xem tài khoản người dùng.",
     "ADMIN_USERS_MANAGE": "Tạm khóa, mở lại tài khoản và gán vai trò nền tảng.",
     "ADMIN_WEDDINGS_VIEW": "Tìm đám cưới và xem trạng thái.",
+    "ADMIN_WEDDINGS_MANAGE": "Tạm ẩn, khóa kiểm duyệt và mở khóa trang báo hỷ vi phạm.",
     "ADMIN_TEMPLATES_VIEW": "Xem danh mục mẫu thiệp và website.",
     "ADMIN_TEMPLATES_MANAGE": "Tạo, sửa, xuất bản và ẩn mẫu.",
     "ADMIN_AUDIT_VIEW": "Tra cứu các thao tác nhạy cảm trên nền tảng.",
@@ -353,5 +355,127 @@
     "duplicate": "Nhân bản",
     "copyName": "{{name}} (bản sao)",
     "changeFailed": "Chưa đổi được. Nếu đang xuất bản, hãy mở mẫu kiểm tra lỗi ở từng khổ rồi thử lại."
+  },
+  "announcementModeration": {
+    "title": "Thông báo hỷ",
+    "templateMeta": "Mẫu: {{template}} · v{{version}}",
+    "notCreated": "Đám cưới chưa tạo thông báo hỷ.",
+    "status": {
+      "locked": "Đang bị khóa kiểm duyệt",
+      "published": "Đang công khai",
+      "unpublished": "Đang tạm ẩn",
+      "draft": "Bản nháp",
+      "none": "Chưa tạo"
+    },
+    "openView": "Mở xem",
+    "lockPrompt": "Tạm ẩn & khóa kiểm duyệt (nếu phát hiện nội dung spam / vi phạm):",
+    "lockReasonPlaceholder": "Nhập lý do tạm ẩn (tối thiểu 5 ký tự)...",
+    "lockReasonAria": "Lý do tạm ẩn và khóa kiểm duyệt thông báo hỷ",
+    "lockButton": "Tạm ẩn & khóa",
+    "lockedNotice": "Đang bị khóa kiểm duyệt",
+    "unlockButton": "Mở khóa để chủ tiệc xuất bản lại",
+    "lockSuccess": "Đã tạm ẩn và khóa kiểm duyệt Thông báo hỷ. Chủ tiệc không thể tự xuất bản lại cho đến khi Admin mở khóa.",
+    "lockError": "Không thể tạm ẩn thông báo hỷ.",
+    "unlockSuccess": "Đã mở khóa Thông báo hỷ. Chủ tiệc có thể xuất bản lại khi sẵn sàng.",
+    "unlockError": "Không thể mở khóa thông báo hỷ."
+  },
+  "announcementTemplates": {
+    "title": "Mẫu Thông báo hỷ",
+    "description": "Quản lý thư viện màu sắc, họa tiết và bố cục cho trang Thông báo hỷ & ảnh PNG xuất ra.",
+    "createNew": "Tạo mẫu mới",
+    "loading": "Đang tải thư viện mẫu Thông báo hỷ...",
+    "searchPlaceholder": "Tìm theo tên hoặc mã mẫu...",
+    "searchAria": "Tìm mẫu thông báo hỷ theo tên hoặc mã mẫu",
+    "filters": {
+      "all": "Tất cả ({{count}})",
+      "published": "Xuất bản ({{count}})",
+      "draft": "Nháp ({{count}})",
+      "archived": "Lưu trữ ({{count}})"
+    },
+    "status": {
+      "PUBLISHED": "Đang xuất bản",
+      "ARCHIVED": "Đã lưu trữ",
+      "DRAFT": "Bản nháp"
+    },
+    "usageShort": "{{key}} · #{{order}} · {{count}} đám cưới",
+    "newDraftHint": "Nhập mã key và tinh chỉnh màu sắc trước khi lưu.",
+    "versionMeta": "Phiên bản v{{version}} · {{count}} đám cưới đang dùng",
+    "copyNameSuffix": "{{name}} (Bản sao)",
+    "defaultTagline": "Thiết kế báo hỷ tinh tế cho cặp đôi",
+    "defaultBadge": "Mới",
+    "newTemplateNameFallback": "Mẫu mới",
+    "actions": {
+      "duplicate": "Nhân bản",
+      "save": "Lưu",
+      "publish": "Xuất bản",
+      "archive": "Lưu trữ",
+      "restore": "Khôi phục",
+      "delete": "Xóa",
+      "deleteTitle": "Xóa mẫu Thông báo hỷ?",
+      "deleteDescription": "Mẫu \"{{name}}\" sẽ bị xóa vĩnh viễn khỏi thư viện Admin.",
+      "deleteConfirm": "Xóa mẫu",
+      "cancel": "Hủy",
+      "deleteBlockedHint": "Mẫu đang có đám cưới sử dụng, hãy lưu trữ thay vì xóa.",
+      "deleteHint": "Xóa vĩnh viễn mẫu này"
+    },
+    "fields": {
+      "key": "Mã mẫu (key)",
+      "keyPlaceholder": "vd: lavender-silk",
+      "name": "Tên hiển thị",
+      "namePlaceholder": "Lụa Tím Oải Hương",
+      "tagline": "Mô tả ngắn",
+      "taglinePlaceholder": "Sắc tím dịu nhẹ, tinh tế và lãng mạn",
+      "badge": "Nhãn (badge)",
+      "badgePlaceholder": "Mới / Phổ biến / Editorial",
+      "sortOrder": "Thứ tự hiển thị",
+      "ornament": "Bộ họa tiết",
+      "defaultFont": "Font mặc định",
+      "defaultFrame": "Khung ảnh mặc định",
+      "isDark": "Mẫu nền tối (Dark theme — tự chỉnh màu chữ sáng trên phong bì & thẻ kính mờ)",
+      "paletteTitle": "Bảng màu thiết kế",
+      "colorPickerAria": "Chọn màu cho {{label}}",
+      "colorHexAria": "Mã màu hex cho {{label}}"
+    },
+    "ornaments": {
+      "palace": "Cung đình (Song Hỷ)",
+      "botanical": "Hoa lá nét mảnh",
+      "sage": "Vườn Xô Thơm",
+      "starlight": "Sao ánh kim",
+      "editorial": "Tạp chí (Drop Cap)",
+      "cinematic": "Điện ảnh tràn khung"
+    },
+    "fonts": {
+      "script": "Thư pháp (Great Vibes)",
+      "classic": "Cổ điển (Noto Serif)",
+      "modern": "Hiện đại (Be Vietnam Pro)"
+    },
+    "frames": {
+      "arch": "Vòm cưới",
+      "rounded": "Bo góc",
+      "polaroid": "Polaroid",
+      "cinematic": "Tràn viền"
+    },
+    "colors": {
+      "bgCanvas": "Nền trên",
+      "bgCanvasEnd": "Nền dưới",
+      "surfaceCanvas": "Mặt thiệp",
+      "borderCanvas": "Đường viền",
+      "accentCanvas": "Màu nhấn / Tên",
+      "inkCanvas": "Chữ chính",
+      "mutedInkCanvas": "Chữ phụ",
+      "envelopeBodyBg": "Thân phong bì",
+      "envelopeFlapBg": "Nắp phong bì",
+      "particleColor": "Hạt lấp lánh"
+    },
+    "previewTitle": "Xem trước trực tiếp",
+    "feedback": {
+      "created": "Đã tạo mẫu Thông báo hỷ mới ở trạng thái Bản nháp.",
+      "saved": "Đã lưu thay đổi mẫu Thông báo hỷ.",
+      "published": "Đã xuất bản mẫu! Toàn bộ chủ tiệc có thể chọn và xuất PNG với mẫu này ngay bây giờ.",
+      "archived": "Đã lưu trữ mẫu (ẩn khỏi danh sách chọn mới, không ảnh hưởng đám cưới đang dùng).",
+      "restored": "Đã khôi phục mẫu về Bản nháp.",
+      "deleted": "Đã xóa mẫu Thông báo hỷ.",
+      "errorGeneric": "Không thể hoàn tất thao tác. Vui lòng thử lại."
+    }
   }
 }

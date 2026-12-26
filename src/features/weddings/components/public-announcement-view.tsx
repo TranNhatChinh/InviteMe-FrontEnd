@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import {
   Check,
   ChevronLeft,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { ApiError } from "@/core/api/api-error";
+import { getIntlLocale, type Language } from "@/i18n/config";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/lib/utils";
 import { mediaUrl } from "../api/website.api";
@@ -30,6 +32,7 @@ import {
 import {
   ANNOUNCEMENT_TEMPLATES,
   extractCoupleMonogram,
+  getAnnouncementTypography,
   resolveAnnouncementTemplate,
   resolveEffectiveFontPreset,
   styleFromTemplateDto,
@@ -41,10 +44,10 @@ interface PublicAnnouncementViewProps {
   initial?: PublicAnnouncementDto;
 }
 
-const QUICK_WISH_CHIPS = [
-  "Chúc hai bạn trăm năm hạnh phúc, luôn yêu thương và đồng hành cùng nhau!",
-  "Chúc mừng hạnh phúc gia đình nhỏ, mong mọi điều tốt đẹp nhất sẽ đến với hai bạn!",
-  "Dù ở xa nhưng vẫn gửi ngàn lời chúc phúc ngọt ngào nhất đến cô dâu chú rể!",
+const QUICK_WISH_KEYS = [
+  "announcement.public.quickWish1",
+  "announcement.public.quickWish2",
+  "announcement.public.quickWish3",
 ] as const;
 
 const AMBIENT_SPECKS = [
@@ -68,6 +71,9 @@ function wishInitials(name: string): string {
 }
 
 export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementViewProps) {
+  const { t, i18n } = useTranslation("weddings");
+  const activeLanguage: Language = i18n.language?.startsWith("en") ? "en" : "vi";
+  const intlLocale = getIntlLocale(activeLanguage);
   const { api } = useRuntime();
   const queryClient = useQueryClient();
   const [envelopePhase, setEnvelopePhase] = useState<"closed" | "opening" | "opened">("closed");
@@ -152,9 +158,9 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
     onError: (error) => {
       setLatestWishId(null);
       if (error instanceof ApiError) {
-        setWishError(error.message || "Không thể gửi lời chúc lúc này. Vui lòng thử lại.");
+        setWishError(error.message || t("announcement.public.wishSendError"));
       } else {
-        setWishError("Không thể gửi lời chúc lúc này. Vui lòng thử lại.");
+        setWishError(t("announcement.public.wishSendError"));
       }
     },
   });
@@ -163,8 +169,8 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#FFF9FA] px-4">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-          <span>Đang mở thông báo hỷ...</span>
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          <span>{t("announcement.public.loading")}</span>
         </div>
       </main>
     );
@@ -179,15 +185,17 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
       <main className="flex min-h-screen items-center justify-center bg-[#FFF9FA] px-4 py-12">
         <div className="max-w-md rounded-3xl border border-border bg-white p-8 text-center shadow-sm space-y-3">
           <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
-            <Heart className="size-6" />
+            <Heart className="size-6" aria-hidden="true" />
           </div>
           <h1 className="font-serif text-2xl text-foreground">
-            {expired ? "Thông báo hỷ đã hết thời hạn hiển thị" : "Thông báo hỷ chưa sẵn sàng"}
+            {expired
+              ? t("announcement.public.expiredTitle")
+              : t("announcement.public.unavailableTitle")}
           </h1>
           <p className="text-sm text-muted-foreground leading-relaxed">
             {expired
-              ? "Đường dẫn thông báo hỷ này đã hết hạn lưu trữ theo gói dịch vụ của cặp đôi."
-              : "Đường dẫn có thể đã bị ẩn hoặc chưa được cặp đôi xuất bản công khai."}
+              ? t("announcement.public.expiredDesc")
+              : t("announcement.public.unavailableDesc")}
           </p>
         </div>
       </main>
@@ -199,6 +207,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
     : resolveAnnouncementTemplate(announcement.templateKey, templateCatalog);
   const dynamicPageBg = `radial-gradient(circle at top, ${theme.bgCanvas} 0%, ${theme.bgCanvasEnd} 100%)`;
   const effectiveFont = resolveEffectiveFontPreset(theme.key, announcement.content.fontPreset, theme);
+  const typography = getAnnouncementTypography(effectiveFont);
   const wishes = wishesQuery.data ?? [];
   const monogram =
     theme.key === "classic-red" ? "囍" : extractCoupleMonogram(announcement.content.coupleNames);
@@ -212,7 +221,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
   const handleSubmitWish = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!guestName.trim() || !wishMessage.trim()) {
-      setWishError("Vui lòng nhập tên và lời chúc của bạn.");
+      setWishError(t("announcement.public.wishMissingError"));
       return;
     }
     setWishError("");
@@ -286,7 +295,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
               theme.isDark || theme.key === "classic-red" ? "text-white/75" : "text-foreground/65",
             )}
           >
-            Bạn nhận được một thiệp báo hỷ
+            {t("announcement.public.envelopeEyebrow")}
           </p>
 
           {/* Interactive V-Flap Envelope */}
@@ -297,7 +306,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") handleOpenEnvelope();
             }}
-            aria-label="Mở phong bì thông báo hỷ"
+            aria-label={t("announcement.public.openEnvelopeAria")}
             className={cn(
               "group relative mx-auto cursor-pointer select-none overflow-hidden rounded-[26px] border shadow-2xl transition-all duration-500",
               theme.borderClass,
@@ -307,6 +316,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
           >
             {/* Inner rising card peek */}
             <div
+              style={typography.bodyStyle}
               className={cn(
                 "mx-6 mt-5 rounded-t-2xl border px-5 pb-16 pt-6 transition-transform duration-500",
                 theme.cardBgClass,
@@ -314,18 +324,21 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
                 isOpening ? "-translate-y-8" : "translate-y-2 group-hover:-translate-y-1",
               )}
             >
-              <p className={cn("text-xs italic opacity-75", theme.headingTextClass)}>
+              <p
+                style={typography.headlineStyle}
+                className={cn(
+                  "text-xs opacity-75",
+                  typography.headlineItalic && "italic",
+                  theme.headingTextClass,
+                )}
+              >
                 {announcement.content.headline}
               </p>
               <h1
-                style={
-                  effectiveFont === "script"
-                    ? { fontFamily: '"Great Vibes", "Noto Serif", Georgia, serif' }
-                    : undefined
-                }
+                style={typography.coupleStyle}
                 className={cn(
                   "mt-1 leading-tight",
-                  effectiveFont === "script" ? "text-4xl font-normal" : "text-2xl font-semibold",
+                  typography.envelopeCoupleClass,
                   theme.accentTextClass,
                 )}
               >
@@ -333,7 +346,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
               </h1>
               {announcement.content.showCeremonyDate &&
                 announcement.content.ceremonyDateText?.trim() && (
-                  <p className="mt-1.5 text-[11px] opacity-65">
+                  <p style={typography.bodyStyle} className="mt-1.5 text-[11px] opacity-65">
                     {announcement.content.ceremonyDateText.trim()}
                   </p>
                 )}
@@ -391,7 +404,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
                     : "text-foreground/75",
                 )}
               >
-                Chạm con dấu để mở thiệp
+                {t("announcement.public.tapSealHint")}
               </p>
             </div>
           </div>
@@ -402,8 +415,8 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
               onClick={handleOpenEnvelope}
               className="h-11 gap-2 rounded-full px-7 shadow-md"
             >
-              <MailOpen className="size-4" />
-              Mở thông báo hỷ
+              <MailOpen className="size-4" aria-hidden="true" />
+              {t("announcement.public.openButton")}
             </Button>
           </div>
         </div>
@@ -442,11 +455,11 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
             )}
           >
             {sharedCopied ? (
-              <Check className="size-3.5 text-emerald-600" />
+              <Check className="size-3.5 text-emerald-600" aria-hidden="true" />
             ) : (
-              <Share2 className="size-3.5" />
+              <Share2 className="size-3.5" aria-hidden="true" />
             )}
-            {sharedCopied ? "Đã chép link" : "Chia sẻ"}
+            {sharedCopied ? t("announcement.actions.copiedLink") : t("announcement.public.shareButton")}
           </button>
         </div>
 
@@ -471,46 +484,56 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
           >
             <div className="space-y-1.5 text-center">
               <div className="inline-flex items-center justify-center gap-2">
-                <MessageSquareHeart className={cn("size-5", theme.accentTextClass)} />
+                <MessageSquareHeart className={cn("size-5", theme.accentTextClass)} aria-hidden="true" />
                 <h2 className={cn("font-serif text-2xl", theme.headingTextClass)}>
-                  Gửi lời chúc phúc
+                  {t("announcement.public.wishesTitle")}
                 </h2>
               </div>
               <p className={cn("text-sm opacity-75", theme.bodyTextClass)}>
-                Dành tặng {announcement.content.coupleNames} những lời chúc ngọt ngào nhất cho
-                chặng đường mới.
+                {t("announcement.public.wishesSubtitle", {
+                  couple: announcement.content.coupleNames,
+                })}
               </p>
             </div>
 
             {/* Quick-pick 1-tap wish suggestions */}
             <div className="space-y-2">
               <p className="text-[11px] font-medium uppercase tracking-wider opacity-60">
-                Chọn nhanh câu chúc
+                {t("announcement.public.quickWishHeading")}
               </p>
               <div className="flex flex-wrap gap-2">
-                {QUICK_WISH_CHIPS.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    onClick={() => {
-                      setWishMessage(chip);
-                      setLatestWishId(null);
-                    }}
-                    className={cn(
-                      "rounded-full border px-3 py-1.5 text-left text-xs transition-opacity hover:opacity-80",
-                      theme.pillClass,
-                    )}
-                  >
-                    {chip.length > 52 ? `${chip.slice(0, 52)}…` : chip}
-                  </button>
-                ))}
+                {QUICK_WISH_KEYS.map((chipKey) => {
+                  const chip = t(chipKey);
+                  return (
+                    <button
+                      key={chipKey}
+                      type="button"
+                      onClick={() => {
+                        setWishMessage(chip);
+                        setLatestWishId(null);
+                      }}
+                      className={cn(
+                        "rounded-full border px-3 py-1.5 text-left text-xs transition-opacity hover:opacity-80",
+                        theme.pillClass,
+                      )}
+                    >
+                      {chip.length > 52 ? `${chip.slice(0, 52)}…` : chip}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             <form onSubmit={handleSubmitWish} className="space-y-3.5">
               <div>
-                <label className="mb-1.5 block text-xs font-medium opacity-80">Tên của bạn</label>
+                <label
+                  htmlFor="announcement-wish-name"
+                  className="mb-1.5 block text-xs font-medium opacity-80"
+                >
+                  {t("announcement.public.guestNameLabel")}
+                </label>
                 <input
+                  id="announcement-wish-name"
                   type="text"
                   maxLength={100}
                   value={guestName}
@@ -518,15 +541,19 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
                     setGuestName(e.target.value);
                     setLatestWishId(null);
                   }}
-                  placeholder="Ví dụ: Anh Tuấn - Đồng nghiệp cũ"
+                  placeholder={t("announcement.public.guestNamePlaceholder")}
                   className="w-full rounded-xl border border-border bg-white/95 px-3.5 py-2.5 text-sm text-[#3b202b] placeholder:text-[#8c6b75] focus:outline-none focus:ring-2 focus:ring-primary/40"
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-medium opacity-80">
-                  Lời chúc gửi cặp đôi
+                <label
+                  htmlFor="announcement-wish-message"
+                  className="mb-1.5 block text-xs font-medium opacity-80"
+                >
+                  {t("announcement.public.wishLabel")}
                 </label>
                 <textarea
+                  id="announcement-wish-message"
                   rows={3}
                   maxLength={1000}
                   value={wishMessage}
@@ -534,7 +561,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
                     setWishMessage(e.target.value);
                     setLatestWishId(null);
                   }}
-                  placeholder="Chúc hai bạn trăm năm hạnh phúc..."
+                  placeholder={t("announcement.public.wishPlaceholder")}
                   className="w-full resize-none rounded-xl border border-border bg-white/95 px-3.5 py-2.5 text-sm text-[#3b202b] placeholder:text-[#8c6b75] focus:outline-none focus:ring-2 focus:ring-primary/40"
                 />
               </div>
@@ -542,8 +569,8 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
               {wishError && <p className="text-xs font-medium text-rose-600">{wishError}</p>}
               {latestWishId && (
                 <p className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-                  <Sparkles className="size-3.5" />
-                  Cảm ơn bạn đã gửi lời chúc phúc!
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  {t("announcement.public.wishThanks")}
                 </p>
               )}
 
@@ -554,11 +581,11 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
                   className="gap-2 rounded-full px-6"
                 >
                   {submitWishMutation.isPending ? (
-                    <Loader2 className="size-4 animate-spin" />
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Send className="size-4" />
+                    <Send className="size-4" aria-hidden="true" />
                   )}
-                  Gửi lời chúc
+                  {t("announcement.public.sendWishButton")}
                 </Button>
               </div>
             </form>
@@ -567,7 +594,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
             {wishes.length > 0 && (
               <div className="space-y-3 border-t border-current/10 pt-5">
                 <p className="text-xs font-semibold uppercase tracking-wider opacity-65">
-                  Bức tường lời chúc ({wishes.length})
+                  {t("announcement.public.wishWallTitle", { count: wishes.length })}
                 </p>
                 <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
                   {wishes.map((wish) => {
@@ -594,7 +621,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
                           <div className="flex items-center justify-between gap-2">
                             <span className="truncate text-sm font-semibold">{wish.name}</span>
                             <span className="shrink-0 text-[11px] opacity-55">
-                              {new Date(wish.createdAt).toLocaleDateString("vi-VN")}
+                              {new Date(wish.createdAt).toLocaleDateString(intlLocale)}
                             </span>
                           </div>
                           <p className="text-sm italic leading-relaxed opacity-85 whitespace-pre-line">
@@ -625,17 +652,17 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
           <button
             type="button"
             onClick={() => setLightboxIndex(null)}
-            aria-label="Đóng ảnh"
+            aria-label={t("announcement.public.closeLightboxAria")}
             className="absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
           >
-            <X className="size-5" />
+            <X className="size-5" aria-hidden="true" />
           </button>
 
           {gallerySources.length > 1 && (
             <>
               <button
                 type="button"
-                aria-label="Ảnh trước"
+                aria-label={t("announcement.public.prevPhotoAria")}
                 onClick={(e) => {
                   e.stopPropagation();
                   setLightboxIndex(
@@ -644,18 +671,18 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
                 }}
                 className="absolute left-3 sm:left-6 rounded-full bg-white/15 p-2.5 text-white hover:bg-white/25"
               >
-                <ChevronLeft className="size-6" />
+                <ChevronLeft className="size-6" aria-hidden="true" />
               </button>
               <button
                 type="button"
-                aria-label="Ảnh tiếp theo"
+                aria-label={t("announcement.public.nextPhotoAria")}
                 onClick={(e) => {
                   e.stopPropagation();
                   setLightboxIndex((lightboxIndex + 1) % gallerySources.length);
                 }}
                 className="absolute right-3 sm:right-6 rounded-full bg-white/15 p-2.5 text-white hover:bg-white/25"
               >
-                <ChevronRight className="size-6" />
+                <ChevronRight className="size-6" aria-hidden="true" />
               </button>
             </>
           )}
@@ -663,7 +690,7 @@ export function PublicAnnouncementView({ slug, initial }: PublicAnnouncementView
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={currentLightboxSrc}
-            alt={`Ảnh kỷ niệm ${lightboxIndex + 1}`}
+            alt={t("announcement.public.photoAlt", { number: lightboxIndex + 1 })}
             onClick={(e) => e.stopPropagation()}
             className="max-h-[86vh] max-w-[88vw] rounded-2xl object-contain shadow-2xl"
           />

@@ -44,14 +44,14 @@ export function AdminWeddings() {
       setUnpublishReason("");
       setUnpublishFeedback({
         kind: "ok",
-        text: "Đã tạm ẩn và khóa kiểm duyệt Thông báo hỷ. Chủ tiệc không thể tự xuất bản lại cho đến khi Admin mở khóa.",
+        text: t("announcementModeration.lockSuccess"),
       });
       await queryClient.invalidateQueries({ queryKey: ["admin-wedding-detail", selectedWeddingId] });
     },
     onError: (err) => {
       setUnpublishFeedback({
         kind: "err",
-        text: err instanceof ApiError ? err.message : "Không thể tạm ẩn thông báo hỷ.",
+        text: err instanceof ApiError ? err.message : t("announcementModeration.lockError"),
       });
     },
   });
@@ -63,14 +63,14 @@ export function AdminWeddings() {
     onSuccess: async () => {
       setUnpublishFeedback({
         kind: "ok",
-        text: "Đã mở khóa Thông báo hỷ. Chủ tiệc có thể xuất bản lại khi sẵn sàng.",
+        text: t("announcementModeration.unlockSuccess"),
       });
       await queryClient.invalidateQueries({ queryKey: ["admin-wedding-detail", selectedWeddingId] });
     },
     onError: (err) => {
       setUnpublishFeedback({
         kind: "err",
-        text: err instanceof ApiError ? err.message : "Không thể mở khóa thông báo hỷ.",
+        text: err instanceof ApiError ? err.message : t("announcementModeration.unlockError"),
       });
     },
   });
@@ -286,24 +286,27 @@ export function AdminWeddings() {
             <section className="rounded-xl border p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="font-semibold text-sm">Thông báo hỷ</h3>
+                  <h3 className="font-semibold text-sm">{t("announcementModeration.title")}</h3>
                   <p className="text-xs text-muted-foreground">
                     {selectedWedding.data.announcement
-                      ? `Mẫu: ${selectedWedding.data.announcement.templateKey} · v${selectedWedding.data.announcement.version}`
-                      : "Đám cưới chưa tạo thông báo hỷ."}
+                      ? t("announcementModeration.templateMeta", {
+                          template: selectedWedding.data.announcement.templateKey,
+                          version: selectedWedding.data.announcement.version,
+                        })
+                      : t("announcementModeration.notCreated")}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
                     {selectedWedding.data.announcement?.adminLocked
-                      ? "Đang bị khóa kiểm duyệt"
+                      ? t("announcementModeration.status.locked")
                       : selectedWedding.data.announcement?.status === "PUBLISHED"
-                        ? "Đang công khai"
+                        ? t("announcementModeration.status.published")
                         : selectedWedding.data.announcement?.status === "UNPUBLISHED"
-                          ? "Đang tạm ẩn"
+                          ? t("announcementModeration.status.unpublished")
                           : selectedWedding.data.announcement?.status === "DRAFT"
-                            ? "Bản nháp"
-                            : "Chưa tạo"}
+                            ? t("announcementModeration.status.draft")
+                            : t("announcementModeration.status.none")}
                   </span>
                   {selectedWedding.data.announcement?.status === "PUBLISHED" && (
                     <a
@@ -312,8 +315,8 @@ export function AdminWeddings() {
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs font-medium hover:bg-muted"
                     >
-                      <ExternalLink className="size-3.5" />
-                      Mở xem
+                      <ExternalLink className="size-3.5" aria-hidden="true" />
+                      {t("announcementModeration.openView")}
                     </a>
                   )}
                 </div>
@@ -322,17 +325,18 @@ export function AdminWeddings() {
               {canManageWeddings && selectedWedding.data.announcement?.status === "PUBLISHED" && (
                 <div className="space-y-2 border-t border-border pt-3">
                   <p className="text-xs font-medium text-muted-foreground">
-                    Tạm ẩn &amp; khóa kiểm duyệt (nếu phát hiện nội dung spam / vi phạm):
+                    {t("announcementModeration.lockPrompt")}
                   </p>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Input
                       value={unpublishReason}
                       maxLength={300}
+                      aria-label={t("announcementModeration.lockReasonAria")}
                       onChange={(e) => {
                         setUnpublishReason(e.target.value);
                         setUnpublishFeedback(null);
                       }}
-                      placeholder="Nhập lý do tạm ẩn (tối thiểu 5 ký tự)..."
+                      placeholder={t("announcementModeration.lockReasonPlaceholder")}
                       className="flex-1 text-xs"
                     />
                     <Button
@@ -346,11 +350,11 @@ export function AdminWeddings() {
                       className="gap-1.5 shrink-0"
                     >
                       {forceUnpublishMutation.isPending ? (
-                        <Loader2 className="size-3.5 animate-spin" />
+                        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                       ) : (
-                        <EyeOff className="size-3.5" />
+                        <EyeOff className="size-3.5" aria-hidden="true" />
                       )}
-                      Tạm ẩn &amp; khóa
+                      {t("announcementModeration.lockButton")}
                     </Button>
                   </div>
                 </div>
@@ -359,7 +363,7 @@ export function AdminWeddings() {
               {selectedWedding.data.announcement?.adminLocked && (
                 <div className="space-y-2 border-t border-border pt-3">
                   <p className="text-xs text-rose-700">
-                    Đang bị khóa kiểm duyệt
+                    {t("announcementModeration.lockedNotice")}
                     {selectedWedding.data.announcement.adminLockReason
                       ? `: ${selectedWedding.data.announcement.adminLockReason}`
                       : "."}
@@ -374,11 +378,11 @@ export function AdminWeddings() {
                       className="gap-1.5"
                     >
                       {unlockAnnouncementMutation.isPending ? (
-                        <Loader2 className="size-3.5 animate-spin" />
+                        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                       ) : (
-                        <LockOpen className="size-3.5" />
+                        <LockOpen className="size-3.5" aria-hidden="true" />
                       )}
-                      Mở khóa để chủ tiệc xuất bản lại
+                      {t("announcementModeration.unlockButton")}
                     </Button>
                   )}
                 </div>

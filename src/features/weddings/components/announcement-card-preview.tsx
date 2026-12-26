@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { CalendarHeart, ExternalLink, Heart } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { cn } from "@/shared/lib/utils";
 import { mediaUrl } from "../api/website.api";
 import type { AnnouncementContent } from "../api/announcement.api";
 import {
   extractCoupleMonogram,
+  getAnnouncementTypography,
   resolveAnnouncementTemplate,
   resolveEffectiveFontPreset,
   resolveEffectivePhotoFrame,
@@ -95,6 +97,7 @@ export function AnnouncementCardPreview({
   compact = false,
   onSelectPhoto,
 }: AnnouncementCardPreviewProps) {
+  const { t } = useTranslation("weddings");
   const theme = templateStyle ?? resolveAnnouncementTemplate(templateKey);
   const effectiveFont = resolveEffectiveFontPreset(theme.key, content.fontPreset, theme);
   const effectiveFrame = resolveEffectivePhotoFrame(theme.key, content.photoFrame, theme);
@@ -110,8 +113,8 @@ export function AnnouncementCardPreview({
     .map((line) => line.trim())
     .filter(Boolean);
 
-  const coupleDisplay = content.coupleNames.trim() || "Cô dâu & Chú rể";
-  const headlineDisplay = content.headline.trim() || "Trân trọng báo tin vui";
+  const coupleDisplay = content.coupleNames.trim() || t("announcement.preview.coupleFallback");
+  const headlineDisplay = content.headline.trim() || t("announcement.preview.headlineFallback");
   const monogram = theme.key === "classic-red" ? "囍" : extractCoupleMonogram(coupleDisplay);
   const isEditorial = theme.key === "minimal-editorial";
   const isCinematicHero = Boolean(coverSrc && effectiveFrame === "cinematic");
@@ -120,17 +123,9 @@ export function AnnouncementCardPreview({
     Boolean(content.showFamilyInfo) &&
     Boolean(content.groomFamilyLabel?.trim() || content.brideFamilyLabel?.trim());
 
-  const coupleFontStyle =
-    effectiveFont === "script"
-      ? { fontFamily: '"Great Vibes", "Noto Serif", Georgia, serif' }
-      : effectiveFont === "modern"
-        ? { fontFamily: '"Be Vietnam Pro", system-ui, sans-serif' }
-        : { fontFamily: '"Noto Serif", Georgia, serif' };
-
-  const bodyFontStyle =
-    effectiveFont === "modern"
-      ? { fontFamily: '"Be Vietnam Pro", system-ui, sans-serif' }
-      : undefined;
+  const typography = getAnnouncementTypography(effectiveFont);
+  const coupleFontStyle = typography.coupleStyle;
+  const bodyFontStyle = typography.bodyStyle;
 
   const coupleSizeClass =
     effectiveFont === "script"
@@ -234,7 +229,7 @@ export function AnnouncementCardPreview({
 
               <div className="absolute inset-x-0 top-5 flex justify-center">
                 <span className="rounded-full border border-white/25 bg-black/30 px-4 py-1 text-[10px] font-semibold uppercase tracking-[0.28em] text-[#FCE6D8] backdrop-blur-md">
-                  Thông báo hỷ
+                  {t("announcement.title")}
                 </span>
               </div>
 
@@ -246,7 +241,13 @@ export function AnnouncementCardPreview({
                     lightOnDark
                   />
                 )}
-                <p className="text-xs sm:text-sm italic tracking-wide text-[#F6E1D5]/90">
+                <p
+                  style={typography.headlineStyle}
+                  className={cn(
+                    "text-xs sm:text-sm tracking-wide text-[#F6E1D5]/90",
+                    typography.headlineItalic && "italic",
+                  )}
+                >
                   {headlineDisplay}
                 </p>
                 <h1
@@ -289,7 +290,7 @@ export function AnnouncementCardPreview({
                   {paragraphs.length > 0 ? (
                     paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)
                   ) : (
-                    <p className="opacity-65">Nhập lời báo hỷ của hai bạn tại khung biên soạn...</p>
+                    <p className="opacity-65">{t("announcement.preview.messagePlaceholder")}</p>
                   )}
                 </div>
               </div>
@@ -318,8 +319,8 @@ export function AnnouncementCardPreview({
           <div className="relative space-y-5 text-center">
             {isEditorial ? (
               <div className="flex items-center justify-between border-b border-stone-200 pb-3 text-[10px] font-semibold uppercase tracking-[0.26em] text-stone-500">
-                <span>Hỷ tín · No. 01</span>
-                <span>Wedding Announcement</span>
+                <span>{t("announcement.preview.editorialLeft")}</span>
+                <span>{t("announcement.preview.editorialRight")}</span>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-2.5">
@@ -342,7 +343,7 @@ export function AnnouncementCardPreview({
                   </span>
                 </div>
                 <span className="text-[10px] font-semibold uppercase tracking-[0.34em] opacity-65">
-                  Thông báo hỷ
+                  {t("announcement.title")}
                 </span>
               </div>
             )}
@@ -524,6 +525,7 @@ function FamilyHeader({
   borderClass?: string;
   lightOnDark?: boolean;
 }) {
+  const { t } = useTranslation("weddings");
   const g = groom?.trim();
   const b = bride?.trim();
   if (!g && !b) return null;
@@ -546,7 +548,7 @@ function FamilyHeader({
               lightOnDark ? "text-[#F7D7C5]" : accentClass,
             )}
           >
-            Nhà trai
+            {t("announcement.design.groomFamily")}
           </p>
           <p className="font-medium leading-snug opacity-90">{g}</p>
         </div>
@@ -559,7 +561,7 @@ function FamilyHeader({
               lightOnDark ? "text-[#F7D7C5]" : accentClass,
             )}
           >
-            Nhà gái
+            {t("announcement.design.brideFamily")}
           </p>
           <p className="font-medium leading-snug opacity-90">{b}</p>
         </div>
@@ -579,10 +581,11 @@ function GalleryGrid({
   polaroidStyle: boolean;
   onSelectPhoto?: (index: number) => void;
 }) {
+  const { t } = useTranslation("weddings");
   return (
     <div className="pt-3 space-y-3">
       <p className="text-[10px] font-semibold uppercase tracking-[0.28em] opacity-55">
-        Khoảnh khắc kỷ niệm
+        {t("announcement.preview.memoriesHeading")}
       </p>
       <div
         className={cn(
@@ -620,7 +623,7 @@ function GalleryGrid({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={photo.src}
-                alt={`Khoảnh khắc kỷ niệm ${index + 1}`}
+                alt={t("announcement.preview.memoryAlt", { number: index + 1 })}
                 className="h-full w-full object-cover object-[50%_20%] transition-transform duration-500 group-hover:scale-105"
               />
             </div>
@@ -646,9 +649,12 @@ function CardFooter({
   pillClass: string;
   brandingBadge: boolean;
 }) {
+  const { t } = useTranslation("weddings");
   return (
     <div className="space-y-2.5 pt-2">
-      <p className="text-xs italic opacity-65">Trân trọng chia sẻ niềm vui — {coupleDisplay}</p>
+      <p className="text-xs italic opacity-65">
+        {t("announcement.preview.footerLine", { couple: coupleDisplay })}
+      </p>
       {showWebsiteLink && websitePublished && slug && (
         <div>
           <Link
@@ -658,14 +664,14 @@ function CardFooter({
               pillClass,
             )}
           >
-            <span>Xem trang câu chuyện cưới</span>
-            <ExternalLink className="size-3.5" />
+            <span>{t("announcement.preview.openWebsite")}</span>
+            <ExternalLink className="size-3.5" aria-hidden="true" />
           </Link>
         </div>
       )}
       {brandingBadge && (
         <p className="pt-1 text-[11px] opacity-55">
-          Thiệp báo hỷ điện tử được tạo cùng InviteMe
+          {t("announcement.preview.brandingBadge")}
         </p>
       )}
     </div>

@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import {
   Check,
   Copy,
@@ -57,16 +58,12 @@ interface AnnouncementStudioProps {
 
 type StudioTab = "design" | "media" | "share";
 
-const TONE_OPTIONS: { value: AnnouncementTone; label: string; hint: string }[] = [
-  { value: "WARM", label: "Ấm áp", hint: "Chân thành, gần gũi với bạn bè & người thân" },
-  { value: "FORMAL", label: "Trang trọng", hint: "Lễ phép, phù hợp họ hàng xa & đối tác" },
-  { value: "MODERN", label: "Hiện đại", hint: "Trẻ trung, tự nhiên, hợp đồng nghiệp & bạn thân" },
-];
+const TONE_VALUES: readonly AnnouncementTone[] = ["WARM", "FORMAL", "MODERN"];
 
-const AI_QUICK_HINTS = [
-  "Gửi đồng nghiệp công ty, ngắn gọn chân thành",
-  "Gửi bạn bè ở xa không thể về dự tiệc",
-  "Gửi họ hàng hai bên trang trọng, ấm cúng",
+const AI_QUICK_HINT_KEYS = [
+  "announcement.aiHints.colleagues",
+  "announcement.aiHints.distantFriends",
+  "announcement.aiHints.relatives",
 ] as const;
 
 type DraftState = {
@@ -74,17 +71,15 @@ type DraftState = {
   content: AnnouncementContent;
 };
 
-function friendlyAnnouncementError(error: unknown): string {
-  if (!(error instanceof ApiError)) return "Không thể thực hiện thao tác lúc này. Vui lòng thử lại.";
-  if (error.status === 429)
-    return "Bạn tạo nội dung AI quá nhanh. Vui lòng đợi khoảng 1 phút rồi thử lại.";
+function friendlyAnnouncementError(error: unknown, t: (key: string) => string): string {
+  if (!(error instanceof ApiError)) return t("announcement.feedback.errorGeneric");
+  if (error.status === 429) return t("announcement.feedback.errorRateLimited");
   if (error.status === 409 || error.backendCode === "CONCURRENCY_CONFLICT")
-    return "Thông báo hỷ vừa thay đổi ở nơi khác. Hãy tải lại trang trước khi lưu.";
+    return t("announcement.feedback.errorConflict");
   if (error.backendCode === "ANNOUNCEMENT_ADMIN_LOCKED")
-    return error.message || "Trang thông báo hỷ đang bị quản trị viên tạm khóa kiểm duyệt.";
-  if (error.status === 403)
-    return "Chỉ chủ tiệc mới có quyền chỉnh sửa hoặc xuất bản thông báo hỷ.";
-  return error.message || "Không thể thực hiện thao tác lúc này. Vui lòng thử lại.";
+    return error.message || t("announcement.feedback.errorAdminLocked");
+  if (error.status === 403) return t("announcement.feedback.errorForbidden");
+  return error.message || t("announcement.feedback.errorGeneric");
 }
 
 function ToggleSwitch({
@@ -135,6 +130,7 @@ function ToggleSwitch({
 }
 
 export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
+  const { t } = useTranslation("weddings");
   const { api } = useRuntime();
   const queryClient = useQueryClient();
   const { isOwner } = usePermission();
@@ -188,11 +184,12 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       })
     : null;
 
+  const serverTemplate = server?.template;
   const studioTemplateLookup = useMemo(() => {
-    if (!server?.template) return templateCatalog;
-    if (templateCatalog.some((t) => t.key === server.template!.key)) return templateCatalog;
-    return [styleFromTemplateDto(server.template), ...templateCatalog];
-  }, [server?.template, templateCatalog]);
+    if (!serverTemplate) return templateCatalog;
+    if (templateCatalog.some((item) => item.key === serverTemplate.key)) return templateCatalog;
+    return [styleFromTemplateDto(serverTemplate), ...templateCatalog];
+  }, [serverTemplate, templateCatalog]);
 
   const activeTemplateStyle = activeDraft
     ? resolveAnnouncementTemplate(activeDraft.templateKey, studioTemplateLookup)
@@ -223,8 +220,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
         expectedVersion: server.version,
       });
     },
-    onSuccess: (next) => syncServer(next, "Đã lưu bản nháp thông báo hỷ."),
-    onError: (err) => setErrorBanner(friendlyAnnouncementError(err)),
+    onSuccess: (next) => syncServer(next, t("announcement.feedback.savedDraft")),
+    onError: (err) => setErrorBanner(friendlyAnnouncementError(err, t)),
   });
 
   const publishMutation = useMutation({
@@ -243,10 +240,10 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       return publishAnnouncement(api, weddingId, version);
     },
     onSuccess: (next) => {
-      syncServer(next, "Đã xuất bản thông báo hỷ! Bạn có thể sao chép link hoặc tải ảnh để gửi ngay.");
+      syncServer(next, t("announcement.feedback.published"));
       setActiveTab("share");
     },
-    onError: (err) => setErrorBanner(friendlyAnnouncementError(err)),
+    onError: (err) => setErrorBanner(friendlyAnnouncementError(err, t)),
   });
 
   const unpublishMutation = useMutation({
@@ -254,9 +251,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       if (!server) throw new Error("Missing announcement state");
       return unpublishAnnouncement(api, weddingId, server.version);
     },
-    onSuccess: (next) =>
-      syncServer(next, "Đã tạm ẩn trang thông báo hỷ công khai. Bạn có thể xuất bản lại bất cứ lúc nào."),
-    onError: (err) => setErrorBanner(friendlyAnnouncementError(err)),
+    onSuccess: (next) => syncServer(next, t("announcement.feedback.unpublished")),
+    onError: (err) => setErrorBanner(friendlyAnnouncementError(err, t)),
   });
 
   const aiMutation = useMutation({
@@ -272,13 +268,13 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       }));
       setAiNotice(
         result.usedFallback
-          ? "Đã điền mẫu lời báo hỷ chuẩn theo giọng điệu bạn chọn."
-          : "AI đã tạo lời báo hỷ mới — bạn có thể chỉnh lại cho đúng ý trước khi lưu.",
+          ? t("announcement.feedback.aiFallback")
+          : t("announcement.feedback.aiSuccess"),
       );
     },
     onError: (err) => {
       setAiNotice("");
-      setErrorBanner(friendlyAnnouncementError(err));
+      setErrorBanner(friendlyAnnouncementError(err, t));
     },
   });
 
@@ -293,9 +289,9 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
           coverImageUrl: curr.content.coverImageUrl || uploaded.url,
         },
       }));
-      setStatusBanner("Đã tải ảnh lên thư viện đám cưới.");
+      setStatusBanner(t("announcement.feedback.uploadedPhoto"));
     },
-    onError: (err) => setErrorBanner(friendlyAnnouncementError(err)),
+    onError: (err) => setErrorBanner(friendlyAnnouncementError(err, t)),
   });
 
   const handleCopy = async (text: string, key: "link" | "share") => {
@@ -304,7 +300,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2200);
     } catch {
-      setErrorBanner("Trình duyệt không cho phép sao chép tự động. Hãy bôi đen và copy thủ công.");
+      setErrorBanner(t("announcement.feedback.copyError"));
     }
   };
 
@@ -341,6 +337,13 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
         qrSvg: server.qrSvg,
         includeQr: includeQrInPng,
         format,
+        labels: {
+          banner: t("announcement.preview.pngBanner"),
+          groomFamily: t("announcement.preview.pngGroomFamily"),
+          brideFamily: t("announcement.preview.pngBrideFamily"),
+          qrCaption: t("announcement.preview.pngQrCaption"),
+          footerCaption: t("announcement.preview.pngFooterCaption"),
+        },
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -349,7 +352,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       link.click();
       URL.revokeObjectURL(url);
     } catch {
-      setErrorBanner("Không thể xuất ảnh PNG lúc này. Hãy thử lại sau vài giây.");
+      setErrorBanner(t("announcement.feedback.exportError"));
     } finally {
       setExportingFormat(null);
     }
@@ -359,8 +362,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
     return (
       <div className="flex min-h-[340px] items-center justify-center">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-          <span>Đang mở studio Thông báo hỷ...</span>
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          <span>{t("announcement.feedback.loadingStudio")}</span>
         </div>
       </div>
     );
@@ -369,7 +372,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
   if (announcementQuery.isError || !server || !activeDraft) {
     return (
       <div className="rounded-3xl border border-rose-200 bg-rose-50/70 p-6 text-sm text-rose-700">
-        Không thể tải dữ liệu Thông báo hỷ. Vui lòng tải lại trang.
+        {t("announcement.feedback.loadError")}
       </div>
     );
   }
@@ -402,14 +405,14 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
   };
 
   const tabs: Array<{ id: StudioTab; label: string; icon: typeof Palette; badge?: string }> = [
-    { id: "design", label: "Thiết kế & Lời báo hỷ", icon: Palette },
+    { id: "design", label: t("announcement.tabs.design"), icon: Palette },
     {
       id: "media",
-      label: "Ảnh & Hiển thị",
+      label: t("announcement.tabs.media"),
       icon: ImageIcon,
       badge: galleryCount > 0 ? `${galleryCount}/6` : undefined,
     },
-    { id: "share", label: "Chia sẻ & Xuất ảnh", icon: Share2 },
+    { id: "share", label: t("announcement.tabs.share"), icon: Share2 },
   ];
 
   return (
@@ -425,8 +428,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-white/80 px-3 py-1 text-xs font-semibold text-primary-hover shadow-2xs">
-                <Sparkles className="size-3.5" />
-                Thiệp báo hỷ điện tử
+                <Sparkles className="size-3.5" aria-hidden="true" />
+                {t("announcement.badge")}
               </span>
               <span
                 className={cn(
@@ -449,25 +452,24 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                   )}
                 />
                 {isPublished
-                  ? "Đang công khai"
+                  ? t("announcement.status.published")
                   : server.adminLocked
-                    ? "Bị quản trị viên tạm khóa"
+                    ? t("announcement.status.adminLocked")
                     : server.status === "UNPUBLISHED"
-                      ? "Đang tạm ẩn"
-                      : "Bản nháp"}
+                      ? t("announcement.status.unpublished")
+                      : t("announcement.status.draft")}
               </span>
               {(isDirty || server.hasUnpublishedChanges) && isPublished && (
                 <span className="rounded-full border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-                  Có chỉnh sửa chưa cập nhật
+                  {t("announcement.unpublishedChangesBadge")}
                 </span>
               )}
             </div>
             <h1 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-foreground">
-              Thông báo hỷ
+              {t("announcement.title")}
             </h1>
             <p className="max-w-2xl text-sm text-muted-foreground leading-relaxed">
-              Chia sẻ tin vui trang trọng tới bạn bè ở xa, đồng nghiệp và họ hàng không dự tiệc —
-              thuần túy gửi lời chúc phúc, không RSVP, không tiền mừng, không trừ suất khách.
+              {t("announcement.subtitle")}
             </p>
           </div>
 
@@ -475,8 +477,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
             {isPublished && (
               <Button variant="outline" size="sm" asChild className="gap-1.5 rounded-full bg-white">
                 <a href={publicUrl} target="_blank" rel="noreferrer">
-                  <ExternalLink className="size-4" />
-                  Mở trang công khai
+                  <ExternalLink className="size-4" aria-hidden="true" />
+                  {t("announcement.actions.openPublic")}
                 </a>
               </Button>
             )}
@@ -490,11 +492,11 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                   className="gap-1.5 rounded-full bg-white"
                 >
                   {saveMutation.isPending ? (
-                    <Loader2 className="size-4 animate-spin" />
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Save className="size-4" />
+                    <Save className="size-4" aria-hidden="true" />
                   )}
-                  Lưu nháp
+                  {t("announcement.actions.saveDraft")}
                 </Button>
                 {isPublished && (
                   <Button
@@ -505,11 +507,11 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                     className="gap-1.5 rounded-full text-muted-foreground"
                   >
                     {unpublishMutation.isPending ? (
-                      <Loader2 className="size-4 animate-spin" />
+                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                     ) : (
-                      <EyeOff className="size-4" />
+                      <EyeOff className="size-4" aria-hidden="true" />
                     )}
-                    Tạm ẩn
+                    {t("announcement.actions.unpublish")}
                   </Button>
                 )}
                 <Button
@@ -519,11 +521,13 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                   className="gap-1.5 rounded-full px-5 shadow-xs"
                 >
                   {publishMutation.isPending ? (
-                    <Loader2 className="size-4 animate-spin" />
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Globe className="size-4" />
+                    <Globe className="size-4" aria-hidden="true" />
                   )}
-                  {isPublished ? "Cập nhật công khai" : "Xuất bản ngay"}
+                  {isPublished
+                    ? t("announcement.actions.updatePublic")
+                    : t("announcement.actions.publishNow")}
                 </Button>
               </>
             )}
@@ -532,15 +536,12 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
 
         {server.adminLocked && (
           <div className="relative mt-4 rounded-2xl border border-rose-300 bg-rose-50/95 px-4 py-3 text-xs text-rose-800 space-y-1">
-            <p className="font-semibold">
-              Trang thông báo hỷ đang bị quản trị viên tạm khóa kiểm duyệt
-            </p>
+            <p className="font-semibold">{t("announcement.adminLockedTitle")}</p>
             <p className="leading-relaxed">
               {server.adminLockReason
-                ? `Lý do: ${server.adminLockReason}. `
+                ? t("announcement.adminLockedReasonPrefix", { reason: server.adminLockReason })
                 : ""}
-              Bạn vẫn có thể chỉnh sửa và lưu nháp nội dung để khắc phục, sau đó liên hệ bộ phận hỗ
-              trợ để được mở khóa xuất bản lại.
+              {t("announcement.adminLockedBody")}
             </p>
           </div>
         )}
@@ -564,7 +565,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
           {/* Segmented Tab Bar */}
           <div
             role="tablist"
-            aria-label="Các bước biên soạn thông báo hỷ"
+            aria-label={t("announcement.tabs.aria")}
             className="grid grid-cols-3 gap-1.5 rounded-2xl border border-border bg-card p-1.5 shadow-2xs"
           >
             {tabs.map((tab) => {
@@ -603,9 +604,11 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
               <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h2 className="font-semibold text-base text-foreground">Phong cách thiệp</h2>
+                    <h2 className="font-semibold text-base text-foreground">
+                      {t("announcement.design.styleTitle")}
+                    </h2>
                     <p className="text-xs text-muted-foreground">
-                      Áp dụng đồng bộ cho trang công khai và ảnh PNG xuất ra.
+                      {t("announcement.design.styleSubtitle")}
                     </p>
                   </div>
                 </div>
@@ -682,7 +685,9 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                 {/* Font Preset & Photo Frame Quick Pickers */}
                 <div className="grid grid-cols-1 gap-4 border-t border-border/70 pt-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-foreground">Bộ font chữ</label>
+                    <p className="text-xs font-medium text-foreground">
+                      {t("announcement.design.fontLabel")}
+                    </p>
                     <div className="flex flex-wrap gap-1.5">
                       {FONT_PRESET_OPTIONS.map((font) => {
                         const active = (activeDraft.content.fontPreset || "default") === font.key;
@@ -704,7 +709,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                                 : "border-border bg-background text-muted-foreground hover:text-foreground",
                             )}
                           >
-                            {font.label}
+                            {t(`announcement.fonts.${font.key}`, { defaultValue: font.label })}
                           </button>
                         );
                       })}
@@ -712,7 +717,9 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-xs font-medium text-foreground">Dáng khung ảnh bìa</label>
+                    <p className="text-xs font-medium text-foreground">
+                      {t("announcement.design.frameLabel")}
+                    </p>
                     <div className="flex flex-wrap gap-1.5">
                       {PHOTO_FRAME_OPTIONS.map((frame) => {
                         const active = (activeDraft.content.photoFrame || "default") === frame.key;
@@ -734,7 +741,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                                 : "border-border bg-background text-muted-foreground hover:text-foreground",
                             )}
                           >
-                            {frame.label}
+                            {t(`announcement.frames.${frame.key}`, { defaultValue: frame.label })}
                           </button>
                         );
                       })}
@@ -748,10 +755,14 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                   activeTemplateStyle,
                 ) === "polaroid" && (
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-foreground">
-                      Chú thích viết tay trên khung Polaroid (tùy chọn)
+                    <label
+                      htmlFor="announcement-polaroid-caption"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcement.design.polaroidCaptionLabel")}
                     </label>
                     <input
+                      id="announcement-polaroid-caption"
                       type="text"
                       maxLength={80}
                       disabled={!isOwner}
@@ -762,7 +773,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                           content: { ...curr.content, photoCaption: e.target.value },
                         }))
                       }
-                      placeholder="Ví dụ: Forever starts today · 20.12.2026"
+                      placeholder={t("announcement.design.polaroidCaptionPlaceholder")}
                       className="w-full rounded-xl border border-border bg-background px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary/35 disabled:opacity-65"
                     />
                   </div>
@@ -772,16 +783,24 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
               {/* Announcement Copy & AI Helper */}
               <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
                 <div>
-                  <h2 className="font-semibold text-base text-foreground">Nội dung lời báo hỷ</h2>
+                  <h2 className="font-semibold text-base text-foreground">
+                    {t("announcement.design.copyTitle")}
+                  </h2>
                   <p className="text-xs text-muted-foreground">
-                    Kế thừa sẵn từ thông tin đám cưới; bạn có thể tùy biến riêng cho trang báo hỷ.
+                    {t("announcement.design.copySubtitle")}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-foreground">Tiêu đề báo hỷ</label>
+                    <label
+                      htmlFor="announcement-headline"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcement.design.headlineLabel")}
+                    </label>
                     <input
+                      id="announcement-headline"
                       type="text"
                       maxLength={120}
                       disabled={!isOwner}
@@ -792,16 +811,20 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                           content: { ...curr.content, headline: e.target.value },
                         }))
                       }
-                      placeholder="Trân trọng báo tin vui"
+                      placeholder={t("announcement.design.headlinePlaceholder")}
                       className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/35 disabled:opacity-65"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-foreground">
-                      Tên cô dâu & chú rể
+                    <label
+                      htmlFor="announcement-couple-names"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcement.design.coupleNamesLabel")}
                     </label>
                     <input
+                      id="announcement-couple-names"
                       type="text"
                       maxLength={120}
                       disabled={!isOwner}
@@ -812,7 +835,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                           content: { ...curr.content, coupleNames: e.target.value },
                         }))
                       }
-                      placeholder="Minh Anh & Quốc Bảo"
+                      placeholder={t("announcement.design.coupleNamesPlaceholder")}
                       className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/35 disabled:opacity-65"
                     />
                   </div>
@@ -820,8 +843,11 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="text-xs font-medium text-foreground">
-                      Ngày vui hiển thị (tùy chọn)
+                    <label
+                      htmlFor="announcement-ceremony-date"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      {t("announcement.design.ceremonyDateLabel")}
                     </label>
                     <button
                       type="button"
@@ -837,10 +863,13 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       }
                       className="text-xs font-medium text-primary-hover hover:underline disabled:opacity-50"
                     >
-                      {activeDraft.content.showCeremonyDate ? "Đang hiện" : "Đang ẩn"}
+                      {activeDraft.content.showCeremonyDate
+                        ? t("announcement.actions.showing")
+                        : t("announcement.actions.hidden")}
                     </button>
                   </div>
                   <input
+                    id="announcement-ceremony-date"
                     type="text"
                     maxLength={120}
                     disabled={!isOwner || !activeDraft.content.showCeremonyDate}
@@ -851,7 +880,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                         content: { ...curr.content, ceremonyDateText: e.target.value },
                       }))
                     }
-                    placeholder="Ví dụ: Chủ Nhật, 20 tháng 12 năm 2026"
+                    placeholder={t("announcement.design.ceremonyDatePlaceholder")}
                     className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/35 disabled:opacity-50"
                   />
                 </div>
@@ -861,10 +890,10 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold text-foreground">
-                        Hiển thị thông tin Hai bên gia đình (tùy chọn)
+                        {t("announcement.design.familyTitle")}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
-                        Phù hợp khi gửi báo hỷ tới họ hàng lớn tuổi, đối tác hoặc cấp trên.
+                        {t("announcement.design.familySubtitle")}
                       </p>
                     </div>
                     <button
@@ -881,17 +910,23 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       }
                       className="shrink-0 rounded-full border border-border bg-white px-3 py-1 text-xs font-medium text-primary-hover hover:border-primary/50 disabled:opacity-50"
                     >
-                      {activeDraft.content.showFamilyInfo ? "Đang bật" : "+ Thêm gia đình"}
+                      {activeDraft.content.showFamilyInfo
+                        ? t("announcement.actions.enabled")
+                        : t("announcement.actions.addFamily")}
                     </button>
                   </div>
 
                   {activeDraft.content.showFamilyInfo && (
                     <div className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-muted-foreground">
-                          Nhà trai
+                        <label
+                          htmlFor="announcement-groom-family"
+                          className="text-[11px] font-medium text-muted-foreground"
+                        >
+                          {t("announcement.design.groomFamily")}
                         </label>
                         <input
+                          id="announcement-groom-family"
                           type="text"
                           maxLength={120}
                           disabled={!isOwner}
@@ -902,15 +937,19 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                               content: { ...curr.content, groomFamilyLabel: e.target.value },
                             }))
                           }
-                          placeholder="Ông Nguyễn Văn A & Bà Trần Thị B"
+                          placeholder={t("announcement.design.groomFamilyPlaceholder")}
                           className="w-full rounded-xl border border-border bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary/35 disabled:opacity-65"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-muted-foreground">
-                          Nhà gái
+                        <label
+                          htmlFor="announcement-bride-family"
+                          className="text-[11px] font-medium text-muted-foreground"
+                        >
+                          {t("announcement.design.brideFamily")}
                         </label>
                         <input
+                          id="announcement-bride-family"
                           type="text"
                           maxLength={120}
                           disabled={!isOwner}
@@ -921,7 +960,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                               content: { ...curr.content, brideFamilyLabel: e.target.value },
                             }))
                           }
-                          placeholder="Ông Lê Văn C & Bà Phạm Thị D"
+                          placeholder={t("announcement.design.brideFamilyPlaceholder")}
                           className="w-full rounded-xl border border-border bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary/35 disabled:opacity-65"
                         />
                       </div>
@@ -935,52 +974,56 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="flex size-7 items-center justify-center rounded-full bg-primary/20 text-primary-hover">
-                          <Sparkles className="size-3.5" />
+                          <Sparkles className="size-3.5" aria-hidden="true" />
                         </span>
                         <span className="text-xs font-semibold text-foreground">
-                          Trợ lý AI gợi ý lời báo hỷ
+                          {t("announcement.design.aiTitle")}
                         </span>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
-                        {TONE_OPTIONS.map((option) => (
+                        {TONE_VALUES.map((toneValue) => (
                           <button
-                            key={option.value}
+                            key={toneValue}
                             type="button"
-                            onClick={() => setAiTone(option.value)}
-                            title={option.hint}
+                            onClick={() => setAiTone(toneValue)}
+                            title={t(`announcement.tones.${toneValue}_HINT`)}
                             className={cn(
                               "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                              aiTone === option.value
+                              aiTone === toneValue
                                 ? "border-primary-hover bg-primary-hover text-white"
                                 : "border-border bg-white text-muted-foreground hover:text-foreground",
                             )}
                           >
-                            {option.label}
+                            {t(`announcement.tones.${toneValue}`)}
                           </button>
                         ))}
                       </div>
                     </div>
 
                     <div className="flex flex-wrap gap-1.5">
-                      {AI_QUICK_HINTS.map((hint) => (
-                        <button
-                          key={hint}
-                          type="button"
-                          onClick={() => setAiHint(hint)}
-                          className="rounded-full border border-border/80 bg-white/90 px-2.5 py-1 text-[11px] text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors"
-                        >
-                          + {hint}
-                        </button>
-                      ))}
+                      {AI_QUICK_HINT_KEYS.map((hintKey) => {
+                        const hintText = t(hintKey);
+                        return (
+                          <button
+                            key={hintKey}
+                            type="button"
+                            onClick={() => setAiHint(hintText)}
+                            className="rounded-full border border-border/80 bg-white/90 px-2.5 py-1 text-[11px] text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors"
+                          >
+                            + {hintText}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         type="text"
                         maxLength={300}
+                        aria-label={t("announcement.design.aiHintAria")}
                         value={aiHint}
                         onChange={(e) => setAiHint(e.target.value)}
-                        placeholder="Ghi chú thêm cho AI (tùy chọn)..."
+                        placeholder={t("announcement.design.aiHintPlaceholder")}
                         className="flex-1 rounded-xl border border-border bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary/35"
                       />
                       <Button
@@ -992,11 +1035,11 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                         className="gap-1.5 shrink-0 rounded-xl bg-white"
                       >
                         {aiMutation.isPending ? (
-                          <Loader2 className="size-3.5 animate-spin" />
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                         ) : (
-                          <Sparkles className="size-3.5 text-primary-hover" />
+                          <Sparkles className="size-3.5 text-primary-hover" aria-hidden="true" />
                         )}
-                        Viết bằng AI
+                        {t("announcement.actions.writeWithAi")}
                       </Button>
                     </div>
                     {aiNotice && (
@@ -1007,12 +1050,18 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <label className="font-medium text-foreground">Lời báo hỷ chính</label>
+                    <label
+                      htmlFor="announcement-main-message"
+                      className="font-medium text-foreground"
+                    >
+                      {t("announcement.design.messageLabel")}
+                    </label>
                     <span className="text-muted-foreground">
                       {activeDraft.content.message.length}/1200
                     </span>
                   </div>
                   <textarea
+                    id="announcement-main-message"
                     rows={5}
                     maxLength={1200}
                     disabled={!isOwner}
@@ -1023,7 +1072,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                         content: { ...curr.content, message: e.target.value },
                       }))
                     }
-                    placeholder="Chia sẻ lời báo tin vui chân thành tới bạn bè và người thân..."
+                    placeholder={t("announcement.design.messagePlaceholder")}
                     className="w-full rounded-xl border border-border bg-background px-3.5 py-3 text-sm leading-relaxed focus:outline-none focus:ring-2 focus:ring-primary/35 disabled:opacity-65"
                   />
                 </div>
@@ -1039,10 +1088,10 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="font-semibold text-base text-foreground">
-                        Ảnh bìa & album kỷ niệm ({galleryCount}/6)
+                        {t("announcement.media.title", { count: galleryCount })}
                       </h2>
                       <p className="text-xs text-muted-foreground">
-                        Chọn 1 ảnh bìa nổi bật và tối đa 6 ảnh đẹp để đính kèm trên thiệp báo hỷ.
+                        {t("announcement.media.subtitle")}
                       </p>
                     </div>
                     <div>
@@ -1050,6 +1099,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                         ref={fileInputRef}
                         type="file"
                         accept="image/jpeg,image/png,image/webp"
+                        aria-label={t("announcement.media.uploadInputAria")}
                         className="hidden"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
@@ -1066,21 +1116,22 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                         className="gap-1.5 rounded-full"
                       >
                         {uploadMediaMutation.isPending ? (
-                          <Loader2 className="size-3.5 animate-spin" />
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
                         ) : (
-                          <Upload className="size-3.5" />
+                          <Upload className="size-3.5" aria-hidden="true" />
                         )}
-                        Tải ảnh lên
+                        {t("announcement.actions.uploadPhoto")}
                       </Button>
                     </div>
                   </div>
 
                   {mediaItems.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-8 text-center text-xs text-muted-foreground space-y-2.5">
-                      <ImagePlus className="mx-auto size-7 text-primary-hover/70" />
+                      <ImagePlus className="mx-auto size-7 text-primary-hover/70" aria-hidden="true" />
                       <p className="max-w-xs mx-auto leading-relaxed">
-                        Thư viện ảnh đang trống. Bấm <strong>Tải ảnh lên</strong> để thêm ảnh cưới
-                        hiển thị trên thiệp báo hỷ và ảnh PNG.
+                        {t("announcement.media.emptyPrefix")}
+                        <strong>{t("announcement.media.emptyBold")}</strong>
+                        {t("announcement.media.emptySuffix")}
                       </p>
                     </div>
                   ) : (
@@ -1108,7 +1159,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                                 // eslint-disable-next-line @next/next/no-img-element
                                 <img
                                   src={src}
-                                  alt="Ảnh cưới"
+                                  alt={t("announcement.media.photoAlt")}
                                   className="h-full w-full object-cover"
                                 />
                               )}
@@ -1132,7 +1183,9 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                                     : "bg-muted text-muted-foreground hover:text-foreground",
                                 )}
                               >
-                                {isCover ? "Bìa ✓" : "Đặt bìa"}
+                                {isCover
+                                  ? t("announcement.actions.isCover")
+                                  : t("announcement.actions.setCover")}
                               </button>
                               <button
                                 type="button"
@@ -1144,7 +1197,9 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                                     : "bg-muted text-muted-foreground hover:text-foreground",
                                 )}
                               >
-                                {inGallery ? "Album ✓" : "+ Album"}
+                                {inGallery
+                                  ? t("announcement.actions.inAlbum")
+                                  : t("announcement.actions.addAlbum")}
                               </button>
                             </div>
                           </div>
@@ -1156,7 +1211,9 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
               )}
 
               <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6 shadow-xs space-y-3">
-                <h2 className="font-semibold text-base text-foreground">Tùy chọn hiển thị</h2>
+                <h2 className="font-semibold text-base text-foreground">
+                  {t("announcement.media.visibilityTitle")}
+                </h2>
 
                 <ToggleSwitch
                   checked={activeDraft.content.showCeremonyDate}
@@ -1167,8 +1224,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       content: { ...curr.content, showCeremonyDate: next },
                     }))
                   }
-                  label="Hiển thị ngày vui"
-                  description="Hiện ngày hỷ mang tính chia sẻ tin vui (không hiển thị giờ đón khách hay sơ đồ bàn)."
+                  label={t("announcement.media.showDateLabel")}
+                  description={t("announcement.media.showDateDesc")}
                 />
 
                 <ToggleSwitch
@@ -1180,8 +1237,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       content: { ...curr.content, allowWishes: next },
                     }))
                   }
-                  label="Mở sổ lời chúc phúc"
-                  description="Người nhận có thể gửi lời chúc ngay trên trang Báo hỷ và đồng bộ về sổ lời chúc của đám cưới."
+                  label={t("announcement.media.allowWishesLabel")}
+                  description={t("announcement.media.allowWishesDesc")}
                 />
 
                 <ToggleSwitch
@@ -1193,8 +1250,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       content: { ...curr.content, ambientEffect: next },
                     }))
                   }
-                  label="Hiệu ứng lấp lánh nhẹ trên trang công khai"
-                  description="Tạo điểm nhấn tinh tế cho màn mở phong bì và nền thiệp (tự tắt nếu thiết bị giảm chuyển động)."
+                  label={t("announcement.media.ambientLabel")}
+                  description={t("announcement.media.ambientDesc")}
                 />
 
                 <ToggleSwitch
@@ -1206,11 +1263,11 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       content: { ...curr.content, showWebsiteLink: next },
                     }))
                   }
-                  label="Hiện nút mở Website cưới"
+                  label={t("announcement.media.websiteLinkLabel")}
                   description={
                     server.websitePublished
-                      ? "Đính kèm nút nhỏ ở cuối thiệp để người nhận xem thêm câu chuyện cưới."
-                      : "Website cưới hiện chưa xuất bản — nút sẽ tự hiện sau khi bạn xuất bản Website."
+                      ? t("announcement.media.websiteLinkDescPublished")
+                      : t("announcement.media.websiteLinkDescDraft")
                   }
                 />
               </section>
@@ -1222,20 +1279,20 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
             <div className="space-y-5 animate-in fade-in duration-200">
               {!isPublished && (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-800 leading-relaxed">
-                  Thông báo hỷ hiện chưa xuất bản công khai. Hãy bấm{" "}
-                  <strong>Xuất bản ngay</strong> ở góc trên để bạn bè mở được đường dẫn và quét mã
-                  QR.
+                  {t("announcement.share.unpublishedWarningPrefix")}
+                  <strong>{t("announcement.share.unpublishedWarningBold")}</strong>
+                  {t("announcement.share.unpublishedWarningSuffix")}
                 </div>
               )}
 
               {/* Link + QR Card */}
               <section className="rounded-[24px] border border-border bg-card p-5 sm:p-6 shadow-xs space-y-4">
                 <h2 className="font-semibold text-base text-foreground">
-                  Đường dẫn & Mã QR công khai
+                  {t("announcement.share.linkQrTitle")}
                 </h2>
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                   <div
-                    aria-label="Mã QR trang thông báo hỷ"
+                    aria-label={t("announcement.share.qrAria")}
                     className="size-24 shrink-0 overflow-hidden rounded-2xl border border-border bg-white p-2 shadow-2xs [&>svg]:h-full [&>svg]:w-full"
                     dangerouslySetInnerHTML={{ __html: server.qrSvg }}
                   />
@@ -1244,6 +1301,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       <input
                         type="text"
                         readOnly
+                        aria-label={t("announcement.share.publicUrlAria")}
                         value={publicUrl}
                         className="min-w-0 flex-1 rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs text-foreground"
                       />
@@ -1255,11 +1313,13 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                         className="gap-1.5 shrink-0 rounded-xl"
                       >
                         {copiedKey === "link" ? (
-                          <Check className="size-3.5 text-emerald-600" />
+                          <Check className="size-3.5 text-emerald-600" aria-hidden="true" />
                         ) : (
-                          <Copy className="size-3.5" />
+                          <Copy className="size-3.5" aria-hidden="true" />
                         )}
-                        {copiedKey === "link" ? "Đã chép" : "Chép link"}
+                        {copiedKey === "link"
+                          ? t("announcement.actions.copied")
+                          : t("announcement.actions.copyLink")}
                       </Button>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -1270,14 +1330,14 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                         onClick={handleDownloadQrSvg}
                         className="gap-1.5 text-xs"
                       >
-                        <QrCode className="size-3.5" />
-                        Tải mã QR (SVG)
+                        <QrCode className="size-3.5" aria-hidden="true" />
+                        {t("announcement.actions.downloadQrSvg")}
                       </Button>
                       {isPublished && (
                         <Button size="sm" variant="ghost" asChild className="gap-1.5 text-xs">
                           <a href={publicUrl} target="_blank" rel="noreferrer">
-                            <ExternalLink className="size-3.5" />
-                            Mở trang công khai
+                            <ExternalLink className="size-3.5" aria-hidden="true" />
+                            {t("announcement.actions.openPublic")}
                           </a>
                         </Button>
                       )}
@@ -1291,10 +1351,10 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="font-semibold text-base text-foreground">
-                      Tải ảnh thiệp Báo hỷ (PNG sắc nét)
+                      {t("announcement.share.exportTitle")}
                     </h2>
                     <p className="text-xs text-muted-foreground">
-                      Dùng để đăng Facebook, Zalo, Story hoặc gửi trực tiếp trong nhóm chat.
+                      {t("announcement.share.exportSubtitle")}
                     </p>
                   </div>
                 </div>
@@ -1302,16 +1362,16 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                 <ToggleSwitch
                   checked={includeQrInPng}
                   onChange={setIncludeQrInPng}
-                  label="Gắn mã QR vào cuối ảnh"
-                  description="Người xem ảnh có thể quét mã QR để mở trang báo hỷ và gửi lời chúc."
+                  label={t("announcement.share.includeQrLabel")}
+                  description={t("announcement.share.includeQrDesc")}
                 />
 
                 {(activeDraft.content.galleryImageUrls?.length ?? 0) > 0 && (
                   <ToggleSwitch
                     checked={includeGalleryInPng}
                     onChange={setIncludeGalleryInPng}
-                    label="Gắn dải ảnh album kỷ niệm"
-                    description="Tắt đi nếu bạn muốn phóng to tối đa ảnh bìa chính trên ảnh bài đăng 4:5."
+                    label={t("announcement.share.includeGalleryLabel")}
+                    description={t("announcement.share.includeGalleryDesc")}
                   />
                 )}
 
@@ -1326,13 +1386,17 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       4:5
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-foreground">Ảnh bài đăng</p>
-                      <p className="text-xs text-muted-foreground">1080×1350 · Facebook / Zalo</p>
+                      <p className="text-sm font-semibold text-foreground">
+                        {t("announcement.share.postTitle")}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {t("announcement.share.postMeta")}
+                      </p>
                     </div>
                     {exportingFormat === "post-4-5" ? (
-                      <Loader2 className="size-4 animate-spin text-primary-hover" />
+                      <Loader2 className="size-4 animate-spin text-primary-hover" aria-hidden="true" />
                     ) : (
-                      <Download className="size-4 text-muted-foreground" />
+                      <Download className="size-4 text-muted-foreground" aria-hidden="true" />
                     )}
                   </button>
 
@@ -1346,13 +1410,17 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       9:16
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-foreground">Ảnh Story dọc</p>
-                      <p className="text-xs text-muted-foreground">1080×1920 · Story / Reel</p>
+                      <p className="text-sm font-semibold text-foreground">
+                        {t("announcement.share.storyTitle")}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {t("announcement.share.storyMeta")}
+                      </p>
                     </div>
                     {exportingFormat === "story-9-16" ? (
-                      <Loader2 className="size-4 animate-spin text-primary-hover" />
+                      <Loader2 className="size-4 animate-spin text-primary-hover" aria-hidden="true" />
                     ) : (
-                      <Download className="size-4 text-muted-foreground" />
+                      <Download className="size-4 text-muted-foreground" aria-hidden="true" />
                     )}
                   </button>
                 </div>
@@ -1363,10 +1431,10 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h2 className="font-semibold text-base text-foreground">
-                      Tin nhắn mẫu gửi Zalo / Messenger
+                      {t("announcement.share.templateCopyTitle")}
                     </h2>
                     <p className="text-xs text-muted-foreground">
-                      Sao chép nhanh 1 chạm để gửi vào nhóm đồng nghiệp hoặc bạn bè.
+                      {t("announcement.share.templateCopySubtitle")}
                     </p>
                   </div>
                   <Button
@@ -1377,11 +1445,13 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                     className="gap-1.5 rounded-full"
                   >
                     {copiedKey === "share" ? (
-                      <Check className="size-3.5 text-emerald-600" />
+                      <Check className="size-3.5 text-emerald-600" aria-hidden="true" />
                     ) : (
-                      <Copy className="size-3.5" />
+                      <Copy className="size-3.5" aria-hidden="true" />
                     )}
-                    {copiedKey === "share" ? "Đã sao chép" : "Chép tin nhắn"}
+                    {copiedKey === "share"
+                      ? t("announcement.actions.copiedMessage")
+                      : t("announcement.actions.copyMessage")}
                   </Button>
                 </div>
                 <pre className="whitespace-pre-wrap rounded-2xl border border-border bg-muted/30 p-4 font-sans text-xs leading-relaxed text-foreground/85">
@@ -1398,7 +1468,9 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="size-2 rounded-full bg-emerald-500" />
-                <h2 className="font-semibold text-sm text-foreground">Xem trước trực tiếp</h2>
+                <h2 className="font-semibold text-sm text-foreground">
+                  {t("announcement.preview.liveTitle")}
+                </h2>
               </div>
               <div className="inline-flex rounded-full border border-border bg-muted/40 p-0.5">
                 <button
@@ -1411,8 +1483,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  <Smartphone className="size-3.5" />
-                  Điện thoại
+                  <Smartphone className="size-3.5" aria-hidden="true" />
+                  {t("announcement.actions.mobile")}
                 </button>
                 <button
                   type="button"
@@ -1424,8 +1496,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  <Monitor className="size-3.5" />
-                  Máy tính
+                  <Monitor className="size-3.5" aria-hidden="true" />
+                  {t("announcement.actions.desktop")}
                 </button>
               </div>
             </div>
@@ -1477,11 +1549,13 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                 className="gap-1.5 text-xs"
               >
                 {copiedKey === "link" ? (
-                  <Check className="size-3.5 text-emerald-600" />
+                  <Check className="size-3.5 text-emerald-600" aria-hidden="true" />
                 ) : (
-                  <Copy className="size-3.5" />
+                  <Copy className="size-3.5" aria-hidden="true" />
                 )}
-                {copiedKey === "link" ? "Đã chép link" : "Chép link"}
+                {copiedKey === "link"
+                  ? t("announcement.actions.copiedLink")
+                  : t("announcement.actions.copyLink")}
               </Button>
               <div className="flex items-center gap-1.5">
                 <Button

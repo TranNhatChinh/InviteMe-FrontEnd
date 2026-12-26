@@ -166,8 +166,8 @@ export function HostRsvpDetailDrawer({
       await resolveRsvpRequest(api, weddingId, request.id, decision);
       setNotice(
         decision === "approve"
-          ? "Đã duyệt người phát sinh và cập nhật số suất phân bổ."
-          : "Đã từ chối phần phát sinh. Số người đã xác nhận được giữ nguyên.",
+          ? t("hostRsvp.extraApproval.approvedNotice")
+          : t("hostRsvp.extraApproval.rejectedNotice"),
       );
       await Promise.all([
         cache.invalidateQueries({ queryKey: hostRsvpKeys.all(weddingId) }),
@@ -180,7 +180,7 @@ export function HostRsvpDetailDrawer({
         sharedGuestQuotaError(cause, language) ??
           (cause instanceof ApiError
             ? cause.message
-            : "Không xử lý được yêu cầu. Vui lòng tải lại."),
+            : t("hostRsvp.extraApproval.resolveError")),
       );
     } finally {
       setSaving(false);
@@ -267,7 +267,7 @@ export function HostRsvpDetailDrawer({
             {(detail.data ? !!detail.data.pendingRequest : guest.pendingRequest) && (
               <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">
                 {detail.data?.pendingRequest?.reason === "EXTRA_PEOPLE"
-                  ? "Chờ duyệt thêm người"
+                  ? t("hostRsvp.extraApproval.pendingBadge")
                   : t("hostRsvp.pendingChange")}
               </span>
             )}
@@ -364,14 +364,17 @@ export function HostRsvpDetailDrawer({
           <div className="space-y-5">
             {detail.data.pendingRequest?.reason === "EXTRA_PEOPLE" && (
               <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
-                <h3 className="font-semibold">Yêu cầu thêm người · Chờ duyệt</h3>
+                <h3 className="font-semibold">{t("hostRsvp.extraApproval.cardTitle")}</h3>
                 <div className="mt-4 grid grid-cols-2 gap-3">
                   {[
-                    ["Được mời", detail.data.maxPeople],
-                    ["Muốn tham dự", detail.data.pendingRequest.change.partySize ?? 0],
-                    ["Đã xác nhận", detail.data.partySize],
+                    [t("hostRsvp.extraApproval.statInvited"), detail.data.maxPeople],
                     [
-                      "Chờ duyệt thêm",
+                      t("hostRsvp.extraApproval.statRequested"),
+                      detail.data.pendingRequest.change.partySize ?? 0,
+                    ],
+                    [t("hostRsvp.extraApproval.statConfirmed"), detail.data.partySize],
+                    [
+                      t("hostRsvp.extraApproval.statPendingExtra"),
                       Math.max(
                         0,
                         (detail.data.pendingRequest.change.attendees?.length ??
@@ -380,23 +383,23 @@ export function HostRsvpDetailDrawer({
                       ),
                     ],
                   ].map(([label, count]) => (
-                    <div key={label} className="rounded-xl bg-white/70 p-3">
+                    <div key={String(label)} className="rounded-xl bg-white/70 p-3">
                       <p className="text-xs">{label}</p>
                       <p className="mt-1 text-2xl font-semibold">{count}</p>
                     </div>
                   ))}
                 </div>
-                <p className="mt-3 text-sm">
-                  Phần phát sinh chưa được xác nhận tham dự và chưa được xếp chỗ. Khi duyệt, hệ
-                  thống kiểm tra sức chứa tiệc và quota toàn đám cưới.
-                </p>
+                <p className="mt-3 text-sm">{t("hostRsvp.extraApproval.cardHint")}</p>
                 {detail.data.pendingRequest.change.attendees && (
                   <ul className="mt-3 space-y-1 text-sm">
                     {detail.data.pendingRequest.change.attendees.map((person, index) => (
                       <li key={person.participantId ?? index}>
-                        {person.fullName || `Người ${index + 1}`} ·{" "}
-                        {t(`rsvp.ux.choice.${person.decision}`)}
-                        {index >= (detail.data?.maxPeople ?? 0) ? " · Xin thêm suất" : ""}
+                        {person.fullName ||
+                          t("hostRsvp.extraApproval.personFallback", { number: index + 1 })}{" "}
+                        · {t(`rsvp.ux.choice.${person.decision}`)}
+                        {index >= (detail.data?.maxPeople ?? 0)
+                          ? t("hostRsvp.extraApproval.extraSlotTag")
+                          : ""}
                       </li>
                     ))}
                   </ul>
@@ -407,21 +410,21 @@ export function HostRsvpDetailDrawer({
                       disabled={saving || formDirty}
                       onClick={() => void decideExtra("approve")}
                     >
-                      Duyệt thêm{" "}
-                      {Math.max(
-                        0,
-                        (detail.data.pendingRequest.change.attendees?.length ??
-                          detail.data.pendingRequest.change.partySize ??
-                          0) - detail.data.maxPeople,
-                      )}{" "}
-                      người
+                      {t("hostRsvp.extraApproval.approveButton", {
+                        count: Math.max(
+                          0,
+                          (detail.data.pendingRequest.change.attendees?.length ??
+                            detail.data.pendingRequest.change.partySize ??
+                            0) - detail.data.maxPeople,
+                        ),
+                      })}
                     </Button>
                     <Button
                       variant="outline"
                       disabled={saving || formDirty}
                       onClick={() => void decideExtra("reject")}
                     >
-                      Từ chối phần phát sinh
+                      {t("hostRsvp.extraApproval.rejectButton")}
                     </Button>
                   </div>
                 )}

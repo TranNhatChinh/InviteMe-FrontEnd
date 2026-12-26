@@ -605,7 +605,7 @@ export function HostRsvpDashboard({
             {settings.data && (
               <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
                 {!settings.data.allowExtraSlotRequests
-                  ? "Tắt xin thêm suất"
+                  ? t("hostRsvp.extraRequestsDisabledBadge")
                   : settings.data.autoApproveExtraLimit > 0
                     ? t("hostRsvp.autoApproveBadge", { count: settings.data.autoApproveExtraLimit })
                     : t("hostRsvp.autoApproveManualBadge")}
@@ -1131,13 +1131,13 @@ function SettingsEditor({
           disabled={!editable || saving}
         >
           <legend className="px-1 text-sm font-semibold text-foreground">
-            Ngưỡng tự động duyệt người đi cùng
+            {t("hostRsvp.extraApproval.legend")}
           </legend>
           {!settings.allowExtraSlotRequests && (
             <p className="rounded-xl border border-amber-300/80 bg-amber-50/90 px-3 py-2 text-xs text-amber-900">
-              Tiệc này đang tắt công tắc <strong>&ldquo;Cho phép khách xin thêm suất&rdquo;</strong>{" "}
-              nên khách không thể tự thêm người đi cùng dù ngưỡng bên dưới lớn hơn 0. Hãy bật lại
-              trong phần cài đặt tiệc nếu bạn muốn áp dụng.
+              {t("hostRsvp.extraApproval.disabledWarningPrefix")}
+              <strong>{t("hostRsvp.extraApproval.disabledWarningSwitch")}</strong>
+              {t("hostRsvp.extraApproval.disabledWarningSuffix")}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -1157,21 +1157,21 @@ function SettingsEditor({
                 >
                   <span>
                     {preset === 0
-                      ? "0 · Duyệt tay hết"
+                      ? t("hostRsvp.extraApproval.presetZero")
                       : preset === 2
-                        ? "2 người · Khuyên dùng"
-                        : `${preset} người`}
+                        ? t("hostRsvp.extraApproval.presetRecommended")
+                        : t("hostRsvp.extraApproval.presetPeople", { count: preset })}
                   </span>
                 </button>
               );
             })}
             <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span>Tùy chỉnh:</span>
+              <span>{t("hostRsvp.extraApproval.customLabel")}</span>
               <input
                 type="number"
                 min={0}
                 max={20}
-                aria-label="Ngưỡng tự động duyệt người đi cùng"
+                aria-label={t("hostRsvp.extraApproval.legend")}
                 value={limit}
                 onChange={(event) => {
                   const parsed = Number.parseInt(event.target.value, 10);
@@ -1187,8 +1187,8 @@ function SettingsEditor({
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
             {limit === 0
-              ? "Mọi người đi cùng phát sinh ngoài suất đã mời đều chuyển về mục Cần duyệt kèm lời nhắn tinh tế để cô dâu chú rể xem và sắp xếp bàn."
-              : `Khách thêm tối đa ${limit} người đi cùng sẽ được tự động duyệt ngay (nếu hội trường còn chỗ và tổng nhóm ≤ 12). Từ người thứ ${limit + 1} trở lên sẽ tự động báo cô dâu chú rể duyệt và gửi lời nhắn tinh tế cho khách.`}
+              ? t("hostRsvp.extraApproval.helpZero")
+              : t("hostRsvp.extraApproval.helpLimit", { limit, next: limit + 1 })}
           </p>
         </fieldset>
 

@@ -312,6 +312,7 @@
     "ADMIN_USERS_VIEW": "View accounts",
     "ADMIN_USERS_MANAGE": "Manage accounts",
     "ADMIN_WEDDINGS_VIEW": "Look up weddings",
+    "ADMIN_WEDDINGS_MANAGE": "Moderate & manage weddings",
     "ADMIN_TEMPLATES_VIEW": "View templates",
     "ADMIN_TEMPLATES_MANAGE": "Manage templates",
     "ADMIN_AUDIT_VIEW": "View audit log",
@@ -324,6 +325,7 @@
     "ADMIN_USERS_VIEW": "Search and view user accounts.",
     "ADMIN_USERS_MANAGE": "Suspend or reactivate accounts and assign platform roles.",
     "ADMIN_WEDDINGS_VIEW": "Look up weddings and their status.",
+    "ADMIN_WEDDINGS_MANAGE": "Force-unpublish, lock, and unlock announcements for moderation.",
     "ADMIN_TEMPLATES_VIEW": "View invitation and website template catalogs.",
     "ADMIN_TEMPLATES_MANAGE": "Create, edit, publish, and hide templates.",
     "ADMIN_AUDIT_VIEW": "Review sensitive actions across the platform.",
@@ -353,5 +355,127 @@
     "duplicate": "Duplicate",
     "copyName": "{{name}} (copy)",
     "changeFailed": "That did not work. If you were publishing, open the template, check each size for errors and try again."
+  },
+  "announcementModeration": {
+    "title": "Wedding Announcement",
+    "templateMeta": "Template: {{template}} · v{{version}}",
+    "notCreated": "This wedding has not created an announcement yet.",
+    "status": {
+      "locked": "Locked by moderation",
+      "published": "Published",
+      "unpublished": "Unpublished",
+      "draft": "Draft",
+      "none": "Not created"
+    },
+    "openView": "Open page",
+    "lockPrompt": "Force-unpublish & lock for moderation (if spam or policy violation is detected):",
+    "lockReasonPlaceholder": "Enter moderation reason (at least 5 characters)...",
+    "lockReasonAria": "Reason for locking and unpublishing the wedding announcement",
+    "lockButton": "Hide & lock",
+    "lockedNotice": "Locked by moderation",
+    "unlockButton": "Unlock so the couple can republish",
+    "lockSuccess": "Wedding announcement hidden and locked. The couple cannot republish until an Admin unlocks it.",
+    "lockError": "Couldn't unpublish the wedding announcement.",
+    "unlockSuccess": "Wedding announcement unlocked. The couple can republish when ready.",
+    "unlockError": "Couldn't unlock the wedding announcement."
+  },
+  "announcementTemplates": {
+    "title": "Announcement Templates",
+    "description": "Manage color palettes, ornaments, and default layouts for Wedding Announcements and exported PNG cards.",
+    "createNew": "New template",
+    "loading": "Loading announcement template library...",
+    "searchPlaceholder": "Search by template name or key...",
+    "searchAria": "Search announcement templates by name or key",
+    "filters": {
+      "all": "All ({{count}})",
+      "published": "Published ({{count}})",
+      "draft": "Draft ({{count}})",
+      "archived": "Archived ({{count}})"
+    },
+    "status": {
+      "PUBLISHED": "Published",
+      "ARCHIVED": "Archived",
+      "DRAFT": "Draft"
+    },
+    "usageShort": "{{key}} · #{{order}} · {{count}} weddings",
+    "newDraftHint": "Enter a template key and fine-tune colors before saving.",
+    "versionMeta": "Version v{{version}} · {{count}} weddings using",
+    "copyNameSuffix": "{{name}} (Copy)",
+    "defaultTagline": "Refined wedding announcement design for couples",
+    "defaultBadge": "New",
+    "newTemplateNameFallback": "New template",
+    "actions": {
+      "duplicate": "Duplicate",
+      "save": "Save",
+      "publish": "Publish",
+      "archive": "Archive",
+      "restore": "Restore",
+      "delete": "Delete",
+      "deleteTitle": "Delete announcement template?",
+      "deleteDescription": "Template \"{{name}}\" will be permanently removed from the Admin library.",
+      "deleteConfirm": "Delete template",
+      "cancel": "Cancel",
+      "deleteBlockedHint": "This template is used by existing weddings; archive it instead of deleting.",
+      "deleteHint": "Permanently delete this template"
+    },
+    "fields": {
+      "key": "Template key",
+      "keyPlaceholder": "e.g. lavender-silk",
+      "name": "Display name",
+      "namePlaceholder": "Lavender Silk",
+      "tagline": "Short tagline",
+      "taglinePlaceholder": "Soft lavender palette with romantic elegance",
+      "badge": "Badge",
+      "badgePlaceholder": "New / Popular / Editorial",
+      "sortOrder": "Display order",
+      "ornament": "Ornament style",
+      "defaultFont": "Default font",
+      "defaultFrame": "Default photo frame",
+      "isDark": "Dark theme (automatically switches envelope and glass card typography to light text)",
+      "paletteTitle": "Color palette",
+      "colorPickerAria": "Pick color for {{label}}",
+      "colorHexAria": "Hex color value for {{label}}"
+    },
+    "ornaments": {
+      "palace": "Palace (Double Happiness)",
+      "botanical": "Fine Botanical",
+      "sage": "Sage Garden",
+      "starlight": "Starlight Gold",
+      "editorial": "Editorial (Drop Cap)",
+      "cinematic": "Cinematic Full Bleed"
+    },
+    "fonts": {
+      "script": "Script (Great Vibes)",
+      "classic": "Classic (Noto Serif)",
+      "modern": "Modern (Be Vietnam Pro)"
+    },
+    "frames": {
+      "arch": "Wedding arch",
+      "rounded": "Rounded",
+      "polaroid": "Polaroid",
+      "cinematic": "Full bleed"
+    },
+    "colors": {
+      "bgCanvas": "Top background",
+      "bgCanvasEnd": "Bottom background",
+      "surfaceCanvas": "Card surface",
+      "borderCanvas": "Border",
+      "accentCanvas": "Accent / Names",
+      "inkCanvas": "Primary text",
+      "mutedInkCanvas": "Secondary text",
+      "envelopeBodyBg": "Envelope body",
+      "envelopeFlapBg": "Envelope flap",
+      "particleColor": "Sparkle particles"
+    },
+    "previewTitle": "Live preview",
+    "feedback": {
+      "created": "Created new Wedding Announcement template as a Draft.",
+      "saved": "Saved Wedding Announcement template changes.",
+      "published": "Template published! Couples can now select it and export PNG cards.",
+      "archived": "Template archived (hidden from new selections without affecting existing weddings).",
+      "restored": "Template restored to Draft.",
+      "deleted": "Wedding Announcement template deleted.",
+      "errorGeneric": "Couldn't complete this action. Please try again."
+    }
   }
 }
