@@ -219,6 +219,17 @@
     "title": "File in từ thiết kế của bạn",
     "active": "{{type}}, {{size}} cm. Tên khách và mã được in sẵn trên từng thiệp.",
     "none": "Bạn chưa chốt thiết kế thiệp giấy nào.",
+    "outdatedTitle": "Bản thiết kế thiệp giấy cần chốt lại",
+    "emptyJourneyHint": "Chốt một mẫu thiệp giấy trước để tự động điền tên từng khách và mã QR check-in vào file PDF gửi tiệm in.",
+    "journeySteps": {
+      "design": "Chọn & chốt mẫu thiệp giấy",
+      "export": "Chọn khách & tải PDF gửi tiệm in",
+      "handover": "Tích khách đã trao thiệp tận tay"
+    },
+    "closeOptions": "Đóng tùy chọn định dạng",
+    "printShopGuide": "Hướng dẫn tiệm in",
+    "printShopGuideSubtitle": "Gửi kèm các thông số này cho nhà in để cắt gấp và quét mã QR chuẩn xác.",
+    "goHandoverAfterExport": "Sang Bước 2: Đánh dấu trao tay",
     "loadFailed": "Chưa tải được thiết kế thiệp giấy.",
     "retry": "Thử lại",
     "reprint_one": "{{count}} khách có thông tin đổi sau khi in, cần in lại.",
@@ -311,6 +322,10 @@
   "preview": {
     "title": "Xem trước thiệp giấy",
     "guest": "Thiệp của {{name}}. Bấm biểu tượng con mắt ở danh sách để xem khách khác.",
+    "zoomButton": "Phóng to",
+    "zoomTitle": "Xem chi tiết thiệp của {{name}}",
+    "prevGuest": "Xem khách trước",
+    "nextGuest": "Xem khách tiếp theo",
     "sampleGuest": "Bác Nguyễn Văn An",
     "unfinalized": "Bạn có chỉnh sửa chưa chốt. Hình này là bản đang sửa, còn file in vẫn theo bản đã chốt gần nhất.",
     "failed": "Chưa tải đủ hình của thiệp. Tải lại trang để xem lại.",
