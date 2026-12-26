@@ -13,6 +13,7 @@ import {
   ANNOUNCEMENT_TEMPLATES,
   buildAnnouncementShareText,
   computeAnnouncementExportLayout,
+  computeCoverFrameBox,
   extractCoupleMonogram,
   resolveAnnouncementTemplate,
   resolveEffectiveFontPreset,
@@ -407,5 +408,26 @@ test("toCanvasCorsUrl isolates cross-origin media cache for PNG export and layou
   });
   assert.equal(noGallery.showGalleryStrip, false);
   assert.equal(noGallery.galleryTileHeight, 0);
-  assert.equal(noGallery.coverHeight, 350);
+  assert.equal(noGallery.coverHeight, 380);
+
+  // Portrait and landscape cover frames keep natural proportions (never a 3.6:1 slit that slices faces)
+  const landscapePolaroid = computeCoverFrameBox({
+    imgWidth: 1500,
+    imgHeight: 1000,
+    maxWidth: 716,
+    maxHeight: 270,
+    effectiveFrame: "polaroid",
+  });
+  assert.ok(landscapePolaroid.width / landscapePolaroid.height <= 1.56);
+  assert.equal(landscapePolaroid.height, 270);
+
+  const portraitPolaroid = computeCoverFrameBox({
+    imgWidth: 900,
+    imgHeight: 1350,
+    maxWidth: 716,
+    maxHeight: 270,
+    effectiveFrame: "polaroid",
+  });
+  assert.ok(portraitPolaroid.width < portraitPolaroid.height);
+  assert.equal(portraitPolaroid.height, 270);
 });

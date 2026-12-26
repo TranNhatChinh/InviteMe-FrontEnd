@@ -221,7 +221,7 @@ export function AnnouncementCardPreview({
               <img
                 src={coverSrc}
                 alt={coupleDisplay}
-                className="h-full w-full object-cover"
+                className="h-full w-full object-cover object-[50%_20%]"
               />
               <div
                 className={cn(
@@ -402,7 +402,7 @@ export function AnnouncementCardPreview({
                       <img
                         src={coverSrc}
                         alt={coupleDisplay}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-cover object-[50%_20%]"
                       />
                     </div>
                     <figcaption
@@ -434,7 +434,7 @@ export function AnnouncementCardPreview({
                       src={coverSrc}
                       alt={coupleDisplay}
                       className={cn(
-                        "h-full w-full object-cover transition-transform duration-700 hover:scale-[1.03]",
+                        "h-full w-full object-cover object-[50%_20%] transition-transform duration-700 hover:scale-[1.03]",
                         effectiveFrame === "rounded" && "rounded-xl",
                       )}
                     />
@@ -621,7 +621,7 @@ function GalleryGrid({
               <img
                 src={photo.src}
                 alt={`Khoảnh khắc kỷ niệm ${index + 1}`}
-                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                className="h-full w-full object-cover object-[50%_20%] transition-transform duration-500 group-hover:scale-105"
               />
             </div>
           </button>
