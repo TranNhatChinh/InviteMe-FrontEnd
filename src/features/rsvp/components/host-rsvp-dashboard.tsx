@@ -367,11 +367,12 @@ function SettingsEditor({
   const { language } = useLocale();
   const { api } = useRuntime();
   const cache = useQueryClient();
-  const limit = settings.plusOneLimit;
+  const [limit, setLimit] = useState(settings.plusOneLimit);
   const [checkInPolicy, setCheckInPolicy] = useState(settings.rsvpCheckInPolicy);
   const [allowWalkIns, setAllowWalkIns] = useState(settings.allowWalkIns);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const quickLimits = [0, 1, 2, 3, 5] as const;
   return (
     <section className="space-y-3 rounded-xl border bg-card p-5">
       <h2 className="font-display text-xl">{t("hostRsvp.rulesTitle")}</h2>
@@ -401,10 +402,61 @@ function SettingsEditor({
             .finally(() => setSaving(false));
         }}
       >
-        <p className="rounded-lg bg-muted/50 p-3 text-sm">
-          Khách có thể gửi yêu cầu thêm người. Chỉ số người trong suất đã mời được xác nhận ngay;
-          phần phát sinh cần chủ tiệc duyệt và phải đủ sức chứa tiệc, quota đám cưới.
-        </p>
+        <fieldset className="space-y-3 rounded-xl border bg-muted/25 p-4" disabled={!editable || saving}>
+          <legend className="px-1 text-sm font-semibold text-foreground">
+            Ngưỡng tự động duyệt người đi cùng
+          </legend>
+          <div className="flex flex-wrap items-center gap-2">
+            {quickLimits.map((preset) => {
+              const active = limit === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setLimit(preset)}
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition ${
+                    active
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                  }`}
+                >
+                  <span>
+                    {preset === 0
+                      ? "0 · Duyệt tay hết"
+                      : preset === 2
+                        ? "2 người · Khuyên dùng"
+                        : `${preset} người`}
+                  </span>
+                </button>
+              );
+            })}
+            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span>Tùy chỉnh:</span>
+              <input
+                type="number"
+                min={0}
+                max={20}
+                aria-label="Ngưỡng tự động duyệt người đi cùng"
+                value={limit}
+                onChange={(event) => {
+                  const parsed = Number.parseInt(event.target.value, 10);
+                  if (Number.isNaN(parsed)) {
+                    setLimit(0);
+                    return;
+                  }
+                  setLimit(Math.max(0, Math.min(20, parsed)));
+                }}
+                className="h-9 w-16 rounded-lg border border-border bg-background px-2 text-center text-sm font-semibold text-foreground tabular-nums"
+              />
+            </label>
+          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {limit === 0
+              ? "Mọi người đi cùng phát sinh ngoài suất đã mời đều chuyển về mục Cần duyệt kèm lời nhắn tinh tế để cô dâu chú rể xem và sắp xếp bàn."
+              : `Khách thêm tối đa ${limit} người đi cùng sẽ được tự động duyệt ngay (nếu hội trường còn chỗ và tổng nhóm ≤ 12). Từ người thứ ${limit + 1} trở lên sẽ tự động báo cô dâu chú rể duyệt và gửi lời nhắn tinh tế cho khách.`}
+          </p>
+        </fieldset>
         <fieldset className="space-y-2 border-t pt-4" disabled={!editable || saving}>
           <legend className="text-sm font-medium">{t("hostRsvp.checkInPolicy")}</legend>
           <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">

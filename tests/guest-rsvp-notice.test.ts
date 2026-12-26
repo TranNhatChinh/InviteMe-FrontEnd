@@ -128,3 +128,48 @@ test("with several receptions the notice names the one it is about", () => {
   assert.ok(html.includes(`Nhà gái: ${notice}`));
   assert.ok(!html.includes(`Nhà trai: ${notice}`));
 });
+
+test("an auto-approved response shows the personalized thank-you message from the backend", () => {
+  const thankYou = "Cảm ơn chị đã xác nhận! Cô dâu chú rể rất mong được gặp chị trong ngày vui.";
+  const html = render(answer({ thankYouMessage: thankYou, receiptNotice: null }));
+  assert.ok(html.includes(thankYou));
+  assert.ok(!html.includes("Đã nhận phản hồi của bạn."));
+});
+
+test("an extra-people pending response renders the polite backend receipt notice instead of blunt text", () => {
+  const politeNotice =
+    "Cảm ơn chị đã chia sẻ thông tin 3 người đi cùng bổ sung. Vì số lượng khách đi cùng tăng thêm so với dự kiến ban đầu của thiệp, thông tin đã được chuyển tới cô dâu chú rể để sắp xếp bàn tiệc chu đáo nhất. Gia đình sẽ liên hệ để thống nhất việc đón tiếp.";
+  const html = render(
+    answer({
+      thankYouMessage: "Cảm ơn chị đã xác nhận! Cô dâu chú rể rất mong được gặp chị trong ngày vui.",
+      receiptNotice: politeNotice,
+      pendingRequest: {
+        id: "66666666-6666-4666-8666-666666666666",
+        guestId: "33333333-3333-4333-8333-333333333333",
+        recipientName: "Chị Bảy",
+        reason: "EXTRA_PEOPLE",
+        status: "PENDING",
+        change: {
+          expectedVersion: 1,
+          decision: "ATTENDING",
+          attendees: [
+            { participantId: "55555555-5555-4555-8555-555555555555", fullName: "Chị Bảy", decision: "ATTENDING" },
+            { participantId: null, fullName: "Người đi cùng 1", decision: "ATTENDING" },
+            { participantId: null, fullName: "Người đi cùng 2", decision: "ATTENDING" },
+            { participantId: null, fullName: "Người đi cùng 3", decision: "ATTENDING" },
+          ],
+        },
+        extraAttendees: [
+          { participantId: null, fullName: "Người đi cùng 1", decision: "ATTENDING" },
+          { participantId: null, fullName: "Người đi cùng 2", decision: "ATTENDING" },
+          { participantId: null, fullName: "Người đi cùng 3", decision: "ATTENDING" },
+        ],
+        requestedAt: "2026-12-26T10:00:00Z",
+        resolvedAt: null,
+      },
+    }),
+  );
+  assert.ok(html.includes(politeNotice));
+  assert.ok(!html.includes("Người đi cùng đang chờ cô dâu chú rể duyệt."));
+  assert.match(html, /Sẽ đến \(1 \+ 3 đi cùng\)/);
+});
