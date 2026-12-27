@@ -51,7 +51,7 @@ import {
 
 export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; receptionId: string }) {
   const { api, realtime } = useRuntime();
-  const { can, isWeddingWide } = usePermission();
+  const { can, isOwner, isWeddingWide } = usePermission();
   const cache = useQueryClient();
   const [page, setPage] = useState(1);
   const [filterTab, setFilterTab] = useState<WalkInFilterTab>("ALL");
@@ -64,6 +64,8 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
   const [selection, setSelection] = useState<Arrival | null>(null);
   const [tableId, setTableId] = useState("");
   const [newReserveSize, setNewReserveSize] = useState<ReserveTableSize>(10);
+  const [emergencyPanelOpen, setEmergencyPanelOpen] = useState(false);
+  const [emergencyReason, setEmergencyReason] = useState("");
   // What the server asked before letting this group in: a reason, or whether a same-named guest is someone else.
   const [question, setQuestion] = useState<{
     row: Arrival;
@@ -140,7 +142,6 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
       selectedMainTable.capacity - selectedMainTable.occupied < seatedCount(selection),
   );
   const canLetIn = can("WALK_IN_MANAGE");
-  const openCount = openTables.length;
   const pageCount = Math.max(1, Math.ceil((query.data?.totalItems ?? 0) / 20));
   const filteredItems = useMemo(
     () => filterArrivalsByTab(query.data?.items ?? [], filterTab),
@@ -420,19 +421,31 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
 
         {/* Visual Reserve Tables Card */}
         {(tables.length > 0 ||
-          (isReceiving && isWeddingWide("SEATING_EDIT") && isWeddingWide("SEATING_VIEW"))) && (
+          (isReceiving && isWeddingWide("SEATING_EDIT") && isWeddingWide("SEATING_VIEW"))) && (() => {
+          const committedTables = tables.filter((item) => !item.isExtraEmergency);
+          const extraTables = tables.filter((item) => item.isExtraEmergency);
+          const openedCommitted = committedTables.filter((item) => item.isOpen).length;
+          const hasUnopenedReserve = tables.some((item) => !item.isOpen);
+          return (
           <div className="space-y-3 rounded-3xl border border-border bg-card p-5 shadow-2xs">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-foreground">Bàn dự phòng</h3>
-              <span className="text-xs font-medium text-muted-foreground tabular-nums">
-                {openCount}/{tables.length} đã mở
-              </span>
+              <div className="flex items-center gap-1.5 text-xs font-medium tabular-nums">
+                <span className="text-muted-foreground">
+                  {openedCommitted}/{committedTables.length} đã chốt
+                </span>
+                {extraTables.length > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                    +{extraTables.length} phát sinh
+                  </span>
+                )}
+              </div>
             </div>
 
             {tables.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-violet-200 bg-violet-50/40 px-3 py-2.5 text-xs text-muted-foreground">
-                Chưa có bàn dự phòng trên sơ đồ. Nếu bàn chính đã đầy, bạn có thể kê thêm và mở ngay
-                bàn dự phòng bên dưới.
+              <p className="rounded-2xl border border-dashed border-amber-200 bg-amber-50/50 px-3 py-2.5 text-xs text-amber-950">
+                Chưa chốt bàn dự phòng trước tiệc (0/0). Nếu hết chỗ và đã xác nhận với nhà hàng,
+                chủ tiệc có thể kê phát sinh bên dưới.
               </p>
             ) : (
               <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
@@ -446,9 +459,11 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                     <div
                       key={table.id}
                       className={`rounded-2xl border p-3 ${
-                        table.isOpen
-                          ? "border-emerald-200/80 bg-emerald-50/30"
-                          : "border-border bg-muted/20"
+                        table.isExtraEmergency
+                          ? "border-amber-200 bg-amber-50/40"
+                          : table.isOpen
+                            ? "border-emerald-200/80 bg-emerald-50/30"
+                            : "border-border bg-muted/20"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -467,6 +482,14 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                           <span className="truncate text-sm font-semibold text-foreground">
                             {table.name}
                           </span>
+                          {table.isExtraEmergency && (
+                            <span
+                              title={table.emergencyReserveReason ?? undefined}
+                              className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900"
+                            >
+                              Phát sinh
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5">
@@ -487,7 +510,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                                 </Button>
                               }
                               title={`Mở ${table.name}?`}
-                              description={`Mở ${table.name} (${table.capacity} ghế) cho khách vãng lai. Mở rồi sẽ tính là bàn đã dùng; bạn vẫn có thể xóa nếu bàn còn trống 0 khách.`}
+                              description={`Mở ${table.name} (${table.capacity} ghế) trong định mức bàn dự phòng đã chốt với nhà hàng. Bạn vẫn có thể xóa nếu bàn còn trống 0 khách.`}
                               cancelLabel="Quay lại"
                               confirmLabel="Xác nhận mở bàn"
                               onConfirm={() =>
@@ -515,7 +538,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                                   </Button>
                                 }
                                 title={`Xóa bàn dự phòng ${table.name}?`}
-                                description={`${table.name} hiện đang trống (0 khách) và sẽ bị gỡ khỏi sơ đồ. Bạn có thể kê thêm lại bất cứ lúc nào nếu cần.`}
+                                description={`${table.name} hiện đang trống (0 khách) và sẽ bị gỡ khỏi sơ đồ.`}
                                 cancelLabel="Giữ lại"
                                 confirmLabel="Xóa bàn"
                                 onConfirm={() =>
@@ -541,6 +564,12 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                         </div>
                       </div>
 
+                      {table.emergencyReserveReason && (
+                        <p className="mt-1 truncate text-[11px] text-amber-900/80">
+                          {table.emergencyReserveReason}
+                        </p>
+                      )}
+
                       {table.isOpen && (
                         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-emerald-100">
                           <span
@@ -557,73 +586,125 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
               </div>
             )}
 
-            {isReceiving && isWeddingWide("SEATING_EDIT") && isWeddingWide("SEATING_VIEW") && (
+            {isReceiving && !hasUnopenedReserve && (
               <div className="space-y-2 border-t border-border/70 pt-3">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-muted-foreground">Số ghế/bàn kê thêm</span>
-                  <div
-                    className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5"
-                    role="group"
-                    aria-label="Số ghế mỗi bàn dự phòng kê thêm"
-                  >
-                    {reserveTableSizes.map((size) => (
-                      <button
-                        key={size}
-                        type="button"
-                        aria-pressed={size === newReserveSize}
-                        disabled={busy}
-                        onClick={() => setNewReserveSize(size)}
-                        className={`h-7 min-w-8 rounded-md px-2 text-xs font-medium tabular-nums transition-colors ${
-                          size === newReserveSize
-                            ? "bg-card font-semibold text-foreground shadow-2xs"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
-                      >
-                        {size}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <ConfirmDialog
-                  trigger={
+                {committedTables.length > 0 && (
+                  <p className="text-xs font-medium text-amber-900">
+                    Đã mở hết toàn bộ bàn dự phòng đã chốt với nhà hàng.
+                  </p>
+                )}
+                {isOwner && isWeddingWide("SEATING_EDIT") && isWeddingWide("SEATING_VIEW") ? (
+                  !emergencyPanelOpen ? (
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
-                      className="w-full rounded-xl border-violet-300 bg-violet-50/70 text-xs font-semibold text-violet-950 hover:bg-violet-100"
+                      className="w-full rounded-xl border-amber-300 bg-amber-50/70 text-xs font-semibold text-amber-950 hover:bg-amber-100"
                       disabled={busy}
+                      onClick={() => setEmergencyPanelOpen(true)}
                     >
                       <Plus className="mr-1.5 size-3.5" aria-hidden="true" />
-                      Kê & mở ngay 1 bàn dự phòng ({newReserveSize} ghế)
+                      Kê phát sinh ngoài dự phòng (Chủ tiệc)
                     </Button>
-                  }
-                  title="Kê thêm và mở ngay bàn dự phòng?"
-                  description={`Hệ thống sẽ tạo thêm 1 bàn dự phòng (${newReserveSize} ghế) trên sơ đồ và mở đón khách ngay lập tức.`}
-                  cancelLabel="Quay lại"
-                  confirmLabel="Xác nhận kê & mở bàn"
-                  onConfirm={() =>
-                    void run(async () => {
-                      const currentPlan = await getSeatingPlan(api, weddingId, undefined, receptionId);
-                      await changeSeatingPlan(
-                        api,
-                        weddingId,
-                        currentPlan.version,
-                        {
-                          action: "ADD_RESERVE_TABLE",
-                          tableCount: 1,
-                          capacity: newReserveSize,
-                          openImmediately: true,
-                        },
-                        undefined,
-                        receptionId,
-                      );
-                    })
-                  }
-                />
+                  ) : (
+                    <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3 text-xs">
+                      <p className="font-semibold text-amber-950">
+                        Kê phát sinh ngoài hợp đồng (đã xác nhận nhà hàng)
+                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-amber-900">Số ghế</span>
+                        <div
+                          className="inline-flex items-center gap-0.5 rounded-lg bg-white/80 p-0.5"
+                          role="group"
+                          aria-label="Số ghế mỗi bàn phát sinh"
+                        >
+                          {reserveTableSizes.map((size) => (
+                            <button
+                              key={size}
+                              type="button"
+                              aria-pressed={size === newReserveSize}
+                              disabled={busy}
+                              onClick={() => setNewReserveSize(size)}
+                              className={`h-7 min-w-8 rounded-md px-2 text-xs font-medium tabular-nums transition-colors ${
+                                size === newReserveSize
+                                  ? "bg-amber-600 font-semibold text-white"
+                                  : "text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {size}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <Input
+                        value={emergencyReason}
+                        maxLength={300}
+                        disabled={busy}
+                        onChange={(event) => setEmergencyReason(event.target.value)}
+                        placeholder="VD: Đã báo quản lý sảnh kê thêm 1 mâm"
+                        className="h-8 bg-white text-xs"
+                      />
+                      <div className="flex justify-end gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 bg-white text-xs"
+                          disabled={busy}
+                          onClick={() => {
+                            setEmergencyPanelOpen(false);
+                            setEmergencyReason("");
+                          }}
+                        >
+                          Hủy
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-8 text-xs"
+                          disabled={busy || !emergencyReason.trim()}
+                          onClick={() =>
+                            void run(async () => {
+                              const currentPlan = await getSeatingPlan(
+                                api,
+                                weddingId,
+                                undefined,
+                                receptionId,
+                              );
+                              await changeSeatingPlan(
+                                api,
+                                weddingId,
+                                currentPlan.version,
+                                {
+                                  action: "ADD_RESERVE_TABLE",
+                                  tableCount: 1,
+                                  capacity: newReserveSize,
+                                  openImmediately: true,
+                                  reason: emergencyReason.trim(),
+                                },
+                                undefined,
+                                receptionId,
+                              );
+                              setEmergencyReason("");
+                              setEmergencyPanelOpen(false);
+                            })
+                          }
+                        >
+                          Xác nhận kê & mở ({newReserveSize} ghế)
+                        </Button>
+                      </div>
+                    </div>
+                  )
+                ) : (
+                  <p className="text-[11px] text-muted-foreground">
+                    Chỉ chủ tiệc mới có thể kê thêm bàn phát sinh ngoài định mức dự phòng đã chốt.
+                  </p>
+                )}
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
       </div>
 
       {/* RIGHT COLUMN (7/12): Live Walk-in Arrival Queue */}

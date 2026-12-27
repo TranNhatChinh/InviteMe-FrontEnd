@@ -69,6 +69,8 @@ export const seatingPlanSchema = z.object({
         capacity: z.number().int(),
         isReserve: z.boolean().optional(),
         reserveOpenedAt: z.string().nullish(),
+        isExtraEmergency: z.boolean().optional(),
+        emergencyReserveReason: z.string().nullish(),
         group: groupKind.nullable().optional(),
         side: z.enum(["BRIDE", "GROOM"]).nullable().optional(),
         row: z.number().int().positive().nullable().optional(),
@@ -103,7 +105,7 @@ export const seatingPlanSchema = z.object({
 export type SeatingPlan = z.infer<typeof seatingPlanSchema>;
 export type SeatingChange =
   | { action: "SET_RESERVE_TABLES"; tableCount: number; capacity: number }
-  | { action: "ADD_RESERVE_TABLE"; tableCount: number; capacity: number; openImmediately?: boolean }
+  | { action: "ADD_RESERVE_TABLE"; tableCount: number; capacity: number; openImmediately?: boolean; reason?: string }
   | { action: "OPEN_RESERVE_TABLE"; tableId: string }
   | { action: "UPDATE_CANVAS_LAYOUT"; canvasLayout: CanvasLayout }
   | {
