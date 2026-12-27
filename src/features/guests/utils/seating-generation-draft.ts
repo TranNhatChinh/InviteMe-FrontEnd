@@ -119,8 +119,12 @@ export function changeGenerationDraft(source: SeatingPlan, change: SeatingChange
         ...(change.groupId ? { groupId: groupKind.parse(change.groupId) } : {}),
       });
     }
-  } else if (change.action === "SET_RESERVE_TABLES") {
-    throw new Error("Lưu sơ đồ chính trước khi tạo bàn dự phòng.");
+  } else if (
+    change.action === "SET_RESERVE_TABLES" ||
+    change.action === "ADD_RESERVE_TABLE" ||
+    change.action === "OPEN_RESERVE_TABLE"
+  ) {
+    throw new Error("Lưu sơ đồ chính trước khi thao tác bàn dự phòng.");
   } else if (change.action === "SWAP_PLACES" || change.action === "MERGE_TABLES") {
     throw new Error("Lưu sơ đồ chính trước khi đổi chỗ nhanh hoặc gộp bàn.");
   } else if (change.action === "UPDATE_LAYOUT") {

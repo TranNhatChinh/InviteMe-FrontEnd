@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calculator, CheckCircle2, Copy, Info, Minus, Plus } from "lucide-react";
+import { Calculator, CheckCircle2, Copy, Info, Minus, Plus, Unlock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useRuntime } from "@/core/config/runtime";
 import { Button } from "@/shared/ui/button";
@@ -29,6 +29,7 @@ export function SeatingReserveDialog({
   checkedInCount,
   hasDraft,
   canManageReserve = false,
+  isReceiving = false,
   onLocateReserve,
   publicationControls,
   compact = false,
@@ -40,6 +41,7 @@ export function SeatingReserveDialog({
   checkedInCount: number | null;
   hasDraft: boolean;
   canManageReserve?: boolean;
+  isReceiving?: boolean;
   onLocateReserve?: (tableId: string) => void;
   publicationControls?: ReactNode;
   compact?: boolean;
@@ -89,8 +91,12 @@ export function SeatingReserveDialog({
   const capacity = readWholeNumber(venue, 1);
   const reserve = manual === null ? null : readWholeNumber(manual, 0);
   const savedReserves = plan.tables.filter((table) => table.isReserve);
+  const closedReserves = savedReserves.filter((table) => !table.reserveOpenedAt);
+  const firstClosedReserve = closedReserves[0];
   const firstReserve = savedReserves[0];
   const activeCapacity = seatingActiveCapacity(plan);
+  const liveReceiving =
+    isReceiving || Boolean(reception.data?.status === "ACTIVE" && reception.data.receptionStartedAt);
   const estimate = seatingReservePlan(
     { tables: plan.tables.filter((table) => !table.isReserve), assignments: plan.assignments },
     capacity,
@@ -178,6 +184,77 @@ export function SeatingReserveDialog({
             : cause instanceof ApiError && cause.status === 422 && cause.message
               ? cause.message
               : "Chưa lưu được bàn dự phòng. Kiểm tra quyền, số bàn và thử lại."),
+      );
+      await cache.invalidateQueries({ queryKey: seatingKey(weddingId, receptionId) });
+    } finally {
+      setSavingReserve(false);
+    }
+  }
+
+  async function addAndOpenLiveReserve() {
+    if (!receptionId) return;
+    setSavingReserve(true);
+    setReserveFeedback("");
+    setReserveFailed(false);
+    try {
+      const updated = await changeSeatingPlan(
+        api,
+        weddingId,
+        plan.version,
+        {
+          action: "ADD_RESERVE_TABLE",
+          tableCount: 1,
+          capacity: tableSize,
+          openImmediately: true,
+        },
+        undefined,
+        receptionId,
+      );
+      cache.setQueryData(seatingKey(weddingId, receptionId), updated);
+      setReserveFeedback(`Đã kê thêm và mở ngay 1 bàn dự phòng (${format(tableSize)} ghế).`);
+    } catch (cause) {
+      setReserveFailed(true);
+      setReserveFeedback(
+        sharedGuestQuotaError(cause) ??
+          (cause instanceof ApiError && cause.code === "conflict"
+            ? "Sơ đồ vừa thay đổi. Kiểm tra lại rồi thử lại."
+            : cause instanceof ApiError && cause.message
+              ? cause.message
+              : "Chưa kê thêm được bàn dự phòng. Kiểm tra quyền hoặc giới hạn gói."),
+      );
+      await cache.invalidateQueries({ queryKey: seatingKey(weddingId, receptionId) });
+    } finally {
+      setSavingReserve(false);
+    }
+  }
+
+  async function openClosedReserve(tableId: string, tableName: string) {
+    if (!receptionId) return;
+    setSavingReserve(true);
+    setReserveFeedback("");
+    setReserveFailed(false);
+    try {
+      const updated = await changeSeatingPlan(
+        api,
+        weddingId,
+        plan.version,
+        {
+          action: "OPEN_RESERVE_TABLE",
+          tableId,
+        },
+        undefined,
+        receptionId,
+      );
+      cache.setQueryData(seatingKey(weddingId, receptionId), updated);
+      setReserveFeedback(`Đã mở ${tableName} để đón khách.`);
+    } catch (cause) {
+      setReserveFailed(true);
+      setReserveFeedback(
+        cause instanceof ApiError && cause.code === "conflict"
+          ? "Sơ đồ vừa thay đổi. Thử mở lại."
+          : cause instanceof ApiError && cause.message
+            ? cause.message
+            : `Chưa mở được ${tableName}.`,
       );
       await cache.invalidateQueries({ queryKey: seatingKey(weddingId, receptionId) });
     } finally {
@@ -293,6 +370,22 @@ export function SeatingReserveDialog({
               )}
             </div>
           )}
+          {liveReceiving &&
+            canManageReserve &&
+            !hasDraft &&
+            activeCapacity.mainTables > 0 &&
+            activeCapacity.emptySeats === 0 && (
+              <button
+                type="button"
+                onClick={openReserveDialog}
+                className="inline-flex h-7 items-center gap-1 rounded-full border border-violet-400 bg-violet-600 px-2.5 text-[11px] font-semibold text-white shadow-xs transition-colors hover:bg-violet-700 focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <Unlock className="size-3" aria-hidden="true" />
+                {firstClosedReserve
+                  ? `Mở ${firstClosedReserve.name}`
+                  : "+ Kê bàn dự phòng"}
+              </button>
+            )}
         </div>
       ) : (
         <div className="space-y-1.5 rounded-xl border border-primary/20 bg-card p-2.5">
@@ -759,6 +852,54 @@ export function SeatingReserveDialog({
                   ) : null}
                 </section>
               </div>
+              {receptionId &&
+                canManageReserve &&
+                !hasDraft &&
+                liveReceiving && (
+                  <section className="mb-3 space-y-2.5 rounded-xl border border-violet-200 bg-violet-50/70 p-3.5 text-xs text-violet-950">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold text-violet-950">
+                          Đang đón khách · Mở hoặc kê thêm bàn dự phòng
+                        </h3>
+                        <p className="text-xs text-violet-900/80">
+                          Khi bàn chính đã đầy, bạn có thể mở bàn dự phòng có sẵn hoặc kê thêm bàn
+                          mới ngay lập tức (tự động báo quầy lễ tân).
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={savingReserve || plan.tables.length >= 100}
+                        onClick={() => void addAndOpenLiveReserve()}
+                      >
+                        <Plus className="mr-1 size-3.5" aria-hidden="true" />
+                        {savingReserve
+                          ? "Đang xử lý…"
+                          : `Kê & mở ngay 1 bàn (${format(tableSize)} ghế)`}
+                      </Button>
+                    </div>
+                    {closedReserves.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 border-t border-violet-200/80 pt-2.5">
+                        <span className="font-medium text-violet-900">Bàn dự phòng chưa mở:</span>
+                        {closedReserves.map((table) => (
+                          <Button
+                            key={table.id}
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 border-violet-300 bg-white text-xs text-violet-950 hover:bg-violet-100"
+                            disabled={savingReserve}
+                            onClick={() => void openClosedReserve(table.id, table.name)}
+                          >
+                            <Unlock className="mr-1 size-3.5 text-emerald-600" aria-hidden="true" />
+                            Mở {table.name} ({table.capacity} ghế)
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
               <footer className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t bg-white px-4 py-2.5 sm:-mx-6 sm:px-6">
                 <p className="min-w-0 basis-full text-xs text-muted-foreground sm:flex-1 sm:basis-auto">
                   {receptionId

@@ -103,6 +103,8 @@ export const seatingPlanSchema = z.object({
 export type SeatingPlan = z.infer<typeof seatingPlanSchema>;
 export type SeatingChange =
   | { action: "SET_RESERVE_TABLES"; tableCount: number; capacity: number }
+  | { action: "ADD_RESERVE_TABLE"; tableCount: number; capacity: number; openImmediately?: boolean }
+  | { action: "OPEN_RESERVE_TABLE"; tableId: string }
   | { action: "UPDATE_CANVAS_LAYOUT"; canvasLayout: CanvasLayout }
   | {
       action: "CREATE_TABLE";

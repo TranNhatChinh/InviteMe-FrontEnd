@@ -2,7 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import { useId, useRef, useState } from "react";
-import { ArrowLeftRight, GitMerge, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, GitMerge, Plus, Trash2, Unlock, X } from "lucide-react";
 import { Avatar } from "@/shared/ui/avatar";
 import { Chip } from "@/shared/ui/chip";
 import { ActionMenu } from "@/shared/ui/action-menu";
@@ -45,6 +45,8 @@ export function SeatingTableDrawer({
   onSave,
   onDelete,
   onMergeInto,
+  canOpenReserve = false,
+  onOpenReserve,
   canLayout = false,
   saveError,
   draft = false,
@@ -62,6 +64,8 @@ export function SeatingTableDrawer({
   onSave: (name: string, capacity: number, side?: "BRIDE" | "GROOM" | "UNSPECIFIED") => void;
   onDelete: () => void;
   onMergeInto?: (targetTableId: string) => void;
+  canOpenReserve?: boolean;
+  onOpenReserve?: () => void;
   canLayout?: boolean;
   saveError?: string;
   draft?: boolean;
@@ -74,6 +78,7 @@ export function SeatingTableDrawer({
   const [capacity, setCapacity] = useState(String(table.capacity));
   const [mergeOpen, setMergeOpen] = useState(false);
   const [mergeTargetId, setMergeTargetId] = useState("");
+  const [confirmOpenReserve, setConfirmOpenReserve] = useState(false);
   const confirmationRef = useRef<HTMLDialogElement>(null);
   const id = useId();
   const members = plan.assignments.filter((a) => a.tableId === table.id);
@@ -222,14 +227,65 @@ export function SeatingTableDrawer({
       <div className="shrink-0 border-b px-5 py-3 text-sm">
         {table.side ? t(table.side) : t("neutralSide")}
       </div>
-      {editable && table.isReserve && (
-        <div className="border-b border-foreground/10 bg-violet-50/60 px-5 py-3 text-xs text-violet-950">
-          Bàn dự phòng được cấu hình đồng bộ tại mục <strong>Dự trù bàn tiệc</strong>.
-          {table.reserveOpenedAt
-            ? " Bàn đã mở đón khách nên không thể xóa."
-            : occupied > 0
-              ? " Hãy chuyển khách ra khỏi bàn trước khi xóa."
-              : " Bạn có thể xóa bàn dự phòng chưa mở ngay bên dưới."}
+      {table.isReserve && (
+        <div className="space-y-2.5 border-b border-foreground/10 bg-violet-50/70 px-5 py-3 text-xs text-violet-950">
+          <p>
+            Bàn dự phòng được cấu hình đồng bộ tại mục <strong>Dự trù bàn tiệc</strong>.
+            {table.reserveOpenedAt
+              ? " Bàn đã mở đón khách, có thể xếp khách từ hàng chờ hoặc quầy check-in."
+              : occupied > 0
+                ? " Hãy chuyển khách ra khỏi bàn trước khi xóa."
+                : " Bàn đang ở trạng thái chưa mở."}
+          </p>
+          {!table.reserveOpenedAt && canOpenReserve && onOpenReserve && (
+            <div className="rounded-xl border border-violet-200 bg-white p-3">
+              {!confirmOpenReserve ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-foreground">
+                    Mở {table.name} ({table.capacity} ghế) để đón khách ngay?
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={saving}
+                    onClick={() => setConfirmOpenReserve(true)}
+                  >
+                    <Unlock className="mr-1.5 size-3.5" aria-hidden="true" />
+                    Mở bàn ngay
+                  </Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">
+                    Mở <strong>{table.name}</strong> sẽ tính là bàn đã sử dụng và không đóng lại
+                    được. Hệ thống sẽ báo realtime cho quầy lễ tân.
+                  </p>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={saving}
+                      onClick={() => setConfirmOpenReserve(false)}
+                    >
+                      Hủy
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={saving}
+                      onClick={() => {
+                        setConfirmOpenReserve(false);
+                        onOpenReserve();
+                      }}
+                    >
+                      {saving ? "Đang mở…" : "Xác nhận mở bàn"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
       {editable && !table.isReserve && (
