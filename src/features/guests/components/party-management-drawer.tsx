@@ -398,7 +398,8 @@ export function PartyManagementDrawer({
     setCounts((prev) => ({ ...prev, [id]: next }));
     setError("");
   }
-  const fieldClass = "w-full rounded-xl border bg-background px-3 py-2 text-sm";
+  const fieldClass =
+    "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm transition-colors focus:border-primary focus:outline-none";
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/30" onClick={close} />
@@ -462,7 +463,7 @@ export function PartyManagementDrawer({
           <nav
             role="tablist"
             aria-label="Các mục quản lý khách"
-            className="mt-3 flex items-center gap-1 overflow-x-auto whitespace-nowrap"
+            className="mt-4 -mb-px flex items-center gap-5 overflow-x-auto whitespace-nowrap border-b border-border"
           >
             {(
               [
@@ -479,10 +480,10 @@ export function PartyManagementDrawer({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                  className={`border-b-2 pb-2.5 text-sm font-medium transition-colors ${
                     selected
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                      ? "border-primary text-foreground"
+                      : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
                   }`}
                 >
                   {tab.label}
@@ -503,7 +504,28 @@ export function PartyManagementDrawer({
             </p>
           )}
           {activeTab === "details" && (
-            <section className="space-y-3">
+            <section className="space-y-4">
+              {base.members.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {base.members.map((member) => {
+                    const isCurrent = member.key === activeMemberId;
+                    return (
+                      <button
+                        key={member.key}
+                        type="button"
+                        onClick={() => showMember(member.key)}
+                        className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          isCurrent
+                            ? "border-primary bg-primary/10 text-foreground"
+                            : "border-border bg-background text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+                        }`}
+                      >
+                        {[member.honorific, member.fullName].filter(Boolean).join(" ")}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold">Thông tin cá nhân</h3>
               </div>
@@ -766,11 +788,11 @@ export function PartyManagementDrawer({
                 </div>
               )}
 
-              {info?.receptionInvitationId && (
-                <p className="rounded-xl border bg-background px-3.5 py-2.5 text-xs text-muted-foreground">
+              {info?.receptionInvitationId && info.confirmedPartySize > 0 && (
+                <p className="rounded-lg border border-border bg-background px-3.5 py-2 text-xs text-muted-foreground">
                   Đã xác nhận đến:{" "}
                   <strong className="font-semibold tabular-nums text-foreground">
-                    {info.confirmedPartySize > 0 ? `${info.confirmedPartySize} người` : "—"}
+                    {info.confirmedPartySize} người
                   </strong>
                 </p>
               )}

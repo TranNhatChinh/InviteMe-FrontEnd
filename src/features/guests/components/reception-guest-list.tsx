@@ -225,7 +225,6 @@ export function ReceptionGuestList({
   receptionId,
   onManage,
   onCopyLink,
-  delivery,
   rsvpActions,
   onSave,
   refresh,
@@ -429,151 +428,247 @@ export function ReceptionGuestList({
           )}
         </div>
       )}
-      <div className="hidden grid-cols-[1fr_auto] items-center gap-3 px-4 text-xs font-medium text-muted-foreground md:grid">
-        <span>Khách mời</span>
-        <span className="text-right">RSVP</span>
-      </div>
-      {rows.map((row) => {
-        const { party, info, members, extra, available } = row;
-        const path = info?.invitationPath ?? party.invitationPath;
-        const inv = info?.receptionInvitationId;
-        const label = party.partyName ?? defaultPartyName(party, receptionId);
-        const showGroupLabel = Boolean(party.partyName) || members.length > 1;
-        const companionControls = (
-          <div className="flex flex-wrap items-center gap-2">
-            {info?.lockedSeparately && (
-              <span className="text-xs text-muted-foreground">Đã khóa RSVP</span>
-            )}
-            {inv && (
-              <div className="flex items-center gap-1 text-xs">
-                <span>Được đăng ký thêm</span>
-                {available && (
+      <div className="space-y-2.5 [font-family:system-ui,sans-serif]">
+        <div className="hidden grid-cols-[minmax(220px,1.5fr)_minmax(180px,1.2fr)_130px_minmax(110px,0.9fr)_84px] items-center gap-3 px-4 text-xs font-medium text-muted-foreground md:grid">
+          <span>Khách mời</span>
+          <span>Liên hệ</span>
+          <span>RSVP</span>
+          <span>Ăn uống</span>
+          <span className="text-right">Thao tác</span>
+        </div>
+        {rows.map((row) => {
+          const { party, info, members, extra, available } = row;
+          const path = info?.invitationPath ?? party.invitationPath;
+          const inv = info?.receptionInvitationId;
+          const label = party.partyName ?? defaultPartyName(party, receptionId);
+          const showGroupLabel = Boolean(party.partyName) || members.length > 1;
+          const visibleMembers = members.length ? members : party.members;
+          const sentOnline = Boolean(info?.invitationSent);
+          const handDelivered = Boolean(info?.handDelivered);
+          const isSent = sentOnline || handDelivered;
+          const hasAnyContact = visibleMembers.some(
+            (m) => Boolean(m.email?.trim()) || Boolean(m.phone?.trim()),
+          );
+          const sendStatus = !inv ? (
+            <span className="text-xs text-muted-foreground">Chưa mời</span>
+          ) : isSent ? (
+            <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              Đã gửi
+            </span>
+          ) : hasAnyContact ? (
+            <span className="text-xs text-muted-foreground">Chưa gửi</span>
+          ) : (
+            <span className="text-xs text-amber-700 dark:text-amber-400">Thiếu liên hệ</span>
+          );
+
+          return (
+            <article
+              key={party.id}
+              aria-label={label}
+              className="overflow-hidden rounded-xl border border-border bg-card"
+            >
+              {showGroupLabel && (
+                <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/70 bg-rose-50/45 px-4 py-2 text-xs dark:bg-muted/30">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {bulkMode && available && (
+                      <input
+                        type="checkbox"
+                        aria-label={"Chọn nhóm " + label}
+                        checked={selectedIds.includes(party.id)}
+                        onChange={() => toggleRowSelection(party.id)}
+                        className="size-3.5 accent-primary"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      title="Quản lý nhóm"
+                      aria-label={"Quản lý nhóm " + label}
+                      className="text-left text-sm font-semibold text-foreground hover:underline [overflow-wrap:anywhere]"
+                      onClick={() => onManage(party, receptionId)}
+                    >
+                      {label}
+                    </button>
+                    <span className="text-muted-foreground tabular-nums">
+                      ·{" "}
+                      {inv
+                        ? `${visibleMembers.length} người${extra > 0 ? ` · +${extra} đi kèm` : ""}`
+                        : "Chưa mời"}
+                    </span>
+                    <span aria-hidden="true" className="text-muted-foreground/50">
+                      ·
+                    </span>
+                    {sendStatus}
+                    {info?.lockedSeparately && (
+                      <span className="text-muted-foreground">· Đã khóa RSVP</span>
+                    )}
+                  </div>
+                  <div className="inline-flex items-center gap-1.5">
+                    {inv && available && (
+                      <span className="inline-flex items-center gap-0.5 text-xs tabular-nums text-muted-foreground">
+                        <button
+                          type="button"
+                          className="inline-flex size-6 items-center justify-center rounded-md border border-border bg-card hover:bg-muted disabled:opacity-35"
+                          disabled={busy || extra <= 0 || !info || info.expectedPeople <= 1}
+                          aria-label={"Giảm giới hạn đi cùng của " + label}
+                          onClick={() => void update([row], extra - 1)}
+                        >
+                          <Minus size={12} />
+                        </button>
+                        <span className="min-w-4 text-center font-medium text-foreground">
+                          {extra}
+                        </span>
+                        <button
+                          type="button"
+                          className="inline-flex size-6 items-center justify-center rounded-md border border-border bg-card hover:bg-muted disabled:opacity-35"
+                          disabled={
+                            busy || !info || info.expectedPeople >= PARTY_RECEPTION_PLACES_LIMIT
+                          }
+                          aria-label={"Tăng giới hạn đi cùng của " + label}
+                          onClick={() => void update([row], extra + 1)}
+                        >
+                          <Plus size={12} />
+                        </button>
+                      </span>
+                    )}
+                    {path && (
+                      <button
+                        type="button"
+                        className={compact}
+                        aria-label={"Sao chép lời mời " + label}
+                        title="Sao chép link thiệp"
+                        onClick={() => onCopyLink(path)}
+                      >
+                        <Copy size={14} />
+                      </button>
+                    )}
+                  </div>
+                </header>
+              )}
+              <div className="divide-y divide-border/70">
+                {visibleMembers.map((member) => {
+                  const status = member.statusByReception[receptionId];
+                  const memberContact = [member.email?.trim(), member.phone?.trim()]
+                    .filter(Boolean)
+                    .join(" · ");
+                  const meta = [
+                    member.side && member.side !== "UNSPECIFIED"
+                      ? sideLabels[member.side as keyof typeof sideLabels]
+                      : null,
+                    member.group ? groupLabels[member.group] : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                  const dietary = (member as { dietaryNote?: string | null }).dietaryNote?.trim();
+                  const noteText = dietary || member.note?.trim() || "—";
+                  return (
+                    <div
+                      key={member.key}
+                      className="grid grid-cols-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-[#fff0f4]/60 md:grid-cols-[minmax(220px,1.5fr)_minmax(180px,1.2fr)_130px_minmax(110px,0.9fr)_84px] dark:hover:bg-rose-400/10"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        {!showGroupLabel && bulkMode && available && (
+                          <input
+                            type="checkbox"
+                            aria-label={"Chọn " + label}
+                            checked={selectedIds.includes(party.id)}
+                            onChange={() => toggleRowSelection(party.id)}
+                            className="size-3.5 shrink-0 accent-primary"
+                          />
+                        )}
+                        <span
+                          aria-hidden="true"
+                          className="grid size-9 shrink-0 place-items-center rounded-full bg-[#efeaf6] text-xs font-medium text-[#695487] sm:size-10 sm:text-sm dark:bg-violet-950 dark:text-violet-200"
+                        >
+                          {guestInitials(member.fullName)}
+                        </span>
+                        <div className="min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => onManage(party, receptionId, member.key)}
+                            className="block text-left text-[15px] font-semibold leading-snug text-foreground hover:underline [overflow-wrap:anywhere]"
+                          >
+                            {member.fullName}
+                            {meta && (
+                              <span className="ml-2 inline-block text-xs font-normal text-muted-foreground">
+                                {meta}
+                              </span>
+                            )}
+                          </button>
+                          {member.honorific && (
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {member.honorific}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="min-w-0 text-xs">
+                        <p className="text-foreground/90 [overflow-wrap:anywhere]">
+                          {memberContact || <span className="text-muted-foreground">—</span>}
+                        </p>
+                        {!showGroupLabel && <div className="mt-0.5">{sendStatus}</div>}
+                      </div>
+                      <div>
+                        <GuestRsvpBadge
+                          party={party}
+                          member={member}
+                          info={info}
+                          status={status}
+                          actions={rsvpActions}
+                        />
+                      </div>
+                      <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                        {noteText}
+                      </div>
+                      <div className="flex items-center justify-end gap-1">
+                        {!showGroupLabel && path && (
+                          <button
+                            type="button"
+                            className={compact}
+                            aria-label={"Sao chép lời mời " + label}
+                            title="Sao chép link thiệp"
+                            onClick={() => onCopyLink(path)}
+                          >
+                            <Copy size={14} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onManage(party, receptionId, member.key)}
+                          className="rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
+                        >
+                          Sửa
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {!visibleMembers.length && (
                   <button
                     type="button"
-                    className={compact + " border bg-card"}
-                    disabled={busy || extra <= 0 || !info || info.expectedPeople <= 1}
-                    aria-label={"Giảm giới hạn đi cùng của " + label}
-                    onClick={() => void update([row], extra - 1)}
-                  >
-                    <Minus size={14} />
-                  </button>
-                )}
-                <span className="min-w-5 text-center text-sm font-semibold tabular-nums">
-                  {extra}
-                </span>
-                {available && (
-                  <button
-                    type="button"
-                    className={compact + " border bg-card"}
-                    disabled={busy || !info || info.expectedPeople >= PARTY_RECEPTION_PLACES_LIMIT}
-                    aria-label={"Tăng giới hạn đi cùng của " + label}
-                    onClick={() => void update([row], extra + 1)}
-                  >
-                    <Plus size={14} />
-                  </button>
-                )}
-              </div>
-            )}
-            {path && (
-              <button
-                type="button"
-                className={compact}
-                aria-label={"Sao chép lời mời " + label}
-                title="Sao chép lời mời"
-                onClick={() => onCopyLink(path)}
-              >
-                <Copy size={15} />
-              </button>
-            )}
-          </div>
-        );
-        return (
-          <article
-            key={party.id}
-            aria-label={label}
-            className="overflow-hidden rounded-xl border border-border bg-card"
-          >
-            {showGroupLabel && (
-              <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b bg-rose-50/55 px-4 py-2 text-sm dark:bg-muted/30">
-                <div className="flex flex-wrap items-center gap-2">
-                  {bulkMode && available && (
-                    <input
-                      type="checkbox"
-                      aria-label={"Chọn nhóm " + label}
-                      checked={selectedIds.includes(party.id)}
-                      onChange={() => toggleRowSelection(party.id)}
-                      className="size-4 accent-primary"
-                    />
-                  )}
-                  <button
-                    type="button"
-                    title="Quản lý nhóm"
-                    aria-label={"Quản lý nhóm " + label}
-                    className="rounded-md px-1.5 py-1 text-left font-semibold [overflow-wrap:anywhere] hover:bg-rose-100 focus-visible:ring-2"
+                    className={guestRow + " px-4 py-3 text-sm font-medium"}
                     onClick={() => onManage(party, receptionId)}
                   >
                     {label}
-                    <span className="font-normal text-muted-foreground">
-                      {" "}
-                      · {inv ? members.length + " khách" : "Chưa mời"}
-                    </span>
                   </button>
-                </div>
-                {companionControls}
-              </header>
-            )}
-            <div className="divide-y divide-border/70">
-              {(members.length ? members : party.members).map((member) => (
-                <GuestMemberButton
-                  key={member.key}
-                  party={party}
-                  member={member}
-                  receptionId={receptionId}
-                  rsvpActions={rsvpActions}
-                  onManage={onManage}
-                />
-              ))}
-              {!party.members.length && (
-                <button
-                  type="button"
-                  className={guestRow + " px-4 py-3"}
-                  onClick={() => onManage(party, receptionId)}
-                >
-                  {party.recipientName}
-                </button>
-              )}
-            </div>
-            <footer className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs text-muted-foreground">
-              {showGroupLabel ? (
-                <span className="min-w-0 break-words">
-                  {info && info.unnamedConfirmed > 0
-                    ? info.unnamedConfirmed + " người đi cùng đã xác nhận"
-                    : ""}
-                </span>
-              ) : (
-                <div className="flex flex-wrap items-center gap-3">
-                  {bulkMode && available && (
-                    <input
-                      type="checkbox"
-                      aria-label={"Chọn " + label}
-                      checked={selectedIds.includes(party.id)}
-                      onChange={() => toggleRowSelection(party.id)}
-                      className="size-4 accent-primary"
-                    />
-                  )}
-                  {companionControls}
-                  {info && info.unnamedConfirmed > 0 && (
-                    <span className="min-w-0 break-words">
-                      {info.unnamedConfirmed} người đi cùng đã xác nhận
-                    </span>
-                  )}
-                </div>
-              )}
-              {delivery(party)}
-            </footer>
-          </article>
-        );
-      })}
+                )}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
+        <span>
+          <strong className="text-foreground">Khách:</strong> 1 người thật (liên hệ, RSVP &amp; ghi
+          chú riêng).
+        </span>
+        <span>
+          <strong className="text-foreground">Nhóm thiệp:</strong> Chung 1 thiệp / 1 link RSVP
+          (hiển thị 1 dòng status gửi gọn).
+        </span>
+        <span>
+          <strong className="text-foreground">Mối quan hệ:</strong> Gia đình, Bạn bè, Đồng nghiệp...
+        </span>
+      </p>
       <GuestRuleDialog notice={dialog} onClose={() => setDialog(null)} />
     </div>
   );

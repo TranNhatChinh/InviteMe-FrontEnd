@@ -1,6 +1,7 @@
 "use client";
 
 import { use } from "react";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { env } from "@/core/config/env";
 import { redirect } from "next/navigation";
@@ -33,7 +34,17 @@ export default function Page({
         />
       }
     >
-      <GuestDashboard key={receptionId} weddingId={weddingId} />
+      <div className="space-y-2">
+        <div className="flex justify-end">
+          <Link
+            href={`/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/invitations`}
+            className="text-xs font-medium text-muted-foreground underline-offset-4 transition hover:text-foreground hover:underline"
+          >
+            Mở trang Gửi thiệp →
+          </Link>
+        </div>
+        <GuestDashboard key={receptionId} weddingId={weddingId} />
+      </div>
     </PermissionGuard>
   );
 }
