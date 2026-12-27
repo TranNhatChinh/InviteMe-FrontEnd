@@ -329,3 +329,20 @@ test("letting a group in sends the reason and the confirmation only when asked f
     { expectedVersion: 3, enableWalkIns: true, rsvpCheckInPolicy: "OPTIONAL" },
   ]);
 });
+
+test("walk-in helpers map TABLE_NOT_FOUND cleanly and show main table names when full", () => {
+  const err = new ApiError(404, "not-found", "Not found", {}, "TABLE_NOT_FOUND");
+  assert.match(arrivalErrorText(err, false), /Không tìm thấy bàn/);
+  const seated = {
+    ...waiting,
+    status: "OFFICIAL" as const,
+    officialCheckedIn: 1,
+    peopleCount: 1,
+    tableId: "main-1",
+    seatNumbers: [10],
+  };
+  assert.equal(
+    arrivalStatusText(seated, [{ id: "main-1", name: "T01" }]),
+    "Đã check-in · T01 · Ghế 10",
+  );
+});

@@ -64,9 +64,10 @@ export function seatingDropFeedback(
       messageValues: {},
       seats: [] as number[],
     };
-  const occupied = plan.assignments.filter(
-    (a) => a.tableId === table.id && !ids.includes(a.placeId),
-  ).length;
+  const arrivalCount = (plan.arrivalSeats ?? []).filter((a) => a.tableId === table.id).length;
+  const occupied =
+    plan.assignments.filter((a) => a.tableId === table.id && !ids.includes(a.placeId)).length +
+    arrivalCount;
   const shortage = Math.max(0, ids.length - (table.capacity - occupied));
   const next = previewSeatMove(plan, ids, table.id, target.seatNumber);
   if (!next)
@@ -87,7 +88,8 @@ export function seatingDropFeedback(
       messageValues: { count: ids.length },
       seats: [] as number[],
     };
-  const afterCount = next.assignments.filter((a) => a.tableId === table.id).length;
+  const afterCount =
+    next.assignments.filter((a) => a.tableId === table.id).length + arrivalCount;
   return {
     valid: true,
     message: `+${ids.length} · còn ${table.capacity - afterCount} chỗ sau khi xếp`,

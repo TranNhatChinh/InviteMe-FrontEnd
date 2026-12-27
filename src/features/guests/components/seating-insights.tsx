@@ -105,46 +105,10 @@ export function SeatingInsights({
           </p>
           <div className="divide-y border-t text-sm">
             {declinedGuests > 0 && (
-              <div className="space-y-2 py-3">
-                <div>
-                  <p className="font-medium text-red-800">{declinedGuests} khách đã từ chối</p>
-                  <p className="text-xs text-muted-foreground">Vẫn đang giữ chỗ tại bàn.</p>
-                  <p className="mt-1 text-xs text-red-700">Nên giải phóng ghế.</p>
-                </div>
-                {editable && (onReleaseDeclined || onOpenArrange) && (
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {onReleaseDeclined && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={saving}
-                        className="h-8 border-red-200 bg-red-50/70 px-2.5 text-xs text-red-800 hover:bg-red-100"
-                        onClick={() => {
-                          closePopover();
-                          onReleaseDeclined(declined.map((a) => a.placeId));
-                        }}
-                      >
-                        Giải phóng ngay ({declined.length})
-                      </Button>
-                    )}
-                    {onOpenArrange && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={saving}
-                        className="h-8 px-2.5 text-xs"
-                        onClick={() => {
-                          closePopover();
-                          onOpenArrange();
-                        }}
-                      >
-                        Gỡ & xếp bù
-                      </Button>
-                    )}
-                  </div>
-                )}
+              <div className="py-3">
+                <p className="font-medium text-red-800">{declinedGuests} khách đã từ chối</p>
+                <p className="text-xs text-muted-foreground">Vẫn đang giữ chỗ tại bàn.</p>
+                <p className="mt-1 text-xs text-red-700">Nên giải phóng ghế.</p>
               </div>
             )}
             {unused.length > 0 && (
@@ -153,6 +117,40 @@ export function SeatingInsights({
                 <p className="text-xs text-muted-foreground">
                   Suất mời vẫn còn hiệu lực nhưng không cần xếp ghế.
                 </p>
+              </div>
+            )}
+            {editable && declined.length > 0 && (onReleaseDeclined || onOpenArrange) && (
+              <div className="flex flex-wrap gap-1.5 py-2.5">
+                {onReleaseDeclined && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={saving}
+                    className="h-8 border-red-200 bg-red-50/70 px-2.5 text-xs text-red-800 hover:bg-red-100"
+                    onClick={() => {
+                      closePopover();
+                      onReleaseDeclined(declined.map((a) => a.placeId));
+                    }}
+                  >
+                    Giải phóng ngay ({declined.length})
+                  </Button>
+                )}
+                {onOpenArrange && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={saving}
+                    className="h-8 px-2.5 text-xs"
+                    onClick={() => {
+                      closePopover();
+                      onOpenArrange();
+                    }}
+                  >
+                    Gỡ & xếp bù
+                  </Button>
+                )}
               </div>
             )}
             {maybe.length > 0 && (

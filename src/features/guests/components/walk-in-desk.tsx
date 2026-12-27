@@ -90,6 +90,14 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
 
   const tables = query.data?.reserveTables ?? [];
   const mainTables = query.data?.mainTables ?? [];
+  const modalMainTables = selection
+    ? mainTables.filter(
+        (table) =>
+          table.id === selection.tableId ||
+          table.capacity - table.occupied > 0 ||
+          (table.declinedSeated ?? 0) > 0,
+      )
+    : [];
   const openTables = tables.filter((table) => table.isOpen);
   const closedTables = tables.filter((table) => !table.isOpen);
   const selectedMainTable = selection
@@ -748,13 +756,13 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
               </p>
             )}
 
-            {mainTables.length > 0 && (
+            {modalMainTables.length > 0 && (
               <fieldset className="space-y-2">
                 <legend className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Bàn chính còn trống / có ghế khách từ chối
                 </legend>
                 <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-                  {mainTables.map((table) => {
+                  {modalMainTables.map((table) => {
                     const needed = seatedCount(selection);
                     const directFree = Math.max(0, table.capacity - table.occupied);
                     const declined = table.declinedSeated ?? 0;
@@ -879,7 +887,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                 })}
               </fieldset>
             ) : (
-              mainTables.length === 0 && (
+              modalMainTables.length === 0 && (
                 <p role="status" className="text-sm text-muted-foreground">
                   Chưa có bàn chính còn trống hoặc bàn dự phòng nào được mở.
                 </p>

@@ -164,3 +164,31 @@ test("hovering a full source table counts the dragged party's own seats as avail
   assert.deepEqual(feedback?.seats, []);
   assert.equal(plan.assignments.length, 4);
 });
+
+test("drag feedback accounts for walk-in arrivalSeats on the target table", () => {
+  const withArrival: SeatingPlan = {
+    ...plan,
+    arrivalSeats: [{ arrivalId: "arr-1", tableId: "b", seatNumber: 2, guestName: "Vãng lai" }],
+  };
+  assert.deepEqual(seatingDropFeedback(withArrival, ["p1", "p2"], { tableId: "b" }), {
+    valid: false,
+    message: "Thiếu 1 chỗ",
+    messageKey: "seating.feedback.shortage",
+    messageValues: { count: 1 },
+    seats: [],
+  });
+  assert.deepEqual(seatingDropFeedback(withArrival, ["p1"], { tableId: "b", seatNumber: 2 }), {
+    valid: false,
+    message: "Ghế đã có khách",
+    messageKey: "seating.feedback.occupied",
+    messageValues: {},
+    seats: [],
+  });
+  assert.deepEqual(seatingDropFeedback(withArrival, ["p1"], { tableId: "b", seatNumber: 1 }), {
+    valid: true,
+    message: "+1 · còn 0 chỗ sau khi xếp",
+    messageKey: "seating.feedback.capacity",
+    messageValues: { count: 1, remaining: 0 },
+    seats: [1],
+  });
+});

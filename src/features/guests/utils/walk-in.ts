@@ -4,6 +4,7 @@ import type { WalkInFilterTab } from "./check-in-counter";
 
 const arrivalErrors: Record<string, string> = {
   TABLE_FULL: "Bàn vừa được xếp thêm khách và không còn đủ chỗ. Chọn bàn khác.",
+  TABLE_NOT_FOUND: "Không tìm thấy bàn đã chọn. Hãy tải lại và chọn bàn khác.",
   RESERVE_TABLE_CLOSED: "Bàn dự phòng chưa mở. Hãy chọn bàn đã mở.",
   ARRIVAL_CONCURRENCY_CONFLICT:
     "Bản ghi vừa thay đổi. Đóng và mở lại thao tác để dùng dữ liệu mới.",

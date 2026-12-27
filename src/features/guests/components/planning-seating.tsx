@@ -772,9 +772,9 @@ export function PlanningSeating({
       collaboration.cancel(false);
       setFailure(true);
       const table = plan.tables.find((t) => t.id === target);
-      const occupied = basePlan.assignments.filter(
-        (a) => a.tableId === target && !ids.includes(a.placeId),
-      ).length;
+      const occupied =
+        basePlan.assignments.filter((a) => a.tableId === target && !ids.includes(a.placeId))
+          .length + (plan.arrivalSeats ?? []).filter((a) => a.tableId === target).length;
       const shortage = table ? ids.length - (table.capacity - occupied) : 0;
       setMessage(
         shortage > 0
@@ -939,12 +939,12 @@ export function PlanningSeating({
   const inspectedGuest = inspectedPlace ? guests.get(inspectedPlace.guestId) : undefined;
   const inspectedTable = plan.tables.find((t) => t.id === tableId);
   const assignedPlaces = new Set(plan.assignments.map((item) => item.placeId));
-  const seatsNeedingAttention = plan.places.filter(
-    (place) =>
-      assignedPlaces.has(place.id) &&
-      (place.isDeclined ||
-        ["DECLINED", "MAYBE", "WAITLISTED"].includes(place.person?.attendanceStatus ?? "")),
-  );
+  const seatsNeedingAttention = plan.places.filter((place) => {
+    if (!assignedPlaces.has(place.id)) return false;
+    const status = place.person?.attendanceStatus ?? "";
+    const declinedUnarrived = !place.isCheckedIn && (place.isDeclined || status === "DECLINED");
+    return declinedUnarrived || status === "MAYBE" || status === "WAITLISTED";
+  });
   function locateInsightTable(id: string, openDrawer = true) {
     selectView("floor");
     if (openDrawer) setTableId(id);
