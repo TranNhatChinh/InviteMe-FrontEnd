@@ -8,6 +8,7 @@ import {
   Clock,
   Lock,
   Plus,
+  Trash2,
   Unlock,
   UserCheck,
   UserPlus,
@@ -468,33 +469,76 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                           </span>
                         </div>
 
-                        {table.isOpen ? (
-                          <span className="shrink-0 text-xs font-semibold tabular-nums text-emerald-700">
-                            Còn {remaining}/{table.capacity} chỗ
-                          </span>
-                        ) : isReceiving && isWeddingWide("SEATING_EDIT") ? (
-                          <ConfirmDialog
-                            trigger={
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="rounded-full px-3 text-xs"
-                                disabled={busy}
-                              >
-                                Mở bàn
-                              </Button>
-                            }
-                            title={`Mở ${table.name}?`}
-                            description={`Mở ${table.name} (${table.capacity} ghế) cho khách vãng lai. Mở rồi sẽ tính là bàn đã dùng và không đóng lại được.`}
-                            cancelLabel="Quay lại"
-                            confirmLabel="Xác nhận mở bàn"
-                            onConfirm={() =>
-                              void run(() => openReserveTable(api, weddingId, table.id))
-                            }
-                          />
-                        ) : (
-                          <span className="text-xs text-muted-foreground">Chưa mở</span>
-                        )}
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {table.isOpen ? (
+                            <span className="text-xs font-semibold tabular-nums text-emerald-700">
+                              Còn {remaining}/{table.capacity} chỗ
+                            </span>
+                          ) : isReceiving && isWeddingWide("SEATING_EDIT") ? (
+                            <ConfirmDialog
+                              trigger={
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="rounded-full px-3 text-xs"
+                                  disabled={busy}
+                                >
+                                  Mở bàn
+                                </Button>
+                              }
+                              title={`Mở ${table.name}?`}
+                              description={`Mở ${table.name} (${table.capacity} ghế) cho khách vãng lai. Mở rồi sẽ tính là bàn đã dùng; bạn vẫn có thể xóa nếu bàn còn trống 0 khách.`}
+                              cancelLabel="Quay lại"
+                              confirmLabel="Xác nhận mở bàn"
+                              onConfirm={() =>
+                                void run(() => openReserveTable(api, weddingId, table.id))
+                              }
+                            />
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Chưa mở</span>
+                          )}
+                          {table.occupied === 0 &&
+                            isWeddingWide("SEATING_EDIT") &&
+                            isWeddingWide("SEATING_VIEW") && (
+                              <ConfirmDialog
+                                trigger={
+                                  <Button
+                                    type="button"
+                                    size="icon"
+                                    variant="ghost"
+                                    className="size-7 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                    aria-label={`Xóa ${table.name}`}
+                                    title={`Xóa ${table.name}`}
+                                    disabled={busy}
+                                  >
+                                    <Trash2 className="size-3.5" aria-hidden="true" />
+                                  </Button>
+                                }
+                                title={`Xóa bàn dự phòng ${table.name}?`}
+                                description={`${table.name} hiện đang trống (0 khách) và sẽ bị gỡ khỏi sơ đồ. Bạn có thể kê thêm lại bất cứ lúc nào nếu cần.`}
+                                cancelLabel="Giữ lại"
+                                confirmLabel="Xóa bàn"
+                                onConfirm={() =>
+                                  void run(async () => {
+                                    const currentPlan = await getSeatingPlan(
+                                      api,
+                                      weddingId,
+                                      undefined,
+                                      receptionId,
+                                    );
+                                    await changeSeatingPlan(
+                                      api,
+                                      weddingId,
+                                      currentPlan.version,
+                                      { action: "DELETE_TABLE", tableId: table.id },
+                                      undefined,
+                                      receptionId,
+                                    );
+                                  })
+                                }
+                              />
+                            )}
+                        </div>
                       </div>
 
                       {table.isOpen && (

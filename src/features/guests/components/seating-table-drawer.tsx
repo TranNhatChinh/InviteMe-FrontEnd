@@ -232,10 +232,12 @@ export function SeatingTableDrawer({
           <p>
             Bàn dự phòng được cấu hình đồng bộ tại mục <strong>Dự trù bàn tiệc</strong>.
             {table.reserveOpenedAt
-              ? " Bàn đã mở đón khách, có thể xếp khách từ hàng chờ hoặc quầy check-in."
+              ? occupied > 0
+                ? " Bàn đã mở và đang có khách; hãy chuyển hết khách sang bàn khác nếu cần xóa."
+                : " Bàn đã mở nhưng đang trống (0 khách) — bạn có thể xóa ngay bên dưới nếu lỡ kê dư."
               : occupied > 0
                 ? " Hãy chuyển khách ra khỏi bàn trước khi xóa."
-                : " Bàn đang ở trạng thái chưa mở."}
+                : " Bàn đang ở trạng thái chưa mở; bạn có thể mở hoặc xóa bên dưới."}
           </p>
           {!table.reserveOpenedAt && canOpenReserve && onOpenReserve && (
             <div className="rounded-xl border border-violet-200 bg-white p-3">
@@ -628,7 +630,7 @@ export function SeatingTableDrawer({
               variant="ghost"
               size="sm"
               className="h-8 gap-1 px-0 text-[11px] text-destructive hover:bg-transparent hover:text-destructive/80"
-              disabled={saving || Boolean(table.isReserve && (table.reserveOpenedAt || occupied > 0))}
+              disabled={saving || Boolean(table.isReserve && occupied > 0)}
               onClick={() => confirmationRef.current?.showModal()}
             >
               <Trash2 aria-hidden="true" />
@@ -636,7 +638,9 @@ export function SeatingTableDrawer({
             </Button>
             {!!occupied && (
               <span className="text-[10px] text-muted-foreground">
-                Khách sẽ trở về danh sách chờ xếp
+                {table.isReserve
+                  ? "Chuyển hết khách trước khi xoá bàn dự phòng"
+                  : "Khách sẽ trở về danh sách chờ xếp"}
               </span>
             )}
           </div>
