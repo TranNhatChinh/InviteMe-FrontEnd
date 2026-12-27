@@ -137,6 +137,7 @@ export function buildCheckInSeatingMapReceptions(params: {
         y: layoutTable?.y ?? null,
         isMyTable,
         mySeatNumbers: mySeats,
+        isReserve: Boolean(table.isReserve),
       };
     });
 

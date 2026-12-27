@@ -42,6 +42,7 @@ export type GuestMapTable = {
   y: number | null;
   isMyTable: boolean;
   mySeatNumbers: number[];
+  isReserve?: boolean;
 };
 
 export type GuestMapLayout = {
@@ -96,10 +97,18 @@ export type PositionedGuestZone = {
   height: number;
 };
 
+export type PositionedGuestAisle = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
 export type GuestFloorScene = {
   tables: PositionedGuestTable[];
   stage: PositionedGuestStage;
   zones: PositionedGuestZone[];
+  aisle: PositionedGuestAisle | null;
   objects: PositionedGuestObject[];
   bounds: {
     minX: number;
@@ -109,20 +118,17 @@ export type GuestFloorScene = {
   };
 };
 
-const TABLE_SPACING_X = 270;
-const TABLE_SPACING_Y = 260;
-const GRID_TOP_OFFSET = 220;
-const AISLE_WIDTH = 130;
-const DEFAULT_ROUND_SIZE = 156;
-const DEFAULT_RECT_WIDTH = 196;
-const DEFAULT_RECT_HEIGHT = 128;
-const DEFAULT_SQUARE_SIZE = 160;
-const SCENE_PADDING = 110;
+// Keep 1:1 coordinate parity with SeatingCanvas (seating-canvas.tsx).
+const CANVAS_TABLE_SIZE = 234;
+const TABLE_SPACING = 270;
+const GRID_TOP_OFFSET = 202;
+const BRIDE_START_X = 32;
+const AISLE_WIDTH = 128;
+const SCENE_PADDING = 96;
 
 export function tableDimensionsForShape(shape: string): { width: number; height: number } {
-  if (shape === "twoSided") return { width: DEFAULT_RECT_WIDTH, height: DEFAULT_RECT_HEIGHT };
-  if (shape === "fourSided") return { width: DEFAULT_SQUARE_SIZE, height: DEFAULT_SQUARE_SIZE };
-  return { width: DEFAULT_ROUND_SIZE, height: DEFAULT_ROUND_SIZE };
+  void shape;
+  return { width: CANVAS_TABLE_SIZE, height: CANVAS_TABLE_SIZE };
 }
 
 export function objectDimensionsForType(
@@ -133,7 +139,7 @@ export function objectDimensionsForType(
   if (width && height && width > 0 && height > 0) return { width, height };
   switch (type) {
     case "stage":
-      return { width: 360, height: 84 };
+      return { width: 250, height: 112 };
     case "danceFloor":
       return { width: 240, height: 150 };
     case "aisle":
@@ -148,20 +154,31 @@ export function objectDimensionsForType(
 }
 
 /**
- * Computes normalized 2D floor coordinates for all visible tables, stage, zones, and decor objects.
- * Honors saved CanvasLayout positions when present and falls back to the classic bride/groom grid.
+ * Computes normalized 2D floor coordinates for all visible tables, stage, zones, aisle, and decor objects.
+ * Uses the exact same coordinate system as SeatingCanvas (234x234 table cells, 270 spacing, 202 top offset)
+ * so the guest map matches the host floor plan 1:1.
  */
 export function computeGuestFloorScene(reception: GuestMapReception): GuestFloorScene {
   const { tables, layout } = reception;
   const brideCols = Math.max(1, layout.brideTablesPerRow || 2);
   const groomCols = Math.max(1, layout.groomTablesPerRow || 2);
-  const brideWidth = brideCols * TABLE_SPACING_X;
+  const receptionMode = layout.receptionMode ?? "JOINT";
+  const single = receptionMode === "BRIDE" || receptionMode === "GROOM";
+  const singleCols = receptionMode === "BRIDE" ? brideCols : groomCols;
+  const looseCols = single ? singleCols : brideCols;
+  const aisleStart = brideCols * TABLE_SPACING + 14;
+  const groomStart = aisleStart + AISLE_WIDTH + 18;
+  const defaultCenter = single
+    ? (singleCols * TABLE_SPACING + BRIDE_START_X) / 2
+    : aisleStart + AISLE_WIDTH / 2;
 
-  let unpositionedIndex = 0;
+  const looseTables = tables.filter((table) => !table.side || !table.row || !table.column);
+  const lastRow = Math.max(0, ...tables.map((table) => table.row ?? 0));
+
   const positionedTables: PositionedGuestTable[] = tables.map((table) => {
     const dims = tableDimensionsForShape(table.shape);
-    let cx: number;
-    let cy: number;
+    let x: number;
+    let y: number;
 
     if (
       table.x !== null &&
@@ -169,28 +186,31 @@ export function computeGuestFloorScene(reception: GuestMapReception): GuestFloor
       Number.isFinite(table.x) &&
       Number.isFinite(table.y)
     ) {
-      cx = table.x + dims.width / 2;
-      cy = table.y + dims.height / 2;
-    } else if (table.row !== null && table.column !== null) {
-      const row = Math.max(1, table.row);
-      const col = Math.max(1, table.column);
-      const isGroom = table.side === "GROOM" && layout.splitZones;
-      const baseX = isGroom ? brideWidth + AISLE_WIDTH : 0;
-      cx = baseX + (col - 1) * TABLE_SPACING_X + TABLE_SPACING_X / 2;
-      cy = GRID_TOP_OFFSET + (row - 1) * TABLE_SPACING_Y + dims.height / 2;
+      x = table.x;
+      y = table.y;
+    } else if (table.row !== null && table.column !== null && table.side) {
+      const row = Math.max(1, table.row) - 1;
+      const col = Math.max(1, table.column) - 1;
+      x = (!single && table.side === "GROOM" ? groomStart : BRIDE_START_X) + col * TABLE_SPACING;
+      y = GRID_TOP_OFFSET + row * TABLE_SPACING;
     } else {
-      const cols = Math.max(2, brideCols + (layout.splitZones ? groomCols : 0));
-      const row = Math.floor(unpositionedIndex / cols);
-      const col = unpositionedIndex % cols;
-      unpositionedIndex += 1;
-      cx = col * TABLE_SPACING_X + TABLE_SPACING_X / 2;
-      cy = GRID_TOP_OFFSET + row * TABLE_SPACING_Y + dims.height / 2;
+      const looseIndex = Math.max(0, looseTables.indexOf(table));
+      const row = lastRow + Math.floor(looseIndex / looseCols);
+      const col = looseIndex % looseCols;
+      x = BRIDE_START_X + col * TABLE_SPACING;
+      y = GRID_TOP_OFFSET + row * TABLE_SPACING;
     }
 
-    return { ...table, cx, cy, width: dims.width, height: dims.height };
+    return {
+      ...table,
+      cx: x + dims.width / 2,
+      cy: y + dims.height / 2,
+      width: dims.width,
+      height: dims.height,
+    };
   });
 
-  const zones: PositionedGuestZone[] = Object.entries(layout.zones).map(([side, zone]) => ({
+  const explicitZones: PositionedGuestZone[] = Object.entries(layout.zones).map(([side, zone]) => ({
     side,
     x: zone.x,
     y: zone.y,
@@ -198,7 +218,7 @@ export function computeGuestFloorScene(reception: GuestMapReception): GuestFloor
     height: zone.height,
   }));
 
-  const objects: PositionedGuestObject[] = layout.objects.map((obj) => {
+  const rawObjects: PositionedGuestObject[] = layout.objects.map((obj) => {
     const dims = objectDimensionsForType(obj.type, obj.width, obj.height);
     return {
       id: obj.id,
@@ -209,6 +229,62 @@ export function computeGuestFloorScene(reception: GuestMapReception): GuestFloor
       height: dims.height,
     };
   });
+
+  // Avoid rendering a duplicate stage if layout.stage is absent and objects already include a stage.
+  const embeddedStageObject = !layout.stage
+    ? (rawObjects.find((obj) => obj.type === "stage") ?? null)
+    : null;
+  const objects = embeddedStageObject
+    ? rawObjects.filter((obj) => obj.id !== embeddedStageObject.id)
+    : rawObjects;
+
+  // Auto-derive subtle Bride/Groom zones and central aisle in JOINT mode when not explicitly placed.
+  const zones: PositionedGuestZone[] = [...explicitZones];
+  let aisle: PositionedGuestAisle | null = null;
+  const hasExplicitAisle = objects.some((obj) => obj.type === "aisle");
+
+  if (!single && positionedTables.length > 0) {
+    const brideTables = positionedTables.filter((t) => t.side === "BRIDE");
+    const groomTables = positionedTables.filter((t) => t.side === "GROOM");
+    const boxFor = (group: PositionedGuestTable[], side: string): PositionedGuestZone | null => {
+      if (group.length === 0) return null;
+      const padX = 24;
+      const padTop = 44;
+      const padBottom = 24;
+      const minX = Math.min(...group.map((t) => t.cx - t.width / 2)) - padX;
+      const maxX = Math.max(...group.map((t) => t.cx + t.width / 2)) + padX;
+      const minY = Math.min(...group.map((t) => t.cy - t.height / 2)) - padTop;
+      const maxY = Math.max(...group.map((t) => t.cy + t.height / 2)) + padBottom;
+      return { side, x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+    };
+
+    const brideZone = boxFor(brideTables, "BRIDE");
+    const groomZone = boxFor(groomTables, "GROOM");
+    const separated =
+      brideZone && groomZone ? groomZone.x > brideZone.x + brideZone.width - 16 : true;
+
+    if (zones.length === 0 && separated) {
+      if (brideZone) zones.push(brideZone);
+      if (groomZone) zones.push(groomZone);
+    }
+
+    if (!hasExplicitAisle && brideZone && groomZone && groomZone.x > brideZone.x + brideZone.width) {
+      const gapLeft = brideZone.x + brideZone.width;
+      const gapRight = groomZone.x;
+      const gapWidth = gapRight - gapLeft;
+      if (gapWidth >= 32) {
+        const w = Math.min(84, Math.max(40, gapWidth - 16));
+        const topY = Math.min(brideZone.y, groomZone.y);
+        const bottomY = Math.max(brideZone.y + brideZone.height, groomZone.y + groomZone.height);
+        aisle = {
+          x: gapLeft + (gapWidth - w) / 2,
+          y: topY,
+          width: w,
+          height: Math.max(160, bottomY - topY),
+        };
+      }
+    }
+  }
 
   const allLefts: number[] = [];
   const allRights: number[] = [];
@@ -228,16 +304,17 @@ export function computeGuestFloorScene(reception: GuestMapReception): GuestFloor
   for (const z of zones) {
     registerBox(z.x, z.y, z.width, z.height);
   }
+  if (aisle) {
+    registerBox(aisle.x, aisle.y, aisle.width, aisle.height);
+  }
   for (const o of objects) {
     registerBox(o.x, o.y, o.width, o.height);
   }
 
-  const stageWidth = layout.stage?.width && layout.stage.width > 0 ? layout.stage.width : 360;
-  const stageHeight = layout.stage?.height && layout.stage.height > 0 ? layout.stage.height : 82;
+  const stageWidth = layout.stage?.width && layout.stage.width > 0 ? layout.stage.width : 250;
+  const stageHeight = layout.stage?.height && layout.stage.height > 0 ? layout.stage.height : 112;
   const centerX =
-    allLefts.length > 0
-      ? (Math.min(...allLefts) + Math.max(...allRights)) / 2
-      : (brideWidth + AISLE_WIDTH + groomCols * TABLE_SPACING_X) / 2;
+    allLefts.length > 0 ? (Math.min(...allLefts) + Math.max(...allRights)) / 2 : defaultCenter;
 
   const stage: PositionedGuestStage = layout.stage
     ? {
@@ -246,12 +323,19 @@ export function computeGuestFloorScene(reception: GuestMapReception): GuestFloor
         width: stageWidth,
         height: stageHeight,
       }
-    : {
-        x: centerX - stageWidth / 2,
-        y: 44,
-        width: stageWidth,
-        height: stageHeight,
-      };
+    : embeddedStageObject
+      ? {
+          x: embeddedStageObject.x,
+          y: embeddedStageObject.y,
+          width: embeddedStageObject.width,
+          height: embeddedStageObject.height,
+        }
+      : {
+          x: centerX - stageWidth / 2,
+          y: 48,
+          width: stageWidth,
+          height: stageHeight,
+        };
   registerBox(stage.x, stage.y, stage.width, stage.height);
 
   const minX = (allLefts.length > 0 ? Math.min(...allLefts) : 0) - SCENE_PADDING;
@@ -263,6 +347,7 @@ export function computeGuestFloorScene(reception: GuestMapReception): GuestFloor
     tables: positionedTables,
     stage,
     zones,
+    aisle,
     objects,
     bounds: {
       minX,
@@ -286,42 +371,24 @@ export function seatPositionsForShape(shape: string, capacity: number): SeatDotP
   const count = Math.max(1, Math.min(20, Math.trunc(capacity)));
   const positions: SeatDotPosition[] = [];
 
-  if (shape === "twoSided") {
-    const topCount = Math.ceil(count / 2);
-    const bottomCount = count - topCount;
-    const width = 150;
+  if (shape === "twoSided" || shape === "fourSided") {
+    // Match SeatingCanvas tableSeatPoint exactly: top row, bottom row, then left & right ends for fourSided.
+    const ends = shape === "fourSided" && count >= 2 ? 2 : 0;
+    const longSeats = count - ends;
+    const topCount = Math.ceil(longSeats / 2);
+    const bottomCount = longSeats - topCount;
+    const width = 148;
     for (let i = 0; i < topCount; i++) {
       const ratio = topCount === 1 ? 0.5 : i / (topCount - 1);
-      positions.push({ seatNumber: i + 1, x: -width / 2 + ratio * width, y: -58 });
+      positions.push({ seatNumber: i + 1, x: -width / 2 + ratio * width, y: -62 });
     }
     for (let i = 0; i < bottomCount; i++) {
       const ratio = bottomCount === 1 ? 0.5 : i / (bottomCount - 1);
-      positions.push({ seatNumber: topCount + i + 1, x: -width / 2 + ratio * width, y: 58 });
+      positions.push({ seatNumber: topCount + i + 1, x: -width / 2 + ratio * width, y: 62 });
     }
-    return positions;
-  }
-
-  if (shape === "fourSided") {
-    const perSide = Math.ceil(count / 4);
-    const offset = 68;
-    const span = 92;
-    let num = 1;
-    const sides = [
-      (r: number) => ({ x: -span / 2 + r * span, y: -offset }),
-      (r: number) => ({ x: offset, y: -span / 2 + r * span }),
-      (r: number) => ({ x: span / 2 - r * span, y: offset }),
-      (r: number) => ({ x: -offset, y: span / 2 - r * span }),
-    ];
-    for (let s = 0; s < 4 && num <= count; s++) {
-      const sideFn = sides[s];
-      if (!sideFn) continue;
-      const remaining = count - num + 1;
-      const slotsHere = Math.min(perSide, remaining);
-      for (let i = 0; i < slotsHere; i++) {
-        const ratio = slotsHere === 1 ? 0.5 : i / (slotsHere - 1);
-        const pt = sideFn(ratio);
-        positions.push({ seatNumber: num++, x: pt.x, y: pt.y });
-      }
+    if (ends === 2) {
+      positions.push({ seatNumber: longSeats + 1, x: -94, y: 0 });
+      positions.push({ seatNumber: longSeats + 2, x: 94, y: 0 });
     }
     return positions;
   }

@@ -336,6 +336,7 @@ export function PlanningSeating({
   const [publishing, setPublishing] = useState(false);
   const [publicationError, setPublicationError] = useState("");
   const [guestPreviewOpen, setGuestPreviewOpen] = useState(false);
+  const [previewCanvas, setPreviewCanvas] = useState<CanvasLayout | null>(null);
   const [previewGuestId, setPreviewGuestId] = useState("");
   async function togglePublication() {
     if (!canPublishSeating || !publication.data) return;
@@ -1006,7 +1007,7 @@ export function PlanningSeating({
       };
     });
 
-    const canvas = plan.canvasLayout;
+    const canvas = previewCanvas ?? plan.canvasLayout;
     const zones: Record<string, { x: number; y: number; width: number; height: number }> = {};
     if (canvas?.zones.BRIDE) zones.BRIDE = canvas.zones.BRIDE;
     if (canvas?.zones.GROOM) zones.GROOM = canvas.zones.GROOM;
@@ -1032,6 +1033,7 @@ export function PlanningSeating({
           y: livePoint?.y ?? layoutTable?.y ?? null,
           isMyTable: mySeats.length > 0,
           mySeatNumbers: mySeats,
+          isReserve: Boolean(table.isReserve),
         };
       });
 
@@ -1058,6 +1060,7 @@ export function PlanningSeating({
   }, [
     guestPreviewOpen,
     plan,
+    previewCanvas,
     selectedPreviewGuest,
     tablePositions,
     tableShapes,
@@ -1760,6 +1763,7 @@ export function PlanningSeating({
                               className="h-8 text-xs"
                               onClick={() => {
                                 setPublicationMenuOpen(false);
+                                setPreviewCanvas(canvasDraft.current ?? plan.canvasLayout ?? null);
                                 setGuestPreviewOpen(true);
                               }}
                             >

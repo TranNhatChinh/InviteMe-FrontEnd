@@ -68,6 +68,7 @@ export const guestSeatingMapTableSchema = z.object({
   y: z.number().nullable(),
   isMyTable: z.boolean(),
   mySeatNumbers: z.array(z.number().int()),
+  isReserve: z.boolean().optional(),
 });
 
 export const guestSeatingMapLayoutSchema = z.object({

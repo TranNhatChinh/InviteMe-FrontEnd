@@ -144,4 +144,75 @@ test("seatPositionsForShape generates deterministic seat numbers for round, twoS
       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
     );
   }
+  // Verify fourSided seat layout matches SeatingCanvas tableSeatPoint 1:1 (top row, bottom row, left/right ends).
+  const fourSided = seatPositionsForShape("fourSided", 10);
+  assert.ok(fourSided.slice(0, 4).every((s) => s.y < 0));
+  assert.ok(fourSided.slice(4, 8).every((s) => s.y > 0));
+  assert.equal(fourSided[8]?.y, 0);
+  assert.ok((fourSided[8]?.x ?? 0) < 0);
+  assert.equal(fourSided[9]?.y, 0);
+  assert.ok((fourSided[9]?.x ?? 0) > 0);
+});
+
+test("computeGuestFloorScene keeps Bride/Groom separated in JOINT mode even when splitZones is false and derives aisle/zones", () => {
+  const reception: GuestMapReception = {
+    receptionId: "rec-joint",
+    receptionName: "Lễ Thành Hôn",
+    venueName: null,
+    startsAt: null,
+    timezone: "Asia/Ho_Chi_Minh",
+    seats: [],
+    tables: [
+      {
+        id: "g1",
+        name: "G01",
+        capacity: 10,
+        side: "BRIDE",
+        row: 1,
+        column: 1,
+        shape: "round",
+        x: null,
+        y: null,
+        isMyTable: false,
+        mySeatNumbers: [],
+      },
+      {
+        id: "t1",
+        name: "T01",
+        capacity: 10,
+        side: "GROOM",
+        row: 1,
+        column: 1,
+        shape: "round",
+        x: null,
+        y: null,
+        isMyTable: true,
+        mySeatNumbers: [1],
+      },
+    ],
+    layout: {
+      splitZones: false,
+      brideTablesPerRow: 2,
+      groomTablesPerRow: 2,
+      stage: null,
+      zones: {},
+      objects: [{ id: "st-1", type: "stage", x: 350, y: 48, width: 250, height: 120 }],
+      receptionMode: "JOINT",
+    },
+  };
+
+  const scene = computeGuestFloorScene(reception);
+  const bride = scene.tables.find((t) => t.id === "g1");
+  const groom = scene.tables.find((t) => t.id === "t1");
+  assert.ok(bride && groom);
+  // Bride and Groom tables at row 1, col 1 MUST NOT overlap
+  assert.ok(groom.cx - bride.cx >= 600);
+  assert.equal(bride.cy, groom.cy);
+  // Central aisle and both side zones are auto-derived
+  assert.ok(scene.aisle !== null);
+  assert.equal(scene.zones.length, 2);
+  // Embedded stage object is promoted to scene.stage without duplicating in scene.objects
+  assert.equal(scene.stage.x, 350);
+  assert.equal(scene.stage.height, 120);
+  assert.equal(scene.objects.length, 0);
 });
