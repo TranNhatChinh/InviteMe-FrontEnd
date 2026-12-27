@@ -225,7 +225,6 @@ export function ReceptionGuestList({
   receptionId,
   onManage,
   onCopyLink,
-  delivery,
   rsvpActions,
   onSave,
   refresh,
@@ -657,7 +656,6 @@ export function ReceptionGuestList({
           );
         })}
       </div>
-      {delivery && null}
       <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
         <span>
           <strong className="text-foreground">Khách:</strong> 1 người thật (liên hệ, RSVP &amp; ghi
