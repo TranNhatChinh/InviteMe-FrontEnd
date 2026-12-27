@@ -407,6 +407,7 @@ export const postReceptionSummarySchema = z.object({
   seatingAndCapacity: z.object({
     reserveTables: z.number().int().nonnegative().optional(),
     openReserveTables: z.number().int().nonnegative().optional(),
+    extraEmergencyReserveTables: z.number().int().nonnegative().optional(),
     configuredTables: z.number().int().nonnegative(),
     configuredSeats: z.number().int().nonnegative(),
     allocatedSeats: z.number().int().nonnegative(),
@@ -424,6 +425,8 @@ export const postReceptionSummarySchema = z.object({
         capacity: z.number().int().nonnegative(),
         isReserve: z.boolean().optional(),
         isOpen: z.boolean().optional(),
+        isExtraEmergency: z.boolean().optional(),
+        emergencyReserveReason: z.string().nullish(),
         walkInSeats: z.number().int().nonnegative().optional(),
         allocated: z.number().int().nonnegative(),
         checkedIn: z.number().int().nonnegative(),

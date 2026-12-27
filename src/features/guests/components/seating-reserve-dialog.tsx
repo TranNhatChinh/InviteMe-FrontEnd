@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Calculator, CheckCircle2, Copy, Info, Minus, Plus, Unlock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useRuntime } from "@/core/config/runtime";
+import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
 import { getReception, receptionKeys } from "@/shared/api/receptions";
@@ -48,8 +49,10 @@ export function SeatingReserveDialog({
 }) {
   const { t, i18n } = useTranslation("guestPlanning", { keyPrefix: "seatingReserve" });
   const { api, realtime } = useRuntime();
+  const { isOwner } = usePermission();
   const cache = useQueryClient();
   const reserveInputId = useId();
+  const emergencyReasonId = useId();
   const [open, setOpen] = useState(false);
   const [venue, setVenue] = useState("");
   const [tableSize, setTableSize] = useState<ReserveTableSize>(10);
@@ -58,6 +61,7 @@ export function SeatingReserveDialog({
   const [savingReserve, setSavingReserve] = useState(false);
   const [reserveFeedback, setReserveFeedback] = useState("");
   const [reserveFailed, setReserveFailed] = useState(false);
+  const [emergencyReason, setEmergencyReason] = useState("");
   const stats = useQuery({
     queryKey: [...hostRsvpKeys.all(weddingId), "seating-reserve", receptionId ?? null],
     queryFn: ({ signal }) =>
@@ -91,6 +95,9 @@ export function SeatingReserveDialog({
   const capacity = readWholeNumber(venue, 1);
   const reserve = manual === null ? null : readWholeNumber(manual, 0);
   const savedReserves = plan.tables.filter((table) => table.isReserve);
+  const committedReserves = savedReserves.filter((table) => !table.isExtraEmergency);
+  const extraReserves = savedReserves.filter((table) => table.isExtraEmergency);
+  const openedCommittedCount = committedReserves.filter((table) => Boolean(table.reserveOpenedAt)).length;
   const closedReserves = savedReserves.filter((table) => !table.reserveOpenedAt);
   const firstClosedReserve = closedReserves[0];
   const firstReserve = savedReserves[0];
@@ -193,6 +200,12 @@ export function SeatingReserveDialog({
 
   async function addAndOpenLiveReserve() {
     if (!receptionId) return;
+    const trimmedReason = emergencyReason.trim();
+    if (!trimmedReason) {
+      setReserveFailed(true);
+      setReserveFeedback("Vui lòng nhập xác nhận đã báo nhà hàng trước khi kê bàn phát sinh.");
+      return;
+    }
     setSavingReserve(true);
     setReserveFeedback("");
     setReserveFailed(false);
@@ -206,12 +219,14 @@ export function SeatingReserveDialog({
           tableCount: 1,
           capacity: tableSize,
           openImmediately: true,
+          reason: trimmedReason,
         },
         undefined,
         receptionId,
       );
       cache.setQueryData(seatingKey(weddingId, receptionId), updated);
-      setReserveFeedback(`Đã kê thêm và mở ngay 1 bàn dự phòng (${format(tableSize)} ghế).`);
+      setEmergencyReason("");
+      setReserveFeedback(`Đã kê & mở 1 bàn phát sinh ngoài dự phòng (${format(tableSize)} ghế).`);
     } catch (cause) {
       setReserveFailed(true);
       setReserveFeedback(
@@ -220,7 +235,7 @@ export function SeatingReserveDialog({
             ? "Sơ đồ vừa thay đổi. Kiểm tra lại rồi thử lại."
             : cause instanceof ApiError && cause.message
               ? cause.message
-              : "Chưa kê thêm được bàn dự phòng. Kiểm tra quyền hoặc giới hạn gói."),
+              : "Chưa kê thêm được bàn phát sinh. Kiểm tra quyền chủ tiệc hoặc giới hạn gói."),
       );
       await cache.invalidateQueries({ queryKey: seatingKey(weddingId, receptionId) });
     } finally {
@@ -383,7 +398,9 @@ export function SeatingReserveDialog({
                 <Unlock className="size-3" aria-hidden="true" />
                 {firstClosedReserve
                   ? `Mở ${firstClosedReserve.name}`
-                  : "+ Kê bàn dự phòng"}
+                  : isOwner
+                    ? "Hết DP · Kê phát sinh"
+                    : "Hết bàn DP"}
               </button>
             )}
         </div>
@@ -856,32 +873,37 @@ export function SeatingReserveDialog({
                 canManageReserve &&
                 !hasDraft &&
                 liveReceiving && (
-                  <section className="mb-3 space-y-2.5 rounded-xl border border-violet-200 bg-violet-50/70 p-3.5 text-xs text-violet-950">
+                  <section
+                    className={`mb-3 space-y-2.5 rounded-xl border p-3.5 text-xs ${
+                      closedReserves.length > 0
+                        ? "border-violet-200 bg-violet-50/70 text-violet-950"
+                        : "border-amber-200 bg-amber-50/70 text-amber-950"
+                    }`}
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h3 className="text-sm font-semibold text-violet-950">
-                          Đang đón khách · Mở hoặc kê thêm bàn dự phòng
+                        <h3 className="text-sm font-semibold">
+                          {closedReserves.length > 0
+                            ? `Đang đón khách · Bàn dự phòng đã chốt (${format(openedCommittedCount)}/${format(committedReserves.length)} đã mở)`
+                            : committedReserves.length > 0
+                              ? `Đã mở hết ${format(committedReserves.length)}/${format(committedReserves.length)} bàn dự phòng đã chốt với nhà hàng`
+                              : "Chưa chốt bàn dự phòng trước tiệc (0/0)"}
                         </h3>
-                        <p className="text-xs text-violet-900/80">
-                          Khi bàn chính đã đầy, bạn có thể mở bàn dự phòng có sẵn hoặc kê thêm bàn
-                          mới ngay lập tức (tự động báo quầy lễ tân).
+                        <p className="mt-0.5 text-xs opacity-85">
+                          {closedReserves.length > 0
+                            ? "Chỉ mở lần lượt đúng các bàn dự phòng đã thỏa thuận với nhà hàng. Mở bàn sẽ tự báo quầy lễ tân."
+                            : "Hãy ưu tiên tận dụng ghế trống bàn khác, giải phóng ghế khách từ chối hoặc gộp bàn vắng trước khi phát sinh thêm mâm."}
                         </p>
                       </div>
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={savingReserve || plan.tables.length >= 100}
-                        onClick={() => void addAndOpenLiveReserve()}
-                      >
-                        <Plus className="mr-1 size-3.5" aria-hidden="true" />
-                        {savingReserve
-                          ? "Đang xử lý…"
-                          : `Kê & mở ngay 1 bàn (${format(tableSize)} ghế)`}
-                      </Button>
+                      {extraReserves.length > 0 && (
+                        <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950">
+                          Đã kê phát sinh: {format(extraReserves.length)} bàn
+                        </span>
+                      )}
                     </div>
-                    {closedReserves.length > 0 && (
+                    {closedReserves.length > 0 ? (
                       <div className="flex flex-wrap items-center gap-2 border-t border-violet-200/80 pt-2.5">
-                        <span className="font-medium text-violet-900">Bàn dự phòng chưa mở:</span>
+                        <span className="font-medium text-violet-900">Mở bàn dự phòng:</span>
                         {closedReserves.map((table) => (
                           <Button
                             key={table.id}
@@ -897,6 +919,43 @@ export function SeatingReserveDialog({
                           </Button>
                         ))}
                       </div>
+                    ) : isOwner ? (
+                      <div className="space-y-2 border-t border-amber-200/80 pt-2.5">
+                        <label htmlFor={emergencyReasonId} className="block font-medium text-amber-950">
+                          Kê phát sinh ngoài hợp đồng (chỉ Chủ tiệc — xác nhận đã báo nhà hàng):
+                        </label>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            id={emergencyReasonId}
+                            type="text"
+                            maxLength={300}
+                            value={emergencyReason}
+                            onChange={(event) => setEmergencyReason(event.target.value)}
+                            placeholder="VD: Đã báo quản lý sảnh kê thêm 1 mâm 10 ghế"
+                            className="h-9 min-w-[220px] flex-1 rounded-md border border-amber-300 bg-white px-3 text-xs text-foreground placeholder:text-slate-400 focus-visible:outline-amber-500"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={
+                              savingReserve ||
+                              plan.tables.length >= 100 ||
+                              !emergencyReason.trim()
+                            }
+                            onClick={() => void addAndOpenLiveReserve()}
+                          >
+                            <Plus className="mr-1 size-3.5" aria-hidden="true" />
+                            {savingReserve
+                              ? "Đang xử lý…"
+                              : `Kê phát sinh 1 bàn (${format(tableSize)} ghế)`}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="border-t border-amber-200/80 pt-2 text-xs text-amber-900">
+                        Chỉ chủ tiệc mới có thể kê thêm bàn phát sinh ngoài định mức dự phòng đã
+                        chốt với nhà hàng.
+                      </p>
                     )}
                   </section>
                 )}

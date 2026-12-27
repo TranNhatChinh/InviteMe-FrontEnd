@@ -1047,11 +1047,44 @@ function SeatingTab({ data }: { data: PostReceptionSummary }) {
           </dl>
         </div>
 
-        <div className="rounded-2xl border bg-card p-5">
-          <h2 className="mb-2 text-base font-semibold">Bàn dự phòng đã sử dụng</h2>
-          <p className="text-sm leading-6 text-muted-foreground">
-            Đã mở {s.openReserveTables ?? 0}/{s.reserveTables ?? 0} bàn dự phòng trên hệ thống.
-          </p>
+        <div className="space-y-3 rounded-2xl border bg-card p-5">
+          <h2 className="text-base font-semibold">Đối soát bàn với nhà hàng</h2>
+          <dl className="divide-y text-sm">
+            <div className="flex justify-between py-2">
+              <dt className="text-muted-foreground">Bàn chính</dt>
+              <dd className="font-semibold tabular-nums">
+                {s.tables.filter((t) => !t.isReserve).length} bàn
+              </dd>
+            </div>
+            <div className="flex justify-between py-2">
+              <dt className="text-muted-foreground">Dự phòng đã chốt (đã mở)</dt>
+              <dd className="font-semibold tabular-nums">
+                {s.openReserveTables ?? 0}/{s.reserveTables ?? 0} bàn
+              </dd>
+            </div>
+            <div className="flex justify-between py-2">
+              <dt className="text-muted-foreground">Phát sinh ngoài dự phòng</dt>
+              <dd
+                className={`font-semibold tabular-nums ${
+                  (s.extraEmergencyReserveTables ?? 0) > 0 ? "text-amber-700" : ""
+                }`}
+              >
+                {s.extraEmergencyReserveTables ?? 0} bàn
+              </dd>
+            </div>
+          </dl>
+          {s.tables.some((t) => t.isExtraEmergency) && (
+            <ul className="space-y-1 rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-xs text-amber-950">
+              {s.tables
+                .filter((t) => t.isExtraEmergency)
+                .map((t) => (
+                  <li key={t.tableId}>
+                    <strong>{t.name}</strong> ({t.capacity} ghế)
+                    {t.emergencyReserveReason ? ` — ${t.emergencyReserveReason}` : ""}
+                  </li>
+                ))}
+            </ul>
+          )}
         </div>
       </div>
 

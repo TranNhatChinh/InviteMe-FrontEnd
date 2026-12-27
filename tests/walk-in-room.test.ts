@@ -180,6 +180,64 @@ test("the desk asks how many people once and shows the open reserve tables once"
   assert.equal(text.match(/2\/2/g)?.length, 1);
 });
 
+test("walk-in desk hides emergency add while closed reserves remain and restricts override to owners", () => {
+  const renderWith = (
+    reserveTables: NonNullable<ReturnType<typeof page>["reserveTables"]>,
+    isOwner: boolean,
+  ) => {
+    const runtime = createRuntime();
+    runtime.queryClient.setQueryData(["reception-arrivals", weddingId, receptionId, 1], {
+      ...page(0),
+      reserveTables,
+    });
+    const access: Access = {
+      weddingId,
+      isOwner,
+      permissions: ["WALK_IN_MANAGE", "SEATING_EDIT", "SEATING_VIEW"],
+    };
+    try {
+      return renderToStaticMarkup(
+        createElement(
+          RuntimeContext.Provider,
+          { value: runtime },
+          createElement(
+            QueryClientProvider,
+            { client: runtime.queryClient },
+            createElement(WeddingAccessContext.Provider, { value: access }, desk),
+          ),
+        ),
+      ).replace(/<[^>]+>/g, " ");
+    } finally {
+      runtime.queryClient.clear();
+    }
+  };
+
+  // Still has an unopened committed reserve -> emergency button MUST stay hidden even for owner
+  const withClosed = renderWith(
+    [
+      { id: "t1", name: "DP 01", capacity: 10, occupied: 10, isOpen: true },
+      { id: "t2", name: "DP 02", capacity: 10, occupied: 0, isOpen: false },
+    ],
+    true,
+  );
+  assert.doesNotMatch(withClosed, /Kê phát sinh ngoài dự phòng/);
+  assert.match(withClosed, /Mở bàn/);
+
+  // All committed reserves opened -> owner sees emergency override, co-host does not
+  const allOpenOwner = renderWith(
+    [{ id: "t1", name: "DP 01", capacity: 10, occupied: 10, isOpen: true }],
+    true,
+  );
+  assert.match(allOpenOwner, /Kê phát sinh ngoài dự phòng \(Chủ tiệc\)/);
+
+  const allOpenCoHost = renderWith(
+    [{ id: "t1", name: "DP 01", capacity: 10, occupied: 10, isOpen: true }],
+    false,
+  );
+  assert.doesNotMatch(allOpenCoHost, /Kê phát sinh ngoài dự phòng \(Chủ tiệc\)/);
+  assert.match(allOpenCoHost, /Chỉ chủ tiệc mới có thể kê thêm bàn phát sinh/);
+});
+
 test("the desk can let people in without typing any name", () => {
   const html = render(4, desk, {}, ["WALK_IN_MANAGE"], true);
   const button = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0] ?? "";

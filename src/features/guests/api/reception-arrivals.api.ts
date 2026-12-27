@@ -30,6 +30,8 @@ export const arrivalPageSchema = z.object({
         capacity: z.number(),
         occupied: z.number(),
         isOpen: z.boolean(),
+        isExtraEmergency: z.boolean().optional(),
+        emergencyReserveReason: z.string().nullish(),
       }),
     )
     .nullish(),
