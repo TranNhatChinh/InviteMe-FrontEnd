@@ -57,6 +57,7 @@ export function SeatingLiveAlertsModal({
                       first: pair.firstTableName,
                       second: pair.secondTableName,
                       arrived: formatNumber(pair.combinedArrived, language),
+                      people: formatNumber(pair.combinedPeople, language),
                       capacity: formatNumber(pair.targetCapacity, language),
                     })}
                   </p>

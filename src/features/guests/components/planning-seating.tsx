@@ -102,6 +102,7 @@ import {
   diffNewlyArrivedPlaces,
   type LiveArrivalItem,
 } from "../utils/seating-live-progress";
+import { seatingRuleMessageKey } from "../utils/seating-error-message";
 import { computeOperationalSeatingAlerts } from "../utils/seating-live-alerts";
 import { SeatingCanvas } from "./seating-canvas";
 import { hasMainTables, sideSlots, nextSeatingTableNumber } from "../utils/seating-layout";
@@ -771,6 +772,7 @@ export function PlanningSeating({
         /SEATING_(PLACE_LOCKED|DRAG_EXPIRED|DRAG_CANCELLED|REALTIME_DISCONNECTED)/.test(
           error.message,
         );
+      const rule = seatingRuleMessageKey(error);
       setMessage(
         dragProblem
           ? t("seating.dragConflict")
@@ -782,9 +784,11 @@ export function PlanningSeating({
                 ? t("seating.dataConflict")
                 : error instanceof ApiError && error.status === 403
                   ? t("seating.forbidden")
-                  : error instanceof ApiError && error.status === 422 && error.message
-                    ? error.message
-                    : t("seating.saveFailed"),
+                  : rule
+                    ? t(`seating.${rule}`)
+                    : error instanceof ApiError && error.status === 422 && error.message
+                      ? error.message
+                      : t("seating.saveFailed"),
       );
       return false;
     } finally {

@@ -584,6 +584,8 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 initial.decisions[rec.receptionInvitationId],
               );
               const pendingWithoutRosterEntry = pendingAttendees?.filter((attendee) => {
+                // Names without an identity are already in the list above.
+                if (!attendee.guestId && !attendee.participantId) return false;
                 const index = memberIndexes.find((memberIndex) => {
                   const member = initial.members[memberIndex];
                   if (!member) return false;

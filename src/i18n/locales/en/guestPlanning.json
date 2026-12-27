@@ -120,7 +120,7 @@
         "subtitle": "Track underfilled tables and unarrived VIP / Family guests to release or merge seats smoothly.",
         "startedMinutesAgo": "Reception opened for check-in about {{minutes}} min ago.",
         "mergeTitle": "Same-side table merge suggestions",
-        "mergeSuggestion": "{{first}} + {{second}} can be merged into one table ({{arrived}}/{{capacity}} arrived).",
+        "mergeSuggestion": "{{first}} + {{second}} can share one table of {{capacity}}: {{people}} guests still hold a seat, {{arrived}} have arrived.",
         "underfilledTitle": "Tables over 50% empty ({{count}})",
         "underfilledDetail": "{{arrived}}/{{assigned}} arrived · {{absent}} seats still absent",
         "noUnderfilled": "No main tables are over 50% empty.",
@@ -130,7 +130,7 @@
         "noMissingVip": "All VIP and Family guests have checked in.",
         "openCheckIn": "Open check-in desk",
         "mergeNow": "Merge {{source}} → {{target}}",
-        "mergeConfirmHint": "Move checked-in guests from {{source}} into {{target}} (unarrived seats on the old table return to the queue).",
+        "mergeConfirmHint": "Move the guests at {{source}} to {{target}}, including those still on their way. Guests who declined give up their seats.",
         "mergeConfirmAction": "Confirm merge",
         "cancel": "Cancel"
       }
@@ -201,6 +201,8 @@
     "dragExpired": "Your drag lock expired. Changes weren't saved; drag or select the guests again.",
     "dataConflict": "The seating plan or guest list changed. The action was cancelled; review the latest data and recalculate suggestions if needed.",
     "forbidden": "You don't have permission to edit this seating plan.",
+    "tableNotEmpty": "Guests are sitting at this table. Move them to another table, then delete it.",
+    "tableFull": "This table does not have enough seats. Guests who have not arrived keep theirs; mark anyone who is definitely not coming as a no-show at the check-in desk, then try again.",
     "saveFailed": "Couldn't save. Check table capacity, occupied seats, or your connection. Reloading the saved plan.",
     "lockedBy": "Someone in this selection is being edited by {{name}}. Wait for the operation to finish.",
     "shortage": "{{table}} needs {{count}} more seats. No seats were changed.",

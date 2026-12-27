@@ -131,6 +131,55 @@ test("computeOperationalSeatingAlerts flags underfilled main tables (<50%), miss
     ["t-low-a", "t-low-b"],
   );
   assert.equal(alerts.mergeOpportunities[0]?.combinedArrived, 2);
+  // Everyone still holding a seat has to fit, not only the two who arrived.
+  assert.equal(alerts.mergeOpportunities[0]?.combinedPeople, 8);
+});
+
+const LATE = Date.parse("2026-10-29T10:25:00Z");
+function mergesFor(change: (plan: SeatingPlan) => void) {
+  const plan = makePlan();
+  change(plan);
+  return computeOperationalSeatingAlerts(plan, "2026-10-29T10:00:00Z", LATE).mergeOpportunities;
+}
+const table = (plan: SeatingPlan, id: string) => plan.tables.find((t) => t.id === id)!;
+const place = (plan: SeatingPlan, id: string) => plan.places.find((p) => p.id === id)!;
+
+test("a merge is only suggested when people still on the way keep a seat too", () => {
+  const six = (plan: SeatingPlan) => {
+    table(plan, "t-low-a").capacity = 6;
+    table(plan, "t-low-b").capacity = 6;
+  };
+  // Two arrived, but eight people hold seats: six chairs are not enough.
+  assert.deepEqual(mergesFor(six), []);
+  // Two of them said no: the other six fit exactly.
+  const merges = mergesFor((plan) => {
+    six(plan);
+    place(plan, "p-t2-4").isDeclined = true;
+    place(plan, "p-t3-4").isDeclined = true;
+  });
+  assert.equal(merges.length, 1);
+  assert.deepEqual([merges[0]?.combinedPeople, merges[0]?.targetCapacity], [6, 6]);
+});
+
+test("a merge goes into the table that has the chairs and from a table where somebody arrived", () => {
+  const roomy = mergesFor((plan) => {
+    table(plan, "t-low-a").capacity = 4;
+  });
+  assert.deepEqual([roomy[0]?.firstTableId, roomy[0]?.secondTableId], ["t-low-b", "t-low-a"]);
+  assert.equal(roomy[0]?.targetCapacity, 10);
+
+  const fromArrived = mergesFor((plan) => {
+    place(plan, "p-t3-1").isCheckedIn = false;
+  });
+  assert.deepEqual(
+    [fromArrived[0]?.firstTableId, fromArrived[0]?.secondTableId],
+    ["t-low-b", "t-low-a"],
+  );
+  const nobody = mergesFor((plan) => {
+    place(plan, "p-t2-3").isCheckedIn = false;
+    place(plan, "p-t3-1").isCheckedIn = false;
+  });
+  assert.deepEqual(nobody, []);
 });
 
 test("computeOperationalSeatingAlerts respects grace period before reception starts or early in grace window", () => {
@@ -141,6 +190,8 @@ test("computeOperationalSeatingAlerts respects grace period before reception sta
   const early = computeOperationalSeatingAlerts(plan, startedAt, earlyMs, 15);
   assert.equal(early.minutesSinceStart, 5);
   assert.equal(early.lateGraceReached, false);
+  // Every table looks empty in the first minutes: no merge is suggested yet.
+  assert.deepEqual(early.mergeOpportunities, []);
 
   const notStarted = computeOperationalSeatingAlerts(plan, null, earlyMs, 15);
   assert.equal(notStarted.minutesSinceStart, null);
