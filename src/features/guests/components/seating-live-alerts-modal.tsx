@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { AlertTriangle, Crown, GitMerge, MapPin } from "lucide-react";
@@ -15,15 +16,20 @@ export function SeatingLiveAlertsModal({
   alerts,
   checkInHref,
   onLocateTable,
+  onMergeTables,
+  merging = false,
 }: {
   open: boolean;
   onClose: () => void;
   alerts: OperationalSeatingAlerts;
   checkInHref?: string;
   onLocateTable: (tableId: string) => void;
+  onMergeTables?: (sourceTableId: string, targetTableId: string) => Promise<void> | void;
+  merging?: boolean;
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "seating.live.alerts" });
   const { language } = useLanguage();
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
 
   return (
     <Modal open={open} onClose={onClose} title={t("title")} size="side">
@@ -81,6 +87,61 @@ export function SeatingLiveAlertsModal({
                       <MapPin className="size-3" aria-hidden="true" />
                       {pair.secondTableName}
                     </Button>
+                    {onMergeTables && (
+                      confirmKey === `${pair.firstTableId}:${pair.secondTableId}` ? (
+                        <div className="mt-1.5 flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-300 bg-white p-2 text-[11px]">
+                          <span className="text-emerald-950">
+                            {t("mergeConfirmHint", {
+                              source: pair.secondTableName,
+                              target: pair.firstTableName,
+                            })}
+                          </span>
+                          <div className="flex gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs"
+                              disabled={merging}
+                              onClick={() => setConfirmKey(null)}
+                            >
+                              {t("cancel")}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-7 px-2.5 text-xs"
+                              disabled={merging}
+                              onClick={() => {
+                                setConfirmKey(null);
+                                void Promise.resolve(
+                                  onMergeTables(pair.secondTableId, pair.firstTableId),
+                                ).then(() => onClose());
+                              }}
+                            >
+                              <GitMerge className="size-3" aria-hidden="true" />
+                              {t("mergeConfirmAction")}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="ml-auto h-7 px-2.5 text-xs"
+                          disabled={merging}
+                          onClick={() =>
+                            setConfirmKey(`${pair.firstTableId}:${pair.secondTableId}`)
+                          }
+                        >
+                          <GitMerge className="size-3" aria-hidden="true" />
+                          {t("mergeNow", {
+                            source: pair.secondTableName,
+                            target: pair.firstTableName,
+                          })}
+                        </Button>
+                      )
+                    )}
                   </div>
                 </li>
               ))}

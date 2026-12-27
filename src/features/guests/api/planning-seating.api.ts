@@ -140,7 +140,9 @@ export type SeatingChange =
       tableId: string | null;
       seatNumber?: number;
       releasePlaceIds?: string[];
-    };
+    }
+  | { action: "SWAP_PLACES"; placeIds: [string, string] }
+  | { action: "MERGE_TABLES"; tableId: string; targetTableId: string; arrivedOnly?: boolean };
 
 export const seatingKey = (id: string, receptionId?: string) =>
   receptionId
@@ -190,6 +192,9 @@ export function getSeatingPlan(
   receptionId?: string,
 ) {
   return api.request(path(id, receptionId), { signal, schema: seatingPlanSchema });
+}
+export function exportSeatingExcel(api: ApiClient, id: string, receptionId?: string) {
+  return api.download(`${path(id, receptionId)}/export.xlsx`);
 }
 export function changeSeatingPlan(
   api: ApiClient,

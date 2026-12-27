@@ -2,7 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import { useId, useRef, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, GitMerge, Plus, Trash2, X } from "lucide-react";
 import { Avatar } from "@/shared/ui/avatar";
 import { Chip } from "@/shared/ui/chip";
 import { ActionMenu } from "@/shared/ui/action-menu";
@@ -39,10 +39,12 @@ export function SeatingTableDrawer({
   onClose,
   onView,
   onMove,
+  onSwap,
   onUnassign,
   onAssign,
   onSave,
   onDelete,
+  onMergeInto,
   canLayout = false,
   saveError,
   draft = false,
@@ -54,10 +56,12 @@ export function SeatingTableDrawer({
   onClose: () => void;
   onView: (placeId: string, seatNumber: number) => void;
   onMove: (placeId: string) => void;
+  onSwap?: (placeId: string) => void;
   onUnassign: (placeId: string) => void;
   onAssign: (seatNumber: number) => void;
   onSave: (name: string, capacity: number, side?: "BRIDE" | "GROOM" | "UNSPECIFIED") => void;
   onDelete: () => void;
+  onMergeInto?: (targetTableId: string) => void;
   canLayout?: boolean;
   saveError?: string;
   draft?: boolean;
@@ -68,12 +72,39 @@ export function SeatingTableDrawer({
   const [side, setSide] = useState(table.side ?? "");
   const [name, setName] = useState(table.name);
   const [capacity, setCapacity] = useState(String(table.capacity));
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeTargetId, setMergeTargetId] = useState("");
   const confirmationRef = useRef<HTMLDialogElement>(null);
   const id = useId();
   const members = plan.assignments.filter((a) => a.tableId === table.id);
   const arrivals = plan.arrivalSeats?.filter((seat) => seat.tableId === table.id) ?? [];
   const occupied = members.length + arrivals.length;
   const free = table.capacity - occupied;
+  const mergeTargets =
+    editable && !draft && !table.isReserve && occupied > 0 && onMergeInto
+      ? plan.tables
+          .filter((candidate) => {
+            if (candidate.id === table.id) return false;
+            if (candidate.isReserve && !candidate.reserveOpenedAt) return false;
+            const cOccupied =
+              plan.assignments.filter((a) => a.tableId === candidate.id).length +
+              (plan.arrivalSeats?.filter((a) => a.tableId === candidate.id).length ?? 0);
+            return candidate.capacity - cOccupied >= occupied;
+          })
+          .map((candidate) => {
+            const cOccupied =
+              plan.assignments.filter((a) => a.tableId === candidate.id).length +
+              (plan.arrivalSeats?.filter((a) => a.tableId === candidate.id).length ?? 0);
+            return { table: candidate, free: candidate.capacity - cOccupied };
+          })
+          .sort(
+            (a, b) =>
+              (a.table.isReserve ? 1 : 0) - (b.table.isReserve ? 1 : 0) ||
+              (a.table.side === table.side ? 0 : 1) - (b.table.side === table.side ? 0 : 1) ||
+              a.free - b.free ||
+              a.table.name.localeCompare(b.table.name, "vi", { numeric: true }),
+          )
+      : [];
   const minimum = Math.max(1, ...members.map((a) => a.seatNumber));
   const number = Number(capacity);
   const capacityError =
@@ -415,6 +446,15 @@ export function SeatingTableDrawer({
                         onSelect: () => onMove(place.id),
                         disabled: !editable,
                       },
+                      ...(onSwap && !draft
+                        ? [
+                            {
+                              label: "Đổi chỗ với…",
+                              onSelect: () => onSwap(place.id),
+                              disabled: !editable,
+                            },
+                          ]
+                        : []),
                       {
                         label: "Bỏ xếp",
                         onSelect: () => onUnassign(place.id),
@@ -445,6 +485,71 @@ export function SeatingTableDrawer({
       </section>
 
       <footer className="shrink-0 border-t border-foreground/10 bg-white px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {mergeTargets.length > 0 && onMergeInto && (
+          <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-2.5 text-xs">
+            {!mergeOpen ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setMergeTargetId(mergeTargets[0]?.table.id ?? "");
+                  setMergeOpen(true);
+                }}
+                className="flex w-full items-center justify-between gap-2 font-medium text-emerald-900 hover:underline disabled:opacity-50"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <GitMerge className="size-3.5" aria-hidden="true" />
+                  Gộp toàn bộ {occupied} khách sang bàn khác
+                </span>
+                <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : (
+              <div className="space-y-2">
+                <label className="block font-medium text-emerald-950">
+                  Chọn bàn đích còn đủ {occupied} ghế trống
+                  <select
+                    className="mt-1 block w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs text-foreground"
+                    value={mergeTargetId}
+                    disabled={saving}
+                    onChange={(event) => setMergeTargetId(event.target.value)}
+                  >
+                    {mergeTargets.map(({ table: candidate, free: candidateFree }) => (
+                      <option key={candidate.id} value={candidate.id}>
+                        {candidate.name} · còn {candidateFree} ghế
+                        {candidate.isReserve ? " (Dự phòng)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="flex justify-end gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 bg-white px-2.5 text-xs"
+                    disabled={saving}
+                    onClick={() => setMergeOpen(false)}
+                  >
+                    Hủy
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-7 px-2.5 text-xs"
+                    disabled={saving || !mergeTargetId}
+                    onClick={() => {
+                      if (!mergeTargetId) return;
+                      setMergeOpen(false);
+                      onMergeInto(mergeTargetId);
+                    }}
+                  >
+                    Gộp ngay
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <div className="flex gap-2">
           {editable && !table.isReserve && (
             <Button type="submit" className="min-h-11 flex-1" disabled={saving || !dirty || !valid}>

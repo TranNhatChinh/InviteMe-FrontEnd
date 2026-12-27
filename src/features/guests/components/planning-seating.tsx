@@ -1,5 +1,6 @@
 "use client";
 import { SeatingInsights } from "./seating-insights";
+import { SeatingExportDialog } from "./seating-export-dialog";
 import { changesSeatingCheckIn, seatingCheckedInCount } from "../utils/seating-check-in";
 
 import {
@@ -29,7 +30,16 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { ArrowLeft, Eye, PanelLeft, Pencil, Plus, UsersRound, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Eye,
+  PanelLeft,
+  Pencil,
+  Plus,
+  UsersRound,
+  X,
+} from "lucide-react";
 import { BrandLogo } from "@/shared/components/brand-logo";
 import { GuestSeatingMapViewer } from "@/shared/components/guest-seating-map-viewer";
 import type { GuestMapReception } from "@/shared/lib/guest-seating-map";
@@ -473,6 +483,7 @@ export function PlanningSeating({
   const [liveModeOverride, setLiveModeOverride] = useState<boolean | null>(null);
   const [liveAlertsOpen, setLiveAlertsOpen] = useState(false);
   const [arrangeOpenRequest, setArrangeOpenRequest] = useState(0);
+  const [swapSourceId, setSwapSourceId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [queueFilterOverride, setQueueFilterOverride] = useState<SeatingQueueFilter | null>(null);
   const [recentArrivals, setRecentArrivals] = useState<LiveArrivalItem[]>([]);
@@ -740,6 +751,26 @@ export function PlanningSeating({
       await cache.invalidateQueries({ queryKey: key });
     }
   }
+  function swapPlaces(firstPlaceId: string, secondPlaceId: string) {
+    if (!plan || !editable || savingRef.current || generationDraft) return;
+    if (firstPlaceId === secondPlaceId) {
+      setSwapSourceId(null);
+      return;
+    }
+    setSwapSourceId(null);
+    void change({ action: "SWAP_PLACES", placeIds: [firstPlaceId, secondPlaceId] });
+  }
+  async function mergeTables(sourceTableId: string, targetTableId: string, arrivedOnly = false) {
+    if (!plan || !editable || savingRef.current || generationDraft) return;
+    setSwapSourceId(null);
+    const saved = await change({
+      action: "MERGE_TABLES",
+      tableId: sourceTableId,
+      targetTableId,
+      ...(arrivedOnly ? { arrivedOnly: true } : {}),
+    });
+    if (saved) closeDetails();
+  }
   function move(
     ids: string[],
     target: string | null,
@@ -970,6 +1001,27 @@ export function PlanningSeating({
       })
     );
   };
+  const swapSourceAssignment = swapSourceId
+    ? plan.assignments.find((a) => a.placeId === swapSourceId)
+    : undefined;
+  const swapSourceTable = swapSourceAssignment
+    ? plan.tables.find((tb) => tb.id === swapSourceAssignment.tableId)
+    : undefined;
+  const swapTargets = swapSourceId
+    ? plan.assignments
+        .filter((a) => a.placeId !== swapSourceId)
+        .map((a) => ({
+          placeId: a.placeId,
+          tableName: plan.tables.find((tb) => tb.id === a.tableId)?.name ?? "",
+          seatNumber: a.seatNumber,
+          label: placeName(a.placeId),
+        }))
+        .sort(
+          (a, b) =>
+            a.tableName.localeCompare(b.tableName, "vi", { numeric: true }) ||
+            a.seatNumber - b.seatNumber,
+        )
+    : [];
   return (
     <SeatingDragPresenceContext.Provider value={remoteLeases}>
       <Modal
@@ -1175,6 +1227,15 @@ export function PlanningSeating({
                     : undefined
                 }
               />
+              {!generationDraft && (
+                <SeatingExportDialog
+                  plan={plan}
+                  weddingId={weddingId}
+                  receptionId={receptionId}
+                  receptionName={receptionName}
+                  disabled={saving}
+                />
+              )}
               {generationDraft && (
                 <>
                   {planQuery.data?.version !== generationDraft.input.expectedVersion && (
@@ -1652,9 +1713,57 @@ export function PlanningSeating({
                           : `/weddings/${encodeURIComponent(weddingId)}/check-in`
                       }
                       onLocateTable={(id) => locateInsightTable(id, false)}
+                      onMergeTables={
+                        editable && !generationDraft
+                          ? (sourceId, targetId) => mergeTables(sourceId, targetId, true)
+                          : undefined
+                      }
+                      merging={saving}
                     />
                   )}
                 </>
+              )}
+              {swapSourceId && !generationDraft && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center gap-2 border-b border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-950"
+                >
+                  <ArrowLeftRight className="size-4 shrink-0 text-sky-700" aria-hidden="true" />
+                  <span className="font-medium">
+                    {t("seating.swapBanner", {
+                      name: placeName(swapSourceId),
+                      table: swapSourceTable?.name ?? "",
+                      seat: swapSourceAssignment?.seatNumber ?? "",
+                    })}
+                  </span>
+                  {swapTargets.length > 0 && (
+                    <select
+                      aria-label={t("seating.swapQuickSelect")}
+                      className="h-8 max-w-64 rounded-lg border border-sky-300 bg-white px-2 text-xs text-foreground"
+                      defaultValue=""
+                      disabled={saving}
+                      onChange={(event) => {
+                        if (event.target.value) swapPlaces(swapSourceId, event.target.value);
+                      }}
+                    >
+                      <option value="">{t("seating.swapQuickSelectPlaceholder")}</option>
+                      {swapTargets.map((item) => (
+                        <option key={item.placeId} value={item.placeId}>
+                          {item.tableName} · #{item.seatNumber} — {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="ml-auto h-7 bg-white px-2.5 text-xs"
+                    onClick={() => setSwapSourceId(null)}
+                  >
+                    {t("layout.cancel")}
+                  </Button>
+                </div>
               )}
               {view === "list" && (
                 <div
@@ -2119,6 +2228,10 @@ export function PlanningSeating({
                                         : t("seating.emptySeat"),
                                   })}
                                   onClick={() => {
+                                    if (swapSourceId && editable && p) {
+                                      swapPlaces(swapSourceId, p.id);
+                                      return;
+                                    }
                                     if (selection.length && editable) {
                                       move(selection, table.id, n);
                                       return;
@@ -2127,7 +2240,7 @@ export function PlanningSeating({
                                     setSeat(n);
                                     setPlaceId(p?.id ?? null);
                                   }}
-                                  className={`relative size-full rounded focus-visible:outline-2 focus-visible:outline-primary ${p && attentionPlaceIds.has(p.id) ? "ring-2 ring-amber-500" : ""}`}
+                                  className={`relative size-full rounded focus-visible:outline-2 focus-visible:outline-primary ${p && swapSourceId === p.id ? "ring-2 ring-sky-600" : p && attentionPlaceIds.has(p.id) ? "ring-2 ring-amber-500" : ""}`}
                                 >
                                   <SeatingSeatBadge
                                     name={
@@ -2189,9 +2302,24 @@ export function PlanningSeating({
                     setSeat(number);
                   }}
                   onMove={(id) => {
+                    setSwapSourceId(null);
                     setSelection([id]);
                     closeDetails();
                   }}
+                  onSwap={
+                    editable && !generationDraft
+                      ? (id) => {
+                          setSelection([]);
+                          setSwapSourceId(id);
+                          closeDetails();
+                        }
+                      : undefined
+                  }
+                  onMergeInto={
+                    editable && !generationDraft
+                      ? (targetId) => void mergeTables(inspectedTable.id, targetId, false)
+                      : undefined
+                  }
                   onUnassign={(id) => move([id], null)}
                   onAssign={(number) => {
                     if (selection.length) move(selection, inspectedTable.id, number);
@@ -2296,17 +2424,35 @@ export function PlanningSeating({
                       </p>
                       <p>{inspectedGuest.note}</p>
                       {editable && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={saving}
-                          onClick={() => {
-                            setSelection([inspectedPlace.id]);
-                            closeDetails();
-                          }}
-                        >
-                          {t("seating.selectToMove")}
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={saving}
+                            onClick={() => {
+                              setSwapSourceId(null);
+                              setSelection([inspectedPlace.id]);
+                              closeDetails();
+                            }}
+                          >
+                            {t("seating.selectToMove")}
+                          </Button>
+                          {!generationDraft && assignedPlaces.has(inspectedPlace.id) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={saving}
+                              onClick={() => {
+                                setSelection([]);
+                                setSwapSourceId(inspectedPlace.id);
+                                closeDetails();
+                              }}
+                            >
+                              <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+                              {t("seating.swapWithAnother")}
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </div>
                   )}
