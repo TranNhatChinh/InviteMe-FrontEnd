@@ -3,24 +3,28 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useDraggable } from "@dnd-kit/core";
-import { ChevronDown, GripVertical, Plus, Users } from "lucide-react";
+import { ChevronDown, GripVertical, Plus, Sparkles, Users } from "lucide-react";
 import { cn } from "@/shared/lib/utils";
 import { formatNumber } from "@/i18n/format";
 import { useLanguage } from "@/i18n/language-context";
 import type { PlanningGuest } from "../api/planning.api";
 import type { SeatingPlan } from "../api/planning-seating.api";
+import { suggestTablesForArrivedPlaces } from "../utils/seating-arrived-suggestions";
 import { DraggingLabel, useSeatingDragLock } from "./seating-drag-presence";
 
 type Place = SeatingPlan["places"][number];
 type Table = SeatingPlan["tables"][number];
 type QueueEntry = { guest: PlanningGuest; places: Place[] };
+export type SeatingQueueFilter = "all" | "unassigned" | "assigned" | "arrived-unseated";
 type QueueProps = {
   plan: SeatingPlan;
   disabled: boolean;
   selection: string[];
   allowedGroupIds?: ReadonlySet<string> | null;
+  initialFilter?: SeatingQueueFilter;
   onSelect: (ids: string[]) => void;
   onTable: (id: string) => void;
+  onQuickAssign?: (placeIds: string[], tableId: string, releasePlaceIds?: string[]) => void;
 };
 
 export function queuePlaceName(
@@ -122,7 +126,83 @@ function TableChip({ table, onTable }: { table?: Table; onTable: QueueProps["onT
   );
 }
 
+function QuickAssignSuggestions({
+  plan,
+  placeIds,
+  name,
+  disabled,
+  onQuickAssign,
+}: {
+  plan: SeatingPlan;
+  placeIds: string[];
+  name: string;
+  disabled: boolean;
+  onQuickAssign?: (placeIds: string[], tableId: string, releasePlaceIds?: string[]) => void;
+}) {
+  const { t } = useTranslation("guestPlanning", { keyPrefix: "seating.queue" });
+  const { language } = useLanguage();
+  const suggestions = useMemo(
+    () => (disabled || !onQuickAssign ? [] : suggestTablesForArrivedPlaces(plan, placeIds, 3)),
+    [disabled, onQuickAssign, plan, placeIds],
+  );
+  if (!onQuickAssign || disabled || suggestions.length === 0) return null;
+  return (
+    <div
+      data-no-group-drag=""
+      className="flex flex-wrap items-center gap-1 border-t border-dashed border-rose-200/80 px-2 py-1.5"
+    >
+      <span className="inline-flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
+        <Sparkles className="size-3 text-emerald-600" aria-hidden="true" />
+        {t("quickAssignLabel")}
+      </span>
+      {suggestions.map((s) => {
+        const replaceCount = s.releaseDeclinedPlaceIds?.length ?? 0;
+        return (
+          <button
+            key={s.table.id}
+            type="button"
+            onClick={() => onQuickAssign(placeIds, s.table.id, s.releaseDeclinedPlaceIds)}
+            aria-label={
+              replaceCount > 0
+                ? t("quickReplaceAria", { name, table: s.table.name, count: replaceCount })
+                : t("quickAssignAria", { name, table: s.table.name, free: s.freeSeats })
+            }
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+              replaceCount > 0
+                ? "border-amber-300 bg-amber-50/90 text-amber-900 hover:bg-amber-100"
+                : "border-emerald-200 bg-emerald-50/80 text-emerald-800 hover:bg-emerald-100",
+            )}
+          >
+            <span>{s.table.name}</span>
+            {replaceCount > 0 ? (
+              <span className="text-amber-800">
+                · {t("replaceDeclinedTag", { count: formatNumber(replaceCount, language) })}
+              </span>
+            ) : (
+              <span className="text-emerald-700/80">
+                · {t("seatsLeft", { count: formatNumber(s.freeSeats, language) })}
+              </span>
+            )}
+            {s.reason === "sameParty" && (
+              <span className="rounded bg-emerald-200/70 px-1 text-[9px] text-emerald-900">
+                {t("samePartyTag")}
+              </span>
+            )}
+            {s.reason === "openReserve" && (
+              <span className="rounded bg-violet-100 px-1 text-[9px] text-violet-800">
+                {t("reserveTag")}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function GuestRow({
+  plan,
   place,
   guest,
   table,
@@ -131,8 +211,10 @@ function GuestRow({
   outOfScope = false,
   onSelect,
   onTable,
+  onQuickAssign,
   individual = false,
 }: {
+  plan: SeatingPlan;
   place: Place;
   guest: PlanningGuest;
   table?: Table;
@@ -141,71 +223,95 @@ function GuestRow({
   outOfScope?: boolean;
   onSelect: () => void;
   onTable: QueueProps["onTable"];
+  onQuickAssign?: QueueProps["onQuickAssign"];
   individual?: boolean;
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "seating.queue" });
   const name = queuePlaceName(place, guest, (position) => t("companion", { position }));
   const placeholder = !place.person && place.position > 1;
+  const arrivedUnseated = Boolean(place.isCheckedIn && !place.isDeclined && !table);
+  const singlePlaceIds = useMemo(() => [place.id], [place.id]);
   return (
     <div
       className={cn(
-        "flex min-w-0 items-center gap-1 border-x-0 border-t-0 border-b bg-card px-1 hover:bg-sky-50",
+        "min-w-0 border-x-0 border-t-0 border-b bg-card hover:bg-sky-50",
         placeholder && "border-dashed",
         table && !selected && "bg-muted/30 text-muted-foreground",
+        arrivedUnseated && !selected && "bg-rose-50/40",
         outOfScope && "opacity-75 bg-muted/20",
         selected && "border-primary bg-primary/5",
       )}
     >
-      <div className="min-w-0 flex-1">
-        <QueueDrag
-          id={`queue:${place.id}`}
-          ids={[place.id]}
-          disabled={disabled}
-          outOfScope={outOfScope}
-          selected={selected}
-          label={name}
-          onSelect={onSelect}
-        >
-          <span
-            className={cn(
-              "flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs text-foreground",
-              placeholder && "border border-dashed bg-transparent",
-            )}
-            aria-hidden="true"
+      <div className="flex min-w-0 items-center gap-1 px-1">
+        <div className="min-w-0 flex-1">
+          <QueueDrag
+            id={`queue:${place.id}`}
+            ids={singlePlaceIds}
+            disabled={disabled}
+            outOfScope={outOfScope}
+            selected={selected}
+            label={name}
+            onSelect={onSelect}
           >
-            {placeholder ? (
-              <Plus className="size-3" />
-            ) : (
-              name.trim().split(/\s+/).at(-1)?.slice(0, 1)
-            )}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-xs font-medium" title={name}>
-              {name}
+            <span
+              className={cn(
+                "flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs text-foreground",
+                placeholder && "border border-dashed bg-transparent",
+                arrivedUnseated && "bg-rose-100 text-rose-800",
+              )}
+              aria-hidden="true"
+            >
+              {placeholder ? (
+                <Plus className="size-3" />
+              ) : (
+                name.trim().split(/\s+/).at(-1)?.slice(0, 1)
+              )}
             </span>
-            {individual && (
-              <span className="block truncate text-[11px] text-muted-foreground">
-                {guest.group?.name ??
-                  t(
-                    guest.side === "GROOM"
-                      ? "groom"
-                      : guest.side === "BRIDE"
-                        ? "bride"
-                        : guest.side === "MUTUAL"
-                          ? "shared"
-                          : "unspecified",
-                  )}
+            <span className="min-w-0 flex-1">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate text-xs font-medium" title={name}>
+                  {name}
+                </span>
+                {arrivedUnseated && (
+                  <span className="shrink-0 rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                    {t("arrivedBadge")}
+                  </span>
+                )}
               </span>
-            )}
-          </span>
-        </QueueDrag>
+              {individual && (
+                <span className="block truncate text-[11px] text-muted-foreground">
+                  {guest.group?.name ??
+                    t(
+                      guest.side === "GROOM"
+                        ? "groom"
+                        : guest.side === "BRIDE"
+                          ? "bride"
+                          : guest.side === "MUTUAL"
+                            ? "shared"
+                            : "unspecified",
+                    )}
+                </span>
+              )}
+            </span>
+          </QueueDrag>
+        </div>
+        <TableChip table={table} onTable={onTable} />
       </div>
-      <TableChip table={table} onTable={onTable} />
+      {arrivedUnseated && (
+        <QuickAssignSuggestions
+          plan={plan}
+          placeIds={singlePlaceIds}
+          name={name}
+          disabled={disabled || outOfScope}
+          onQuickAssign={onQuickAssign}
+        />
+      )}
     </div>
   );
 }
 
 function GroupCard({
+  plan,
   entry,
   tablesByPlace,
   disabled,
@@ -213,7 +319,9 @@ function GroupCard({
   outOfScope = false,
   onSelect,
   onTable,
+  onQuickAssign,
 }: {
+  plan: SeatingPlan;
   entry: QueueEntry;
   tablesByPlace: Map<string, Table>;
   disabled: boolean;
@@ -221,6 +329,7 @@ function GroupCard({
   outOfScope?: boolean;
   onSelect: QueueProps["onSelect"];
   onTable: QueueProps["onTable"];
+  onQuickAssign?: QueueProps["onQuickAssign"];
 }) {
   const [expanded, setExpanded] = useState(false);
   const detailId = useId();
@@ -228,6 +337,13 @@ function GroupCard({
   const { language } = useLanguage();
   const { guest, places } = entry;
   const ids = places.map((p) => p.id);
+  const arrivedUnseatedIds = useMemo(
+    () =>
+      places
+        .filter((p) => p.isCheckedIn && !p.isDeclined && !tablesByPlace.has(p.id))
+        .map((p) => p.id),
+    [places, tablesByPlace],
+  );
   const lock = useSeatingDragLock(ids);
   const unavailable = disabled || outOfScope || !!lock;
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, isDragging } = useDraggable({
@@ -255,6 +371,7 @@ function GroupCard({
       className={cn(
         "min-w-0 rounded-xl border bg-white p-2",
         !unavailable && "cursor-grab active:cursor-grabbing",
+        arrivedUnseatedIds.length > 0 && !selected && "border-rose-200 bg-rose-50/30",
         outOfScope && "opacity-75 bg-muted/20",
         selected && "border-primary bg-primary/5",
       )}
@@ -325,6 +442,11 @@ function GroupCard({
               {outOfScope && " 🔒"}
             </span>
           )}
+          {arrivedUnseatedIds.length > 0 && (
+            <span className="rounded-full bg-rose-100 px-2 py-0.5 font-semibold text-rose-700">
+              {t("arrivedBadge")} ({formatNumber(arrivedUnseatedIds.length, language)})
+            </span>
+          )}
           {tableCount > 1 && (
             <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-800">
               {t("splitTables", { count: formatNumber(tableCount, language) })}
@@ -350,6 +472,17 @@ function GroupCard({
           </span>
         </div>
       </div>
+      {arrivedUnseatedIds.length > 0 && (
+        <div className="mt-1.5">
+          <QuickAssignSuggestions
+            plan={plan}
+            placeIds={arrivedUnseatedIds}
+            name={name}
+            disabled={unavailable}
+            onQuickAssign={onQuickAssign}
+          />
+        </div>
+      )}
       {lock && (
         <div className="mt-1 px-1">
           <DraggingLabel presence={lock} />
@@ -364,6 +497,7 @@ function GroupCard({
         {places.map((place) => (
           <GuestRow
             key={place.id}
+            plan={plan}
             place={place}
             guest={guest}
             table={tablesByPlace.get(place.id)}
@@ -372,6 +506,7 @@ function GroupCard({
             selected={selection.includes(place.id)}
             onSelect={() => onSelect([place.id])}
             onTable={onTable}
+            onQuickAssign={onQuickAssign}
           />
         ))}
       </div>
@@ -384,11 +519,13 @@ export function SeatingQueue({
   disabled,
   selection,
   allowedGroupIds,
+  initialFilter = "all",
   onSelect,
   onTable,
+  onQuickAssign,
 }: QueueProps) {
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<"unassigned" | "assigned" | "all">("all");
+  const [filter, setFilter] = useState<SeatingQueueFilter>(initialFilter);
   const [side, setSide] = useState<PlanningGuest["side"] | "all">("all");
   const { t } = useTranslation("guestPlanning", { keyPrefix: "seating.queue" });
   const { language } = useLanguage();
@@ -438,14 +575,21 @@ export function SeatingQueue({
       0,
     ),
     all: searched.reduce((n, e) => n + e.places.length, 0),
+    arrivedUnseated: searched.reduce(
+      (n, e) =>
+        n + e.places.filter((p) => p.isCheckedIn && !p.isDeclined && !tablesByPlace.has(p.id)).length,
+      0,
+    ),
   };
-  const visible = searched.filter(
-    (e) =>
-      filter === "all" ||
-      e.places.some((p) =>
-        filter === "assigned" ? tablesByPlace.has(p.id) : !tablesByPlace.has(p.id),
-      ),
-  );
+  const visible = searched.filter((e) => {
+    if (filter === "all") return true;
+    if (filter === "arrived-unseated") {
+      return e.places.some((p) => p.isCheckedIn && !p.isDeclined && !tablesByPlace.has(p.id));
+    }
+    return e.places.some((p) =>
+      filter === "assigned" ? tablesByPlace.has(p.id) : !tablesByPlace.has(p.id),
+    );
+  });
   return (
     <>
       <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -487,6 +631,40 @@ export function SeatingQueue({
           </button>
         ))}
       </div>
+      {(counts.arrivedUnseated > 0 || filter === "arrived-unseated") && (
+        <button
+          type="button"
+          aria-pressed={filter === "arrived-unseated"}
+          onClick={() => setFilter(filter === "arrived-unseated" ? "all" : "arrived-unseated")}
+          className={cn(
+            "flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+            filter === "arrived-unseated"
+              ? "border-rose-400 bg-rose-600 text-white shadow-sm"
+              : "border-rose-200 bg-rose-50 text-rose-800 hover:bg-rose-100",
+          )}
+        >
+          <span className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "size-2 rounded-full",
+                filter === "arrived-unseated" ? "bg-white" : "bg-rose-500 animate-pulse",
+              )}
+            />
+            {t("arrivedUnseated")}
+          </span>
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-[11px] tabular-nums",
+              filter === "arrived-unseated"
+                ? "bg-white/20 text-white"
+                : "bg-rose-200/70 text-rose-900",
+            )}
+          >
+            {formatNumber(counts.arrivedUnseated, language)}
+          </span>
+        </button>
+      )}
       <div className="flex flex-wrap gap-1" role="group" aria-label={t("sideAria")}>
         {(
           [
@@ -524,6 +702,7 @@ export function SeatingQueue({
           return entry.places.length === 1 && firstPlace ? (
             <GuestRow
               key={entry.guest.id}
+              plan={plan}
               guest={entry.guest}
               place={firstPlace}
               individual
@@ -533,10 +712,12 @@ export function SeatingQueue({
               selected={selection.includes(firstPlace.id)}
               onSelect={() => onSelect([firstPlace.id])}
               onTable={onTable}
+              onQuickAssign={onQuickAssign}
             />
           ) : (
             <GroupCard
               key={entry.guest.id}
+              plan={plan}
               entry={entry}
               tablesByPlace={tablesByPlace}
               disabled={disabled}
@@ -544,6 +725,7 @@ export function SeatingQueue({
               selection={selection}
               onSelect={onSelect}
               onTable={onTable}
+              onQuickAssign={onQuickAssign}
             />
           );
         })}
@@ -551,9 +733,11 @@ export function SeatingQueue({
           <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
             {!plan.guests.length
               ? t("noGuests")
-              : filter === "unassigned" && !search && side === "all"
-                ? t("allAssigned")
-                : t("noFilterMatch")}
+              : filter === "arrived-unseated" && !search && side === "all"
+                ? t("noArrivedUnseated")
+                : filter === "unassigned" && !search && side === "all"
+                  ? t("allAssigned")
+                  : t("noFilterMatch")}
           </p>
         )}
       </div>

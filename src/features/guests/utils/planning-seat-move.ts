@@ -17,7 +17,10 @@ export function previewSeatMove(
   if (tableId === null) return { ...plan, assignments: remaining };
   const table = plan.tables.find((t) => t.id === tableId);
   if (!table) return null;
-  const occupied = new Set(remaining.filter((a) => a.tableId === tableId).map((a) => a.seatNumber));
+  const occupied = new Set([
+    ...remaining.filter((a) => a.tableId === tableId).map((a) => a.seatNumber),
+    ...(plan.arrivalSeats ?? []).filter((a) => a.tableId === tableId).map((a) => a.seatNumber),
+  ]);
   const start = seatNumber ?? 1;
   if (
     !Number.isInteger(start) ||

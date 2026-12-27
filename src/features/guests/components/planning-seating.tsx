@@ -1,5 +1,11 @@
 "use client";
 import { SeatingInsights } from "./seating-insights";
+import { SeatingExportDialog } from "./seating-export-dialog";
+import { SeatingQuickFind } from "./seating-quick-find";
+import {
+  buildUndoAction,
+  createDebouncedCallback,
+} from "../utils/seating-search-and-undo";
 import { changesSeatingCheckIn, seatingCheckedInCount } from "../utils/seating-check-in";
 
 import {
@@ -29,7 +35,22 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { ArrowLeft, Eye, PanelLeft, Pencil, Plus, UsersRound, X } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  ChevronDown,
+  Eye,
+  Info,
+  Maximize2,
+  Minimize2,
+  PanelLeft,
+  Pencil,
+  Plus,
+  Undo2,
+  UsersRound,
+  WifiOff,
+  X,
+} from "lucide-react";
 import { BrandLogo } from "@/shared/components/brand-logo";
 import { GuestSeatingMapViewer } from "@/shared/components/guest-seating-map-viewer";
 import type { GuestMapReception } from "@/shared/lib/guest-seating-map";
@@ -73,9 +94,17 @@ import {
 } from "./seating-object-palette";
 import { tableSeatPoint } from "../utils/seating-table-shape";
 import { tableSideColors } from "../utils/seating-table-side";
-import { SeatingSeatBadge } from "./seating-seat-badge";
+import { SeatingArrivalMark, SeatingSeatBadge } from "./seating-seat-badge";
+import { SeatingArrivalTicker, SeatingLiveBar } from "./seating-live-bar";
+import { SeatingLiveAlertsModal } from "./seating-live-alerts-modal";
+import {
+  computeSeatingLiveProgress,
+  diffNewlyArrivedPlaces,
+  type LiveArrivalItem,
+} from "../utils/seating-live-progress";
+import { computeOperationalSeatingAlerts } from "../utils/seating-live-alerts";
 import { SeatingCanvas } from "./seating-canvas";
-import { sideSlots, nextSeatingTableNumber } from "../utils/seating-layout";
+import { hasMainTables, sideSlots, nextSeatingTableNumber } from "../utils/seating-layout";
 import { wouldSplitParty } from "../utils/seating-layout";
 import {
   changeGenerationDraft,
@@ -86,7 +115,7 @@ import { Modal } from "@/shared/ui/modal";
 import { AddSeatingTableDialog, type TableSlot } from "./add-seating-table-dialog";
 import { SeatingLegend } from "./seating-legend";
 import { SeatingReserveDialog } from "./seating-reserve-dialog";
-import { SeatingQueue } from "./seating-queue";
+import { SeatingQueue, type SeatingQueueFilter } from "./seating-queue";
 import { SeatingTableDrawer } from "./seating-table-drawer";
 import { SeatingDragPreview } from "./seating-drag-preview";
 import { useSeatingCollaboration } from "../hooks/use-seating-collaboration";
@@ -241,11 +270,13 @@ export function PlanningSeating({
   receptionId,
   headerAction,
   initialView,
+  initialQueueFilter,
 }: {
   weddingId: string;
   receptionId?: string;
   headerAction?: ReactNode;
   initialView?: "floor" | "list";
+  initialQueueFilter?: SeatingQueueFilter;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [preferredView, setPreferredView] = useState(initialView);
@@ -412,20 +443,20 @@ export function PlanningSeating({
     realtime.getServerStatus,
   );
   useEffect(() => {
-    const invalidate = () => {
+    const debouncedInvalidate = createDebouncedCallback(() => {
       void cache.invalidateQueries({ queryKey: seatingKey(weddingId, receptionId) });
-    };
+    }, 250);
     const invalidatePublication = () => {
       void cache.invalidateQueries({ queryKey: seatingPublicationKey(weddingId, receptionId) });
     };
-    const stopEvent = realtime.on(REALTIME_EVENTS.seating, invalidate);
+    const stopEvent = realtime.on(REALTIME_EVENTS.seating, () => debouncedInvalidate.schedule());
     const stopPublication = realtime.onPlanningChange((change) => {
       if (
         change.type === "PlanningSeatingPublished" ||
         change.type === "PlanningSeatingUnpublished"
       )
         invalidatePublication();
-      if (changesSeatingCheckIn(change.type)) invalidate();
+      if (changesSeatingCheckIn(change.type)) debouncedInvalidate.schedule();
       if (change.type === "ReceptionStarted" && receptionId && change.entityId === receptionId)
         void cache.invalidateQueries({ queryKey: receptionKeys.detail(weddingId, receptionId) });
     });
@@ -439,10 +470,19 @@ export function PlanningSeating({
       setFailure(false);
       setMessage((current) => (current === t("seating.connectionLost") ? "" : current));
     });
+    const onOnline = () => {
+      debouncedInvalidate.schedule();
+      invalidatePublication();
+      if (receptionId)
+        void cache.invalidateQueries({ queryKey: receptionKeys.detail(weddingId, receptionId) });
+    };
+    window.addEventListener("online", onOnline);
     return () => {
+      debouncedInvalidate.cancel();
       stopEvent();
       stopPublication();
       stopResync();
+      window.removeEventListener("online", onOnline);
     };
   }, [realtime, cache, weddingId, receptionId, t]);
 
@@ -456,6 +496,142 @@ export function PlanningSeating({
     planQuery.data?.places ?? [],
     receptionQuery.data?.receptionStartedAt,
   );
+  const liveProgress = useMemo(
+    () => (plan ? computeSeatingLiveProgress(plan) : null),
+    [plan],
+  );
+  const [liveModeOverride, setLiveModeOverride] = useState<boolean | null>(null);
+  const [liveAlertsOpen, setLiveAlertsOpen] = useState(false);
+  const [arrangeOpenRequest, setArrangeOpenRequest] = useState(0);
+  const [swapSourceId, setSwapSourceId] = useState<string | null>(null);
+  const [highlightedSeat, setHighlightedSeat] = useState<{
+    tableId: string;
+    seatNumber: number;
+  } | null>(null);
+  const [undoAction, setUndoAction] = useState<SeatingChange | null>(null);
+  const [focusMode, setFocusMode] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [publicationMenuOpen, setPublicationMenuOpen] = useState(false);
+  const legendPopoverRef = useRef<HTMLDivElement>(null);
+  const publicationPopoverRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!legendOpen && !publicationMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setLegendOpen(false);
+        setPublicationMenuOpen(false);
+      }
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (legendOpen && legendPopoverRef.current && !legendPopoverRef.current.contains(target)) {
+        setLegendOpen(false);
+      }
+      if (
+        publicationMenuOpen &&
+        publicationPopoverRef.current &&
+        !publicationPopoverRef.current.contains(target)
+      ) {
+        setPublicationMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [legendOpen, publicationMenuOpen]);
+  const isOnline = useSyncExternalStore(
+    (onStoreChange) => {
+      window.addEventListener("online", onStoreChange);
+      window.addEventListener("offline", onStoreChange);
+      return () => {
+        window.removeEventListener("online", onStoreChange);
+        window.removeEventListener("offline", onStoreChange);
+      };
+    },
+    () => navigator.onLine,
+    () => true,
+  );
+  useEffect(() => {
+    if (!highlightedSeat) return;
+    const timer = setTimeout(() => setHighlightedSeat(null), 3500);
+    return () => clearTimeout(timer);
+  }, [highlightedSeat]);
+  useEffect(() => {
+    if (!undoAction) return;
+    const timer = setTimeout(() => setUndoAction(null), 10_000);
+    return () => clearTimeout(timer);
+  }, [undoAction]);
+  const assignmentsByTable = useMemo(() => {
+    const map = new Map<string, SeatingPlan["assignments"]>();
+    for (const a of plan?.assignments ?? []) {
+      const list = map.get(a.tableId);
+      if (list) list.push(a);
+      else map.set(a.tableId, [a]);
+    }
+    return map;
+  }, [plan]);
+  const arrivalsByTable = useMemo(() => {
+    const map = new Map<string, NonNullable<SeatingPlan["arrivalSeats"]>>();
+    for (const a of plan?.arrivalSeats ?? []) {
+      const list = map.get(a.tableId);
+      if (list) list.push(a);
+      else map.set(a.tableId, [a]);
+    }
+    return map;
+  }, [plan]);
+  const tablesById = useMemo(
+    () => new Map((plan?.tables ?? []).map((tb) => [tb.id, tb])),
+    [plan],
+  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [queueFilterOverride, setQueueFilterOverride] = useState<SeatingQueueFilter | null>(null);
+  const [recentArrivals, setRecentArrivals] = useState<LiveArrivalItem[]>([]);
+  const seenCheckedInRef = useRef<Set<string> | null>(null);
+  const liveMode =
+    liveModeOverride ?? ((checkedInCount ?? 0) > 0 || (liveProgress?.totalArrived ?? 0) > 0);
+  const activeQueueFilter = queueFilterOverride ?? initialQueueFilter;
+
+  useEffect(() => {
+    if (!liveMode) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, [liveMode]);
+
+  const operationalAlerts = useMemo(
+    () =>
+      plan
+        ? computeOperationalSeatingAlerts(plan, receptionQuery.data?.receptionStartedAt, nowMs)
+        : null,
+    [plan, receptionQuery.data?.receptionStartedAt, nowMs],
+  );
+
+  useEffect(() => {
+    const expectedKey = JSON.stringify(seatingKey(weddingId, receptionId));
+    seenCheckedInRef.current = null;
+    return cache.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "success") return;
+      if (JSON.stringify(event.query.queryKey) !== expectedKey) return;
+      const latestPlan = event.query.state.data as SeatingPlan | undefined;
+      if (!latestPlan) return;
+      if (seenCheckedInRef.current === null) {
+        seenCheckedInRef.current = new Set(
+          latestPlan.places
+            .filter((p) => p.isCheckedIn && !p.isDeclined)
+            .map((p) => p.id),
+        );
+        return;
+      }
+      const newly = diffNewlyArrivedPlaces(seenCheckedInRef.current, latestPlan);
+      for (const item of newly) seenCheckedInRef.current.add(item.placeId);
+      if (newly.length > 0) {
+        setRecentArrivals((current) => [...newly, ...current].slice(0, 5));
+      }
+    });
+  }, [cache, weddingId, receptionId]);
   const hasUnsavedCanvasOptions =
     objects !== null ||
     plan?.tables.some(({ id }) => {
@@ -533,6 +709,7 @@ export function PlanningSeating({
     if (optimistic) setPreview(optimistic);
     try {
       const source = planQuery.data;
+      const computedUndo = buildUndoAction(source, input);
       const latest =
         input.action === "MOVE_PLACES"
           ? await collaboration.run(input.placeIds, (token) =>
@@ -572,7 +749,14 @@ export function PlanningSeating({
           ? t("seating.assigned", { count: input.placeIds.length, table: destination.name })
           : t("seating.unassigned", { count: input.placeIds.length });
         setMessage(notice);
-      } else setMessage(t("seating.saved"));
+        setUndoAction(computedUndo);
+      } else if (input.action === "SWAP_PLACES") {
+        setMessage(t("seating.swapped"));
+        setUndoAction(computedUndo);
+      } else {
+        setMessage(t("seating.saved"));
+        setUndoAction(null);
+      }
       setSelection([]);
       if (input.action === "DELETE_TABLE") {
         setTableId(null);
@@ -597,7 +781,9 @@ export function PlanningSeating({
                 ? t("seating.dataConflict")
                 : error instanceof ApiError && error.status === 403
                   ? t("seating.forbidden")
-                  : t("seating.saveFailed"),
+                  : error instanceof ApiError && error.status === 422 && error.message
+                    ? error.message
+                    : t("seating.saveFailed"),
       );
       return false;
     } finally {
@@ -676,12 +862,39 @@ export function PlanningSeating({
       await cache.invalidateQueries({ queryKey: key });
     }
   }
-  function move(ids: string[], target: string | null, seatNumber?: number, splitConfirmed = false) {
+  function swapPlaces(firstPlaceId: string, secondPlaceId: string) {
+    if (!plan || !editable || savingRef.current || generationDraft) return;
+    if (firstPlaceId === secondPlaceId) {
+      setSwapSourceId(null);
+      return;
+    }
+    setSwapSourceId(null);
+    void change({ action: "SWAP_PLACES", placeIds: [firstPlaceId, secondPlaceId] });
+  }
+  async function mergeTables(sourceTableId: string, targetTableId: string, arrivedOnly = false) {
+    if (!plan || !editable || savingRef.current || generationDraft) return;
+    setSwapSourceId(null);
+    const saved = await change({
+      action: "MERGE_TABLES",
+      tableId: sourceTableId,
+      targetTableId,
+      ...(arrivedOnly ? { arrivedOnly: true } : {}),
+    });
+    if (saved) closeDetails();
+  }
+  function move(
+    ids: string[],
+    target: string | null,
+    seatNumber?: number,
+    splitConfirmed = false,
+    releasePlaceIds?: string[],
+  ) {
     if (!plan || !editable || savingRef.current) return;
+    const lockedIds = releasePlaceIds?.length ? [...ids, ...releasePlaceIds] : ids;
     const lock = collaboration.leases.find(
       (lease) =>
         lease.connectionId !== collaboration.connectionId &&
-        ids.some((id) => lease.placeIds.includes(id)),
+        lockedIds.some((id) => lease.placeIds.includes(id)),
     );
     if (lock && !generationDraft) {
       collaboration.cancel(false);
@@ -689,14 +902,21 @@ export function PlanningSeating({
       setMessage(t("seating.lockedBy", { name: lock.displayName }));
       return;
     }
-    const next = previewSeatMove(plan, ids, target, seatNumber);
+    const basePlan =
+      releasePlaceIds?.length && target
+        ? {
+            ...plan,
+            assignments: plan.assignments.filter((a) => !releasePlaceIds.includes(a.placeId)),
+          }
+        : plan;
+    const next = previewSeatMove(basePlan, ids, target, seatNumber);
     if (!next) {
       collaboration.cancel(false);
       setFailure(true);
       const table = plan.tables.find((t) => t.id === target);
-      const occupied = plan.assignments.filter(
-        (a) => a.tableId === target && !ids.includes(a.placeId),
-      ).length;
+      const occupied =
+        basePlan.assignments.filter((a) => a.tableId === target && !ids.includes(a.placeId))
+          .length + (plan.arrivalSeats ?? []).filter((a) => a.tableId === target).length;
       const shortage = table ? ids.length - (table.capacity - occupied) : 0;
       setMessage(
         shortage > 0
@@ -705,7 +925,7 @@ export function PlanningSeating({
       );
       return;
     }
-    if (!splitConfirmed && wouldSplitParty(plan, ids, target)) {
+    if (!splitConfirmed && wouldSplitParty(basePlan, ids, target)) {
       collaboration.cancel(false);
       setPendingSplit({ ids, target, seatNumber });
       return;
@@ -716,6 +936,7 @@ export function PlanningSeating({
         placeIds: ids,
         tableId: target,
         ...(seatNumber ? { seatNumber } : {}),
+        ...(releasePlaceIds?.length ? { releasePlaceIds } : {}),
       },
       next,
     );
@@ -860,12 +1081,12 @@ export function PlanningSeating({
   const inspectedGuest = inspectedPlace ? guests.get(inspectedPlace.guestId) : undefined;
   const inspectedTable = plan.tables.find((t) => t.id === tableId);
   const assignedPlaces = new Set(plan.assignments.map((item) => item.placeId));
-  const seatsNeedingAttention = plan.places.filter(
-    (place) =>
-      assignedPlaces.has(place.id) &&
-      (place.isDeclined ||
-        ["DECLINED", "MAYBE", "WAITLISTED"].includes(place.person?.attendanceStatus ?? "")),
-  );
+  const seatsNeedingAttention = plan.places.filter((place) => {
+    if (!assignedPlaces.has(place.id)) return false;
+    const status = place.person?.attendanceStatus ?? "";
+    const declinedUnarrived = !place.isCheckedIn && (place.isDeclined || status === "DECLINED");
+    return declinedUnarrived || status === "MAYBE" || status === "WAITLISTED";
+  });
   function locateInsightTable(id: string, openDrawer = true) {
     selectView("floor");
     if (openDrawer) setTableId(id);
@@ -874,6 +1095,15 @@ export function PlanningSeating({
     requestAnimationFrame(() =>
       document
         .getElementById("seating-table-" + id)
+        ?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }),
+    );
+  }
+  function locateSearchedSeat(targetTableId: string, seatNumber: number) {
+    closeDetails();
+    setHighlightedSeat({ tableId: targetTableId, seatNumber });
+    requestAnimationFrame(() =>
+      document
+        .getElementById("seating-table-" + targetTableId)
         ?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }),
     );
   }
@@ -891,6 +1121,27 @@ export function PlanningSeating({
       })
     );
   };
+  const swapSourceAssignment = swapSourceId
+    ? plan.assignments.find((a) => a.placeId === swapSourceId)
+    : undefined;
+  const swapSourceTable = swapSourceAssignment
+    ? tablesById.get(swapSourceAssignment.tableId)
+    : undefined;
+  const swapTargets = swapSourceId
+    ? plan.assignments
+        .filter((a) => a.placeId !== swapSourceId)
+        .map((a) => ({
+          placeId: a.placeId,
+          tableName: tablesById.get(a.tableId)?.name ?? "",
+          seatNumber: a.seatNumber,
+          label: placeName(a.placeId),
+        }))
+        .sort(
+          (a, b) =>
+            a.tableName.localeCompare(b.tableName, "vi", { numeric: true }) ||
+            a.seatNumber - b.seatNumber,
+        )
+    : [];
   return (
     <SeatingDragPresenceContext.Provider value={remoteLeases}>
       <Modal
@@ -1037,16 +1288,22 @@ export function PlanningSeating({
           data-reception-saving={saving || publishing || dragIds.length > 0}
           className="fixed inset-0 z-30 flex h-dvh flex-col overflow-auto bg-background lg:overflow-hidden [&>*]:shrink-0"
         >
-          <header className="relative isolate flex min-h-16 flex-wrap items-center gap-x-5 gap-y-2 overflow-hidden border-b border-primary/15 bg-gradient-to-r from-card via-background to-primary/5 px-4 py-2 sm:px-7">
+          <header
+            className={
+              focusMode
+                ? "hidden"
+                : "relative isolate flex min-h-12 flex-wrap items-center gap-x-2.5 gap-y-1.5 overflow-hidden border-b border-primary/15 bg-gradient-to-r from-card via-background to-primary/5 px-3 py-1.5 sm:px-5"
+            }
+          >
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-72 bg-[url('/images/hero/botanical-flower.webp')] bg-contain bg-right bg-no-repeat opacity-20"
+              className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-64 bg-[url('/images/hero/botanical-flower.webp')] bg-contain bg-right bg-no-repeat opacity-15"
             />
             <BrandLogo
               size="sm"
-              className="hidden border-r border-primary/15 pr-5 sm:inline-flex"
+              className="hidden border-r border-primary/15 pr-3 2xl:inline-flex"
             />
-            <Button variant="ghost" size="sm" className="rounded-full bg-primary/5" asChild>
+            <Button variant="ghost" size="sm" className="h-8 rounded-full bg-primary/5 px-2.5 text-xs" asChild>
               <Link
                 href={
                   receptionId
@@ -1058,37 +1315,151 @@ export function PlanningSeating({
                   if (!canLeaveReception(tGuests("discardChanges"))) event.preventDefault();
                 }}
               >
-                <ArrowLeft aria-hidden="true" className="size-4" />
-                {receptionId ? tGuests("backToReception") : t("seating.back")}
+                <ArrowLeft aria-hidden="true" className="size-3.5" />
+                <span className="hidden sm:inline">
+                  {receptionId ? tGuests("backToReception") : t("seating.back")}
+                </span>
               </Link>
             </Button>
-            <div className="min-w-0 border-l border-primary/15 pl-5">
-              <h1 className="font-display text-xl font-semibold leading-tight sm:text-2xl">
+            <div className="flex min-w-0 items-center gap-2 border-l border-primary/15 pl-2.5">
+              <h1 className="truncate font-display text-base font-semibold leading-tight sm:text-lg">
                 {t("seating.headerTitle")}
               </h1>
-              {receptionName && (
-                <span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                  <UsersRound className="size-3.5" aria-hidden="true" />
+              {!headerAction && receptionName && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                  <UsersRound className="size-3" aria-hidden="true" />
                   {receptionName}
                 </span>
               )}
             </div>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
+            {headerAction && (
+              <fieldset
+                disabled={saving || publishing || dragIds.length > 0}
+                className="flex min-w-0 flex-wrap items-center gap-1.5"
+              >
+                {headerAction}
+              </fieldset>
+            )}
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
               {generationDraft && (
-                <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-medium">
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium">
                   Bản nháp
                 </span>
               )}
-              <SeatingInsights plan={plan} kind="attention" onLocate={locateInsightTable} />
+              {!isOnline && (
+                <span
+                  role="alert"
+                  className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900"
+                >
+                  <WifiOff className="size-3.5" aria-hidden="true" />
+                  {t("seating.offlineBadge")}
+                </span>
+              )}
+              <SeatingQuickFind
+                plan={plan}
+                onLocateSeat={(targetTableId, seatNumber) =>
+                  locateSearchedSeat(targetTableId, seatNumber)
+                }
+              />
+              <SeatingInsights
+                plan={plan}
+                kind="attention"
+                onLocate={locateInsightTable}
+                editable={editable && !generationDraft}
+                saving={saving}
+                onReleaseDeclined={(placeIds) => {
+                  if (placeIds.length > 0) move(placeIds, null, undefined, true);
+                }}
+                onOpenArrange={
+                  hasMainTables(plan) &&
+                  isWeddingWide("SEATING_EDIT") &&
+                  isWeddingWide("SEATING_VIEW")
+                    ? () => setArrangeOpenRequest((n) => n + 1)
+                    : undefined
+                }
+              />
+              {!generationDraft && (
+                <SeatingExportDialog
+                  plan={plan}
+                  weddingId={weddingId}
+                  receptionId={receptionId}
+                  receptionName={receptionName}
+                  disabled={saving}
+                />
+              )}
+              <div
+                role="group"
+                aria-label={t("studio.viewMode")}
+                className="flex rounded-full bg-stone-100 p-0.5"
+              >
+                {(["floor", "list"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={view === mode}
+                    disabled={saving || dragIds.length > 0}
+                    onClick={() => selectView(mode)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${view === mode ? "bg-white text-stone-950 shadow-sm" : "text-stone-500 hover:text-stone-900"}`}
+                  >
+                    {t(mode === "floor" ? "studio.floorPlan" : "studio.listView")}
+                  </button>
+                ))}
+              </div>
+              {!hasMainTables(plan) &&
+                !generationDraft &&
+                editable &&
+                isWeddingWide("SEATING_EDIT") &&
+                isWeddingWide("SEATING_VIEW") && (
+                  <GenerateSeatingDialog
+                    plan={plan}
+                    disabled={saving}
+                    receptionId={receptionId}
+                    onPreview={(value, config) => {
+                      if (value.sourceVersion !== plan.version) return;
+                      canvasDraft.current = undefined;
+                      setGenerationDraft({
+                        plan: generationDraftPlan(plan, value, config),
+                        input: {
+                          ...config,
+                          positionPriority: value.positionPriority ?? config.positionPriority,
+                          sourceFingerprint: value.sourceFingerprint,
+                          algorithmVersion: value.algorithmVersion,
+                        },
+                      });
+                      setSelection([]);
+                      closeDetails();
+                      setFailure(false);
+                      setMessage("");
+                    }}
+                    saveError={failure ? message : undefined}
+                  />
+                )}
+              {hasMainTables(plan) &&
+                !generationDraft &&
+                editable &&
+                isWeddingWide("SEATING_EDIT") &&
+                isWeddingWide("SEATING_VIEW") && (
+                  <ArrangeSeatingDialog
+                    plan={plan}
+                    disabled={saving}
+                    onApply={applyArrangement}
+                    saveError={failure ? message : undefined}
+                    receptionId={receptionId}
+                    objects={roomObjects}
+                    getCanvasLayout={() => canvasDraft.current}
+                    openRequest={arrangeOpenRequest}
+                  />
+                )}
               {generationDraft && (
                 <>
                   {planQuery.data?.version !== generationDraft.input.expectedVersion && (
-                    <p role="alert" className="text-sm text-destructive">
+                    <p role="alert" className="text-xs text-destructive">
                       {t("generation.stale")}
                     </p>
                   )}
-                  <div className="flex gap-2">
+                  <div className="flex gap-1.5">
                     <Button
+                      size="sm"
                       variant="outline"
                       disabled={saving}
                       onClick={() => {
@@ -1106,6 +1477,7 @@ export function PlanningSeating({
                       {t("generation.discardDraft")}
                     </Button>
                     <Button
+                      size="sm"
                       disabled={
                         saving || planQuery.data?.version !== generationDraft.input.expectedVersion
                       }
@@ -1117,177 +1489,42 @@ export function PlanningSeating({
                 </>
               )}
             </div>
-            {headerAction && (
-              <fieldset
-                disabled={saving || publishing || dragIds.length > 0}
-                className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto"
-              >
-                {headerAction}
-              </fieldset>
-            )}
           </header>
-          {(() => {
-            const publicationControls = (
-              <>
-                {publication.isPending ? (
-                  <span role="status" className="text-muted-foreground">
-                    {tGuests("seatingPublicationLoading")}
-                  </span>
-                ) : publication.isError ? (
-                  <>
-                    <span role="status" className="text-muted-foreground">
-                      {tGuests("seatingPublicationError")}
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => void publication.refetch()}
-                    >
-                      {tGuests("retry")}
-                    </Button>
-                  </>
-                ) : (
-                  <span className="text-muted-foreground">
-                    {t(
-                      publication.data.published
-                        ? "seating.visibleToGuests"
-                        : "seating.notPublished",
-                    )}
-                  </span>
-                )}
-                {editable && canPublishSeating && publication.data && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={
-                      publishing ||
-                      !!generationDraft ||
-                      (!publication.data.published &&
-                        (weddingPlan.isPending || weddingPlan.isError || publicationLocked))
-                    }
-                    onClick={() => void togglePublication()}
-                  >
-                    {publishing
-                      ? t("seating.updating")
-                      : publication.data.published
-                        ? t("seating.unpublish")
-                        : t("seating.publish")}
-                  </Button>
-                )}
-                {plan.tables.length > 0 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setGuestPreviewOpen(true)}
-                  >
-                    <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
-                    {tSeatingMap("hostPreviewButton")}
-                  </Button>
-                )}
-                {editable &&
-                  canPublishSeating &&
-                  !publication.data?.published &&
-                  publicationLocked && (
-                    <span className="text-muted-foreground">
-                      {t("seating.publicationPlanRequired")}{" "}
-                      <Link
-                        className="font-medium text-primary underline"
-                        href={`/weddings/${encodeURIComponent(weddingId)}/plan`}
-                      >
-                        {t("seating.viewPlans")}
-                      </Link>
-                    </span>
-                  )}
-                {editable &&
-                  canPublishSeating &&
-                  !publication.data?.published &&
-                  weddingPlan.isError && (
-                    <button
-                      type="button"
-                      className="text-primary underline"
-                      onClick={() => void weddingPlan.refetch()}
-                    >
-                      {t("seating.retryPublicationPlan")}
-                    </button>
-                  )}
-                {editable && !canPublishSeating && (
-                  <span className="text-muted-foreground">{t("seating.publishPermission")}</span>
-                )}
-                {can("SEATING_VIEW") && !can("SEATING_EDIT") && (
-                  <span role="status" className="text-amber-900">
-                    {t("seating.readOnly")}
-                  </span>
-                )}
-                {publicationError && (
-                  <span role="alert" className="text-red-800">
-                    {publicationError}
-                  </span>
-                )}
-              </>
-            );
-
-            if (isWeddingWide("SEATING_VIEW") && isWeddingWide("RSVP_VIEW") && planQuery.data) {
-              return (
-                <SeatingReserveDialog
-                  weddingId={weddingId}
-                  receptionId={receptionId}
-                  receptionLabel={receptionName || t("seating.headerTitle")}
-                  plan={planQuery.data}
-                  checkedInCount={checkedInCount}
-                  hasDraft={Boolean(generationDraft)}
-                  canManageReserve={isWeddingWide("SEATING_EDIT")}
-                  onLocateReserve={(id) => locateInsightTable(id, false)}
-                  publicationControls={publicationControls}
-                />
-              );
-            }
-
-            return (
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-2.5 text-xs">
-                {checkedInCount !== null && (
-                  <span className="font-semibold tabular-nums">
-                    {t("seating.checkedInCount", { count: checkedInCount })}
-                  </span>
-                )}
-                {publicationControls}
-              </div>
-            );
-          })()}
           {status !== "connected" && (
-            <p role="status" className="text-sm text-amber-800">
+            <p role="status" className="border-b bg-amber-50/70 px-4 py-1 text-xs text-amber-800">
               {t("seating.reconnecting")}
             </p>
           )}
-          <div aria-live="polite" className="flex flex-wrap gap-2">
-            {collaboration.leases
-              .filter((lease) => lease.connectionId !== collaboration.connectionId)
-              .map((lease) => (
-                <span
-                  key={lease.connectionId}
-                  className="inline-flex items-center gap-2 rounded-lg border bg-card px-2 py-1 text-xs"
-                >
-                  <DraggingLabel presence={lease} />
-                  <span>
-                    {t("seating.people", { count: lease.placeIds.length })}
-                    {lease.tableId
-                      ? ` → ${plan.tables.find((table) => table.id === lease.tableId)?.name ?? t("seating.table")}`
-                      : ""}
+          {collaboration.leases.some((lease) => lease.connectionId !== collaboration.connectionId) && (
+            <div aria-live="polite" className="flex flex-wrap gap-1.5 border-b bg-card px-3 py-1">
+              {collaboration.leases
+                .filter((lease) => lease.connectionId !== collaboration.connectionId)
+                .map((lease) => (
+                  <span
+                    key={lease.connectionId}
+                    className="inline-flex items-center gap-2 rounded-lg border bg-card px-2 py-0.5 text-xs"
+                  >
+                    <DraggingLabel presence={lease} />
+                    <span>
+                      {t("seating.people", { count: lease.placeIds.length })}
+                      {lease.tableId
+                        ? ` → ${plan.tables.find((table) => table.id === lease.tableId)?.name ?? t("seating.table")}`
+                        : ""}
+                    </span>
                   </span>
-                </span>
-              ))}
-          </div>
+                ))}
+            </div>
+          )}
           {activeMessage && activeFailure && (
             <p
               role={activeFailure ? "alert" : "status"}
-              className={`rounded-lg border p-3 text-sm ${activeFailure ? "border-red-300 text-red-800" : "text-emerald-800"}`}
+              className={`border-b px-4 py-1.5 text-xs ${activeFailure ? "border-red-300 bg-red-50 text-red-800" : "text-emerald-800"}`}
             >
               {activeMessage}
             </p>
           )}
           <div
-            className={`flex min-h-[20rem] flex-1 flex-col overflow-hidden border-t bg-card lg:grid lg:min-h-0 ${sidebarOpen ? "lg:grid-cols-[350px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)]"}`}
+            className={`flex min-h-[20rem] flex-1 flex-col overflow-hidden bg-card lg:grid lg:min-h-0 ${sidebarOpen ? "lg:grid-cols-[350px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)]"}`}
           >
             {sidebarOpen && (
               <aside className="min-h-0 min-w-0 max-h-[30dvh] shrink-0 overflow-auto border-b bg-card lg:max-h-none lg:border-b-0 lg:border-r">
@@ -1316,14 +1553,28 @@ export function PlanningSeating({
                     label={t("seating.filterGroup")}
                   >
                     <SeatingQueue
+                      key={activeQueueFilter ?? "default"}
                       plan={plan}
                       disabled={!editable || saving || (!generationDraft && status !== "connected")}
                       selection={selection}
                       allowedGroupIds={allowedGroupIds}
+                      initialFilter={activeQueueFilter}
                       onSelect={(ids) => {
                         closeDetails();
                         setSelection(ids);
                       }}
+                      onQuickAssign={
+                        editable && !generationDraft
+                          ? (ids, targetTableId, releasePlaceIds) =>
+                              move(
+                                ids,
+                                targetTableId,
+                                undefined,
+                                Boolean(releasePlaceIds?.length),
+                                releasePlaceIds,
+                              )
+                          : undefined
+                      }
                       onTable={(id) => {
                         setSelection([]);
                         setTableId(id);
@@ -1365,13 +1616,13 @@ export function PlanningSeating({
               className="flex min-h-0 min-w-0 flex-1 flex-col [&>*]:shrink-0"
               aria-label={generationDraft ? t("generation.draftTitle") : t("seating.savedPlan")}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-card px-3 py-3">
-                <div className="flex items-center gap-2">
+              <div className="relative z-20 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b bg-card px-3 py-1.5 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="rounded-full bg-muted"
+                    className="size-8 rounded-full bg-muted"
                     aria-label={t("studio.toggleSidebar")}
                     aria-expanded={sidebarOpen}
                     onClick={() => setSidebarOpen((open) => !open)}
@@ -1381,82 +1632,181 @@ export function PlanningSeating({
                   {editable && (
                     <Button
                       type="button"
-                      className="rounded-full bg-stone-950 text-white hover:bg-stone-800"
+                      size="sm"
+                      className="h-8 rounded-full bg-stone-950 px-3 text-xs text-white hover:bg-stone-800"
                       aria-expanded={paletteOpen && sidebarOpen}
                       onClick={() => {
                         setPaletteOpen(!(paletteOpen && sidebarOpen));
                         setSidebarOpen(true);
                       }}
                     >
-                      <Plus className="size-4" />
+                      <Plus className="size-3.5" />
                       {t("studio.addObjects")}
                     </Button>
                   )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <SeatingInsights plan={plan} kind="tools" onLocate={locateInsightTable} />
-                  <div
-                    role="group"
-                    aria-label={t("studio.viewMode")}
-                    className="flex rounded-full bg-stone-100 p-1"
-                  >
-                    {(["floor", "list"] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        aria-pressed={view === mode}
-                        disabled={saving || dragIds.length > 0}
-                        onClick={() => selectView(mode)}
-                        className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors disabled:opacity-50 ${view === mode ? "bg-white text-stone-950 shadow-sm" : "text-stone-500 hover:text-stone-900"}`}
-                      >
-                        {t(mode === "floor" ? "studio.floorPlan" : "studio.listView")}
-                      </button>
-                    ))}
+                  {isWeddingWide("SEATING_VIEW") &&
+                  isWeddingWide("RSVP_VIEW") &&
+                  planQuery.data ? (
+                    <SeatingReserveDialog
+                      compact
+                      weddingId={weddingId}
+                      receptionId={receptionId}
+                      receptionLabel={receptionName || t("seating.headerTitle")}
+                      plan={planQuery.data}
+                      checkedInCount={checkedInCount}
+                      hasDraft={Boolean(generationDraft)}
+                      canManageReserve={isWeddingWide("SEATING_EDIT")}
+                      onLocateReserve={(id) => locateInsightTable(id, false)}
+                    />
+                  ) : (
+                    checkedInCount !== null && (
+                      <span className="inline-flex h-8 items-center rounded-full bg-muted/60 px-2.5 text-xs font-semibold tabular-nums">
+                        {t("seating.checkedInCount", { count: checkedInCount })}
+                      </span>
+                    )
+                  )}
+                  <div ref={publicationPopoverRef} className="relative">
+                    <button
+                      type="button"
+                      aria-expanded={publicationMenuOpen}
+                      onClick={() => {
+                        setLegendOpen(false);
+                        setPublicationMenuOpen((open) => !open);
+                      }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-primary"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`size-2 rounded-full ${
+                          publicationError || publication.isError
+                            ? "bg-red-500"
+                            : publication.data?.published
+                              ? "bg-emerald-500"
+                              : "bg-stone-400"
+                        }`}
+                      />
+                      <span>
+                        {publication.isPending
+                          ? t("studio.publicationButton")
+                          : publication.data?.published
+                            ? t("studio.publishedShort")
+                            : t("studio.unpublishedShort")}
+                      </span>
+                      <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                    </button>
+                    {publicationMenuOpen && (
+                      <div className="absolute left-0 top-full z-40 mt-1.5 w-72 space-y-2.5 rounded-xl border bg-card p-3 text-xs shadow-lg">
+                        <div className="space-y-1">
+                          {publication.isPending ? (
+                            <p role="status" className="text-muted-foreground">
+                              {tGuests("seatingPublicationLoading")}
+                            </p>
+                          ) : publication.isError ? (
+                            <div className="flex items-center justify-between gap-2">
+                              <p role="status" className="text-muted-foreground">
+                                {tGuests("seatingPublicationError")}
+                              </p>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => void publication.refetch()}
+                              >
+                                {tGuests("retry")}
+                              </Button>
+                            </div>
+                          ) : (
+                            <p className="font-medium text-foreground">
+                              {t(
+                                publication.data.published
+                                  ? "seating.visibleToGuests"
+                                  : "seating.notPublished",
+                              )}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {editable && canPublishSeating && publication.data && (
+                            <Button
+                              size="sm"
+                              variant={publication.data.published ? "outline" : "default"}
+                              className="h-8 text-xs"
+                              disabled={
+                                publishing ||
+                                !!generationDraft ||
+                                (!publication.data.published &&
+                                  (weddingPlan.isPending ||
+                                    weddingPlan.isError ||
+                                    publicationLocked))
+                              }
+                              onClick={() => void togglePublication()}
+                            >
+                              {publishing
+                                ? t("seating.updating")
+                                : publication.data.published
+                                  ? t("seating.unpublish")
+                                  : t("seating.publish")}
+                            </Button>
+                          )}
+                          {plan.tables.length > 0 && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs"
+                              onClick={() => {
+                                setPublicationMenuOpen(false);
+                                setGuestPreviewOpen(true);
+                              }}
+                            >
+                              <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
+                              {tSeatingMap("hostPreviewButton")}
+                            </Button>
+                          )}
+                        </div>
+                        {editable &&
+                          canPublishSeating &&
+                          !publication.data?.published &&
+                          publicationLocked && (
+                            <p className="text-muted-foreground">
+                              {t("seating.publicationPlanRequired")}{" "}
+                              <Link
+                                className="font-medium text-primary underline"
+                                href={`/weddings/${encodeURIComponent(weddingId)}/plan`}
+                              >
+                                {t("seating.viewPlans")}
+                              </Link>
+                            </p>
+                          )}
+                        {editable &&
+                          canPublishSeating &&
+                          !publication.data?.published &&
+                          weddingPlan.isError && (
+                            <button
+                              type="button"
+                              className="text-primary underline"
+                              onClick={() => void weddingPlan.refetch()}
+                            >
+                              {t("seating.retryPublicationPlan")}
+                            </button>
+                          )}
+                        {editable && !canPublishSeating && (
+                          <p className="text-muted-foreground">{t("seating.publishPermission")}</p>
+                        )}
+                        {can("SEATING_VIEW") && !can("SEATING_EDIT") && (
+                          <p role="status" className="text-amber-900">
+                            {t("seating.readOnly")}
+                          </p>
+                        )}
+                        {publicationError && (
+                          <p role="alert" className="text-red-800">
+                            {publicationError}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  {!plan.tables.length &&
-                    !generationDraft &&
-                    editable &&
-                    isWeddingWide("SEATING_EDIT") &&
-                    isWeddingWide("SEATING_VIEW") && (
-                      <GenerateSeatingDialog
-                        plan={plan}
-                        disabled={saving}
-                        receptionId={receptionId}
-                        onPreview={(value, config) => {
-                          if (value.sourceVersion !== plan.version) return;
-                          canvasDraft.current = undefined;
-                          setGenerationDraft({
-                            plan: generationDraftPlan(plan, value, config),
-                            input: {
-                              ...config,
-                              positionPriority: value.positionPriority ?? config.positionPriority,
-                              sourceFingerprint: value.sourceFingerprint,
-                              algorithmVersion: value.algorithmVersion,
-                            },
-                          });
-                          setSelection([]);
-                          closeDetails();
-                          setFailure(false);
-                          setMessage("");
-                        }}
-                        saveError={failure ? message : undefined}
-                      />
-                    )}
-                  {plan.tables.length > 0 &&
-                    !generationDraft &&
-                    editable &&
-                    isWeddingWide("SEATING_EDIT") &&
-                    isWeddingWide("SEATING_VIEW") && (
-                      <ArrangeSeatingDialog
-                        plan={plan}
-                        disabled={saving}
-                        onApply={applyArrangement}
-                        saveError={failure ? message : undefined}
-                        receptionId={receptionId}
-                        objects={roomObjects}
-                        getCanvasLayout={() => canvasDraft.current}
-                      />
-                    )}
+                  <SeatingInsights plan={plan} kind="tools" onLocate={locateInsightTable} />
                   {editable && tableSlot && (
                     <AddSeatingTableDialog
                       draft={!!generationDraft}
@@ -1488,26 +1838,206 @@ export function PlanningSeating({
                     />
                   )}
                 </div>
-              </div>
-              <div className="border-b bg-card px-3 py-2">
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                  <SeatingLegend canvas />
-                  <ul
-                    aria-label={t("layout.side")}
-                    className="flex flex-wrap gap-3 text-xs text-stone-600"
+                <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                  {!generationDraft && liveProgress && (
+                    <SeatingLiveBar
+                      inline
+                      liveMode={liveMode}
+                      onToggleLiveMode={() => setLiveModeOverride(!liveMode)}
+                      summary={liveProgress}
+                      recentArrivals={recentArrivals}
+                      onDismissTicker={() => setRecentArrivals([])}
+                      onJumpArrivedUnseated={() => {
+                        setPaletteOpen(false);
+                        setSidebarOpen(true);
+                        setQueueFilterOverride("arrived-unseated");
+                      }}
+                      operationalAlertCount={operationalAlerts?.totalAlerts ?? 0}
+                      onOpenOperationalAlerts={() => setLiveAlertsOpen(true)}
+                    />
+                  )}
+                  <div ref={legendPopoverRef} className="relative">
+                    <button
+                      type="button"
+                      aria-expanded={legendOpen}
+                      onClick={() => {
+                        setPublicationMenuOpen(false);
+                        setLegendOpen((open) => !open);
+                      }}
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
+                        legendOpen
+                          ? "border-primary/40 bg-primary/10 text-primary"
+                          : "border-border bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                      }`}
+                    >
+                      <Info className="size-3.5" aria-hidden="true" />
+                      <span>{t("studio.legendButton")}</span>
+                    </button>
+                    {legendOpen && (
+                      <div className="absolute right-0 top-full z-40 mt-1.5 w-80 space-y-3 rounded-xl border bg-card p-3.5 text-xs shadow-lg sm:w-[26rem]">
+                        <div className="flex items-center justify-between gap-2 border-b pb-2">
+                          <span className="font-semibold text-foreground">
+                            {t("studio.legendTitle")}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={t("seating.hideNotice")}
+                            onClick={() => setLegendOpen(false)}
+                            className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                          >
+                            <X className="size-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                        <SeatingLegend canvas />
+                        <div className="border-t pt-2.5">
+                          <ul
+                            aria-label={t("layout.side")}
+                            className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-stone-600"
+                          >
+                            {(["GROOM", "BRIDE", null] as const).map((side) => (
+                              <li key={side ?? "none"} className="flex items-center gap-1.5">
+                                <span
+                                  aria-hidden="true"
+                                  className={`size-3 rounded-full ${tableSideColors(side).surface}`}
+                                />
+                                {t(`layout.${tableSideColors(side).label}`)}
+                              </li>
+                            ))}
+                            <li className="flex items-center gap-1.5 font-medium text-violet-900">
+                              <span
+                                aria-hidden="true"
+                                className="size-3 rounded-full border border-dashed border-violet-500 bg-violet-200"
+                              />
+                              {t("layout.reserveTable")}
+                            </li>
+                          </ul>
+                        </div>
+                        {liveMode && (
+                          <div className="space-y-1.5 border-t pt-2.5">
+                            <p className="text-[11px] font-semibold text-muted-foreground">
+                              {t("studio.liveLegendHeading")}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+                              <span className="inline-flex items-center gap-1">
+                                <span
+                                  aria-hidden="true"
+                                  className="size-2.5 rounded-full bg-emerald-500"
+                                />
+                                {t("seating.live.legendReady")}
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <span
+                                  aria-hidden="true"
+                                  className="size-2.5 rounded-full bg-amber-400"
+                                />
+                                {t("seating.live.legendFilling")}
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <span
+                                  aria-hidden="true"
+                                  className="size-2.5 rounded-full bg-stone-300"
+                                />
+                                {t("seating.live.legendEmpty")}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={focusMode}
+                    aria-label={focusMode ? t("studio.exitFocusMode") : t("studio.enterFocusMode")}
+                    title={focusMode ? t("studio.exitFocusMode") : t("studio.enterFocusMode")}
+                    onClick={() => setFocusMode((current) => !current)}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
+                      focusMode
+                        ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
+                        : "border-border bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                    }`}
                   >
-                    {(["GROOM", "BRIDE", null] as const).map((side) => (
-                      <li key={side ?? "none"} className="flex items-center gap-1.5">
-                        <span
-                          aria-hidden="true"
-                          className={`size-3 rounded-full ${tableSideColors(side).surface}`}
-                        />
-                        {t(`layout.${tableSideColors(side).label}`)}
-                      </li>
-                    ))}
-                  </ul>
+                    {focusMode ? (
+                      <>
+                        <Minimize2 className="size-3.5" aria-hidden="true" />
+                        <span>{t("studio.exitFocusMode")}</span>
+                      </>
+                    ) : (
+                      <Maximize2 className="size-3.5" aria-hidden="true" />
+                    )}
+                  </button>
                 </div>
               </div>
+              {!generationDraft && liveProgress && operationalAlerts && (
+                <SeatingLiveAlertsModal
+                  open={liveAlertsOpen}
+                  onClose={() => setLiveAlertsOpen(false)}
+                  alerts={operationalAlerts}
+                  checkInHref={
+                    receptionId
+                      ? `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/check-in`
+                      : `/weddings/${encodeURIComponent(weddingId)}/check-in`
+                  }
+                  onLocateTable={(id) => locateInsightTable(id, false)}
+                  onMergeTables={
+                    editable && !generationDraft
+                      ? (sourceId, targetId) => mergeTables(sourceId, targetId, true)
+                      : undefined
+                  }
+                  merging={saving}
+                />
+              )}
+              {swapSourceId && !generationDraft && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center gap-2 border-b border-sky-200 bg-sky-50 px-3 py-1.5 text-xs text-sky-950"
+                >
+                  <ArrowLeftRight className="size-4 shrink-0 text-sky-700" aria-hidden="true" />
+                  <span className="font-medium">
+                    {t("seating.swapBanner", {
+                      name: placeName(swapSourceId),
+                      table: swapSourceTable?.name ?? "",
+                      seat: swapSourceAssignment?.seatNumber ?? "",
+                    })}
+                  </span>
+                  {swapTargets.length > 0 && (
+                    <select
+                      aria-label={t("seating.swapQuickSelect")}
+                      className="h-7 max-w-64 rounded-lg border border-sky-300 bg-white px-2 text-xs text-foreground"
+                      defaultValue=""
+                      disabled={saving}
+                      onChange={(event) => {
+                        if (event.target.value) swapPlaces(swapSourceId, event.target.value);
+                      }}
+                    >
+                      <option value="">{t("seating.swapQuickSelectPlaceholder")}</option>
+                      {swapTargets.map((item) => (
+                        <option key={item.placeId} value={item.placeId}>
+                          {item.tableName} · #{item.seatNumber} — {item.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="ml-auto h-7 bg-white px-2.5 text-xs"
+                    onClick={() => setSwapSourceId(null)}
+                  >
+                    {t("layout.cancel")}
+                  </Button>
+                </div>
+              )}
+              <div className="relative flex min-h-0 flex-1 flex-col">
+                {!generationDraft && recentArrivals.length > 0 && (
+                  <div className="pointer-events-none absolute inset-x-0 top-2.5 z-20 flex justify-center px-3">
+                    <SeatingArrivalTicker
+                      recentArrivals={recentArrivals}
+                      onDismiss={() => setRecentArrivals([])}
+                    />
+                  </div>
+                )}
               {view === "list" && (
                 <div
                   className="min-h-0 flex-1 overflow-y-auto bg-stone-100/80 p-4 sm:p-6"
@@ -1520,7 +2050,25 @@ export function PlanningSeating({
                   )}
                   <div className="grid items-start gap-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                     {plan.tables.map((table) => {
-                      const members = plan.assignments.filter((a) => a.tableId === table.id);
+                      const members = assignmentsByTable.get(table.id) ?? [];
+                      const tableArrivals = arrivalsByTable.get(table.id) ?? [];
+                      const totalOccupied = members.length + tableArrivals.length;
+                      const colors = tableSideColors(
+                        table.side,
+                        Boolean(table.isReserve),
+                        Boolean(table.reserveOpenedAt),
+                      );
+                      const tableLive = liveProgress?.byTable.get(table.id);
+                      const isSearchedTable = highlightedSeat?.tableId === table.id;
+                      const liveCardRing = isSearchedTable
+                        ? "ring-2 ring-sky-500 shadow-md"
+                        : liveMode && tableLive && tableLive.assigned > 0
+                          ? tableLive.status === "ready"
+                            ? "ring-2 ring-emerald-500/70"
+                            : tableLive.status === "filling"
+                              ? "ring-1 ring-amber-400/80"
+                              : ""
+                          : "";
                       return (
                         <DropTarget
                           key={table.id}
@@ -1533,20 +2081,34 @@ export function PlanningSeating({
                             dragTarget?.tableId === table.id && dragFeedback?.valid === false
                           }
                           label={t("seating.dropZone", { table: table.name })}
-                          className={`rounded-2xl border p-5 ${tableSideColors(table.side).card} ${members.length ? "" : "border-dashed"}`}
+                          className={`rounded-2xl border p-5 ${colors.card} ${!table.isReserve && !totalOccupied ? "border-dashed" : ""} ${liveCardRing}`}
                         >
                           <div
                             id={`seating-table-${table.id}`}
-                            className="mb-4 flex scroll-mt-6 items-center gap-2"
+                            className="mb-3 flex scroll-mt-6 items-center gap-2"
                           >
                             <h3 className="min-w-0 flex-1 truncate text-lg font-semibold">
                               {table.name}
                             </h3>
-                            <span className="text-xs text-stone-600">
-                              {t(`layout.${tableSideColors(table.side).label}`)}
-                            </span>
+                            {table.isReserve ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-violet-700 px-2 py-0.5 text-[10px] font-semibold text-white">
+                                {t("layout.reserveBadge")}
+                                <span className="opacity-80">
+                                  ·{" "}
+                                  {t(
+                                    table.reserveOpenedAt
+                                      ? "layout.reserveOpen"
+                                      : "layout.reserveClosed",
+                                  )}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="text-xs text-stone-600">
+                                {t(`layout.${colors.label}`)}
+                              </span>
+                            )}
                             <span className="text-xs text-muted-foreground">
-                              {members.length}/{table.capacity}
+                              {totalOccupied}/{table.capacity}
                             </span>
                             <button
                               type="button"
@@ -1561,11 +2123,38 @@ export function PlanningSeating({
                               <Pencil className="size-4" />
                             </button>
                           </div>
+                          {liveMode && tableLive && tableLive.assigned > 0 && (
+                            <div className="mb-3 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="font-medium text-muted-foreground tabular-nums">
+                                  {t("seating.live.tableArrivedCount", {
+                                    arrived: tableLive.arrived,
+                                    assigned: tableLive.assigned,
+                                  })}
+                                </span>
+                                {tableLive.status === "ready" && (
+                                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                    {t("seating.live.tableReadyBadge")}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                                <div
+                                  className={`h-full rounded-full transition-all ${tableLive.status === "ready" ? "bg-emerald-500" : "bg-amber-400"}`}
+                                  style={{ width: `${tableLive.rate}%` }}
+                                />
+                              </div>
+                            </div>
+                          )}
                           <ol className="space-y-1">
                             {Array.from({ length: table.capacity }, (_, index) => {
                               const number = index + 1;
                               const assignment = members.find((a) => a.seatNumber === number);
+                              const arrivalSeat = tableArrivals.find((a) => a.seatNumber === number);
                               const id = assignment?.placeId;
+                              const isHighlighted =
+                                highlightedSeat?.tableId === table.id &&
+                                highlightedSeat.seatNumber === number;
                               return (
                                 <li key={number}>
                                   <DropTarget
@@ -1596,10 +2185,24 @@ export function PlanningSeating({
                                       label={t("seating.seatLabel", {
                                         table: table.name,
                                         seat: number,
-                                        guest: id ? placeName(id) : t("seating.emptySeat"),
+                                        guest: arrivalSeat
+                                          ? arrivalSeat.guestName
+                                          : id
+                                            ? placeName(id)
+                                            : t("seating.emptySeat"),
                                       })}
-                                      className="flex w-full items-center gap-3 rounded-md px-1 py-2 text-left text-sm hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-primary"
+                                      className={`flex min-h-10 w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-primary ${
+                                        isHighlighted
+                                          ? "bg-sky-100 ring-2 ring-sky-500 animate-pulse"
+                                          : id && swapSourceId === id
+                                            ? "bg-sky-50 ring-2 ring-sky-600"
+                                            : ""
+                                      }`}
                                       onClick={() => {
+                                        if (swapSourceId && editable && id) {
+                                          swapPlaces(swapSourceId, id);
+                                          return;
+                                        }
                                         if (selection.length && editable) {
                                           move(selection, table.id, number);
                                           return;
@@ -1611,10 +2214,22 @@ export function PlanningSeating({
                                     >
                                       <span className="w-5 shrink-0 text-stone-700">{number}.</span>
                                       <span
-                                        className={`truncate ${id ? "text-stone-950" : "text-stone-400"}`}
+                                        className={`min-w-0 flex-1 truncate ${arrivalSeat || id ? "text-stone-950" : "text-stone-400"}`}
                                       >
-                                        {id ? placeName(id) : t("studio.addGuest")}
+                                        {arrivalSeat
+                                          ? arrivalSeat.guestName
+                                          : id
+                                            ? placeName(id)
+                                            : t("studio.addGuest")}
                                       </span>
+                                      {arrivalSeat && (
+                                        <span className="shrink-0 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-800">
+                                          {t("seating.legend.walkIn")}
+                                        </span>
+                                      )}
+                                      {(arrivalSeat || (id && placesById.get(id)?.isCheckedIn)) && (
+                                        <SeatingArrivalMark />
+                                      )}
                                     </DragSource>
                                   </DropTarget>
                                 </li>
@@ -1697,6 +2312,13 @@ export function PlanningSeating({
                   onRemoveObject={(id) =>
                     setObjects(roomObjects.filter((object) => object.id !== id))
                   }
+                  hasUnsavedLayout={
+                    objects !== null ||
+                    Object.keys(tablePositions).length > 0 ||
+                    Object.keys(tableShapes).length > 0
+                  }
+                  focusMode={focusMode}
+                  onToggleFocusMode={() => setFocusMode((current) => !current)}
                   editable={
                     editable && isWeddingWide("SEATING_EDIT") && isWeddingWide("SEATING_VIEW")
                   }
@@ -1707,7 +2329,14 @@ export function PlanningSeating({
                       tableShapes[table.id] ??
                       plan.canvasLayout?.tables[table.id]?.shape ??
                       "round";
-                    const members = plan.assignments.filter((a) => a.tableId === table.id);
+                    const members = assignmentsByTable.get(table.id) ?? [];
+                    const tableArrivals = arrivalsByTable.get(table.id) ?? [];
+                    const totalOccupied = members.length + tableArrivals.length;
+                    const colors = tableSideColors(
+                      table.side,
+                      Boolean(table.isReserve),
+                      Boolean(table.reserveOpenedAt),
+                    );
                     const remote = collaboration.leases.filter(
                       (lease) =>
                         lease.connectionId !== collaboration.connectionId &&
@@ -1721,8 +2350,23 @@ export function PlanningSeating({
                       return feedback?.valid ? feedback.seats : [];
                     });
                     const moving = dragIds.length ? dragIds : selection;
-                    const occupied = members.filter((a) => !moving.includes(a.placeId)).length;
+                    const occupied =
+                      members.filter((a) => !moving.includes(a.placeId)).length +
+                      tableArrivals.length;
                     const shortage = Math.max(0, moving.length - (table.capacity - occupied));
+                    const tableLive = liveProgress?.byTable.get(table.id);
+                    const isSearchedTable = highlightedSeat?.tableId === table.id;
+                    const liveTableRing = isSearchedTable
+                      ? "ring-4 ring-sky-500 shadow-lg"
+                      : tableId === table.id
+                        ? "ring-2 ring-primary"
+                        : liveMode && tableLive && tableLive.assigned > 0
+                          ? tableLive.status === "ready"
+                            ? "ring-2 ring-emerald-500 shadow-sm"
+                            : tableLive.status === "filling"
+                              ? "ring-2 ring-amber-400"
+                              : ""
+                          : "";
                     return (
                       <DropTarget
                         key={table.id}
@@ -1730,7 +2374,7 @@ export function PlanningSeating({
                         id={`table:${table.id}`}
                         target={{ tableId: table.id }}
                         disabled={!editable || saving}
-                        className={`relative h-full w-full max-w-full rounded-xl p-2 transition-colors border border-transparent hover:border-stone-200 hover:bg-white/60 ${members.length === table.capacity ? "opacity-60" : ""} ${moving.length ? (shortage ? "border-red-300" : "border-primary/60") : ""}`}
+                        className={`relative h-full w-full max-w-full rounded-xl p-2 transition-colors border ${table.isReserve ? "border-dashed border-violet-300/90 bg-violet-50/30 hover:border-violet-400 hover:bg-violet-50/60" : "border-transparent hover:border-stone-200 hover:bg-white/60"} ${totalOccupied === table.capacity ? "opacity-60" : ""} ${moving.length ? (shortage ? "border-red-300" : "border-primary/60") : ""}`}
                         highlighted={dragTarget?.tableId === table.id || remote.length > 0}
                         invalid={
                           dragTarget?.tableId === table.id
@@ -1760,7 +2404,7 @@ export function PlanningSeating({
                           className="relative aspect-square scroll-mt-6"
                         >
                           <button
-                            className={`absolute flex flex-col items-center justify-center text-center text-sm ${tableSideColors(table.side).surface} text-stone-950 ${shape === "round" ? "left-[21%] top-[21%] size-[58%] rounded-full" : "left-[14%] top-[25%] h-[50%] w-[72%] rounded-xl"} ${tableId === table.id ? "ring-2 ring-primary" : ""}`}
+                            className={`absolute flex flex-col items-center justify-center text-center text-sm ${colors.surface} ${table.isReserve ? "" : "text-stone-950"} ${shape === "round" ? "left-[21%] top-[21%] size-[58%] rounded-full" : "left-[14%] top-[25%] h-[50%] w-[72%] rounded-xl"} ${liveTableRing}`}
                             aria-pressed={tableId === table.id && seat === null}
                             aria-label={t("seating.viewTableGuests", { table: table.name })}
                             aria-haspopup="dialog"
@@ -1788,27 +2432,67 @@ export function PlanningSeating({
                               setSeat(null);
                             }}
                           >
+                            {table.isReserve && (
+                              <span className="mb-0.5 rounded-full bg-violet-700 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white leading-none">
+                                {t("layout.reserveBadge")}
+                              </span>
+                            )}
                             <strong>{table.name}</strong>
-                            <span className="text-[10px] text-stone-700">
-                              {t(`layout.${tableSideColors(table.side).label}`)}
-                            </span>
-                            {table.groupId && (
+                            {table.isReserve ? (
+                              <span
+                                className={`mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none ${
+                                  table.reserveOpenedAt
+                                    ? "bg-emerald-600/15 text-emerald-900"
+                                    : "bg-violet-200/90 text-violet-900"
+                                }`}
+                              >
+                                {t(
+                                  table.reserveOpenedAt
+                                    ? "layout.reserveOpen"
+                                    : "layout.reserveClosed",
+                                )}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-stone-700">
+                                {t(`layout.${colors.label}`)}
+                              </span>
+                            )}
+                            {!table.isReserve && table.groupId && (
                               <span className="block max-w-24 truncate text-[10px] text-muted-foreground">
                                 {groupNames.get(table.groupId) ?? t("seating.groupScope")}
                               </span>
                             )}
-                            <span>
+                            <span className="text-xs">
                               {t("seating.placesCount", {
-                                count: members.length,
+                                count: totalOccupied,
                                 capacity: table.capacity,
                               })}
                             </span>
+                            {liveMode && tableLive && tableLive.assigned > 0 && (
+                              <span
+                                className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none ${
+                                  tableLive.status === "ready"
+                                    ? "bg-emerald-600 text-white"
+                                    : tableLive.status === "filling"
+                                      ? "bg-amber-100 text-amber-900"
+                                      : "bg-stone-200/80 text-stone-700"
+                                }`}
+                              >
+                                {tableLive.status === "ready"
+                                  ? `${t("seating.live.tableReadyBadge")} · ${tableLive.arrived}/${tableLive.assigned}`
+                                  : t("seating.live.tableArrivedCount", {
+                                      arrived: tableLive.arrived,
+                                      assigned: tableLive.assigned,
+                                    })}
+                              </span>
+                            )}
                           </button>
                           {Array.from({ length: table.capacity }, (_, i) => {
                             const n = i + 1;
                             const seatPoint = tableSeatPoint(shape, i, table.capacity);
                             const a = members.find((x) => x.seatNumber === n),
-                              p = a ? placesById.get(a.placeId) : undefined;
+                              p = a ? placesById.get(a.placeId) : undefined,
+                              arrivalSeat = tableArrivals.find((x) => x.seatNumber === n);
                             return (
                               <DropTarget
                                 key={n}
@@ -1817,7 +2501,9 @@ export function PlanningSeating({
                                 disabled={!editable || saving}
                                 invalid={
                                   moving.length > 0 &&
-                                  (shortage > 0 || (!!a && !moving.includes(a.placeId)))
+                                  (shortage > 0 ||
+                                    Boolean(arrivalSeat) ||
+                                    (!!a && !moving.includes(a.placeId)))
                                 }
                                 className={`absolute h-10 w-9 rounded-lg ${ghostSeats.includes(n) ? "border-2 border-dashed border-primary bg-primary/10" : ""} ${dragTarget?.tableId === table.id && dragFeedback?.valid && dragFeedback.seats.includes(n) ? "bg-primary/20 ring-2 ring-primary" : ""}`}
                                 label={
@@ -1844,9 +2530,17 @@ export function PlanningSeating({
                                   label={t("seating.seatLabel", {
                                     table: table.name,
                                     seat: n,
-                                    guest: p ? placeName(p.id) : t("seating.emptySeat"),
+                                    guest: arrivalSeat
+                                      ? arrivalSeat.guestName
+                                      : p
+                                        ? placeName(p.id)
+                                        : t("seating.emptySeat"),
                                   })}
                                   onClick={() => {
+                                    if (swapSourceId && editable && p) {
+                                      swapPlaces(swapSourceId, p.id);
+                                      return;
+                                    }
                                     if (selection.length && editable) {
                                       move(selection, table.id, n);
                                       return;
@@ -1855,11 +2549,29 @@ export function PlanningSeating({
                                     setSeat(n);
                                     setPlaceId(p?.id ?? null);
                                   }}
-                                  className={`relative size-full rounded focus-visible:outline-2 focus-visible:outline-primary ${p && attentionPlaceIds.has(p.id) ? "ring-2 ring-amber-500" : ""}`}
+                                  className={`relative size-full rounded focus-visible:outline-2 focus-visible:outline-primary ${
+                                    highlightedSeat?.tableId === table.id &&
+                                    highlightedSeat.seatNumber === n
+                                      ? "ring-4 ring-sky-500 animate-pulse"
+                                      : p && swapSourceId === p.id
+                                        ? "ring-2 ring-sky-600"
+                                        : p && attentionPlaceIds.has(p.id)
+                                          ? "ring-2 ring-amber-500"
+                                          : ""
+                                  }`}
                                 >
                                   <SeatingSeatBadge
-                                    name={p ? placeName(p.id) : undefined}
-                                    status={p?.person?.attendanceStatus}
+                                    name={
+                                      arrivalSeat
+                                        ? arrivalSeat.guestName
+                                        : p
+                                          ? placeName(p.id)
+                                          : undefined
+                                    }
+                                    status={
+                                      arrivalSeat ? "WALK_IN" : p?.person?.attendanceStatus
+                                    }
+                                    checkedIn={Boolean(arrivalSeat || p?.isCheckedIn)}
                                   />
                                 </DragSource>
                               </DropTarget>
@@ -1870,6 +2582,7 @@ export function PlanningSeating({
                     );
                   }}
                 />
+              </div>
               </div>
             </section>
             <dialog
@@ -1908,9 +2621,24 @@ export function PlanningSeating({
                     setSeat(number);
                   }}
                   onMove={(id) => {
+                    setSwapSourceId(null);
                     setSelection([id]);
                     closeDetails();
                   }}
+                  onSwap={
+                    editable && !generationDraft
+                      ? (id) => {
+                          setSelection([]);
+                          setSwapSourceId(id);
+                          closeDetails();
+                        }
+                      : undefined
+                  }
+                  onMergeInto={
+                    editable && !generationDraft
+                      ? (targetId) => void mergeTables(inspectedTable.id, targetId, false)
+                      : undefined
+                  }
                   onUnassign={(id) => move([id], null)}
                   onAssign={(number) => {
                     if (selection.length) move(selection, inspectedTable.id, number);
@@ -2015,17 +2743,35 @@ export function PlanningSeating({
                       </p>
                       <p>{inspectedGuest.note}</p>
                       {editable && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={saving}
-                          onClick={() => {
-                            setSelection([inspectedPlace.id]);
-                            closeDetails();
-                          }}
-                        >
-                          {t("seating.selectToMove")}
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={saving}
+                            onClick={() => {
+                              setSwapSourceId(null);
+                              setSelection([inspectedPlace.id]);
+                              closeDetails();
+                            }}
+                          >
+                            {t("seating.selectToMove")}
+                          </Button>
+                          {!generationDraft && assignedPlaces.has(inspectedPlace.id) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={saving}
+                              onClick={() => {
+                                setSelection([]);
+                                setSwapSourceId(inspectedPlace.id);
+                                closeDetails();
+                              }}
+                            >
+                              <ArrowLeftRight className="size-3.5" aria-hidden="true" />
+                              {t("seating.swapWithAnother")}
+                            </Button>
+                          )}
+                        </div>
                       )}
                     </div>
                   )}
@@ -2040,10 +2786,29 @@ export function PlanningSeating({
             className="fixed bottom-5 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm shadow-lg"
           >
             <span>{activeMessage}</span>
+            {undoAction && editable && !saving && !generationDraft && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 px-2.5 text-xs"
+                onClick={() => {
+                  const actionToRun = undoAction;
+                  setUndoAction(null);
+                  void change(actionToRun);
+                }}
+              >
+                <Undo2 className="size-3.5" aria-hidden="true" />
+                {t("seating.undo")}
+              </Button>
+            )}
             {!saving && (
               <button
                 aria-label={t("seating.hideNotice")}
-                onClick={() => setMessage("")}
+                onClick={() => {
+                  setMessage("");
+                  setUndoAction(null);
+                }}
                 className="rounded p-1 focus-visible:outline-2 focus-visible:outline-primary"
               >
                 <X className="size-4" aria-hidden="true" />

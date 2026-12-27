@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readWholeNumber, seatingReservePlan } from "../src/features/guests/utils/seating-reserve";
+import {
+  readWholeNumber,
+  seatingActiveCapacity,
+  seatingReservePlan,
+} from "../src/features/guests/utils/seating-reserve";
 
 function plan(capacities: number[], assigned = 0) {
   return {
@@ -56,4 +60,54 @@ test("rejects malformed, fractional, negative and unsafe inputs", () => {
   for (const text of ["", "0", "-2", "2.5", "1e3", "9007199254740992"]) {
     assert.equal(readWholeNumber(text, 1), null);
   }
+});
+
+test("ignores assignments on reserve tables so main empty seats never go negative", () => {
+  const mainOnly = plan(Array(10).fill(10), 100);
+  const withReserveGuest = {
+    tables: mainOnly.tables,
+    assignments: [
+      ...mainOnly.assignments,
+      { placeId: "extra-1", tableId: "reserve-1", seatNumber: 1 },
+    ],
+  };
+  const estimate = seatingReservePlan(withReserveGuest, null, 10, 2);
+  assert.equal(estimate.mainSeats, 100);
+  assert.equal(estimate.assigned, 100);
+  assert.equal(estimate.emptySeats, 0);
+});
+
+test("seatingActiveCapacity counts opened reserve tables and walk-ins without negative seats", () => {
+  const baseTables = Array.from({ length: 10 }, (_, index) => ({
+    id: `m-${index}`,
+    name: `T${index + 1}`,
+    capacity: 10,
+    isReserve: false,
+  }));
+  const reserveTables = [
+    { id: "r-1", name: "DP 01", capacity: 10, isReserve: true, reserveOpenedAt: "2026-01-01T10:00:00Z" },
+    { id: "r-2", name: "DP 02", capacity: 10, isReserve: true, reserveOpenedAt: null },
+  ];
+  const assignments = [
+    ...Array.from({ length: 100 }, (_, i) => ({
+      placeId: `p-${i}`,
+      tableId: `m-${Math.floor(i / 10)}`,
+      seatNumber: (i % 10) + 1,
+    })),
+    { placeId: "p-100", tableId: "r-1", seatNumber: 1 },
+  ];
+  const active = seatingActiveCapacity({
+    tables: [...baseTables, ...reserveTables],
+    assignments,
+    arrivalSeats: [{ arrivalId: "a-1", guestName: "Khách vãng lai", tableId: "r-1", seatNumber: 2 }],
+  });
+  assert.deepEqual(active, {
+    mainTables: 10,
+    mainSeats: 100,
+    reserveTables: 2,
+    openedReserveTables: 1,
+    activeSeats: 110,
+    totalOccupied: 102,
+    emptySeats: 8,
+  });
 });

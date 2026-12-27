@@ -30,6 +30,7 @@ export function ArrangeSeatingDialog({
   receptionId,
   objects,
   getCanvasLayout,
+  openRequest = 0,
 }: {
   plan: SeatingPlan;
   disabled: boolean;
@@ -38,10 +39,12 @@ export function ArrangeSeatingDialog({
   receptionId?: string;
   objects: SeatingCanvasObject[];
   getCanvasLayout: () => CanvasLayout | undefined;
+  openRequest?: number;
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "arrangement" });
   const { api } = useRuntime();
   const [open, setOpen] = useState(false);
+  const [allowCrossGroupFill, setAllowCrossGroupFill] = useState(false);
   const [busy, setBusy] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
@@ -49,15 +52,20 @@ export function ArrangeSeatingDialog({
   const [selected, setSelected] = useState<string | null>(null);
   const [result, setResult] = useState<{
     source: string;
+    crossGroup: boolean;
     proposal: SeatingArrangementPreview;
   } | null>(null);
   const request = useRef<AbortController | null>(null);
   const seatButtons = useRef(new Map<string, HTMLButtonElement>());
   const detailButtons = useRef(new Map<string, HTMLButtonElement>());
+  const lastOpenRequest = useRef(openRequest);
   useEffect(() => () => request.current?.abort(), []);
 
   const source = open ? JSON.stringify(plan) : "";
-  const proposal = result?.source === source ? result.proposal : null;
+  const proposal =
+    result?.source === source && result.crossGroup === allowCrossGroupFill
+      ? result.proposal
+      : null;
   const changes = proposal
     ? seatingArrangementChanges(plan, proposal)
     : new Map<string, SeatChange>();
@@ -75,7 +83,7 @@ export function ArrangeSeatingDialog({
     const place = places.get(placeId);
     return place?.person?.fullName ?? (place && guestNames.get(place.guestId)) ?? t("unnamed");
   }
-  async function load() {
+  async function load(crossGroup = allowCrossGroupFill) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -88,11 +96,15 @@ export function ArrangeSeatingDialog({
       const next = await previewSeatingArrangement(
         api,
         plan.weddingId,
-        { expectedVersion: plan.version },
+        {
+          expectedVersion: plan.version,
+          ...(crossGroup ? { allowCrossGroupFill: true } : {}),
+        },
         controller.signal,
         receptionId,
       );
-      if (!controller.signal.aborted) setResult({ source: JSON.stringify(plan), proposal: next });
+      if (!controller.signal.aborted)
+        setResult({ source: JSON.stringify(plan), crossGroup, proposal: next });
     } catch (e) {
       if (!controller.signal.aborted)
         setError(t(e instanceof ApiError && e.status === 409 ? "stale" : "failed"));
@@ -100,6 +112,15 @@ export function ArrangeSeatingDialog({
       if (!controller.signal.aborted) setBusy(false);
     }
   }
+  useEffect(() => {
+    if (openRequest > lastOpenRequest.current) {
+      lastOpenRequest.current = openRequest;
+      setOpen(true);
+      setAllowCrossGroupFill(true);
+      void load(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openRequest]);
   function close() {
     if (applying) return;
     request.current?.abort();
@@ -119,6 +140,7 @@ export function ArrangeSeatingDialog({
           expectedVersion: proposal.sourceVersion,
           sourceFingerprint: proposal.sourceFingerprint,
           algorithmVersion: proposal.algorithmVersion,
+          ...(allowCrossGroupFill ? { allowCrossGroupFill: true } : {}),
         })
       ) {
         setOpen(false);
@@ -179,7 +201,7 @@ export function ArrangeSeatingDialog({
                 </p>
               )}
               {proposal && (
-                <div role="status">
+                <div role="status" className="space-y-1.5">
                   <p className="font-medium">
                     {t("summary", {
                       added: proposal.newlyAssignedCount,
@@ -189,6 +211,20 @@ export function ArrangeSeatingDialog({
                     })}
                   </p>
                   {hasChanges && <p className="text-xs text-muted-foreground">{t("notSaved")}</p>}
+                  <label className="inline-flex cursor-pointer items-center gap-2 pt-0.5 text-xs text-foreground">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      checked={allowCrossGroupFill}
+                      disabled={busy || applying}
+                      onChange={(event) => {
+                        const next = event.target.checked;
+                        setAllowCrossGroupFill(next);
+                        void load(next);
+                      }}
+                    />
+                    <span>{t("allowCrossGroupFill")}</span>
+                  </label>
                 </div>
               )}
             </div>

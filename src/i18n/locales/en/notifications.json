@@ -10,6 +10,7 @@
   "loadFailed": "Couldn't load notifications.",
   "aGuest": "A guest",
   "aGiftItem": "a gift item",
+  "aTable": "a reserve table",
   "noAmount": "amount not set",
   "generic": "Something new happened in a wedding.",
   "prevPage": "Prev",
@@ -38,7 +39,10 @@
     "reviewRequest": "Review request",
     "reconcileGift": "Reconcile",
     "matchTransaction": "View transfer",
-    "reviewArrival": "Check desk"
+    "reviewArrival": "Check desk",
+    "assignSeat": "Assign seat",
+    "manageCapacity": "Manage tables",
+    "reviewException": "Review & seat"
   },
   "titles": {
     "rsvpSubmitted": {
@@ -55,6 +59,14 @@
     "giftReceived": "Gift received",
     "giftUnmatched": "Unmatched bank transfer",
     "arrivalPendingReview": "Desk arrival awaiting review",
+    "receptionStarted": "Reception started",
+    "vipGuestArrived": "VIP / Family guest arrived",
+    "checkInNoSeat": "Arrived guest needs a seat",
+    "reserveTableOpened": "Reserve table opened",
+    "capacityExceeded": "Hall capacity exceeded",
+    "arrivalMilestone": "Arrival milestone reached",
+    "exceptionArrival": "Unexpected guest arrival",
+    "duplicateQrAlert": "Duplicate QR scan detected",
     "generic": "New update"
   },
   "rsvpSubmitted": {
@@ -79,5 +91,14 @@
   "giftItemDeclared": "{{giver}} declared {{itemName}}",
   "giftReceived": "Received {{amount}} from {{giver}} (auto-matched)",
   "giftUnmatched": "Transfer of {{amount}} from {{giver}} has no matched guest",
-  "arrivalPendingReview": "{{name}} ({{people}} people) is waiting at the check-in desk"
+  "arrivalPendingReview": "{{name}} ({{people}} people) is waiting at the check-in desk",
+  "receptionStarted": "{{name}} ({{people}} people) checked in first — reception is now welcoming guests",
+  "vipGuestArrived": "{{name}} ({{people}} people) just checked in at the reception desk",
+  "checkInNoSeat": "{{name}} ({{people}} people) checked in without a table assignment",
+  "reserveTableOpened": "{{actor}} opened {{tableName}} ({{capacity}} seats)",
+  "reserveTableOpenedAnonymous": "Opened {{tableName}} ({{capacity}} seats)",
+  "capacityExceeded": "Guest count exceeds max capacity by {{over}} — consider opening a reserve table",
+  "arrivalMilestone": "Reached {{milestone}}% of expected guests ({{arrived}}/{{expected}} arrived)",
+  "exceptionArrival": "{{name}} ({{people}} people) had declined or released seats but just arrived at the desk",
+  "duplicateQrAlert": "QR code for {{name}} was scanned again {{minutes}} min after initial check-in"
 }

@@ -76,3 +76,17 @@ test("reordering a party releases its own old seats and preserves everyone else"
     source.assignments.filter((a) => ["p1", "p4"].includes(a.placeId)),
   );
 });
+
+test("previewSeatMove respects walk-in arrivalSeats and never overwrites them", () => {
+  const source: SeatingPlan = {
+    ...plan(),
+    arrivalSeats: [{ arrivalId: "arr-1", tableId: "b", seatNumber: 1, guestName: "Vãng lai" }],
+  };
+  // Seat 1 on table b is taken by walk-in arrivalSeat
+  assert.equal(previewSeatMove(source, ["p1"], "b", 1), null);
+  // Two people cannot fit on capacity-2 table b when 1 chair is occupied by arrivalSeat
+  assert.equal(previewSeatMove(source, ["p1", "p2"], "b"), null);
+  // One person automatically gets seat 2
+  const moved = previewSeatMove(source, ["p1"], "b");
+  assert.equal(moved?.assignments.find((a) => a.placeId === "p1")?.seatNumber, 2);
+});

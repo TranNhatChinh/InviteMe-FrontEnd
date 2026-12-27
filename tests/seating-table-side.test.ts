@@ -4,11 +4,21 @@ import { tableSideColors } from "../src/features/guests/utils/seating-table-side
 import { changeGenerationDraft } from "../src/features/guests/utils/seating-generation-draft";
 import type { SeatingPlan } from "../src/features/guests/api/planning-seating.api";
 
-test("table colors follow explicit side, with a neutral fallback", () => {
+test("table colors follow explicit side, with a neutral fallback and distinct reserve styling", () => {
   assert.equal(tableSideColors("GROOM").label, "GROOM");
   assert.equal(tableSideColors("BRIDE").label, "BRIDE");
   assert.notEqual(tableSideColors("GROOM").surface, tableSideColors("BRIDE").surface);
   for (const side of [null, undefined]) assert.equal(tableSideColors(side).label, "neutralSide");
+
+  const closedReserve = tableSideColors("GROOM", true, false);
+  const openReserve = tableSideColors("GROOM", true, true);
+  assert.equal(closedReserve.label, "reserveTable");
+  assert.equal(openReserve.label, "reserveTable");
+  assert.notEqual(closedReserve.surface, tableSideColors("GROOM").surface);
+  assert.notEqual(closedReserve.surface, openReserve.surface);
+  assert.match(closedReserve.surface, /violet/);
+  assert.match(closedReserve.surface, /border-dashed/);
+  assert.match(openReserve.surface, /violet/);
 });
 
 test("changing draft table side finds a free slot without moving guests or canvas coordinates", () => {

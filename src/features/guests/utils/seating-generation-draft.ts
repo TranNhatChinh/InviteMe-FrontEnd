@@ -121,6 +121,8 @@ export function changeGenerationDraft(source: SeatingPlan, change: SeatingChange
     }
   } else if (change.action === "SET_RESERVE_TABLES") {
     throw new Error("Lưu sơ đồ chính trước khi tạo bàn dự phòng.");
+  } else if (change.action === "SWAP_PLACES" || change.action === "MERGE_TABLES") {
+    throw new Error("Lưu sơ đồ chính trước khi đổi chỗ nhanh hoặc gộp bàn.");
   } else if (change.action === "UPDATE_LAYOUT") {
     next.brideTablesPerRow = change.brideTablesPerRow;
     next.groomTablesPerRow = change.groomTablesPerRow;

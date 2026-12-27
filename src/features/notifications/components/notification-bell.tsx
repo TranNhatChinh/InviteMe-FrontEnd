@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  Armchair,
   Bell,
   CheckCheck,
   CheckCircle2,
@@ -11,8 +12,14 @@ import {
   ChevronRight,
   ClipboardList,
   Clock,
+  Crown,
+  Flag,
   Gift,
+  PlusCircle,
+  ShieldAlert,
+  Sparkles,
   UserCheck,
+  UserRoundCheck,
   UserX,
 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -97,6 +104,54 @@ function NotificationIcon({ item }: { item: AppNotification }) {
           <AlertTriangle className="size-4" aria-hidden="true" />
         </span>
       );
+    case "RECEPTION_STARTED":
+      return (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+          <Sparkles className="size-4" aria-hidden="true" />
+        </span>
+      );
+    case "VIP_GUEST_ARRIVED":
+      return (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-400">
+          <Crown className="size-4" aria-hidden="true" />
+        </span>
+      );
+    case "CHECKIN_NO_SEAT":
+      return (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-700 dark:text-rose-400">
+          <Armchair className="size-4" aria-hidden="true" />
+        </span>
+      );
+    case "RESERVE_TABLE_OPENED":
+      return (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-400">
+          <PlusCircle className="size-4" aria-hidden="true" />
+        </span>
+      );
+    case "CAPACITY_EXCEEDED":
+      return (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-destructive/15 text-destructive">
+          <AlertTriangle className="size-4" aria-hidden="true" />
+        </span>
+      );
+    case "ARRIVAL_MILESTONE":
+      return (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+          <Flag className="size-4" aria-hidden="true" />
+        </span>
+      );
+    case "EXCEPTION_ARRIVAL":
+      return (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/15 text-orange-700 dark:text-orange-400">
+          <UserRoundCheck className="size-4" aria-hidden="true" />
+        </span>
+      );
+    case "DUPLICATE_QR_ALERT":
+      return (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-700 dark:text-rose-400">
+          <ShieldAlert className="size-4" aria-hidden="true" />
+        </span>
+      );
     case "GIFT_CLAIMED":
     case "GIFT_DESK_PENDING":
     case "GIFT_ITEM_DECLARED":
@@ -124,7 +179,7 @@ const STATUS_BADGE_CLASSES: Record<NotificationStatusTone, string> = {
 export function NotificationBell({ className }: { className?: string }) {
   const { t } = useTranslation("notifications");
   const { language } = useLocale();
-  const { api } = useRuntime();
+  const { api, realtime } = useRuntime();
   const cache = useQueryClient();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -133,6 +188,27 @@ export function NotificationBell({ className }: { className?: string }) {
   const [page, setPage] = useState(1);
   const panelId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const refreshEvents = new Set([
+      "GuestCheckedIn",
+      "GuestCheckInVoided",
+      "PlanningWalkInAdded",
+      "PlanningSeatingChanged",
+      "ReceptionArrivalChanged",
+      "ReceptionStarted",
+      "RsvpChanged",
+      "RsvpChangeRequested",
+      "RsvpOverLimit",
+      "GiftChanged",
+      "GiftReceived",
+    ]);
+    return realtime.onPlanningChange((change) => {
+      if (refreshEvents.has(change.type)) {
+        void cache.invalidateQueries({ queryKey: notificationKeys.all });
+      }
+    });
+  }, [cache, realtime]);
 
   const unread = useQuery({
     queryKey: notificationKeys.unread(),

@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import Image from "next/image";
-import { Copy, Minus, Mouse, Pencil, Plus, Scan, Trash2, X } from "lucide-react";
+import { Copy, Maximize2, Minimize2, Minus, Mouse, Pencil, Plus, Scan, Trash2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/shared/ui/button";
 import type { CanvasLayout, SeatingPlan, TableShape } from "../api/planning-seating.api";
@@ -57,12 +57,18 @@ export function SeatingCanvas({
   onDeleteTable,
   onSaveLayout,
   onCaptureLayout,
+  hasUnsavedLayout = false,
+  focusMode = false,
+  onToggleFocusMode,
   saving,
 }: {
   plan: SeatingPlan;
   editable: boolean;
   onSaveLayout?: (layout: CanvasLayout, version: number) => Promise<boolean>;
   onCaptureLayout?: (layout: CanvasLayout) => void;
+  hasUnsavedLayout?: boolean;
+  focusMode?: boolean;
+  onToggleFocusMode?: () => void;
   saving?: boolean;
   objects?: SeatingCanvasObject[];
   onPaletteDrop?: (kind: SeatingCanvasObject["kind"] | SeatingTableItem, point: Point) => void;
@@ -732,9 +738,9 @@ export function SeatingCanvas({
       </div>
       {showHint && (
         <div
-          className={`absolute bottom-3 left-3 max-w-[calc(100%-9.5rem)] flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-rose-200 bg-card px-3 py-2 text-xs shadow-sm ${highlightedTableIds ? "hidden sm:flex" : "flex"}`}
+          className={`absolute bottom-3 left-3 max-w-[calc(100%-11.5rem)] flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-rose-200 bg-card/95 px-2.5 py-1.5 text-[11px] shadow-sm backdrop-blur-xs ${highlightedTableIds ? "hidden sm:flex" : "flex"}`}
         >
-          <Mouse aria-hidden="true" className="size-4 shrink-0 text-blue-600" />
+          <Mouse aria-hidden="true" className="size-3.5 shrink-0 text-blue-600" />
           <span>{t("panHint")}</span>
           <span aria-hidden="true" className="text-muted-foreground">
             ·
@@ -750,10 +756,10 @@ export function SeatingCanvas({
           </button>
         </div>
       )}
-      {editable && onSaveLayout && (
+      {editable && onSaveLayout && (layoutEdited || hasUnsavedLayout) && (
         <Button
           size="sm"
-          className="absolute right-3 top-3"
+          className="absolute right-3 top-3 shadow-md"
           disabled={saving || !!movingId}
           onClick={async () => {
             if (await onSaveLayout(snapshot, layoutVersion)) {
@@ -766,20 +772,22 @@ export function SeatingCanvas({
           {t("saveLayout")}
         </Button>
       )}
-      <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-xl border bg-card p-1 shadow-sm">
+      <div className="absolute bottom-3 right-3 flex items-center gap-1 rounded-xl border bg-card/95 p-1 shadow-sm backdrop-blur-xs">
         <Button
           size="icon"
           variant="ghost"
+          className="size-8"
           aria-label={t("zoomOut")}
           disabled={zoom <= 0.2}
           onClick={() => setToolbarZoom(Math.max(0.2, zoom - 0.15))}
         >
           <Minus className="size-4" />
         </Button>
-        <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
+        <span className="w-11 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
         <Button
           size="icon"
           variant="ghost"
+          className="size-8"
           aria-label={t("zoomIn")}
           disabled={zoom >= 1.6}
           onClick={() => setToolbarZoom(Math.min(1.6, zoom + 0.15))}
@@ -789,7 +797,9 @@ export function SeatingCanvas({
         <Button
           size="icon"
           variant="ghost"
+          className="size-8"
           aria-label={t("fit")}
+          title={t("fit")}
           onClick={() => {
             const view = viewport.current;
             if (!view) return;
@@ -802,6 +812,22 @@ export function SeatingCanvas({
         >
           <Scan className="size-4" />
         </Button>
+        {onToggleFocusMode && (
+          <>
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
+            <Button
+              size="icon"
+              variant="ghost"
+              className={focusMode ? "size-8 bg-primary/10 text-primary hover:bg-primary/15" : "size-8"}
+              aria-pressed={focusMode}
+              aria-label={focusMode ? t("exitFocusMode") : t("enterFocusMode")}
+              title={focusMode ? t("exitFocusMode") : t("enterFocusMode")}
+              onClick={onToggleFocusMode}
+            >
+              {focusMode ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+            </Button>
+          </>
+        )}
       </div>
     </div>
   );

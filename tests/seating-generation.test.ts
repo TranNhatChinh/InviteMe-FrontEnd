@@ -10,7 +10,9 @@ import {
   type SeatingPlan,
 } from "../src/features/guests/api/planning-seating.api";
 import {
+  canGenerateSeatingPlan,
   generationIssues,
+  hasMainTables,
   hasTableSlot,
   sideSlots,
   validSlotMove,
@@ -294,4 +296,42 @@ test("preview and apply use the same config and forward the snapshot token and a
     seatingGenerationSchema.safeParse({ ...response, optimizationStatus: "UNKNOWN" }).success,
     false,
   );
+});
+
+test("reserve-only seating plans still allow generating main tables and do not lock out suggestion flow", () => {
+  const reserveOnly: SeatingPlan = {
+    ...plan(),
+    tables: [
+      { id: "r1", name: "DP 01", capacity: 10, isReserve: true, side: "GROOM", row: 1, column: 1 },
+    ],
+  };
+  assert.equal(hasMainTables(reserveOnly), false);
+  assert.equal(canGenerateSeatingPlan(reserveOnly, 10), true);
+
+  const withMain: SeatingPlan = {
+    ...reserveOnly,
+    tables: [
+      ...reserveOnly.tables,
+      { id: "m1", name: "Bàn 1", capacity: 10, isReserve: false, side: "GROOM", row: 2, column: 1 },
+    ],
+  };
+  assert.equal(hasMainTables(withMain), true);
+  assert.equal(canGenerateSeatingPlan(withMain, 10), false);
+});
+
+test("seatingPlanSchema parses optional maxCapacity and generationIssues counts declined places separately", () => {
+  const parsed = seatingPlanSchema.parse({
+    ...plan(),
+    maxCapacity: 100,
+    places: [
+      { id: "p1", guestId: "g", position: 1, isDeclined: false, person: null },
+      { id: "p2", guestId: "g", position: 2, isDeclined: true, person: null },
+    ],
+  });
+  assert.equal(parsed.maxCapacity, 100);
+  const allIssues = generationIssues(parsed, 10, false);
+  assert.equal(allIssues.activePlaces, 2);
+  assert.equal(allIssues.declinedPlaces, 1);
+  const withoutDeclined = generationIssues(parsed, 10, true);
+  assert.equal(withoutDeclined.activePlaces, 1);
 });
