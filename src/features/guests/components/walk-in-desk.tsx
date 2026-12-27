@@ -32,6 +32,7 @@ import {
   type Arrival,
 } from "../api/reception-arrivals.api";
 import { seatingKey } from "../api/planning-seating.api";
+import { createDebouncedCallback } from "../utils/seating-search-and-undo";
 import { WalkInOverrideForm } from "./walk-in-room";
 import { filterArrivalsByTab, type WalkInFilterTab } from "../utils/check-in-counter";
 import {
@@ -70,23 +71,32 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
     refetchInterval: 10000,
   });
 
-  useEffect(
-    () =>
-      realtime.onPlanningChange((event) => {
-        if (
-          event.type === "ReceptionArrivalChanged" ||
-          (event.entityId === receptionId &&
-            (event.type === "ReceptionStarted" ||
-              event.type === "ReceptionFinalized" ||
-              event.type === "ReceptionDataChanged"))
-        ) {
-          void cache.invalidateQueries({
-            queryKey: ["reception-arrivals", weddingId, receptionId],
-          });
-        }
-      }),
-    [cache, realtime, receptionId, weddingId],
-  );
+  useEffect(() => {
+    const refreshArrivals = createDebouncedCallback(() => {
+      void cache.invalidateQueries({
+        queryKey: ["reception-arrivals", weddingId, receptionId],
+      });
+    }, 250);
+    const stopRealtime = realtime.onPlanningChange((event) => {
+      if (
+        event.type === "ReceptionArrivalChanged" ||
+        event.type === "PlanningSeatingChanged" ||
+        (event.entityId === receptionId &&
+          (event.type === "ReceptionStarted" ||
+            event.type === "ReceptionFinalized" ||
+            event.type === "ReceptionDataChanged"))
+      ) {
+        refreshArrivals.schedule();
+      }
+    });
+    const onOnline = () => refreshArrivals.schedule();
+    window.addEventListener("online", onOnline);
+    return () => {
+      refreshArrivals.cancel();
+      stopRealtime();
+      window.removeEventListener("online", onOnline);
+    };
+  }, [cache, realtime, receptionId, weddingId]);
 
   const tables = query.data?.reserveTables ?? [];
   const mainTables = query.data?.mainTables ?? [];

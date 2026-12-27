@@ -74,7 +74,10 @@
     "copy": "Sao chép kế hoạch",
     "copied": "Đã sao chép kế hoạch.",
     "copyFailed": "Không thể sao chép. Hãy cho phép trang truy cập khay nhớ tạm rồi thử lại.",
-    "unverified": "Chưa xác nhận"
+    "unverified": "Chưa xác nhận",
+    "compactSummary": "{{tables}} bàn · {{occupied}}/{{capacity}} chỗ",
+    "compactEmpty": "{{count}} trống",
+    "compactReserveTag": "+{{count}} DP"
   },
   "title": "Danh sách khách mời",
   "importBreadcrumb": "Nhập Excel / CSV",
@@ -137,6 +140,16 @@
       "empty": "Chưa có dữ liệu bàn/khách phù hợp để in.",
       "emptyTable": "Chưa có khách"
     },
+    "quickFind": {
+      "trigger": "Tìm ghế",
+      "triggerAria": "Tìm nhanh vị trí ghế của khách (Ctrl+K)",
+      "title": "Tìm nhanh vị trí bàn & ghế",
+      "placeholder": "Nhập tên khách, SĐT hoặc tên bàn…",
+      "clear": "Xóa từ khóa",
+      "hint": "Gõ không dấu cũng tìm được (ví dụ: 'minh', 'T02'). Nhấn Enter để nhảy thẳng tới ghế.",
+      "noResults": "Không tìm thấy khách nào đang ngồi khớp từ khóa.",
+      "walkInTag": "Vãng lai"
+    },
     "back": "Quay lại",
     "reception": {
       "GROOM": "Tiệc nhà trai",
@@ -163,6 +176,9 @@
     "saving": "Đang lưu…",
     "assigned": "Đã xếp {{count}} người vào {{table}}",
     "unassigned": "Đã bỏ xếp {{count}} người",
+    "swapped": "Đã đổi chỗ 2 khách thành công",
+    "undo": "Hoàn tác",
+    "offlineBadge": "Đang mất mạng",
     "saved": "Đã lưu",
     "dragConflict": "Quyền kéo đã mất hoặc người khác đang thao tác. Chưa lưu thay đổi; hãy chọn lại khi đồng bộ kết nối.",
     "placeLocked": "Người khác đang thao tác với các chỗ này. Hãy chờ họ hoàn tất rồi thử lại.",
@@ -826,7 +842,15 @@
     "move": "Di chuyển {{name}}",
     "zoomOut": "Thu nhỏ",
     "zoomIn": "Phóng to",
-    "fit": "Vừa khung"
+    "fit": "Vừa khung",
+    "enterFocusMode": "Mở rộng sơ đồ",
+    "exitFocusMode": "Hiện thanh tiêu đề",
+    "legendButton": "Chú giải",
+    "legendTitle": "Chú giải sơ đồ & trạng thái",
+    "publicationButton": "Công bố",
+    "publishedShort": "Đã công bố",
+    "unpublishedShort": "Chưa công bố",
+    "liveLegendHeading": "Trạng thái mâm (Live)"
   },
   "generation": {
     "positionPriority": "Thứ tự ưu tiên vị trí",

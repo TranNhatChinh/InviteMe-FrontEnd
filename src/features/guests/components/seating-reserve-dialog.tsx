@@ -16,6 +16,7 @@ import { changeSeatingPlan, seatingKey, type SeatingPlan } from "../api/planning
 import {
   readWholeNumber,
   reserveTableSizes,
+  seatingActiveCapacity,
   seatingReservePlan,
   type ReserveTableSize,
 } from "../utils/seating-reserve";
@@ -30,6 +31,7 @@ export function SeatingReserveDialog({
   canManageReserve = false,
   onLocateReserve,
   publicationControls,
+  compact = false,
 }: {
   weddingId: string;
   receptionId?: string;
@@ -40,6 +42,7 @@ export function SeatingReserveDialog({
   canManageReserve?: boolean;
   onLocateReserve?: (tableId: string) => void;
   publicationControls?: ReactNode;
+  compact?: boolean;
 }) {
   const { t, i18n } = useTranslation("guestPlanning", { keyPrefix: "seatingReserve" });
   const { api, realtime } = useRuntime();
@@ -87,6 +90,7 @@ export function SeatingReserveDialog({
   const reserve = manual === null ? null : readWholeNumber(manual, 0);
   const savedReserves = plan.tables.filter((table) => table.isReserve);
   const firstReserve = savedReserves[0];
+  const activeCapacity = seatingActiveCapacity(plan);
   const estimate = seatingReservePlan(
     { tables: plan.tables.filter((table) => !table.isReserve), assignments: plan.assignments },
     capacity,
@@ -211,95 +215,166 @@ export function SeatingReserveDialog({
     setCopyFeedback("");
   }
 
+  function openReserveDialog() {
+    setReserveFeedback("");
+    setReserveFailed(false);
+    setManual(savedReserves.length ? String(savedReserves.length) : null);
+    const savedSize = savedReserves[0]?.capacity;
+    if (savedSize === 8 || savedSize === 10 || savedSize === 12) setTableSize(savedSize);
+    setOpen(true);
+  }
+
   return (
     <>
-      <div className="space-y-1.5 rounded-xl border border-primary/20 bg-card p-2.5">
-        <dl
-          className={`grid grid-cols-2 gap-2 ${checkedInCount === null ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}
-        >
-          {(estimate.mainTables > 0
-            ? [
-                [t("mainTables"), tables(estimate.mainTables)],
-                [t("mainSeats"), places(estimate.mainSeats)],
-                [t("assigned"), places(estimate.assigned)],
-                [t("emptySeats"), places(estimate.emptySeats)],
-              ]
-            : [
-                [t("invited"), seats ? slots(seats.invited) : "—"],
-                [t("attending"), seats ? slots(seats.attending) : "—"],
-                [t("assigned"), places(estimate.assigned)],
-                [t("mainTables"), tables(estimate.mainTables)],
-              ]
-          ).map(([label, value]) => (
-            <div key={label} className="rounded-lg bg-muted/50 px-2.5 py-1">
-              <dt className="text-xs text-muted-foreground">{label}</dt>
-              <dd className="text-sm font-semibold tabular-nums">{value}</dd>
-            </div>
-          ))}
-          {checkedInCount !== null && (
-            <div className="rounded-lg bg-muted/50 px-2.5 py-1">
-              <dt className="text-xs text-muted-foreground">{t("checkedIn")}</dt>
-              <dd className="text-sm font-semibold tabular-nums">{people(checkedInCount)}</dd>
-            </div>
-          )}
-        </dl>
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span title={disabledReason || undefined} tabIndex={disabledReason ? 0 : undefined}>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={Boolean(disabledReason)}
-                onClick={() => {
-                  setReserveFeedback("");
-                  setReserveFailed(false);
-                  setManual(savedReserves.length ? String(savedReserves.length) : null);
-                  const savedSize = savedReserves[0]?.capacity;
-                  if (savedSize === 8 || savedSize === 10 || savedSize === 12)
-                    setTableSize(savedSize);
-                  setOpen(true);
-                }}
-              >
-                <Calculator className="size-4" aria-hidden="true" />
-                {t("title")}
-                {savedReserves.length > 0 ? ` (${savedReserves.length})` : ""}
-              </Button>
-            </span>
-            <p className="text-xs text-muted-foreground">
-              {disabledReason || t("ready", { count: estimate.mainTables })}
-            </p>
-          </div>
-          {publicationControls && (
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              {publicationControls}
+      {compact ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span title={disabledReason || t("ready", { count: estimate.mainTables })} tabIndex={disabledReason ? 0 : undefined}>
+            <button
+              type="button"
+              disabled={Boolean(disabledReason)}
+              onClick={openReserveDialog}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-muted/40 px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Calculator className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+              {activeCapacity.mainTables > 0 ? (
+                <>
+                  <span className="tabular-nums">
+                    {t("compactSummary", {
+                      tables: format(activeCapacity.mainTables),
+                      occupied: format(activeCapacity.totalOccupied),
+                      capacity: format(activeCapacity.activeSeats),
+                    })}
+                  </span>
+                  <span
+                    className={
+                      "rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums " +
+                      (activeCapacity.emptySeats > 0
+                        ? "bg-emerald-50 text-emerald-800"
+                        : "bg-stone-200/80 text-stone-700")
+                    }
+                  >
+                    {t("compactEmpty", { count: format(activeCapacity.emptySeats) })}
+                  </span>
+                  {savedReserves.length > 0 && (
+                    <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-violet-900">
+                      {t("compactReserveTag", { count: format(savedReserves.length) })}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span>{t("title")}</span>
+              )}
+            </button>
+          </span>
+          {savedReserves.length > 0 && onLocateReserve && (
+            <div
+              className="flex items-center gap-1"
+              role="group"
+              aria-label={t("reserveTables")}
+            >
+              {savedReserves.slice(0, 3).map((table) => (
+                <button
+                  key={table.id}
+                  type="button"
+                  onClick={() => onLocateReserve(table.id)}
+                  className="inline-flex h-7 items-center rounded-full border border-violet-200 bg-violet-50 px-2 text-[11px] font-semibold text-violet-900 transition-colors hover:bg-violet-100 focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  {table.name}
+                </button>
+              ))}
+              {savedReserves.length > 3 && (
+                <button
+                  type="button"
+                  onClick={openReserveDialog}
+                  className="inline-flex h-7 items-center rounded-full border border-violet-200 bg-violet-50 px-2 text-[11px] font-medium text-violet-900 hover:bg-violet-100"
+                >
+                  +{format(savedReserves.length - 3)}
+                </button>
+              )}
             </div>
           )}
         </div>
-        {savedReserves.length > 0 && onLocateReserve && (
-          <div
-            className="flex flex-wrap items-center gap-1.5"
-            role="group"
-            aria-label={t("reserveTables")}
+      ) : (
+        <div className="space-y-1.5 rounded-xl border border-primary/20 bg-card p-2.5">
+          <dl
+            className={`grid grid-cols-2 gap-2 ${checkedInCount === null ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}
           >
-            <span className="mr-1 text-xs font-semibold text-violet-900">
-              {t("savedReserveTables", { count: savedReserves.length })}
-            </span>
-            {savedReserves.map((table) => (
-              <Button
-                key={table.id}
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-8 border-violet-200 bg-violet-50 px-2 text-xs text-violet-900 hover:bg-violet-100"
-                onClick={() => onLocateReserve(table.id)}
-              >
-                {table.name}
-              </Button>
+            {(activeCapacity.mainTables > 0
+              ? [
+                  [t("mainTables"), tables(activeCapacity.mainTables)],
+                  [t("mainSeats"), places(activeCapacity.activeSeats)],
+                  [t("assigned"), places(activeCapacity.totalOccupied)],
+                  [t("emptySeats"), places(activeCapacity.emptySeats)],
+                ]
+              : [
+                  [t("invited"), seats ? slots(seats.invited) : "—"],
+                  [t("attending"), seats ? slots(seats.attending) : "—"],
+                  [t("assigned"), places(activeCapacity.totalOccupied)],
+                  [t("mainTables"), tables(activeCapacity.mainTables)],
+                ]
+            ).map(([label, value]) => (
+              <div key={label} className="rounded-lg bg-muted/50 px-2.5 py-1">
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="text-sm font-semibold tabular-nums">{value}</dd>
+              </div>
             ))}
+            {checkedInCount !== null && (
+              <div className="rounded-lg bg-muted/50 px-2.5 py-1">
+                <dt className="text-xs text-muted-foreground">{t("checkedIn")}</dt>
+                <dd className="text-sm font-semibold tabular-nums">{people(checkedInCount)}</dd>
+              </div>
+            )}
+          </dl>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span title={disabledReason || undefined} tabIndex={disabledReason ? 0 : undefined}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={Boolean(disabledReason)}
+                  onClick={openReserveDialog}
+                >
+                  <Calculator className="size-4" aria-hidden="true" />
+                  {t("title")}
+                  {savedReserves.length > 0 ? ` (${savedReserves.length})` : ""}
+                </Button>
+              </span>
+              <p className="text-xs text-muted-foreground">
+                {disabledReason || t("ready", { count: estimate.mainTables })}
+              </p>
+            </div>
+            {publicationControls && (
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                {publicationControls}
+              </div>
+            )}
           </div>
-        )}
-      </div>
+          {savedReserves.length > 0 && onLocateReserve && (
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label={t("reserveTables")}
+            >
+              <span className="mr-1 text-xs font-semibold text-violet-900">
+                {t("savedReserveTables", { count: savedReserves.length })}
+              </span>
+              {savedReserves.map((table) => (
+                <Button
+                  key={table.id}
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 border-violet-200 bg-violet-50 px-2 text-xs text-violet-900 hover:bg-violet-100"
+                  onClick={() => onLocateReserve(table.id)}
+                >
+                  {table.name}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {open && (
         <Modal
           open={open}
