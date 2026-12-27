@@ -1656,6 +1656,10 @@ export function PlanningSeating({
                       checkedInCount={checkedInCount}
                       hasDraft={Boolean(generationDraft)}
                       canManageReserve={isWeddingWide("SEATING_EDIT")}
+                      isReceiving={Boolean(
+                        receptionQuery.data?.status === "ACTIVE" &&
+                          receptionQuery.data.receptionStartedAt,
+                      )}
                       onLocateReserve={(id) => locateInsightTable(id, false)}
                     />
                   ) : (
@@ -2637,6 +2641,26 @@ export function PlanningSeating({
                   onMergeInto={
                     editable && !generationDraft
                       ? (targetId) => void mergeTables(inspectedTable.id, targetId, false)
+                      : undefined
+                  }
+                  canOpenReserve={
+                    editable &&
+                    !generationDraft &&
+                    Boolean(
+                      receptionQuery.data?.status === "ACTIVE" &&
+                        receptionQuery.data.receptionStartedAt,
+                    ) &&
+                    isWeddingWide("SEATING_EDIT") &&
+                    isWeddingWide("SEATING_VIEW")
+                  }
+                  onOpenReserve={
+                    editable && !generationDraft
+                      ? () => {
+                          void change({
+                            action: "OPEN_RESERVE_TABLE",
+                            tableId: inspectedTable.id,
+                          });
+                        }
                       : undefined
                   }
                   onUnassign={(id) => move([id], null)}

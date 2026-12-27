@@ -31,7 +31,12 @@ import {
   type AdmitOptions,
   type Arrival,
 } from "../api/reception-arrivals.api";
-import { seatingKey } from "../api/planning-seating.api";
+import {
+  changeSeatingPlan,
+  getSeatingPlan,
+  seatingKey,
+} from "../api/planning-seating.api";
+import { reserveTableSizes, type ReserveTableSize } from "../utils/seating-reserve";
 import { createDebouncedCallback } from "../utils/seating-search-and-undo";
 import { WalkInOverrideForm } from "./walk-in-room";
 import { filterArrivalsByTab, type WalkInFilterTab } from "../utils/check-in-counter";
@@ -57,6 +62,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
   const [error, setError] = useState("");
   const [selection, setSelection] = useState<Arrival | null>(null);
   const [tableId, setTableId] = useState("");
+  const [newReserveSize, setNewReserveSize] = useState<ReserveTableSize>(10);
   // What the server asked before letting this group in: a reason, or whether a same-named guest is someone else.
   const [question, setQuestion] = useState<{
     row: Arrival;
@@ -412,7 +418,8 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
         </div>
 
         {/* Visual Reserve Tables Card */}
-        {tables.length > 0 && (
+        {(tables.length > 0 ||
+          (isReceiving && isWeddingWide("SEATING_EDIT") && isWeddingWide("SEATING_VIEW"))) && (
           <div className="space-y-3 rounded-3xl border border-border bg-card p-5 shadow-2xs">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-foreground">Bàn dự phòng</h3>
@@ -421,83 +428,156 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
               </span>
             </div>
 
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
-              {tables.map((table) => {
-                const remaining = Math.max(0, table.capacity - table.occupied);
-                const pct =
-                  table.capacity > 0
-                    ? Math.min(100, Math.round((table.occupied / table.capacity) * 100))
-                    : 0;
-                return (
-                  <div
-                    key={table.id}
-                    className={`rounded-2xl border p-3 ${
-                      table.isOpen
-                        ? "border-emerald-200/80 bg-emerald-50/30"
-                        : "border-border bg-muted/20"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
+            {tables.length === 0 ? (
+              <p className="rounded-2xl border border-dashed border-violet-200 bg-violet-50/40 px-3 py-2.5 text-xs text-muted-foreground">
+                Chưa có bàn dự phòng trên sơ đồ. Nếu bàn chính đã đầy, bạn có thể kê thêm và mở ngay
+                bàn dự phòng bên dưới.
+              </p>
+            ) : (
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
+                {tables.map((table) => {
+                  const remaining = Math.max(0, table.capacity - table.occupied);
+                  const pct =
+                    table.capacity > 0
+                      ? Math.min(100, Math.round((table.occupied / table.capacity) * 100))
+                      : 0;
+                  return (
+                    <div
+                      key={table.id}
+                      className={`rounded-2xl border p-3 ${
+                        table.isOpen
+                          ? "border-emerald-200/80 bg-emerald-50/30"
+                          : "border-border bg-muted/20"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          {table.isOpen ? (
+                            <Unlock
+                              className="size-3.5 shrink-0 text-emerald-600"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Lock
+                              className="size-3.5 shrink-0 text-muted-foreground"
+                              aria-hidden="true"
+                            />
+                          )}
+                          <span className="truncate text-sm font-semibold text-foreground">
+                            {table.name}
+                          </span>
+                        </div>
+
                         {table.isOpen ? (
-                          <Unlock
-                            className="size-3.5 shrink-0 text-emerald-600"
-                            aria-hidden="true"
+                          <span className="shrink-0 text-xs font-semibold tabular-nums text-emerald-700">
+                            Còn {remaining}/{table.capacity} chỗ
+                          </span>
+                        ) : isReceiving && isWeddingWide("SEATING_EDIT") ? (
+                          <ConfirmDialog
+                            trigger={
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="rounded-full px-3 text-xs"
+                                disabled={busy}
+                              >
+                                Mở bàn
+                              </Button>
+                            }
+                            title={`Mở ${table.name}?`}
+                            description={`Mở ${table.name} (${table.capacity} ghế) cho khách vãng lai. Mở rồi sẽ tính là bàn đã dùng và không đóng lại được.`}
+                            cancelLabel="Quay lại"
+                            confirmLabel="Xác nhận mở bàn"
+                            onConfirm={() =>
+                              void run(() => openReserveTable(api, weddingId, table.id))
+                            }
                           />
                         ) : (
-                          <Lock
-                            className="size-3.5 shrink-0 text-muted-foreground"
-                            aria-hidden="true"
-                          />
+                          <span className="text-xs text-muted-foreground">Chưa mở</span>
                         )}
-                        <span className="truncate text-sm font-semibold text-foreground">
-                          {table.name}
-                        </span>
                       </div>
 
-                      {table.isOpen ? (
-                        <span className="shrink-0 text-xs font-semibold tabular-nums text-emerald-700">
-                          Còn {remaining}/{table.capacity} chỗ
-                        </span>
-                      ) : isReceiving && isWeddingWide("SEATING_EDIT") ? (
-                        <ConfirmDialog
-                          trigger={
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="rounded-full px-3 text-xs"
-                              disabled={busy}
-                            >
-                              Mở bàn
-                            </Button>
-                          }
-                          title={`Mở ${table.name}?`}
-                          description={`Mở ${table.name} (${table.capacity} ghế) cho khách vãng lai. Mở rồi sẽ tính là bàn đã dùng và không đóng lại được.`}
-                          cancelLabel="Quay lại"
-                          confirmLabel="Xác nhận mở bàn"
-                          onConfirm={() =>
-                            void run(() => openReserveTable(api, weddingId, table.id))
-                          }
-                        />
-                      ) : (
-                        <span className="text-xs text-muted-foreground">Chưa mở</span>
+                      {table.isOpen && (
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-emerald-100">
+                          <span
+                            className={`block h-full rounded-full ${
+                              remaining === 0 ? "bg-amber-500" : "bg-emerald-500"
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       )}
                     </div>
+                  );
+                })}
+              </div>
+            )}
 
-                    {table.isOpen && (
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-emerald-100">
-                        <span
-                          className={`block h-full rounded-full ${
-                            remaining === 0 ? "bg-amber-500" : "bg-emerald-500"
-                          }`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    )}
+            {isReceiving && isWeddingWide("SEATING_EDIT") && isWeddingWide("SEATING_VIEW") && (
+              <div className="space-y-2 border-t border-border/70 pt-3">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-muted-foreground">Số ghế/bàn kê thêm</span>
+                  <div
+                    className="inline-flex items-center gap-0.5 rounded-lg bg-muted p-0.5"
+                    role="group"
+                    aria-label="Số ghế mỗi bàn dự phòng kê thêm"
+                  >
+                    {reserveTableSizes.map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        aria-pressed={size === newReserveSize}
+                        disabled={busy}
+                        onClick={() => setNewReserveSize(size)}
+                        className={`h-7 min-w-8 rounded-md px-2 text-xs font-medium tabular-nums transition-colors ${
+                          size === newReserveSize
+                            ? "bg-card font-semibold text-foreground shadow-2xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {size}
+                      </button>
+                    ))}
                   </div>
-                );
-              })}
-            </div>
+                </div>
+                <ConfirmDialog
+                  trigger={
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="w-full rounded-xl border-violet-300 bg-violet-50/70 text-xs font-semibold text-violet-950 hover:bg-violet-100"
+                      disabled={busy}
+                    >
+                      <Plus className="mr-1.5 size-3.5" aria-hidden="true" />
+                      Kê & mở ngay 1 bàn dự phòng ({newReserveSize} ghế)
+                    </Button>
+                  }
+                  title="Kê thêm và mở ngay bàn dự phòng?"
+                  description={`Hệ thống sẽ tạo thêm 1 bàn dự phòng (${newReserveSize} ghế) trên sơ đồ và mở đón khách ngay lập tức.`}
+                  cancelLabel="Quay lại"
+                  confirmLabel="Xác nhận kê & mở bàn"
+                  onConfirm={() =>
+                    void run(async () => {
+                      const currentPlan = await getSeatingPlan(api, weddingId, undefined, receptionId);
+                      await changeSeatingPlan(
+                        api,
+                        weddingId,
+                        currentPlan.version,
+                        {
+                          action: "ADD_RESERVE_TABLE",
+                          tableCount: 1,
+                          capacity: newReserveSize,
+                          openImmediately: true,
+                        },
+                        undefined,
+                        receptionId,
+                      );
+                    })
+                  }
+                />
+              </div>
+            )}
           </div>
         )}
       </div>
