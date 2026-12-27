@@ -89,22 +89,12 @@ function TableSeatPopover({
 
         <div className="mt-4 flex justify-center rounded-xl border bg-stone-50/80 p-3">
           <svg viewBox="-115 -115 230 230" className="size-56 max-w-full" aria-hidden="true">
-            {table.shape === "twoSided" ? (
+            {table.shape === "twoSided" || table.shape === "fourSided" ? (
               <rect
-                x={-84}
-                y={-34}
-                width={168}
-                height={68}
-                rx={16}
-                className="fill-white stroke-primary/50"
-                strokeWidth={2.5}
-              />
-            ) : table.shape === "fourSided" ? (
-              <rect
-                x={-48}
-                y={-48}
-                width={96}
-                height={96}
+                x={-76}
+                y={-40}
+                width={152}
+                height={80}
                 rx={16}
                 className="fill-white stroke-primary/50"
                 strokeWidth={2.5}
@@ -275,7 +265,7 @@ export function GuestSeatingMapViewer({
   const focusTable = useCallback(
     (table: PositionedGuestTable) => {
       const container = viewportRef.current;
-      const desiredZoom = container && container.clientWidth < 640 ? 0.95 : 1.15;
+      const desiredZoom = container && container.clientWidth < 640 ? 0.72 : 0.88;
       focusPoint(table.cx, table.cy, desiredZoom);
     },
     [focusPoint],
@@ -572,15 +562,16 @@ export function GuestSeatingMapViewer({
                       height={zone.height}
                       rx={24}
                       fill={zone.side === "BRIDE" ? "#fff1f2" : "#eff6ff"}
-                      fillOpacity={0.5}
+                      fillOpacity={0.55}
                       stroke={zone.side === "BRIDE" ? "#fecdd3" : "#bfdbfe"}
                       strokeWidth={2}
                       strokeDasharray="8 6"
                     />
                     <text
-                      x={zone.x + 18}
-                      y={zone.y + 28}
-                      className="fill-muted-foreground text-[14px] font-semibold"
+                      x={zone.x + 20}
+                      y={zone.y + 30}
+                      fill={zone.side === "BRIDE" ? "#9f1239" : "#075985"}
+                      className="text-[14px] font-semibold tracking-wide"
                     >
                       {zone.side === "BRIDE"
                         ? t("seatingMap.brideZone")
@@ -588,6 +579,33 @@ export function GuestSeatingMapViewer({
                     </text>
                   </g>
                 ))}
+
+                {/* Central aisle */}
+                {scene.aisle && (
+                  <g>
+                    <rect
+                      x={scene.aisle.x}
+                      y={scene.aisle.y}
+                      width={scene.aisle.width}
+                      height={scene.aisle.height}
+                      rx={20}
+                      fill="#fafaf9"
+                      fillOpacity={0.9}
+                      stroke="#d6d3d1"
+                      strokeWidth={1.5}
+                      strokeDasharray="6 6"
+                    />
+                    <text
+                      x={scene.aisle.x + scene.aisle.width / 2}
+                      y={scene.aisle.y + 28}
+                      textAnchor="middle"
+                      fill="#78716c"
+                      className="text-[12px] font-semibold uppercase tracking-wider"
+                    >
+                      {objectLabel("aisle")}
+                    </text>
+                  </g>
+                )}
 
                 {/* Stage */}
                 <g>
@@ -641,6 +659,34 @@ export function GuestSeatingMapViewer({
                   const rx = table.width / 2;
                   const ry = table.height / 2;
                   const chairDots = seatPositionsForShape(table.shape, table.capacity);
+                  const isRect = table.shape === "twoSided" || table.shape === "fourSided";
+                  const bodyFill = isMine
+                    ? undefined
+                    : table.isReserve
+                      ? "#f5f3ff"
+                      : table.side === "BRIDE"
+                        ? "#fff1f2"
+                        : table.side === "GROOM"
+                          ? "#f0f9ff"
+                          : "#ffffff";
+                  const bodyStroke = isMine
+                    ? undefined
+                    : table.isReserve
+                      ? "#8b5cf6"
+                      : table.side === "BRIDE"
+                        ? "#fda4af"
+                        : table.side === "GROOM"
+                          ? "#7dd3fc"
+                          : "#d6d3d1";
+                  const textFill = isMine
+                    ? undefined
+                    : table.isReserve
+                      ? "#5b21b6"
+                      : table.side === "BRIDE"
+                        ? "#881337"
+                        : table.side === "GROOM"
+                          ? "#0c4a6e"
+                          : "#44403c";
 
                   return (
                     <g
@@ -655,23 +701,23 @@ export function GuestSeatingMapViewer({
                     >
                       {isMine && (
                         <circle
-                          r={Math.max(rx, ry) + 18}
+                          r={rx + 6}
                           fill="currentColor"
                           className="text-primary/15 animate-pulse"
                         />
                       )}
 
-                      {/* Mini chair dots around perimeter */}
+                      {/* Mini chair dots around perimeter (matching SeatingCanvas 234x234 proportions) */}
                       {chairDots.map((dot) => {
-                        const scaleX = rx / 58;
-                        const scaleY = ry / 58;
                         const isMySeat = isMine && table.mySeatNumbers.includes(dot.seatNumber);
+                        const dotX = dot.x * (isRect ? 1.08 : 1.18);
+                        const dotY = dot.y * (isRect ? 1.18 : 1.18);
                         return (
                           <circle
                             key={dot.seatNumber}
-                            cx={dot.x * scaleX * 0.86}
-                            cy={dot.y * scaleY * 0.86}
-                            r={isMySeat ? 8 : 5}
+                            cx={dotX}
+                            cy={dotY}
+                            r={isMySeat ? 11 : 7}
                             className={
                               isMySeat
                                 ? "fill-primary stroke-white"
@@ -679,43 +725,33 @@ export function GuestSeatingMapViewer({
                                   ? "fill-primary/25 stroke-primary/40"
                                   : "fill-stone-200 stroke-stone-300"
                             }
-                            strokeWidth={1.5}
+                            strokeWidth={isMySeat ? 2 : 1.5}
                           />
                         );
                       })}
 
-                      {/* Table body */}
-                      {table.shape === "twoSided" ? (
+                      {/* Table body (58% round or 72%x50% rect, matching SeatingCanvas) */}
+                      {isRect ? (
                         <rect
-                          x={-rx * 0.72}
-                          y={-ry * 0.56}
+                          x={-table.width * 0.36}
+                          y={-table.height * 0.25}
                           width={table.width * 0.72}
-                          height={table.height * 0.56}
-                          rx={14}
-                          className={
-                            isMine ? "fill-primary stroke-white" : "fill-white stroke-stone-300"
-                          }
-                          strokeWidth={isMine ? 3 : 2}
-                        />
-                      ) : table.shape === "fourSided" ? (
-                        <rect
-                          x={-rx * 0.62}
-                          y={-ry * 0.62}
-                          width={table.width * 0.62}
-                          height={table.height * 0.62}
-                          rx={14}
-                          className={
-                            isMine ? "fill-primary stroke-white" : "fill-white stroke-stone-300"
-                          }
-                          strokeWidth={isMine ? 3 : 2}
+                          height={table.height * 0.5}
+                          rx={16}
+                          fill={bodyFill}
+                          stroke={bodyStroke}
+                          strokeDasharray={!isMine && table.isReserve ? "6 4" : undefined}
+                          className={isMine ? "fill-primary stroke-white" : undefined}
+                          strokeWidth={isMine ? 3.5 : 2}
                         />
                       ) : (
                         <circle
-                          r={rx * 0.64}
-                          className={
-                            isMine ? "fill-primary stroke-white" : "fill-white stroke-stone-300"
-                          }
-                          strokeWidth={isMine ? 3 : 2}
+                          r={table.width * 0.29}
+                          fill={bodyFill}
+                          stroke={bodyStroke}
+                          strokeDasharray={!isMine && table.isReserve ? "6 4" : undefined}
+                          className={isMine ? "fill-primary stroke-white" : undefined}
+                          strokeWidth={isMine ? 3.5 : 2}
                         />
                       )}
 
@@ -723,10 +759,11 @@ export function GuestSeatingMapViewer({
                       <text
                         y={isMine && table.mySeatNumbers.length > 0 ? -2 : 5}
                         textAnchor="middle"
+                        fill={textFill}
                         className={
                           isMine
-                            ? "fill-primary-foreground text-[14px] font-bold"
-                            : "fill-stone-700 text-[13px] font-semibold"
+                            ? "fill-primary-foreground text-[16px] font-bold"
+                            : "text-[15px] font-semibold"
                         }
                       >
                         {table.name}
@@ -734,9 +771,9 @@ export function GuestSeatingMapViewer({
 
                       {isMine && table.mySeatNumbers.length > 0 && (
                         <text
-                          y={16}
+                          y={18}
                           textAnchor="middle"
-                          className="fill-primary-foreground/90 text-[11px] font-medium"
+                          className="fill-primary-foreground/95 text-[12px] font-semibold"
                         >
                           {table.mySeatNumbers.map((n) => `#${n}`).join(", ")}
                         </text>
@@ -744,10 +781,10 @@ export function GuestSeatingMapViewer({
 
                       {/* Floating badge above guest's table */}
                       {isMine && (
-                        <g transform={`translate(0, ${-ry - 22})`}>
-                          <rect x={-54} y={-15} width={108} height={24} rx={12} fill="#1c1917" />
+                        <g transform={`translate(0, ${-ry - 8})`}>
+                          <rect x={-58} y={-15} width={116} height={26} rx={13} fill="#1c1917" />
                           <text
-                            y={1}
+                            y={2}
                             textAnchor="middle"
                             fill="#ffffff"
                             className="text-[11px] font-semibold"
