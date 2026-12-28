@@ -4,11 +4,14 @@ import { useState } from "react";
 import { PlanningImportUpdateEditor, updateFields, updateValue } from "./planning-import-update";
 import {
   AlertCircle,
+  Ban,
   Check,
   CheckCircle2,
   ArrowLeft,
   FileSpreadsheet,
   LoaderCircle,
+  User,
+  Users,
 } from "lucide-react";
 import type {
   PlanningImportDecision,
@@ -228,6 +231,19 @@ function ImportRowEditor({
     onClose();
   }
 
+  const invalidField = (index: number) => {
+    if (!errors.length) return false;
+    return errors.some((msg) => {
+      if (index === 0) return msg.includes("tên") || msg.includes("Tên");
+      if (index === 1) return msg.includes("Danh xưng") || msg.includes("danh xưng");
+      if (index === 2) return msg.includes("người") || msg.includes("suất");
+      if (index === 3) return msg.includes("Phía") || msg.includes("phía");
+      if (index === 5) return msg.includes("SĐT");
+      if (index === 7) return msg.includes("Email") || msg.includes("email");
+      return false;
+    });
+  };
+
   return (
     <Modal
       open
@@ -236,6 +252,13 @@ function ImportRowEditor({
       onClose={onClose}
     >
       <div className="space-y-5 font-sans">
+        {!!errors.length && (
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+            {errors.map((error) => (
+              <p key={error}>{error}</p>
+            ))}
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           {coupleHeaders.map((header, index) => {
             if (row.namedOnly && index === 2) return null;
@@ -247,6 +270,7 @@ function ImportRowEditor({
                   : header;
             const options =
               index === 3 ? ["Nhà gái", "Nhà trai", "Chung"] : index === 4 ? defaultGroups : null;
+            const invalid = invalidField(index);
             return (
               <label
                 key={name}
@@ -256,7 +280,11 @@ function ImportRowEditor({
                 {options ? (
                   <select
                     aria-label={`${name} dòng ${row.line}`}
-                    className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
+                    aria-invalid={invalid || undefined}
+                    className={cn(
+                      "w-full rounded-lg border bg-background px-3 py-2.5 text-sm",
+                      invalid && "border-red-500 ring-1 ring-red-200",
+                    )}
                     value={values[index] ?? ""}
                     onChange={(event) => change(index, event.target.value)}
                   >
@@ -273,15 +301,24 @@ function ImportRowEditor({
                 ) : index === 6 ? (
                   <textarea
                     aria-label={`${name} dòng ${row.line}`}
+                    aria-invalid={invalid || undefined}
                     rows={3}
-                    className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
+                    className={cn(
+                      "w-full rounded-lg border bg-background px-3 py-2.5 text-sm",
+                      invalid && "border-red-500 ring-1 ring-red-200",
+                    )}
                     value={values[index] ?? ""}
                     onChange={(event) => change(index, event.target.value)}
                   />
                 ) : (
                   <input
+                    autoFocus={index === 0}
                     aria-label={`${name} dòng ${row.line}`}
-                    className="w-full rounded-lg border bg-background px-3 py-2.5 text-sm"
+                    aria-invalid={invalid || undefined}
+                    className={cn(
+                      "w-full rounded-lg border bg-background px-3 py-2.5 text-sm",
+                      invalid && "border-red-500 ring-1 ring-red-200",
+                    )}
                     inputMode={index === 2 ? "numeric" : index === 5 ? "tel" : undefined}
                     value={values[index] ?? ""}
                     onChange={(event) => change(index, event.target.value)}
@@ -301,13 +338,6 @@ function ImportRowEditor({
             line={row.line}
             onChange={onChangeAllocation}
           />
-        )}
-        {!!errors.length && (
-          <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
-            {errors.map((error) => (
-              <p key={error}>{error}</p>
-            ))}
-          </div>
         )}
         <div className="flex justify-end gap-2 border-t pt-4">
           <Button variant="outline" onClick={onClose}>
@@ -532,32 +562,117 @@ export function PlanningImportReview({
   const allSkipped = totals.skipped === rows.length && !!onClose;
   const inProgress = checking || !!pending || (!preview && active.length > 0 && !problems);
   const reviewSummary = [
-    summary?.created ? `${summary.created} nhóm mới` : "",
+    summary?.created
+      ? places > 0 && summary.created !== places
+        ? `${places} khách mới (${summary.created} thiệp/nhóm)`
+        : `${summary.created} khách mới`
+      : places > 0
+        ? singleReceptionMode
+          ? `Mời ${places} khách`
+          : `Thêm ${places} khách`
+        : "",
     summary?.updated ? `${summary.updated} cập nhật` : "",
     summary?.unchanged ? `${summary.unchanged} giữ nguyên` : "",
-    places > 0 ? (singleReceptionMode ? `Mời ${places} người` : `Thêm ${places} chỗ`) : "",
-    totals.skipped ? `Bỏ qua ${totals.skipped} nhóm` : "",
+    totals.skipped ? `Bỏ qua ${totals.skipped} dòng` : "",
   ]
     .filter(Boolean)
     .join(" · ");
+  const breakdownItems = [
+    totals.error ? `${totals.error} lỗi` : "",
+    totals.decision ? `${totals.decision} nghi trùng` : "",
+    rows.filter((row) => states.get(row.line) === "WARNING").length
+      ? `${rows.filter((row) => states.get(row.line) === "WARNING").length} cần lưu ý`
+      : "",
+    totals.skipped ? `${totals.skipped} đã bỏ qua` : "",
+  ].filter(Boolean);
+  const problemRows = rows.filter((row) => {
+    const st = states.get(row.line);
+    return st === "ERROR" || st === "DECISION" || st === "SKIPPED";
+  });
+  function exportProblemRowsCsv() {
+    const csvCell = (val: string) => {
+      const safe = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+      return `"${safe.replaceAll('"', '""')}"`;
+    };
+    const header = [
+      "Dòng",
+      "Họ và tên",
+      "Danh xưng",
+      "Phía khách mời",
+      "Mối quan hệ",
+      "SĐT",
+      "Email",
+      "Ghi chú",
+      "Trạng thái",
+      "Lý do",
+    ];
+    const lines = [header.map(csvCell).join(",")];
+    for (const row of problemRows) {
+      const st = states.get(row.line) ?? "PENDING";
+      const chk = checks.get(row.line);
+      const reasons = [
+        ...row.errors,
+        ...(serverErrors[row.line] ?? []),
+        ...(chk?.reasons.map((r) => reasonTitles[r] ?? importReasonLabels[r] ?? r) ?? []),
+        ...(st === "SKIPPED" && !row.errors.length && !chk?.reasons.length
+          ? ["Đã bỏ qua thủ công"]
+          : []),
+      ];
+      lines.push(
+        [
+          String(row.line),
+          row.values[0] ?? "",
+          row.values[1] ?? "",
+          row.values[3] ?? "",
+          row.values[4] ?? "",
+          row.values[5] ?? "",
+          row.values[7] ?? "",
+          row.values[6] ?? "",
+          presentation[st].label,
+          reasons.join(" | "),
+        ]
+          .map(csvCell)
+          .join(","),
+      );
+    }
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(filename || "khach-moi").replace(/\.[^.]+$/, "")}-dong-bo-qua.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
   const checks = new Map(preview?.rows.map((row) => [row.rowNumber, row]));
   const updatingCheck = updating ? checks.get(updating.line) : undefined;
 
   return (
-    <section aria-label="Kiểm tra file khách mời" className="min-w-0 space-y-5 text-stone-900">
+    <section
+      aria-label="Kiểm tra file khách mời"
+      style={{ fontFamily: '"Be Vietnam Pro", system-ui, sans-serif' }}
+      className="mx-auto min-w-0 max-w-5xl space-y-5 font-sans text-stone-900"
+    >
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-serif text-xl sm:text-3xl">
+          <h1 className="font-sans text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">
             Xem trước danh sách
             {singleReceptionMode && targetReceptionName && (
-              <span className="hidden sm:inline"> · {targetReceptionName}</span>
+              <span className="hidden font-normal text-stone-500 sm:inline">
+                {" "}
+                · {targetReceptionName}
+              </span>
             )}
           </h1>
-          <p className="mt-2 flex min-w-0 items-center gap-2 text-sm text-stone-600">
+          <p className="mt-2 flex min-w-0 flex-wrap items-center gap-2 text-sm text-stone-600">
             <FileSpreadsheet className="size-4 shrink-0 text-emerald-700" aria-hidden="true" />
             <span className="truncate" title={filename}>
               {filename || "khach-moi.xlsx"}
             </span>
+            {reviewSummary && !inProgress && !problems && (
+              <span className="inline-flex shrink-0 items-center rounded-full bg-[#f9e6eb] px-2.5 py-0.5 text-xs font-medium text-[#932442]">
+                {reviewSummary}
+              </span>
+            )}
             {isMock && <span className="shrink-0">Dữ liệu mẫu</span>}
           </p>
         </div>
@@ -803,26 +918,33 @@ export function PlanningImportReview({
         })()}
 
       {filters.length > 2 && !pending && (
-        <div role="group" aria-label="Lọc nhóm khách" className="flex flex-wrap gap-2">
-          {filters.map(({ key, count }) => (
-            <button
-              type="button"
-              key={key}
-              aria-pressed={activeFilter === key}
-              onClick={() => setFilter(key)}
-              className={cn(
-                "rounded-full border px-3.5 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-rose-700",
-                activeFilter === key
-                  ? "border-[#a62b4c] bg-rose-50 text-[#932442]"
-                  : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50",
-              )}
-            >
-              {filterLabels[key]} ({count})
-            </button>
-          ))}
+        <div className="space-y-2">
+          <div role="group" aria-label="Lọc danh sách khách" className="flex flex-wrap gap-2">
+            {filters.map(({ key, count }) => (
+              <button
+                type="button"
+                key={key}
+                aria-pressed={activeFilter === key}
+                onClick={() => setFilter(key)}
+                className={cn(
+                  "rounded-full border px-3.5 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-rose-700",
+                  activeFilter === key
+                    ? "border-[#a62b4c] bg-rose-50 text-[#932442]"
+                    : "border-stone-200 bg-white text-stone-700 hover:bg-stone-50",
+                )}
+              >
+                {filterLabels[key]} ({count})
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-stone-600">
+            {breakdownItems.length > 0
+              ? breakdownItems.join(" · ")
+              : "Tất cả các dòng đều hợp lệ — sẵn sàng nhập."}
+          </p>
         </div>
       )}
-      <div className="divide-y divide-stone-200 overflow-hidden rounded-2xl border border-stone-200 bg-white">
+      <div className="space-y-3">
         {visible.map((row) => {
           const status = states.get(row.line) ?? "PENDING";
           const reusePlan =
@@ -894,28 +1016,54 @@ export function PlanningImportReview({
             row.values[2] || rowAllocs[0]?.expectedPeople || Math.max(1, members.length);
           const rowDetails = [sideLabel, groupLabel].filter(Boolean).join(" · ");
 
+          const isGroupCard = Boolean(row.namedOnly && row.people && row.people.length > 0);
           return (
             <article
               key={row.line}
               aria-label={`Dòng ${recipientLine}: ${chipLabel}`}
               className={cn(
-                "px-4 py-4 sm:px-5",
-                status === "ERROR" && "bg-red-50/40",
-                skipped && "bg-stone-50 text-stone-500",
+                "overflow-hidden rounded-2xl bg-white shadow-[0_2px_10px_rgba(0,0,0,0.03)] ring-1 ring-black/[0.04]",
+                status === "ERROR" && "bg-red-50/30 ring-red-200/80",
+                skipped && "bg-stone-50/90 text-stone-500",
               )}
             >
               <div className="min-w-0">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div
+                  className={cn(
+                    "flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:px-5",
+                    isGroupCard && "border-b border-stone-100/80 bg-[#fdf4f6]/80 py-3 sm:items-center",
+                    isGroupCard && skipped && "bg-stone-100/80",
+                  )}
+                >
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      {isGroupCard ? (
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "h-4 w-[3px] shrink-0 rounded-full bg-[#a62b4c]",
+                            skipped && "bg-stone-300",
+                          )}
+                        />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "mr-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-[#faeef1] text-[#b85a73]",
+                            skipped && "bg-stone-200 text-stone-400",
+                          )}
+                        >
+                          <User className="size-4" strokeWidth={1.75} />
+                        </span>
+                      )}
                       <h2 className="min-w-0 break-words text-base font-semibold [overflow-wrap:anywhere]">
                         {row.namedOnly && row.people ? "Nhóm " + row.groupCode : displayName}
                       </h2>
                       {!skipped &&
                         !hasCountIssue &&
                         (singleReceptionMode || !receptions.length) && (
-                          <span className="rounded-md bg-stone-100 px-2 py-0.5 text-xs font-medium tabular-nums text-stone-700">
-                            Mời {displayCount} người
+                          <span className="rounded-full bg-[#f9e6eb] px-2.5 py-0.5 text-xs font-medium tabular-nums text-[#932442]">
+                            {displayCount} khách
                           </span>
                         )}
                       {status !== "VALID" && status !== "PENDING" && (
@@ -937,7 +1085,7 @@ export function PlanningImportReview({
                       )}
                     </div>
                     {!row.people && (rowDetails || row.values[5] || row.values[7]) && (
-                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-stone-600">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-11 text-sm text-stone-600">
                         {rowDetails && (
                           <span
                             className={cn(
@@ -957,61 +1105,10 @@ export function PlanningImportReview({
                       </div>
                     )}
                     {!row.people && row.values[6] && (
-                      <p className="mt-1 break-words text-sm text-stone-600">
+                      <p className="mt-1 break-words pl-11 text-xs text-stone-500">
                         Ghi chú: {row.values[6]}
                       </p>
                     )}
-                    {row.namedOnly && row.people && (
-                      <div className="mt-3 divide-y rounded-xl border bg-card text-sm">
-                        {row.people.map((p) => (
-                          <div
-                            key={p.line}
-                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-                          >
-                            <div className="min-w-0">
-                              <strong className="font-medium">
-                                {[p.values[1], p.values[0]].filter(Boolean).join(" ") ||
-                                  "Chưa nhập tên"}
-                              </strong>
-                              <div className="break-all text-xs text-muted-foreground">
-                                {[p.values[3], p.values[4], p.values[5], p.values[7]]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                                {p.values[6] && (
-                                  <div className="break-words">Ghi chú: {p.values[6]}</div>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex gap-2">
-                              <button
-                                type="button"
-                                className="p-1 text-sm font-medium text-[#932442]"
-                                disabled={saving || skipped}
-                                onClick={() => setEditingMember({ line: row.line, person: p })}
-                              >
-                                Sửa<span className="sr-only"> {p.values[0]}</span>
-                              </button>
-                              {members.length > 1 && (
-                                <button
-                                  type="button"
-                                  className="p-1 text-muted-foreground"
-                                  disabled={saving || skipped}
-                                  onClick={() => {
-                                    const remaining = members
-                                      .filter((m) => m !== p)
-                                      .map((m) => ({ ...m, values: [...m.values] }));
-                                    onEditGroup?.(row.line, remaining);
-                                  }}
-                                >
-                                  Bỏ<span className="sr-only"> {p.values[0]}</span>
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
                     {/* Flat Mời dự row (no outer box-in-box) */}
                     {!singleReceptionMode &&
                       receptions.length > 0 &&
@@ -1286,13 +1383,89 @@ export function PlanningImportReview({
                           });
                         } else onRestore(row);
                       }}
-                      className="h-8 rounded-lg px-3 text-xs font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900 focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
+                      className="h-8 rounded-lg px-3 text-xs font-medium text-stone-600 hover:bg-white/80 hover:text-stone-900 focus-visible:ring-2 focus-visible:ring-[#a62b4c]"
                     >
-                      {skipped ? (skippedInFile ? "Vẫn tạo riêng" : "Khôi phục") : "Bỏ qua"}
+                      {!skipped && isGroupCard && (
+                        <Ban className="mr-1 size-3.5 text-stone-500" aria-hidden="true" />
+                      )}
+                      {skipped
+                        ? skippedInFile
+                          ? "Vẫn tạo riêng"
+                          : "Khôi phục"
+                        : isGroupCard
+                          ? "Bỏ qua nhóm"
+                          : "Bỏ qua"}
                       <span className="sr-only"> dòng {row.line}</span>
                     </Button>
                   </div>
                 </div>
+
+                {row.namedOnly && row.people && (
+                  <div className="divide-y divide-stone-100 text-sm">
+                    {row.people.map((p) => (
+                      <div
+                        key={p.line}
+                        className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "flex size-8 shrink-0 items-center justify-center rounded-full bg-[#faeef1] text-[#b85a73]",
+                              skipped && "bg-stone-200 text-stone-400",
+                            )}
+                          >
+                            <User className="size-4" strokeWidth={1.75} />
+                          </span>
+                          <div className="min-w-0">
+                            <strong className="block font-medium text-stone-900">
+                              {[p.values[1], p.values[0]].filter(Boolean).join(" ") ||
+                                "Chưa nhập tên"}
+                            </strong>
+                            <div className="break-all text-xs text-stone-500">
+                              {[p.values[3], p.values[4], p.values[5], p.values[7]]
+                                .filter(Boolean)
+                                .join(" · ")}
+                              {p.values[6] && (
+                                <div className="mt-0.5 break-words text-stone-400">
+                                  Ghi chú: {p.values[6]}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button
+                            type="button"
+                            className="rounded px-1.5 py-1 text-xs font-medium text-[#932442] hover:bg-rose-50 disabled:opacity-40"
+                            disabled={saving || skipped}
+                            onClick={() => setEditingMember({ line: row.line, person: p })}
+                          >
+                            Sửa<span className="sr-only"> {p.values[0]}</span>
+                          </button>
+                          {members.length > 1 && (
+                            <>
+                              <span aria-hidden="true" className="h-3 w-px bg-stone-200" />
+                              <button
+                                type="button"
+                                className="rounded px-1.5 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100 hover:text-stone-800 disabled:opacity-40"
+                                disabled={saving || skipped}
+                                onClick={() => {
+                                  const remaining = members
+                                    .filter((m) => m !== p)
+                                    .map((m) => ({ ...m, values: [...m.values] }));
+                                  onEditGroup?.(row.line, remaining);
+                                }}
+                              >
+                                Bỏ qua<span className="sr-only"> {p.values[0]}</span>
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {actions[row.line] === "UPDATE" &&
                   checked &&
@@ -1534,9 +1707,9 @@ export function PlanningImportReview({
           {failedCheck ? (
             "Chưa kiểm tra được danh sách"
           ) : problems ? (
-            `Còn ${problems} nhóm cần xử lý`
+            `Còn ${problems} khách cần xử lý`
           ) : allSkipped ? (
-            "Đã bỏ qua tất cả các nhóm"
+            "Đã bỏ qua tất cả các dòng"
           ) : inProgress ? (
             <span className="inline-flex items-center gap-2">
               <LoaderCircle className="size-4 animate-spin" />
@@ -1546,37 +1719,76 @@ export function PlanningImportReview({
             reviewSummary
           )}
         </div>
-        <Button
-          disabled={allSkipped ? saving : disabled}
-          onClick={() => (allSkipped ? onClose?.() : setConfirming(true))}
-          className="ml-auto rounded-xl bg-[#a62b4c] px-5 text-white hover:bg-[#8f2441]"
-        >
-          {saving ? "Đang lưu…" : allSkipped ? "Về danh sách khách" : "Tiếp tục"}
-        </Button>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {problemRows.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={saving}
+              onClick={exportProblemRowsCsv}
+            >
+              Tải CSV bỏ qua/lỗi ({problemRows.length})
+            </Button>
+          )}
+          <Button
+            disabled={allSkipped ? saving : disabled}
+            onClick={() => (allSkipped ? onClose?.() : setConfirming(true))}
+            className="rounded-xl bg-[#a62b4c] px-5 text-white hover:bg-[#8f2441]"
+          >
+            {saving ? "Đang lưu…" : allSkipped ? "Về danh sách khách" : "Tiếp tục"}
+          </Button>
+        </div>
       </footer>
       {confirming && (
         <Modal
           open
+          size="small"
+          className="max-w-md font-sans"
           title="Xác nhận nhập khách"
-          description={targetReceptionName || "Kiểm tra danh sách trước khi lưu."}
           onClose={() => setConfirming(false)}
         >
-          <div className="space-y-4 text-sm">
-            <p className="font-semibold">{reviewSummary}</p>
-            {singleReceptionMode ? (
-              <p>Khách đã có trong tiệc được giữ nguyên. Hệ thống chưa gửi thiệp ở bước này.</p>
-            ) : (
-              <p>
-                Chỉ cập nhật các trường đã chọn. Tổng số người mới thay thế số cũ, không cộng thêm
-                vào lời mời cũ.
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setConfirming(false)}>
-                Quay lại kiểm tra
+          <div className="space-y-5 font-sans text-sm">
+            <div className="flex items-start gap-3">
+              <span
+                aria-hidden="true"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#faeef1] text-[#8f2441]"
+              >
+                <Users className="size-5" strokeWidth={1.75} />
+              </span>
+              <div className="min-w-0 space-y-1">
+                <p className="text-base font-semibold text-stone-900">{reviewSummary}</p>
+                <p className="text-sm text-stone-500">
+                  Bạn có muốn thêm những khách này vào danh sách?
+                </p>
+                {!singleReceptionMode && (
+                  <p className="pt-1 text-xs text-stone-500">
+                    Chỉ cập nhật các trường đã chọn. Tổng số người mới thay thế số cũ, không cộng
+                    thêm vào lời mời cũ.
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-stone-100 pt-4">
+              {problemRows.length > 0 && (
+                <Button
+                  variant="outline"
+                  className="mr-auto rounded-full px-4"
+                  onClick={exportProblemRowsCsv}
+                >
+                  Tải CSV bỏ qua ({problemRows.length})
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                className="rounded-full border-stone-200 px-6 text-stone-700 hover:bg-stone-50"
+                onClick={() => setConfirming(false)}
+              >
+                Hủy
               </Button>
               <Button
                 disabled={disabled}
+                className="rounded-full bg-[#7f223d] px-6 text-white hover:bg-[#6b1c33]"
                 onClick={() => {
                   setConfirming(false);
                   onSubmit();

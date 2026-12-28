@@ -9,6 +9,7 @@ import {
   previousGuestHeaders as guestImportHeaders,
   guestImportHeaders as namedHeaders,
   coupleCsv,
+  normalizePhoneKey,
   parseCoupleCsv,
   validateCoupleRows,
 } from "../src/features/guests/utils/couple-import";
@@ -305,4 +306,33 @@ test("different members sharing a phone or email inside one group are still allo
     ]),
   );
   assert.deepEqual(rows[0]?.errors, []);
+});
+
+test("same name inside one group without phone/email triggers a warning", () => {
+  const rows = parseCoupleCsv(
+    coupleCsv([
+      namedHeaders,
+      ["Vũ Lan Anh", "Chị", "", "", "20", "Nhà gái", "Gia đình", ""],
+      ["Vũ Lan Anh", "Chị", "", "", "20", "Nhà gái", "Gia đình", ""],
+    ]),
+  );
+  assert.deepEqual(rows[0]?.errors, []);
+  assert.ok(rows[0]?.warnings.some((w) => w.includes("Dòng 2") && w.includes("dòng 3")));
+});
+
+test("normalizePhoneKey matches backend rules for VN mobile, 0084, 840, and landlines", () => {
+  for (const phone of [
+    "0912 345 678",
+    "912345678",
+    "+84912345678",
+    "84912345678",
+    "0084912345678",
+    "+84 0912 345 678",
+  ]) {
+    assert.equal(normalizePhoneKey(phone), "+84912345678");
+  }
+  for (const phone of ["028 3823 4567", "+842838234567", "00842838234567"]) {
+    assert.equal(normalizePhoneKey(phone), "+842838234567");
+  }
+  assert.equal(normalizePhoneKey("old invalid contact"), "");
 });

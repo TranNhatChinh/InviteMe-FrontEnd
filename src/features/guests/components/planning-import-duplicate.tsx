@@ -9,7 +9,12 @@ import {
   type PlanningImportPreview,
   type PlanningImportReceptionAllocation,
 } from "../api/planning.api";
-import { validateCoupleRows, type CoupleRow, type ImportPerson } from "../utils/couple-import";
+import {
+  normalizePhoneKey,
+  validateCoupleRows,
+  type CoupleRow,
+  type ImportPerson,
+} from "../utils/couple-import";
 import {
   importDuplicateContext,
   type ImportMemberAllocation,
@@ -46,14 +51,6 @@ type MemberUpdateDraft = {
   phone: string;
   email: string;
 };
-
-function normalizePhoneKey(value?: string | null): string {
-  const digits = (value ?? "").replace(/\D/g, "");
-  if (/^0[35789]\d{8}$/.test(digits)) return `+84${digits.slice(1)}`;
-  if (/^84[35789]\d{8}$/.test(digits)) return `+${digits}`;
-  if (/^[35789]\d{8}$/.test(digits)) return `+84${digits}`;
-  return digits;
-}
 
 export function PlanningImportDuplicate({
   row,

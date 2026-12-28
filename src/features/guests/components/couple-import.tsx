@@ -463,53 +463,233 @@ export function CoupleImport({
     ({ "Nhà gái": t("enums.bride"), "Nhà trai": t("enums.groom"), Chung: t("enums.shared") })[
       value
     ] ?? value;
-  if (completed)
+  if (completed) {
+    const rowByLine = new Map((rows ?? []).map((r) => [r.line, r]));
+    type ResultEntry = {
+      key: string;
+      line: number;
+      name: string;
+      groupCode?: number;
+      meta: string;
+      note: string;
+      badge: string;
+      badgeClass: string;
+      ok: boolean;
+    };
+    const expandRow = (
+      rowNumber: number,
+      badge: string,
+      badgeClass: string,
+      ok: boolean,
+      fallbackText: string,
+    ): ResultEntry[] => {
+      const r = rowByLine.get(rowNumber);
+      if (!r) {
+        return [
+          {
+            key: `${badge}-${rowNumber}`,
+            line: rowNumber,
+            name: fallbackText,
+            meta: "",
+            note: "",
+            badge,
+            badgeClass,
+            ok,
+          },
+        ];
+      }
+      if (r.people && r.people.length > 0) {
+        return r.people.map((p) => ({
+          key: `${badge}-${rowNumber}-${p.line}`,
+          line: p.line,
+          name: [p.values[1], p.values[0]].filter(Boolean).join(" ") || `Dòng ${p.line}`,
+          groupCode: r.groupCode,
+          meta: [p.values[3], p.values[4], p.values[5]].filter(Boolean).join(" · "),
+          note: p.values[6] ?? "",
+          badge,
+          badgeClass,
+          ok,
+        }));
+      }
+      return [
+        {
+          key: `${badge}-${rowNumber}`,
+          line: r.line,
+          name: [r.values[1], r.values[0]].filter(Boolean).join(" ") || `Dòng ${r.line}`,
+          groupCode: r.groupCode,
+          meta: [r.values[3], r.values[4], r.values[5]].filter(Boolean).join(" · "),
+          note: r.values[6] ?? "",
+          badge,
+          badgeClass,
+          ok,
+        },
+      ];
+    };
+    const entries: ResultEntry[] = [
+      ...completed.items.flatMap((item) =>
+        expandRow(
+          item.rowNumber,
+          "Thành công",
+          "bg-[#edf7ee] text-[#1b873f]",
+          true,
+          `Mời ${item.expectedPeople} khách`,
+        ),
+      ),
+      ...(completed.updated ?? []).flatMap((item) =>
+        expandRow(
+          item.rowNumber,
+          "Đã cập nhật",
+          "bg-sky-50 text-sky-700",
+          true,
+          `Cập nhật ${item.expectedPeople} khách`,
+        ),
+      ),
+      ...(completed.noChange ?? []).flatMap((item) =>
+        expandRow(item.rowNumber, "Giữ nguyên", "bg-stone-100 text-stone-600", true, "Không thay đổi"),
+      ),
+      ...completed.skipped.flatMap((item) =>
+        expandRow(
+          item.rowNumber,
+          "Bỏ qua",
+          "bg-amber-50 text-amber-800",
+          false,
+          "Bỏ qua, giữ nguyên khách đã có",
+        ),
+      ),
+      ...[...excluded].flatMap((line) =>
+        expandRow(line, "Đã bỏ qua", "bg-stone-100 text-stone-600", false, "Đã bỏ qua"),
+      ),
+    ];
+    const totalSkipped = completed.skippedCount + excluded.size;
+    const totalUpdated = completed.updatedGuestCount ?? 0;
+    const totalNoChange = completed.noChangeCount ?? 0;
+    const succeededEntries = entries.filter((e) => e.ok).length;
+    const successPct = entries.length > 0 ? Math.round((succeededEntries / entries.length) * 100) : 100;
+    const extraNotes = [
+      totalUpdated > 0 ? `${totalUpdated} cập nhật` : "",
+      totalNoChange > 0 ? `${totalNoChange} giữ nguyên` : "",
+      totalSkipped > 0 ? `${totalSkipped} bỏ qua` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
     return (
       <section
         data-guest-import
         aria-label="Kết quả import"
-        className="space-y-4 rounded-xl border p-6"
+        style={{ fontFamily: '"Be Vietnam Pro", system-ui, sans-serif' }}
+        className="mx-auto max-w-xl space-y-5 rounded-3xl bg-white p-6 text-stone-900 shadow-[0_6px_28px_rgba(0,0,0,0.06)] ring-1 ring-black/[0.04] sm:p-7"
       >
-        <h2 className="text-xl font-semibold">
-          {lockedReception ? `Đã nhập khách · ${lockedReception.name}` : "Đã nhập khách"}
-        </h2>
-        <p>
-          {singleReceptionMode
-            ? `Đã tạo ${completed.createdGuestCount} nhóm, mời ${completed.createdPlaceCount} người.${completed.skippedCount + excluded.size ? ` Đã bỏ qua ${completed.skippedCount + excluded.size} nhóm.` : ""}`
-            : `Đã tạo ${completed.createdGuestCount} lời mời / ${completed.createdPlaceCount} suất; bỏ qua ${completed.skippedCount + excluded.size} dòng; cập nhật ${completed.updatedGuestCount ?? 0} khách; không thay đổi ${completed.noChangeCount ?? 0} dòng; ${(completed.tasks ?? []).length} việc cần xử lý.`}
-        </p>
-        <details>
-          <summary className="cursor-pointer text-sm font-medium">Xem kết quả từng dòng</summary>
-          <ul className="mt-3 space-y-1 text-sm">
-            {completed.items.map((item) => (
-              <li key={item.rowNumber}>
-                Dòng {item.rowNumber} · Mời {item.expectedPeople} người
+        <div className="flex items-start gap-3.5">
+          <span
+            aria-hidden="true"
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#faeef1] text-[#8f2441]"
+          >
+            <Check className="size-5" strokeWidth={2.2} />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-xl font-semibold tracking-tight text-stone-900">Đã nhập khách</h2>
+              {lockedReception && (
+                <span className="inline-flex items-center rounded-full bg-[#faeef1] px-2.5 py-0.5 text-xs font-medium text-[#8f2441]">
+                  {lockedReception.name}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-stone-500">
+              Đã tạo {completed.createdGuestCount} nhóm, mời {completed.createdPlaceCount} khách
+              {filename && (
+                <>
+                  {" "}
+                  từ tệp <strong className="font-medium text-stone-800">{filename}</strong>.
+                </>
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 divide-x divide-stone-200/70 rounded-2xl bg-[#fdf4f6] px-4 py-4 sm:px-5">
+          <div className="pr-4">
+            <p className="text-xs font-medium text-stone-500">Nhóm</p>
+            <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-stone-900">
+              {completed.createdGuestCount}
+            </p>
+          </div>
+          <div className="pl-5">
+            <p className="text-xs font-medium text-stone-500">Khách mời</p>
+            <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-stone-900">
+              {completed.createdPlaceCount}
+            </p>
+          </div>
+        </div>
+
+        {extraNotes && <p className="-mt-2 text-xs text-stone-500">{extraNotes}</p>}
+
+        <details className="group overflow-hidden rounded-2xl border border-stone-200/80 bg-white">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-medium text-stone-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#a62b4c]/40">
+            <span className="flex items-center gap-2">
+              <ChevronDown
+                className="size-4 -rotate-90 text-[#8f2441] transition-transform group-open:rotate-0"
+                aria-hidden="true"
+              />
+              <span>
+                Xem kết quả từng dòng{" "}
+                <span className="font-normal text-stone-500">({entries.length})</span>
+              </span>
+            </span>
+            <span
+              className={
+                totalSkipped === 0
+                  ? "rounded-full bg-[#edf7ee] px-2.5 py-0.5 text-xs font-medium text-[#1b873f]"
+                  : "rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800"
+              }
+            >
+              {totalSkipped === 0 ? `${successPct}% thành công` : `${totalSkipped} bỏ qua`}
+            </span>
+          </summary>
+          <ul className="max-h-72 divide-y divide-stone-100 overflow-y-auto border-t border-stone-100 px-4">
+            {entries.map((entry) => (
+              <li key={entry.key} className="flex items-start justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="text-xs text-stone-400">Dòng {entry.line} ·</span>
+                    <strong className="font-medium text-stone-900">{entry.name}</strong>
+                    {entry.groupCode != null && (
+                      <span className="rounded-md bg-[#faeef1] px-2 py-0.5 text-[11px] font-medium text-[#8f2441]">
+                        Nhóm {entry.groupCode}
+                      </span>
+                    )}
+                  </div>
+                  {(entry.meta || entry.note) && (
+                    <p className="mt-0.5 break-words text-xs text-stone-500">
+                      {entry.meta}
+                      {entry.meta && entry.note && " · "}
+                      {entry.note && (
+                        <span className="text-[#8f2441]">Ghi chú: {entry.note}</span>
+                      )}
+                    </p>
+                  )}
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${entry.badgeClass}`}
+                >
+                  {entry.badge}
+                </span>
               </li>
-            ))}
-            {(completed.updated ?? []).map((item) => (
-              <li key={item.rowNumber}>
-                Dòng {item.rowNumber}: đã cập nhật khách — {item.expectedPeople} suất
-              </li>
-            ))}
-            {(completed.noChange ?? []).map((item) => (
-              <li key={item.rowNumber}>Dòng {item.rowNumber}: không thay đổi</li>
-            ))}
-            {completed.skipped.map((item) => (
-              <li key={item.rowNumber}>Dòng {item.rowNumber} · Bỏ qua, giữ nguyên khách đã có</li>
-            ))}
-            {[...excluded].map((line) => (
-              <li key={line}>Dòng {line}: đã bỏ qua</li>
             ))}
           </ul>
         </details>
+
         {(completed.tasks ?? []).length > 0 && (
           <div className="space-y-2">
-            <h3 className="font-semibold">Việc cần xử lý sau Import</h3>
+            <h3 className="text-sm font-semibold text-stone-900">Việc cần xử lý sau Import</h3>
             {completed.tasks.map((task) => (
-              <div key={task.id} className="rounded border p-3">
-                <strong>{task.recipientName}</strong>
-                <p>{task.reason}</p>
-                <a className="underline" href={task.path}>
+              <div
+                key={task.id}
+                className="rounded-xl border border-stone-200 bg-stone-50/60 p-3 text-xs"
+              >
+                <strong className="font-semibold text-stone-900">{task.recipientName}</strong>
+                <p className="mt-0.5 text-stone-600">{task.reason}</p>
+                <a className="mt-1 inline-block font-medium text-[#8f2441] hover:underline" href={task.path}>
                   Mở{" "}
                   {task.kind === "SEATING"
                     ? "xếp bàn"
@@ -521,9 +701,18 @@ export function CoupleImport({
             ))}
           </div>
         )}
-        <Button onClick={onClose}>Đóng và xem danh sách khách</Button>
+
+        <div className="flex flex-wrap items-center gap-3 border-t border-stone-100 pt-4">
+          <Button
+            onClick={onClose}
+            className="flex-1 rounded-xl bg-[#8f2441] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#761d35] sm:flex-none"
+          >
+            Đóng và xem danh sách khách
+          </Button>
+        </div>
       </section>
     );
+  }
   if (uncertain)
     return (
       <section
