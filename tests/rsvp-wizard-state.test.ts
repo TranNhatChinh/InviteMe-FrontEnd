@@ -243,3 +243,89 @@ test("locked or expired receptions stay untouched when the guest only edits an o
     true,
   );
 });
+
+test("people waiting for the hosts come back when the guest edits the answer", () => {
+  const rec = reception("groom", [["g1", "an", "An", "PRIMARY"]]);
+  const attendees = [
+    { participantId: "g1", guestId: "an", fullName: "An", decision: "ATTENDING" as const },
+    { participantId: null, guestId: null, fullName: "Bạn Một", decision: "MAYBE" as const },
+  ];
+  const change = { expectedVersion: 0, decision: "ATTENDING" as const, attendees };
+  rec.rsvp.response = change;
+  rec.rsvp.pendingRequest = {
+    id: "request",
+    guestId: "groom",
+    recipientName: "An",
+    reason: "EXTRA_PEOPLE",
+    status: "PENDING",
+    change,
+    requestedAt: "2026-12-27T00:00:00Z",
+    resolvedAt: null,
+  };
+  const state = buildInitialWizardState([rec]);
+  assert.deepEqual(
+    state.members.map((member) => [member.fullName, member.isPersisted]),
+    [
+      ["An", true],
+      ["Bạn Một", false],
+    ],
+  );
+  assert.deepEqual(state.decisions.groom, ["ATTENDING", "MAYBE"]);
+  // Sent under this name before, so a namesake is not asked about again.
+  assert.equal(state.members[1]?.duplicateConfirmedName, "bạn một");
+  // Rebuilding the form is not a change made by the guest.
+  const again = buildInitialWizardState([rec]);
+  assert.equal(
+    hasReceptionRsvpChanged(
+      "groom",
+      state.members,
+      state.decisions.groom,
+      again.members,
+      again.decisions.groom,
+    ),
+    false,
+  );
+});
+
+test("only names still waiting come back: not rejected ones, nor people who already have an identity", () => {
+  const rejected = reception("groom", [["g1", "an", "An", "PRIMARY"]]);
+  rejected.rsvp.pendingRequest = null;
+  rejected.rsvp.response = {
+    expectedVersion: 0,
+    decision: "ATTENDING",
+    attendees: [{ participantId: null, guestId: null, fullName: "Bạn Một", decision: "ATTENDING" }],
+  };
+  assert.deepEqual(
+    buildInitialWizardState([rejected]).members.map((member) => member.fullName),
+    ["An"],
+  );
+
+  const known = reception("groom", [["g1", "an", "An", "PRIMARY"]]);
+  const change = {
+    expectedVersion: 0,
+    decision: "ATTENDING" as const,
+    attendees: [
+      { participantId: null, guestId: "nhi", fullName: "Nhi", decision: "ATTENDING" as const },
+      { participantId: null, guestId: "removed", fullName: "Đã Xóa", decision: "ATTENDING" as const },
+      { participantId: null, guestId: null, fullName: " ", decision: "ATTENDING" as const },
+    ],
+  };
+  known.rsvp.response = change;
+  known.rsvp.pendingRequest = {
+    id: "request",
+    guestId: "groom",
+    recipientName: "An",
+    reason: "EXTRA_PEOPLE",
+    status: "PENDING",
+    change,
+    requestedAt: "2026-12-27T00:00:00Z",
+    resolvedAt: null,
+  };
+  assert.deepEqual(
+    buildInitialWizardState(
+      [known],
+      [{ guestId: "nhi", fullName: "Nhi", sourceReceptionType: "" }],
+    ).members.map((member) => member.fullName),
+    ["An", "Nhi"],
+  );
+});

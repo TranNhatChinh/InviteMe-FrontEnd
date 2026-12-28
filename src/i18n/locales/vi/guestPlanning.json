@@ -104,7 +104,7 @@
         "subtitle": "Theo dõi bàn còn trống nhiều và khách VIP / Gia đình chưa check-in để kịp điều phối.",
         "startedMinutesAgo": "Buổi tiệc đã mở đón khách khoảng {{minutes}} phút.",
         "mergeTitle": "Gợi ý gộp bàn cùng phía",
-        "mergeSuggestion": "{{first}} + {{second}} có thể gộp chung vào 1 bàn ({{arrived}}/{{capacity}} khách đã đến).",
+        "mergeSuggestion": "{{first}} + {{second}} có thể gộp chung vào 1 bàn {{capacity}} ghế: còn {{people}} khách giữ chỗ, {{arrived}} người đã đến.",
         "underfilledTitle": "Bàn còn trống trên 50% ({{count}})",
         "underfilledDetail": "{{arrived}}/{{assigned}} đã đến · còn {{absent}} ghế chưa có mặt",
         "noUnderfilled": "Không có bàn chính nào còn trống trên 50%.",
@@ -114,7 +114,7 @@
         "noMissingVip": "Tất cả khách VIP và Gia đình đã có mặt.",
         "openCheckIn": "Mở quầy đón khách",
         "mergeNow": "Gộp {{source}} → {{target}}",
-        "mergeConfirmHint": "Chuyển khách đã check-in từ {{source}} sang {{target}} (khách chưa đến ở bàn cũ sẽ về hàng chờ).",
+        "mergeConfirmHint": "Chuyển khách ở {{source}} sang {{target}}, kể cả người chưa tới. Người đã báo không đi sẽ nhường ghế.",
         "mergeConfirmAction": "Xác nhận gộp",
         "cancel": "Hủy"
       }
@@ -185,6 +185,8 @@
     "dragExpired": "Quyền kéo đã hết hạn. Chưa lưu thay đổi; hãy kéo hoặc chọn lại.",
     "dataConflict": "Sơ đồ hoặc danh sách khách vừa thay đổi. Đã hủy thao tác; hãy kiểm tra bản mới và tính lại gợi ý nếu cần.",
     "forbidden": "Bạn không có quyền sửa sơ đồ này.",
+    "tableNotEmpty": "Bàn này đang có khách ngồi. Hãy chuyển hết khách sang bàn khác rồi xóa.",
+    "tableFull": "Bàn này không đủ ghế. Khách chưa tới vẫn được giữ chỗ; ai chắc chắn không đến thì đánh dấu “Không đến” ở trang đón khách rồi thử lại.",
     "saveFailed": "Chưa lưu được: kiểm tra sức chứa, ghế đang có khách hoặc kết nối. Đang tải lại trạng thái đã lưu.",
     "lockedBy": "Người trong lựa chọn này đang được xử lí bởi {{name}}. Hãy chờ thao tác hoàn tất.",
     "shortage": "{{table}} thiếu {{count}} chỗ. Chưa thay đổi vị trí.",

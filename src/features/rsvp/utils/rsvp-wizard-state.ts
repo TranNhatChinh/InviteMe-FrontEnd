@@ -138,6 +138,25 @@ export function buildInitialWizardState(
     });
   }
 
+  // Names still waiting for the hosts have no identity yet; without them, editing would drop them from the request.
+  for (const rec of receptions) {
+    for (const person of rec.rsvp.pendingRequest?.change.attendees ?? []) {
+      const fullName = person.fullName?.trim();
+      if (person.guestId || person.participantId || !fullName) continue;
+      members.push({
+        guestId: newIdentityId(),
+        fullName,
+        isPersisted: false,
+        duplicateConfirmedName: normalizedMemberName(fullName),
+        participantIdByGuest: {},
+      });
+      for (const [invitationId, answers] of Object.entries(decisions))
+        answers.push(
+          invitationId === rec.receptionInvitationId ? person.decision : "NOT_REGISTERED",
+        );
+    }
+  }
+
   const firstWithNote = receptions.find((r) => r.rsvp.response?.note || r.rsvp.note);
   const firstWithDietary = receptions.find(
     (r) => r.rsvp.response?.dietaryNote || r.rsvp.dietaryNote,

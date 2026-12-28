@@ -28,6 +28,8 @@ export type TableMergeOpportunity = {
   secondTableName: string;
   side: "BRIDE" | "GROOM" | null;
   combinedArrived: number;
+  /** Everyone at both tables who has not said no, arrived or still on the way. */
+  combinedPeople: number;
   targetCapacity: number;
 };
 
@@ -45,7 +47,8 @@ const VIP_GROUPS = new Set(["VIP", "FAMILY"]);
 /**
  * Analyzes live check-in state to surface actionable seating-consolidation & VIP hospitality alerts:
  *  - Main tables with <50% arrival rate (and >=2 assigned seats) that may benefit from releasing/merging seats
- *  - Same-side pairs of underfilled tables whose arrived guests fit together on a single table
+ *  - After the grace period, same-side pairs of underfilled tables whose guests all fit on one of them;
+ *    people who confirmed and have not arrived yet keep their seat, so they count too
  *  - VIP / Family guests who have not checked in yet
  */
 export function computeOperationalSeatingAlerts(
@@ -94,29 +97,46 @@ export function computeOperationalSeatingAlerts(
     return a.tableName.localeCompare(b.tableName, "vi");
   });
 
-  // Suggest concrete same-side merge pairs whose combined arrived guests fit on one table.
+  const keepingSeat = new Map<string, number>();
+  const declinedIds = new Set(
+    plan.places.filter((p) => p.isDeclined && !p.isCheckedIn).map((p) => p.id),
+  );
+  for (const { tableId } of [
+    ...plan.assignments.filter((a) => !declinedIds.has(a.placeId)),
+    ...(plan.arrivalSeats ?? []),
+  ]) {
+    keepingSeat.set(tableId, (keepingSeat.get(tableId) ?? 0) + 1);
+  }
+
+  // Suggest concrete same-side merge pairs: `first` is the table everybody moves to.
   const mergeOpportunities: TableMergeOpportunity[] = [];
   const pairedIds = new Set<string>();
-  for (let i = 0; i < underfilledTables.length; i++) {
+  for (let i = 0; lateGraceReached && i < underfilledTables.length; i++) {
     const first = underfilledTables[i];
     if (!first || pairedIds.has(first.tableId)) continue;
     for (let j = i + 1; j < underfilledTables.length; j++) {
       const second = underfilledTables[j];
       if (!second || pairedIds.has(second.tableId)) continue;
       if (first.side !== second.side) continue;
-      const combinedArrived = first.arrived + second.arrived;
-      const targetCapacity = Math.max(first.capacity, second.capacity);
-      if (combinedArrived > 0 && combinedArrived <= targetCapacity) {
+      const combinedPeople =
+        (keepingSeat.get(first.tableId) ?? 0) + (keepingSeat.get(second.tableId) ?? 0);
+      const pair = [
+        { target: first, source: second },
+        { target: second, source: first },
+      ].find(({ target, source }) => source.arrived > 0 && combinedPeople <= target.capacity);
+      if (pair) {
+        const { target, source } = pair;
         pairedIds.add(first.tableId);
         pairedIds.add(second.tableId);
         mergeOpportunities.push({
-          firstTableId: first.tableId,
-          firstTableName: first.tableName,
-          secondTableId: second.tableId,
-          secondTableName: second.tableName,
+          firstTableId: target.tableId,
+          firstTableName: target.tableName,
+          secondTableId: source.tableId,
+          secondTableName: source.tableName,
           side: first.side,
-          combinedArrived,
-          targetCapacity,
+          combinedArrived: first.arrived + second.arrived,
+          combinedPeople,
+          targetCapacity: target.capacity,
         });
         break;
       }
