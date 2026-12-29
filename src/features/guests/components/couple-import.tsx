@@ -1123,7 +1123,7 @@ export function CoupleImport({
             </div>
           </div>
           <Button asChild variant="outline" size="sm" className="text-[#932442]">
-            <a href="/templates/khach-moi.xlsx?v=4" download>
+            <a href="/templates/khach-moi.xlsx?v=5" download>
               <Download />
               Tải mẫu Excel
             </a>
