@@ -194,7 +194,29 @@ export function HostRsvpDashboard({
 
   const stats = summary.data;
   const breakdown = useMemo(() => (stats ? computeRsvpBreakdown(stats) : null), [stats]);
-  const capacityTone = stats ? formatCapacityTone(stats.capacity) : "unlimited";
+  const seatStats = useMemo(() => {
+    if (!stats) return null;
+    const total = stats.seats?.invited ?? stats.invitations.invited;
+    const attending = stats.seats?.attending ?? stats.people.expected;
+    const maybe = stats.seats?.maybe ?? stats.people.maybe;
+    const declined = stats.seats?.declined ?? stats.invitations.declined;
+    const pending =
+      stats.seats?.pending ?? Math.max(0, total - attending - maybe - declined);
+    const responded = attending + maybe + declined;
+    const pct = (value: number) => (total > 0 ? Math.round((value / total) * 100) : 0);
+    return {
+      total,
+      attending,
+      maybe,
+      declined,
+      pending,
+      responded,
+      respondedPct: pct(responded),
+      attendingPct: pct(attending),
+      maybePct: pct(maybe),
+      declinedPct: pct(declined),
+    };
+  }, [stats]);
   const pendingChangeCount = stats?.needsAction.changeRequests ?? 0;
   const deadlineValue = settings.data?.rsvpDeadline ?? stats?.rsvpDeadline ?? null;
   const hasActiveFilters = Boolean(status || side || search.trim());
@@ -202,6 +224,29 @@ export function HostRsvpDashboard({
   return (
     <div className="space-y-6 pb-8">
       {/* Unified Warm Hero Header */}
+      {receptionPhase && receptionPhase !== "OPEN" && (
+        <div
+          role="status"
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-xs sm:text-sm ${PHASE_TONE[receptionPhase] ?? PHASE_TONE.NOT_OPEN}`}
+        >
+          <div className="flex items-center gap-2 font-medium">
+            <Lock className="size-4 shrink-0" aria-hidden="true" />
+            <span>
+              {t(`hostRsvp.workspace.phase.${receptionPhase}`)}
+              {receptionPhase === "NOT_OPEN"
+                ? " — Toàn bộ thiệp chưa nhận phản hồi từ khách. Không gắn nhãn khóa riêng lên từng dòng."
+                : ""}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab("rules")}
+            className="text-xs font-semibold underline underline-offset-2"
+          >
+            Xem quy tắc RSVP →
+          </button>
+        </div>
+      )}
       <header className="rounded-3xl border border-rose-200/60 bg-gradient-to-br from-rose-50/55 via-card to-card p-5 shadow-2xs sm:p-6 dark:border-rose-950/40 dark:from-rose-950/20">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-3.5">
@@ -349,8 +394,8 @@ export function HostRsvpDashboard({
       {summary.isPending && <LoadingState label={t("hostRsvp.loadingSummary")} />}
       {summary.isError && <ErrorState error={summary.error} retry={() => void summary.refetch()} />}
 
-      {/* Interactive 4 KPI Cards + Segmented Response Progress Strip */}
-      {stats && breakdown && (
+      {/* Interactive 4 KPI Cards (counted by people) + Segmented Response Progress Strip */}
+      {stats && breakdown && seatStats && (
         <section aria-label={t("hostRsvp.title")} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <button
@@ -361,21 +406,41 @@ export function HostRsvpDashboard({
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
-                <span>{t("hostRsvp.respondedInvitations")}</span>
+                <span>Khách đã phản hồi</span>
                 <CheckCircle2 className="size-4 text-primary" aria-hidden="true" />
               </div>
               <div className="mt-2 flex items-baseline gap-2">
                 <strong className="text-2xl font-semibold tabular-nums text-foreground">
-                  {formatNumber(breakdown.respondedCount, language)} /{" "}
-                  {formatNumber(breakdown.totalInvited, language)}
+                  {formatNumber(seatStats.responded, language)} /{" "}
+                  {formatNumber(seatStats.total, language)}
                 </strong>
                 <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary tabular-nums">
-                  {breakdown.respondedPct}%
+                  {seatStats.respondedPct}%
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                {formatNumber(stats.invitations.notResponded, language)}{" "}
-                {t("hostRsvp.status.NOT_RESPONDED").toLocaleLowerCase()}
+                Tổng {formatNumber(stats.invitations.invited, language)} nhóm
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => applyQuickStatus("NOT_RESPONDED")}
+              className={`rounded-2xl border bg-card p-4 text-left shadow-2xs transition hover:border-sky-300 hover:bg-sky-50/30 ${
+                activeTab === "responses" && status === "NOT_RESPONDED"
+                  ? "border-sky-300 ring-2 ring-sky-200"
+                  : ""
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+                <span>Chưa trả lời</span>
+                <Clock className="size-4 text-sky-600" aria-hidden="true" />
+              </div>
+              <strong className="mt-2 block text-2xl font-semibold tabular-nums text-foreground">
+                {formatNumber(seatStats.pending, language)} người
+              </strong>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {formatNumber(stats.invitations.notResponded, language)} nhóm chưa phản hồi
               </p>
             </button>
 
@@ -393,63 +458,18 @@ export function HostRsvpDashboard({
                 <Users className="size-4 text-emerald-600" aria-hidden="true" />
               </div>
               <strong className="mt-2 block text-2xl font-semibold tabular-nums text-emerald-700">
-                {formatNumber(stats.people.expected, language)}
+                {formatNumber(stats.people.expected, language)} người
               </strong>
               <p className="mt-1 text-xs text-muted-foreground">
                 {stats.people.companions > 0
                   ? t("hostRsvp.companionsIncluded", {
                       count: stats.people.companions,
                     })
-                  : `${formatNumber(stats.invitations.attending, language)} ${t("hostRsvp.status.ATTENDING").toLocaleLowerCase()}`}
+                  : seatStats.maybe > 0
+                    ? `${formatNumber(seatStats.maybe, language)} người phân vân`
+                    : `${formatNumber(seatStats.attending, language)} người tham dự`}
               </p>
             </button>
-
-            <div
-              className={`rounded-2xl border bg-card p-4 shadow-2xs ${
-                capacityTone === "over"
-                  ? "border-rose-300 bg-rose-50/40"
-                  : capacityTone === "warning"
-                    ? "border-amber-300 bg-amber-50/40"
-                    : ""
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
-                <span>{t("hostRsvp.capacityRemaining")}</span>
-                <ShieldCheck
-                  className={`size-4 ${
-                    capacityTone === "over"
-                      ? "text-rose-600"
-                      : capacityTone === "warning"
-                        ? "text-amber-600"
-                        : "text-sky-600"
-                  }`}
-                  aria-hidden="true"
-                />
-              </div>
-              <strong
-                className={`mt-2 block text-2xl font-semibold tabular-nums ${
-                  capacityTone === "over"
-                    ? "text-rose-700"
-                    : capacityTone === "warning"
-                      ? "text-amber-800"
-                      : "text-foreground"
-                }`}
-              >
-                {(stats.capacity.allocationRemaining ?? stats.capacity.remaining) === null
-                  ? t("hostRsvp.unlimited")
-                  : formatNumber(
-                      stats.capacity.allocationRemaining ?? stats.capacity.remaining ?? 0,
-                      language,
-                    )}
-              </strong>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {stats.people.maybe > 0
-                  ? t("hostRsvp.maybeShort", { count: stats.people.maybe })
-                  : stats.capacity.max !== null
-                    ? `/ ${formatNumber(stats.capacity.max, language)}`
-                    : t("hostRsvp.unlimited")}
-              </p>
-            </div>
 
             <button
               type="button"
@@ -485,45 +505,40 @@ export function HostRsvpDashboard({
             </button>
           </div>
 
-          {/* Multi-color Segmented Response Breakdown */}
-          {breakdown.totalInvited > 0 && (
+          {/* Multi-color Segmented Response Breakdown (by people) */}
+          {seatStats.total > 0 && (
             <div className="rounded-2xl border bg-card/80 px-4 py-3.5 shadow-2xs">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
                   <span className="inline-flex items-center gap-1.5 text-emerald-800">
                     <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
                     <strong className="tabular-nums">
-                      {formatNumber(stats.invitations.attending, language)}
+                      {formatNumber(seatStats.attending, language)}
                     </strong>{" "}
-                    {t("hostRsvp.status.ATTENDING")}
+                    người tham dự
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-amber-800">
                     <span className="size-2 rounded-full bg-amber-400" aria-hidden="true" />
                     <strong className="tabular-nums">
-                      {formatNumber(stats.invitations.maybe, language)}
+                      {formatNumber(seatStats.maybe, language)}
                     </strong>{" "}
-                    {t("hostRsvp.status.MAYBE")}
-                    {stats.people.maybe > 0 && (
-                      <span className="text-muted-foreground">
-                        ({formatNumber(stats.people.maybe, language)})
-                      </span>
-                    )}
+                    người phân vân
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-slate-600">
                     <span className="size-2 rounded-full bg-slate-400" aria-hidden="true" />
                     <strong className="tabular-nums">
-                      {formatNumber(stats.invitations.declined, language)}
+                      {formatNumber(seatStats.declined, language)}
                     </strong>{" "}
-                    {t("hostRsvp.status.DECLINED")}
+                    người không tham dự
                   </span>
                   <span className="inline-flex items-center gap-1.5 text-muted-foreground">
                     <span className="size-2 rounded-full bg-muted-foreground/30" aria-hidden="true" />
                     <strong className="tabular-nums">
-                      {formatNumber(stats.invitations.notResponded, language)}
+                      {formatNumber(seatStats.pending, language)}
                     </strong>{" "}
-                    {t("hostRsvp.status.NOT_RESPONDED")}
+                    người chưa trả lời
                   </span>
-                  {stats.lockedGuests > 0 && (
+                  {stats.lockedGuests > 0 && receptionPhase !== "NOT_OPEN" && (
                     <span className="inline-flex items-center gap-1 text-muted-foreground">
                       <Lock className="size-3" aria-hidden="true" />
                       {formatNumber(stats.lockedGuests, language)} {t("hostRsvp.locked")}
@@ -531,29 +546,29 @@ export function HostRsvpDashboard({
                   )}
                 </div>
                 <span className="font-semibold text-foreground tabular-nums">
-                  {t("hostRsvp.respondedRateLabel", { percent: breakdown.respondedPct })}
+                  {t("hostRsvp.respondedRateLabel", { percent: seatStats.respondedPct })}
                 </span>
               </div>
               <div
                 className="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-muted"
                 aria-hidden="true"
               >
-                {breakdown.attendingPct > 0 && (
+                {seatStats.attendingPct > 0 && (
                   <div
                     className="h-full bg-emerald-500 transition-all duration-300"
-                    style={{ width: `${breakdown.attendingPct}%` }}
+                    style={{ width: `${seatStats.attendingPct}%` }}
                   />
                 )}
-                {breakdown.maybePct > 0 && (
+                {seatStats.maybePct > 0 && (
                   <div
                     className="h-full bg-amber-400 transition-all duration-300"
-                    style={{ width: `${breakdown.maybePct}%` }}
+                    style={{ width: `${seatStats.maybePct}%` }}
                   />
                 )}
-                {breakdown.declinedPct > 0 && (
+                {seatStats.declinedPct > 0 && (
                   <div
                     className="h-full bg-slate-400 transition-all duration-300"
-                    style={{ width: `${breakdown.declinedPct}%` }}
+                    style={{ width: `${seatStats.declinedPct}%` }}
                   />
                 )}
               </div>
@@ -581,10 +596,10 @@ export function HostRsvpDashboard({
             }`}
           >
             <Users className="size-4" aria-hidden="true" />
-            <span>{t("hostRsvp.tabResponses")}</span>
+            <span>Danh sách nhóm</span>
             {breakdown && (
               <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary tabular-nums">
-                {formatNumber(breakdown.totalInvited, language)}
+                {formatNumber(breakdown.totalInvited, language)} nhóm
               </span>
             )}
           </button>
@@ -620,6 +635,7 @@ export function HostRsvpDashboard({
         <section className="space-y-4" aria-label={t("hostRsvp.invitationList")}>
           {/* Quick Status Filter Pills with Live Counts */}
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("hostRsvp.filterStatus")}>
+            <span className="mr-1 text-xs font-medium text-muted-foreground">Lọc theo nhóm:</span>
             {QUICK_STATUS_FILTERS.map((value) => {
               const active = status === value;
               const pillCount = breakdown?.filterCounts[value];
@@ -706,7 +722,7 @@ export function HostRsvpDashboard({
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      {t(item.labelKey)}
+                      {item.value === "" ? "Tất cả" : t(item.labelKey)}
                     </button>
                   );
                 })}
@@ -759,68 +775,58 @@ export function HostRsvpDashboard({
                 </div>
               ) : (
                 <>
-                  {/* Desktop Table */}
-                  <div className="hidden overflow-hidden rounded-2xl border bg-card shadow-2xs md:block">
-                    <table className="w-full text-left text-sm">
-                      <thead className="border-b bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
-                        <tr>
-                          <th className="px-4 py-3 font-semibold">{t("hostRsvp.columns.recipient")}</th>
-                          <th className="px-4 py-3 font-semibold">{t("hostRsvp.columns.status")}</th>
-                          <th className="px-4 py-3 font-semibold">{t("hostRsvp.columns.attending")}</th>
-                          <th className="px-4 py-3 text-right font-semibold">
-                            {t("hostRsvp.columns.actions")}
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y">
-                        {guests.data.items.map((guest) => {
-                          const isSelected = selected?.guestId === guest.guestId;
-                          return (
-                            <tr
-                              key={guest.guestId}
-                              data-selected={isSelected ? "true" : undefined}
-                              onClick={() => setSelected(guest)}
-                              className={`cursor-pointer transition-colors ${
-                                isSelected ? "bg-primary/5" : "hover:bg-muted/35"
-                              }`}
-                            >
-                              <td className="px-4 py-3.5">
-                                <div className="flex items-center gap-3">
-                                  <div
-                                    aria-hidden="true"
-                                    className={`grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold ${avatarTone(guest.rsvpStatus)}`}
-                                  >
-                                    {rsvpGuestInitials(guest.recipientName)}
-                                  </div>
-                                  <div className="min-w-0">
-                                    <p className="truncate font-semibold text-foreground">
-                                      {guest.recipientName}
-                                    </p>
-                                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                                      <span>
-                                        {t(`planning.sideValues.${guest.side}`, {
-                                          defaultValue: guest.side,
-                                        })}
-                                        {guest.groupName ? ` · ${guest.groupName}` : ""}
-                                      </span>
-                                      {guest.dietaryNote && (
-                                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-800">
-                                          <Utensils className="size-2.5" aria-hidden="true" />
-                                          {t("hostRsvp.dietaryShort")}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="px-4 py-3.5">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span
-                                    className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusPillTone(guest.rsvpStatus)}`}
-                                  >
-                                    {t(`hostRsvp.status.${guest.rsvpStatus}`, {
-                                      defaultValue: guest.rsvpStatus,
-                                    })}
+                  {/* Grouped Household Card List (matching Guests UI) */}
+                  <div className="space-y-3">
+                    <div className="hidden grid-cols-[minmax(0,1fr)_180px_140px_100px] gap-3 px-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:grid">
+                      <span>Nhóm / Khách mời</span>
+                      <span>Trạng thái</span>
+                      <span>SL tham dự</span>
+                      <span className="text-right">{t("hostRsvp.columns.actions")}</span>
+                    </div>
+
+                    {guests.data.items.map((guest) => {
+                      const isSelected = selected?.guestId === guest.guestId;
+                      const members = guest.members ?? [];
+                      const isGroup = members.length >= 2;
+                      const groupLabel = members[0]?.fullName
+                        ? `Nhóm ${members[0].fullName}`
+                        : guest.recipientName;
+                      const countText = isGroup
+                        ? `${formatNumber(guest.people, language)} / ${formatNumber(guest.maxPeople, language)} khách`
+                        : `${formatNumber(guest.people, language)} / ${formatNumber(guest.maxPeople, language)}`;
+                      const countColor = guest.overLimit
+                        ? "text-amber-800"
+                        : guest.people > 0
+                          ? "text-emerald-700"
+                          : "text-muted-foreground";
+                      const sideGroupText = `${t(`planning.sideValues.${guest.side}`, {
+                        defaultValue: guest.side,
+                      })}${guest.groupName ? ` · ${guest.groupName}` : ""}`;
+
+                      const memberStatusKey = (status: string) =>
+                        status === "PENDING" ? "NOT_RESPONDED" : status;
+
+                      return (
+                        <div
+                          key={guest.guestId}
+                          data-selected={isSelected ? "true" : undefined}
+                          onClick={() => setSelected(guest)}
+                          className={`cursor-pointer overflow-hidden rounded-2xl border bg-card shadow-2xs transition ${
+                            isSelected
+                              ? "border-primary/40 ring-2 ring-primary/15"
+                              : "hover:border-primary/35"
+                          }`}
+                        >
+                          {isGroup ? (
+                            <>
+                              {/* Group Header */}
+                              <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/25 px-4 py-2.5 text-xs">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-foreground">
+                                    {groupLabel}
+                                  </span>
+                                  <span className="text-muted-foreground">
+                                    · {formatNumber(members.length, language)} người
                                   </span>
                                   {guest.pendingRequest && (
                                     <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900">
@@ -832,125 +838,147 @@ export function HostRsvpDashboard({
                                       {t("hostRsvp.overLimitBadge")}
                                     </span>
                                   )}
-                                  {guest.locked && (
+                                  {guest.locked && receptionPhase !== "NOT_OPEN" && (
                                     <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700">
                                       <Lock className="size-2.5" aria-hidden="true" />
                                       {t("hostRsvp.locked")}
                                     </span>
                                   )}
                                 </div>
-                              </td>
-                              <td className="px-4 py-3.5">
-                                <div className="space-y-0.5">
-                                  <p
-                                    className={`font-semibold tabular-nums ${
-                                      guest.overLimit ? "text-amber-800" : "text-foreground"
-                                    }`}
-                                  >
-                                    {t("hostRsvp.placesOfMax", {
-                                      people: formatNumber(guest.people, language),
-                                      max: formatNumber(guest.maxPeople, language),
+                                <div className="flex items-center gap-3">
+                                  <span className={`font-semibold tabular-nums ${countColor}`}>
+                                    {countText}
+                                  </span>
+                                  <span className="inline-flex items-center gap-0.5 font-medium text-primary">
+                                    {t("hostRsvp.viewDetailsShort")}
+                                    <ChevronRight className="size-3.5" aria-hidden="true" />
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Individual Member Rows */}
+                              <div className="divide-y divide-border/60">
+                                {members.map((member, idx) => {
+                                  const mStatus = memberStatusKey(member.attendanceStatus);
+                                  return (
+                                    <div
+                                      key={member.personId ?? idx}
+                                      className="grid grid-cols-1 items-center gap-2 px-4 py-3 md:grid-cols-[minmax(0,1fr)_180px_140px_100px] md:gap-3"
+                                    >
+                                      <div className="flex min-w-0 items-center gap-3">
+                                        <div
+                                          aria-hidden="true"
+                                          className={`grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold ${avatarTone(mStatus)}`}
+                                        >
+                                          {rsvpGuestInitials(member.fullName || guest.recipientName)}
+                                        </div>
+                                        <div className="min-w-0">
+                                          <p className="truncate text-sm font-medium text-foreground">
+                                            {member.fullName || guest.recipientName}
+                                          </p>
+                                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                            <span>{sideGroupText}</span>
+                                            {member.dietaryNote && (
+                                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-800">
+                                                <Utensils className="size-2.5" aria-hidden="true" />
+                                                {member.dietaryNote}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <span
+                                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusPillTone(mStatus)}`}
+                                        >
+                                          {t(`hostRsvp.status.${mStatus}`, {
+                                            defaultValue: mStatus,
+                                          })}
+                                        </span>
+                                      </div>
+                                      <div className="hidden text-xs text-muted-foreground md:block">
+                                        —
+                                      </div>
+                                      <div className="hidden md:block" />
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </>
+                          ) : (
+                            /* Solo guest row matching the exact same grid rhythm */
+                            <div className="grid grid-cols-1 items-center gap-2 px-4 py-3.5 md:grid-cols-[minmax(0,1fr)_180px_140px_100px] md:gap-3">
+                              <div className="flex min-w-0 items-center gap-3">
+                                <div
+                                  aria-hidden="true"
+                                  className={`grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold ${avatarTone(guest.rsvpStatus)}`}
+                                >
+                                  {rsvpGuestInitials(guest.recipientName)}
+                                </div>
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-semibold text-foreground">
+                                    {members[0]?.fullName || guest.recipientName}
+                                  </p>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                                    <span>{sideGroupText}</span>
+                                    {(members[0]?.dietaryNote ?? guest.dietaryNote) && (
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-800">
+                                        <Utensils className="size-2.5" aria-hidden="true" />
+                                        {members[0]?.dietaryNote ?? guest.dietaryNote}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusPillTone(guest.rsvpStatus)}`}
+                                >
+                                  {t(`hostRsvp.status.${guest.rsvpStatus}`, {
+                                    defaultValue: guest.rsvpStatus,
+                                  })}
+                                </span>
+                                {guest.pendingRequest && (
+                                  <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                                    {t("hostRsvp.pendingChange")}
+                                  </span>
+                                )}
+                                {guest.overLimit && (
+                                  <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900">
+                                    {t("hostRsvp.overLimitBadge")}
+                                  </span>
+                                )}
+                                {guest.locked && receptionPhase !== "NOT_OPEN" && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700">
+                                    <Lock className="size-2.5" aria-hidden="true" />
+                                    {t("hostRsvp.locked")}
+                                  </span>
+                                )}
+                              </div>
+                              <div>
+                                <p className={`text-sm font-semibold tabular-nums ${countColor}`}>
+                                  {countText}
+                                </p>
+                                {guest.maybePeople > 0 && (
+                                  <p className="text-xs text-amber-800 tabular-nums">
+                                    {t("hostRsvp.maybeShort", {
+                                      count: guest.maybePeople,
                                     })}
                                   </p>
-                                  {guest.maybePeople > 0 && (
-                                    <p className="text-xs text-amber-800 tabular-nums">
-                                      {t("hostRsvp.maybeShort", {
-                                        count: guest.maybePeople,
-                                      })}
-                                    </p>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="px-4 py-3.5 text-right">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    setSelected(guest);
-                                  }}
-                                  className="h-8 gap-1 rounded-full px-3 text-xs font-medium text-primary hover:bg-primary/10"
-                                >
-                                  <span>{t("hostRsvp.viewDetailsShort")}</span>
+                                )}
+                              </div>
+                              <div className="flex md:justify-end">
+                                <span className="inline-flex items-center gap-0.5 text-xs font-medium text-primary">
+                                  {t("hostRsvp.viewDetailsShort")}
                                   <ChevronRight className="size-3.5" aria-hidden="true" />
-                                </Button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-
-                  {/* Mobile Friendly Card List */}
-                  <ul className="space-y-2.5 md:hidden" role="list">
-                    {guests.data.items.map((guest) => (
-                      <li key={guest.guestId}>
-                        <button
-                          type="button"
-                          onClick={() => setSelected(guest)}
-                          className="w-full rounded-2xl border bg-card p-4 text-left shadow-2xs transition hover:border-primary/40"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex min-w-0 items-center gap-3">
-                              <div
-                                aria-hidden="true"
-                                className={`grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold ${avatarTone(guest.rsvpStatus)}`}
-                              >
-                                {rsvpGuestInitials(guest.recipientName)}
-                              </div>
-                              <div className="min-w-0">
-                                <p className="truncate text-sm font-semibold text-foreground">
-                                  {guest.recipientName}
-                                </p>
-                                <p className="text-xs text-muted-foreground">
-                                  {t(`planning.sideValues.${guest.side}`, {
-                                    defaultValue: guest.side,
-                                  })}
-                                  {guest.groupName ? ` · ${guest.groupName}` : ""}
-                                </p>
-                              </div>
-                            </div>
-                            <span
-                              className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusPillTone(guest.rsvpStatus)}`}
-                            >
-                              {t(`hostRsvp.status.${guest.rsvpStatus}`, {
-                                defaultValue: guest.rsvpStatus,
-                              })}
-                            </span>
-                          </div>
-                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-xs">
-                            <span className="font-medium text-foreground tabular-nums">
-                              {t("hostRsvp.placesOfMax", {
-                                people: formatNumber(guest.people, language),
-                                max: formatNumber(guest.maxPeople, language),
-                              })}
-                              {guest.maybePeople > 0
-                                ? ` · ${t("hostRsvp.maybeShort", { count: guest.maybePeople })}`
-                                : ""}
-                            </span>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {guest.pendingRequest && (
-                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
-                                  {t("hostRsvp.pendingChange")}
-                                </span>
-                              )}
-                              {guest.overLimit && (
-                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900">
-                                  {t("hostRsvp.overLimitBadge")}
-                                </span>
-                              )}
-                              <ChevronRight
-                                className="size-4 text-muted-foreground"
-                                aria-hidden="true"
-                              />
-                            </div>
-                          </div>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
                 </>
               )}
 
@@ -1078,7 +1106,6 @@ function SettingsEditor({
   const [allowWalkIns, setAllowWalkIns] = useState(settings.allowWalkIns);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const quickLimits = [0, 1, 2, 3, 5] as const;
   const hasChanges =
     limit !== settings.autoApproveExtraLimit ||
     checkInPolicy !== settings.rsvpCheckInPolicy ||
@@ -1133,63 +1160,128 @@ function SettingsEditor({
           <legend className="px-1 text-sm font-semibold text-foreground">
             {t("hostRsvp.extraApproval.legend")}
           </legend>
-          {!settings.allowExtraSlotRequests && (
-            <p className="rounded-xl border border-amber-300/80 bg-amber-50/90 px-3 py-2 text-xs text-amber-900">
-              {t("hostRsvp.extraApproval.disabledWarningPrefix")}
-              <strong>{t("hostRsvp.extraApproval.disabledWarningSwitch")}</strong>
-              {t("hostRsvp.extraApproval.disabledWarningSuffix")}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {quickLimits.map((preset) => {
-              const active = limit === preset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setLimit(preset)}
-                  className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition ${
-                    active
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                  }`}
-                >
-                  <span>
-                    {preset === 0
-                      ? t("hostRsvp.extraApproval.presetZero")
-                      : preset === 2
-                        ? t("hostRsvp.extraApproval.presetRecommended")
-                        : t("hostRsvp.extraApproval.presetPeople", { count: preset })}
-                  </span>
-                </button>
-              );
-            })}
-            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span>{t("hostRsvp.extraApproval.customLabel")}</span>
+          <div className="space-y-2">
+            <label
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
+                !settings.allowExtraSlotRequests
+                  ? "border-primary bg-primary/5"
+                  : "border-border bg-background/60 opacity-80"
+              }`}
+            >
               <input
-                type="number"
-                min={0}
-                max={20}
-                aria-label={t("hostRsvp.extraApproval.legend")}
-                value={limit}
-                onChange={(event) => {
-                  const parsed = Number.parseInt(event.target.value, 10);
-                  if (Number.isNaN(parsed)) {
-                    setLimit(0);
-                    return;
-                  }
-                  setLimit(Math.max(0, Math.min(20, parsed)));
-                }}
-                className="h-9 w-16 rounded-lg border border-border bg-background px-2 text-center text-sm font-semibold text-foreground tabular-nums"
+                type="radio"
+                name="plusOneRuleSummary"
+                checked={!settings.allowExtraSlotRequests}
+                readOnly
+                disabled
+                className="mt-0.5 accent-primary"
               />
+              <div className="space-y-0.5">
+                <p className="font-semibold text-foreground">Chỉ đi theo danh sách đã mời</p>
+                <p className="text-muted-foreground">
+                  Khách không gửi yêu cầu thêm người. Điều chỉnh công tắc nhận thêm người tại phần Thông tin tiệc.
+                </p>
+              </div>
+            </label>
+
+            <label
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
+                settings.allowExtraSlotRequests && limit === 0
+                  ? "border-primary bg-primary/5"
+                  : "border-border bg-background hover:bg-muted/40"
+              }`}
+            >
+              <input
+                type="radio"
+                name="plusOneRuleSummary"
+                checked={settings.allowExtraSlotRequests && limit === 0}
+                onChange={() => setLimit(0)}
+                className="mt-0.5 accent-primary"
+              />
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-foreground">Cho xin thêm — duyệt tay</span>
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                    Mặc định an toàn cưới VN
+                  </span>
+                </div>
+                <p className="text-muted-foreground">{t("hostRsvp.extraApproval.helpZero")}</p>
+              </div>
+            </label>
+
+            <label
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
+                settings.allowExtraSlotRequests && limit > 0
+                  ? "border-primary bg-primary/5"
+                  : "border-border bg-background hover:bg-muted/40"
+              }`}
+            >
+              <input
+                type="radio"
+                name="plusOneRuleSummary"
+                checked={settings.allowExtraSlotRequests && limit > 0}
+                onChange={() => {
+                  if (limit === 0) setLimit(2);
+                }}
+                className="mt-0.5 accent-primary"
+              />
+              <div className="flex-1 space-y-2">
+                <div className="space-y-0.5">
+                  <p className="font-semibold text-foreground">
+                    Tự duyệt tối đa một số người / thiệp
+                  </p>
+                  <p className="text-muted-foreground">
+                    {limit > 0
+                      ? t("hostRsvp.extraApproval.helpLimit", { limit, next: limit + 1 })
+                      : "Chọn ngưỡng tự động duyệt mỗi thiệp; vượt ngưỡng vẫn chuyển sang chờ duyệt."}
+                  </p>
+                </div>
+                {limit > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {([1, 2, 3, 5] as const).map((preset) => {
+                      const active = limit === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setLimit(preset)}
+                          className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-semibold transition ${
+                            active
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                          }`}
+                        >
+                          {preset === 2
+                            ? t("hostRsvp.extraApproval.presetRecommended")
+                            : t("hostRsvp.extraApproval.presetPeople", { count: preset })}
+                        </button>
+                      );
+                    })}
+                    <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span>{t("hostRsvp.extraApproval.customLabel")}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        aria-label={t("hostRsvp.extraApproval.legend")}
+                        value={limit}
+                        onChange={(event) => {
+                          const parsed = Number.parseInt(event.target.value, 10);
+                          if (Number.isNaN(parsed)) {
+                            setLimit(1);
+                            return;
+                          }
+                          setLimit(Math.max(1, Math.min(20, parsed)));
+                        }}
+                        className="h-8 w-14 rounded-lg border border-border bg-background px-2 text-center text-xs font-semibold text-foreground tabular-nums"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
             </label>
           </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {limit === 0
-              ? t("hostRsvp.extraApproval.helpZero")
-              : t("hostRsvp.extraApproval.helpLimit", { limit, next: limit + 1 })}
-          </p>
         </fieldset>
 
         <fieldset className="space-y-3" disabled={!editable || saving}>

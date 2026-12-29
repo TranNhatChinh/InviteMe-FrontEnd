@@ -99,6 +99,17 @@ export const rsvpGuestRowSchema = z
     remindersSent: count,
     lastRemindedAt: z.string().nullable(),
     lastReminderStatus: z.string().nullable(),
+    members: z
+      .array(
+        z.object({
+          personId: z.string().nullable().optional(),
+          fullName: z.string(),
+          attendanceStatus: z.string(),
+          dietaryNote: z.string().nullable().optional(),
+          hasAssignedSeat: z.boolean().optional(),
+        }),
+      )
+      .optional(),
   })
   .transform(({ group, ...row }) => ({ ...row, groupId: group }));
 

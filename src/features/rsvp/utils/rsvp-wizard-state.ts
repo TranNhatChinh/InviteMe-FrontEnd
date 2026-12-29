@@ -6,6 +6,7 @@ export interface WizardMember {
   fullName: string;
   isPersisted: boolean;
   duplicateConfirmedName?: string;
+  dietaryNote?: string;
   /** Existing participantId mapped by receptionInvitationId (when already persisted). */
   participantIdByGuest: Record<string, string | null>;
 }
@@ -88,6 +89,7 @@ export function buildInitialWizardState(
           guestId: comp.guestId ?? newIdentityId(),
           fullName: comp.fullName,
           isPersisted: Boolean(comp.guestId),
+          dietaryNote: comp.dietaryNote ?? "",
           participantIdByGuest: { [rec.receptionInvitationId]: comp.id },
         });
       } else {
@@ -96,6 +98,9 @@ export function buildInitialWizardState(
           existing.participantIdByGuest[rec.receptionInvitationId] = comp.id;
           if (!existing.fullName.trim() && comp.fullName.trim()) {
             existing.fullName = comp.fullName;
+          }
+          if (!existing.dietaryNote && comp.dietaryNote) {
+            existing.dietaryNote = comp.dietaryNote;
           }
         }
       }
