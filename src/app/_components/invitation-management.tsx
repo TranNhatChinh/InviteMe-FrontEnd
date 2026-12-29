@@ -383,7 +383,6 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
 
   // Reception-level "Thiệp mời & Gửi thiệp"
   const summary = deliverySummary.data;
-  const receptionBase = receptionPath(weddingId, scope.receptionId);
 
   return (
     <div className="space-y-6">
@@ -391,40 +390,23 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
         <section
           aria-label={t("hub.kpiTotal")}
           data-testid="invitation-delivery-kpi-bar"
-          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+          className="grid divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80 bg-card sm:grid-cols-2 sm:divide-y-0 sm:divide-x"
         >
-          <div className="rounded-2xl border bg-card p-4 shadow-xs">
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
-              <span>{t("hub.kpiTotal")}</span>
-              <Users className="size-4 text-muted-foreground" aria-hidden="true" />
-            </div>
-            <p className="mt-1.5 text-2xl font-semibold tabular-nums text-foreground">
-              {summary.totalInvitations}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {t("hub.prefBreakdown", {
-                online: summary.preferOnlineCount,
-                printed: summary.preferPrintedCount,
-                both: summary.preferBothCount,
-              })}
-            </p>
-          </div>
-
           <button
             type="button"
             onClick={() => selectTab("online")}
-            className={`rounded-2xl border bg-card p-4 text-left shadow-xs transition hover:border-primary/40 hover:bg-muted/20 ${
-              activeTab === "online" ? "ring-2 ring-primary/25" : ""
+            className={`px-5 py-4 text-left transition hover:bg-muted/30 ${
+              activeTab === "online" ? "bg-muted/25" : ""
             }`}
           >
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
               <span>{t("hub.kpiOnline")}</span>
-              <Send className="size-4 text-sky-600" aria-hidden="true" />
+              <Send className="size-3.5 text-sky-700/80" aria-hidden="true" />
             </div>
-            <p className="mt-1.5 text-2xl font-semibold tabular-nums text-sky-700">
+            <p className="mt-2 font-display text-[26px] leading-none font-medium text-sky-700 tabular-nums dark:text-sky-400">
               {summary.onlineTotalCount}
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1.5 text-xs text-muted-foreground">
               {t("hub.kpiOnlineSub", {
                 sent: summary.onlineSentCount,
                 link: summary.linkSharedCount,
@@ -442,52 +424,29 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
                   : "NOT_EXPORTED",
               )
             }
-            className={`rounded-2xl border bg-card p-4 text-left shadow-xs transition hover:border-primary/40 hover:bg-muted/20 ${
-              activeTab === "print" ? "ring-2 ring-primary/25" : ""
+            className={`px-5 py-4 text-left transition hover:bg-muted/30 ${
+              activeTab === "print" ? "bg-muted/25" : ""
             }`}
           >
             <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
               <span>{t("hub.kpiPrinted")}</span>
-              <Printer className="size-4 text-emerald-600" aria-hidden="true" />
+              <Printer className="size-3.5 text-emerald-700/80" aria-hidden="true" />
             </div>
-            <p className="mt-1.5 text-2xl font-semibold tabular-nums text-emerald-700">
+            <p className="mt-2 font-display text-[26px] leading-none font-medium text-emerald-700 tabular-nums dark:text-emerald-400">
               {summary.handDeliveredCount} / {summary.printedExportedCount}
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">
+            <p className="mt-1.5 text-xs text-muted-foreground">
               {t("hub.kpiPrintedSub", {
                 delivered: summary.handDeliveredCount,
                 exported: summary.printedExportedCount,
               })}
             </p>
           </button>
-
-          <button
-            type="button"
-            onClick={() => openPrintTab("export", "NOT_SENT_ANY")}
-            className="rounded-2xl border bg-card p-4 text-left shadow-xs transition hover:border-amber-300 hover:bg-amber-50/40"
-          >
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
-              <span>{t("hub.kpiNotSent")}</span>
-              <CheckCircle2 className="size-4 text-amber-600" aria-hidden="true" />
-            </div>
-            <p
-              className={`mt-1.5 text-2xl font-semibold tabular-nums ${
-                summary.notSentAnyCount > 0 ? "text-amber-700" : "text-emerald-700"
-              }`}
-            >
-              {summary.notSentAnyCount}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">{t("hub.kpiNotSentSub")}</p>
-          </button>
         </section>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-        <div
-          role="tablist"
-          aria-label={t("hub.tabsLabel")}
-          className="inline-flex flex-wrap gap-1.5 rounded-xl bg-muted/60 p-1"
-        >
+      <div className="border-b border-border/80">
+        <div role="tablist" aria-label={t("hub.tabsLabel")} className="-mb-px flex flex-wrap gap-6">
           {(
             [
               { id: "design", label: t("hub.tabDesign"), icon: Palette },
@@ -504,13 +463,13 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
                 aria-selected={active}
                 data-testid={`invitation-hub-tab-${id}`}
                 onClick={() => selectTab(id)}
-                className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                className={`inline-flex min-h-11 items-center gap-2 border-b-2 px-0.5 pb-2.5 text-sm transition ${
                   active
-                    ? "bg-card text-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "border-primary font-semibold text-foreground"
+                    : "border-transparent font-medium text-muted-foreground hover:border-border hover:text-foreground"
                 }`}
               >
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                <Icon className="size-4 shrink-0 opacity-80" aria-hidden="true" />
                 <span>{label}</span>
               </button>
             );
@@ -518,18 +477,18 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
         </div>
       </div>
 
-      {/* Reception Design Tab: Clearly separated 01 · Online Card and 02 · Paper Card */}
+      {/* Reception Design Tab: Clean minimalist 01 · Online Card and 02 · Paper Card */}
       {activeTab === "design" && (
-        <div className="space-y-6">
+        <div className="space-y-5">
           <section
             data-testid="reception-online-card-section"
             aria-label={t("templateHub.online.badge")}
-            className="overflow-hidden rounded-3xl border border-sky-200/80 bg-card shadow-2xs dark:border-sky-900/50"
+            className="overflow-hidden rounded-2xl border border-border/80 bg-card"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sky-200/60 bg-sky-50/45 px-5 py-3.5 sm:px-7 dark:border-sky-900/40 dark:bg-sky-950/20">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-100/90 px-2.5 py-0.5 text-xs font-semibold text-sky-900 dark:border-sky-800 dark:bg-sky-950/70 dark:text-sky-200">
-                  <Smartphone className="size-3.5" aria-hidden="true" />
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-5 py-3 sm:px-6">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/80 bg-rose-50/80 px-2.5 py-0.5 text-xs font-medium text-primary dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200">
+                  <Smartphone className="size-3" aria-hidden="true" />
                   <span>{t("templateHub.online.badge")}</span>
                 </span>
                 <span className="text-xs text-muted-foreground">
@@ -542,41 +501,30 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8 gap-1.5 rounded-full bg-background text-xs"
+                    className="h-8 gap-1.5 rounded-lg bg-background text-xs font-medium"
                     data-testid="open-guest-resolved-preview"
                     onClick={() => setPreviewOpen(true)}
                   >
-                    <Eye className="size-3.5" aria-hidden="true" />
+                    <Eye className="size-3.5 text-muted-foreground" aria-hidden="true" />
                     <span>{t("templateHub.online.previewAsGuest")}</span>
                   </Button>
                 )}
                 <ReceptionDesignCopy weddingId={weddingId} />
                 <Button
-                  asChild
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 gap-1 rounded-full px-3 text-xs text-sky-800 hover:bg-sky-100/70 dark:text-sky-200"
-                >
-                  <Link href={buildTemplatePickerHref(receptionBase, "online")}>
-                    <LayoutGrid className="size-3.5" aria-hidden="true" />
-                    <span>{t("templateHub.online.browseCatalog")}</span>
-                  </Link>
-                </Button>
-                <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="h-8 gap-1.5 rounded-full border-sky-300/80 bg-sky-50/80 text-xs font-medium text-sky-900 hover:bg-sky-100 dark:text-sky-200"
+                  className="h-8 gap-1.5 rounded-lg bg-background text-xs font-medium"
                   onClick={() => selectTab("online")}
                 >
-                  <Send className="size-3.5" aria-hidden="true" />
+                  <Send className="size-3.5 text-muted-foreground" aria-hidden="true" />
                   <span>{t("templateHub.online.goToSend")}</span>
                 </Button>
               </div>
             </div>
 
-            <div className="p-4 sm:p-5">
-              <SavedInvitation weddingId={weddingId} />
+            <div>
+              <SavedInvitation weddingId={weddingId} plain />
             </div>
           </section>
 

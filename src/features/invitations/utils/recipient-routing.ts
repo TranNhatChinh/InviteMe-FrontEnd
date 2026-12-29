@@ -24,7 +24,7 @@ export function isRecipientEligibleForChannels(
   guest: Pick<MessageRecipient, "email" | "phone">,
   channels: readonly InvitationChannel[],
 ): boolean {
-  if (!channels.length) return true;
+  if (!channels.length) return hasRecipientEmail(guest) || hasRecipientPhone(guest);
   const wantsEmail = channels.includes("EMAIL");
   const wantsSms = channels.includes("SMS");
   if (wantsEmail && wantsSms) return hasRecipientEmail(guest) || hasRecipientPhone(guest);

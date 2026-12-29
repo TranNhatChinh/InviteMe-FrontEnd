@@ -34,7 +34,7 @@ export default function Page({
         />
       }
     >
-      <div className="space-y-2">
+      <div className="mx-auto w-full max-w-[1160px] space-y-2">
         <div className="flex justify-end">
           <Link
             href={`/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/invitations`}

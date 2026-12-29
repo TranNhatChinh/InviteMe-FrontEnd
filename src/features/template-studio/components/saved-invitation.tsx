@@ -10,6 +10,7 @@ import {
   ImageIcon,
   Layers,
   LayoutTemplate,
+  MailOpen,
   Pencil,
   RotateCcw,
   Upload,
@@ -33,7 +34,13 @@ import { TemplateThumbnail } from "./template-thumbnail";
 import { InvitationCover } from "./invitation-cover";
 import { findTemplate } from "../templates/catalog";
 
-export function SavedInvitation({ weddingId }: { weddingId: string }) {
+export function SavedInvitation({
+  weddingId,
+  plain = false,
+}: {
+  weddingId: string;
+  plain?: boolean;
+}) {
   const scope = useReceptionScope();
   const base = invitationWorkspaceBase(weddingId, scope);
   const { t } = useTranslation("invitations");
@@ -168,7 +175,7 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
   return (
     <InvitationBindingReactContext value={design.data.bindingContext ?? null}>
       <section
-        className="overflow-hidden rounded-2xl border bg-card"
+        className={plain ? "overflow-hidden" : "overflow-hidden rounded-2xl border bg-card"}
         aria-label={t("saved.designAlt")}
       >
         {doc ? (
@@ -351,22 +358,27 @@ export function SavedInvitation({ weddingId }: { weddingId: string }) {
             </div>
           </div>
         ) : (
-          <div className="space-y-3 p-5 sm:p-7 lg:p-8">
-            <p className="text-sm text-muted-foreground">
+          <div className="flex flex-col items-center justify-center px-5 py-10 text-center sm:px-8 sm:py-12">
+            <div
+              className="mb-4 flex size-14 items-center justify-center rounded-full border border-rose-200/70 bg-rose-50/80 text-primary dark:border-rose-900/40 dark:bg-rose-950/40 dark:text-rose-200"
+              aria-hidden="true"
+            >
+              <MailOpen className="size-6 stroke-[1.6]" />
+            </div>
+            <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
               {scope
-                ? "Chưa có mẫu thiệp chung nào được tạo. Bạn có thể tạo mẫu thiệp chung cho cả đám cưới hoặc tạo thiết kế riêng cho buổi tiệc này."
+                ? "Chưa có mẫu thiệp chung nào được tạo. Bạn có thể tạo mẫu thiệp chung cho cả đám cưới hoặc thiết kế riêng cho buổi tiệc này."
                 : "Chưa có mẫu thiệp chung nào được lưu. Bạn có thể thiết kế ngay cả khi chưa tạo buổi tiệc."}
             </p>
             {can("WEDDING_EDIT") && (
-              <div className="flex flex-wrap gap-2.5">
-                <Button onClick={() => setStartOpen(true)}>{t("saved.startDesign")}</Button>
-                {scope && (
-                  <Button asChild variant="outline">
-                    <Link href={`/weddings/${encodeURIComponent(weddingId)}/invitations`}>
-                      Mở trang Mẫu thiệp chung
-                    </Link>
-                  </Button>
-                )}
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <Button
+                  size="sm"
+                  className="h-9 rounded-lg px-4 text-xs font-medium"
+                  onClick={() => setStartOpen(true)}
+                >
+                  {t("saved.startDesign")}
+                </Button>
               </div>
             )}
           </div>

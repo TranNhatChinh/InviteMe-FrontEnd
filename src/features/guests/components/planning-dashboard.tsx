@@ -1,7 +1,7 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type ApiLocalDuplicateConflict } from "@/core/api/api-error";
 import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { useRuntime } from "@/core/config/runtime";
@@ -9,7 +9,7 @@ import { env } from "@/core/config/env";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
-import { Download, Search, X } from "lucide-react";
+import { ChevronDown, Download, Search, SlidersHorizontal, X } from "lucide-react";
 // eslint-disable-next-line architecture/boundaries -- The guest dashboard uses the shared plan quota query.
 import { useWeddingPlan } from "@/features/plans";
 import { PlanningImportTasks } from "./planning-import-tasks";
@@ -48,6 +48,7 @@ import { useWorkspaceContext } from "@/shared/layout/workspace-context";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { Copy, ExternalLink, Pencil } from "lucide-react";
 import { PlanningGuestCreateForm, type ManualGuestDraft } from "./planning-guest-create-form";
+import { ExistingGroupMemberForm } from "./existing-group-member-form";
 import manualGuestStyle from "./planning-guest-drawer.module.css";
 import { GuestDetailDrawer } from "./guest-detail-drawer";
 import { listReceptions, receptionKeys } from "@/shared/api/receptions";
@@ -118,6 +119,12 @@ function PlanningDashboardContent({
   const [copyingGuests, setCopyingGuests] = useState(false);
   const [showReceptionRequired, setShowReceptionRequired] = useState(false);
   const [creatingGuest, setCreatingGuest] = useState(false);
+  const [createMode, setCreateMode] = useState<"new" | "existing">("new");
+  const [createResetCounter, setCreateResetCounter] = useState(0);
+  const [lastCreatedDefaults, setLastCreatedDefaults] = useState<{
+    side?: ManualGuestDraft["profile"]["side"];
+    groupId?: string | null;
+  }>({});
   const [createError, setCreateError] = useState("");
   const [createDuplicateConflict, setCreateDuplicateConflict] =
     useState<ApiLocalDuplicateConflict | null>(null);
@@ -130,12 +137,29 @@ function PlanningDashboardContent({
   const [archivedOnly, setArchivedOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  useEffect(() => {
+    if (!search.trim()) {
+      setDebouncedSearch("");
+      return;
+    }
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const [side, setSide] = useState("");
   const [groupId, setGroupId] = useState("");
   const [selectedReceptionFilter, setReceptionFilter] = useState(initialReceptionId ?? "");
   const receptionFilter = receptionId ?? selectedReceptionFilter;
   const [statusFilter, setStatusFilter] = useState("");
   const [deliveryFilter, setDeliveryFilter] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{
+    guestId: string;
+    expectedVersion: number;
+    targetReceptionId: string;
+    label: string;
+  } | null>(null);
+  const activeFilterCount = [side, groupId, statusFilter, deliveryFilter].filter(Boolean).length;
   const [editingMemberId, setEditingMemberId] = useState<string>();
   const [managing, setManaging] = useState<WeddingGuestRow | null>(null);
   const [managingReceptionId, setManagingReceptionId] = useState<string | undefined>();
@@ -179,18 +203,19 @@ function PlanningDashboardContent({
       "guest-planning",
       weddingId,
       page,
-      search,
+      debouncedSearch,
       archivedOnly,
       side,
       groupId,
       archiveReceptionId,
     ],
     queryFn: ({ signal }) =>
-      listPlanningGuests(api, weddingId, page, search, signal, archivedOnly, {
+      listPlanningGuests(api, weddingId, page, debouncedSearch, signal, archivedOnly, {
         side,
         groupId,
         receptionId: archiveReceptionId,
       }),
+    placeholderData: keepPreviousData,
     enabled:
       can("GUEST_VIEW") &&
       !importing &&
@@ -208,7 +233,7 @@ function PlanningDashboardContent({
     queryKey: [
       ...weddingGuestsKey,
       page,
-      search,
+      debouncedSearch,
       side,
       groupId,
       receptionFilter,
@@ -216,7 +241,7 @@ function PlanningDashboardContent({
       deliveryFilter,
     ],
     queryFn: ({ signal }) =>
-      listWeddingGuests(api, weddingId, page, search, signal, {
+      listWeddingGuests(api, weddingId, page, debouncedSearch, signal, {
         side,
         groupId,
         receptionId: receptionFilter || undefined,
@@ -224,6 +249,7 @@ function PlanningDashboardContent({
         status: statusFilter || undefined,
         delivery: deliveryFilter || undefined,
       }),
+    placeholderData: keepPreviousData,
     enabled: can("GUEST_VIEW") && !archivedOnly,
   });
   const partyDetail = useQuery({
@@ -261,7 +287,7 @@ function PlanningDashboardContent({
       companions,
       memberDetails,
       confirmDuplicate,
-    }: ManualGuestDraft & { key: string }) =>
+    }: ManualGuestDraft & { key: string; keepOpen?: boolean }) =>
       createPlanningGuest(api, weddingId, profile, key, draftRecId, invitations, {
         companions,
         memberDetails,
@@ -271,11 +297,21 @@ function PlanningDashboardContent({
       setManagingReceptionId(guest.receptionId ?? variables.receptionId);
       createAttempt.current = null;
       setCreateDuplicateConflict(null);
-      setCreatingGuest(false);
-      if (guest.partyId)
-        void getParty(api, weddingId, guest.partyId, undefined, receptionId)
-          .then(setManaging)
-          .catch(() => setNotice("Đã tạo nhóm. Tải lại danh sách để mở thông tin nhóm."));
+      if (variables.keepOpen) {
+        setLastCreatedDefaults({
+          side: variables.profile.side,
+          groupId: variables.profile.groupId,
+        });
+        setCreateResetCounter((c) => c + 1);
+        void manualCapacity.refetch();
+      } else {
+        setCreatingGuest(false);
+        setCreateMode("new");
+        if (guest.partyId)
+          void getParty(api, weddingId, guest.partyId, undefined, receptionId)
+            .then(setManaging)
+            .catch(() => setNotice("Đã tạo nhóm. Tải lại danh sách để mở thông tin nhóm."));
+      }
       setEditingGuest(false);
       setNotice(guest.possibleDuplicate ? t("createdWithDuplicateWarning") : t("created"));
       await Promise.all([
@@ -588,17 +624,18 @@ function PlanningDashboardContent({
       await cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
     },
   });
-  function saveManualGuest(draft: ManualGuestDraft) {
+  function saveManualGuest(draft: ManualGuestDraft, keepOpen = false) {
     setCreateError("");
     const serialized = JSON.stringify(draft);
     if (createAttempt.current?.serialized !== serialized)
       createAttempt.current = { serialized, key: crypto.randomUUID() };
-    createGuest.mutate({ ...draft, key: createAttempt.current.key });
+    createGuest.mutate({ ...draft, key: createAttempt.current.key, keepOpen });
   }
 
   function closeCreateGuest() {
     if (createGuest.isPending) return;
     setCreatingGuest(false);
+    setCreateMode("new");
     setCreateDuplicateConflict(null);
     createAttempt.current = null;
   }
@@ -963,33 +1000,92 @@ function PlanningDashboardContent({
               </Button>
             </div>
           ) : (
-            <PlanningGuestCreateForm
-              groups={groups.data.items}
-              isWeddingWide={groups.data.isWeddingWide}
-              busy={createGuest.isPending}
-              capacity={manualCapacity.data}
-              capacityError={manualCapacity.isError}
-              retryCapacity={() => void manualCapacity.refetch()}
-              saveError={createError}
-              duplicateConflict={createDuplicateConflict}
-              onDismissDuplicate={() => setCreateDuplicateConflict(null)}
-              onOpenDuplicateCandidate={({ partyId, guestId }) => {
-                setCreatingGuest(false);
-                setCreateDuplicateConflict(null);
-                if (guestId) {
-                  setEditingGuest(false);
-                  setSelected(guestId);
-                } else {
-                  void getParty(api, weddingId, partyId, undefined, receptionId).then(setManaging);
-                }
-              }}
-              receptions={activeReceptions}
-              defaultReceptionId={selectedCreateReception?.id}
-              fixedReceptionId={receptionId}
-              allowMultiple={!env.multiReception && !receptionId && canEditParty}
-              onCancel={closeCreateGuest}
-              onSave={saveManualGuest}
-            />
+            <div className="flex min-h-full flex-col">
+              <div className="px-4 pt-3 sm:px-[1.65rem]">
+                <div
+                  className="grid grid-cols-2 rounded-xl border bg-muted p-1 text-xs font-medium"
+                  role="tablist"
+                  aria-label="Cách thêm khách"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={createMode === "new"}
+                    onClick={() => setCreateMode("new")}
+                    className={`rounded-lg px-2.5 py-1.5 transition ${
+                      createMode === "new"
+                        ? "bg-card text-primary-hover shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Tạo nhóm mới
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={createMode === "existing"}
+                    onClick={() => setCreateMode("existing")}
+                    className={`rounded-lg px-2.5 py-1.5 transition ${
+                      createMode === "existing"
+                        ? "bg-card text-primary-hover shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Thêm vào nhóm có sẵn
+                  </button>
+                </div>
+              </div>
+              {createMode === "existing" ? (
+                <ExistingGroupMemberForm
+                  api={api}
+                  weddingId={weddingId}
+                  receptionId={receptionId}
+                  groups={groups.data.items}
+                  onCancel={closeCreateGuest}
+                  onSaved={(result, keepOpen) => {
+                    setNotice(`Đã thêm “${result.fullName}” vào nhóm ${result.groupLabel}.`);
+                    void refreshGuestRows();
+                    void manualCapacity.refetch();
+                    if (!keepOpen) {
+                      closeCreateGuest();
+                    }
+                  }}
+                />
+              ) : (
+                <PlanningGuestCreateForm
+                  key={createResetCounter}
+                  groups={groups.data.items}
+                  isWeddingWide={groups.data.isWeddingWide}
+                  busy={createGuest.isPending}
+                  capacity={manualCapacity.data}
+                  capacityError={manualCapacity.isError}
+                  retryCapacity={() => void manualCapacity.refetch()}
+                  saveError={createError}
+                  duplicateConflict={createDuplicateConflict}
+                  onDismissDuplicate={() => setCreateDuplicateConflict(null)}
+                  onOpenDuplicateCandidate={({ partyId, guestId }) => {
+                    setCreatingGuest(false);
+                    setCreateDuplicateConflict(null);
+                    if (guestId) {
+                      setEditingGuest(false);
+                      setSelected(guestId);
+                    } else {
+                      void getParty(api, weddingId, partyId, undefined, receptionId).then(
+                        setManaging,
+                      );
+                    }
+                  }}
+                  receptions={activeReceptions}
+                  defaultReceptionId={selectedCreateReception?.id}
+                  fixedReceptionId={receptionId}
+                  allowMultiple={!env.multiReception && !receptionId && canEditParty}
+                  initialSide={lastCreatedDefaults.side}
+                  initialGroupId={lastCreatedDefaults.groupId}
+                  onCancel={closeCreateGuest}
+                  onSave={saveManualGuest}
+                />
+              )}
+            </div>
           )}
         </Modal>
       )}
@@ -1089,54 +1185,6 @@ function PlanningDashboardContent({
       ) : (
         <>
           <div className="space-y-3">
-            <div
-              className="flex flex-wrap items-center gap-2"
-              role="group"
-              aria-label={t("filterStatus")}
-            >
-              <button
-                type="button"
-                aria-pressed={!archivedOnly}
-                onClick={() => {
-                  setArchivedOnly(false);
-                  setSelected(null);
-                  setEditingGuest(false);
-                  setPage(1);
-                }}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                  !archivedOnly
-                    ? "bg-muted font-semibold text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                }`}
-              >
-                {t("active")} ({formatNumber(weddingList.data?.summary.totalGuests ?? 0, language)})
-              </button>
-              <button
-                type="button"
-                aria-pressed={archivedOnly}
-                onClick={() => {
-                  setArchivedOnly(true);
-                  setSelected(null);
-                  setEditingGuest(false);
-                  setPage(1);
-                }}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                  archivedOnly
-                    ? "bg-muted font-semibold text-foreground shadow-2xs"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                }`}
-              >
-                {t("archived")} (
-                {formatNumber(
-                  archivedOnly
-                    ? (list.data?.totalItems ?? 0)
-                    : (weddingList.data?.summary.archivedParties ?? 0),
-                  language,
-                )}
-                )
-              </button>
-            </div>
-
             <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
               {archivedOnly && activeReceptions.length > 1 && (
                 <select
@@ -1179,10 +1227,38 @@ function PlanningDashboardContent({
                 />
               </div>
               {!archivedOnly && (
-                <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen((open) => !open)}
+                  className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium transition ${
+                    filtersOpen || activeFilterCount > 0
+                      ? "border-primary/40 bg-primary/8 text-primary"
+                      : "border-border bg-card text-foreground hover:bg-muted/60"
+                  }`}
+                >
+                  <SlidersHorizontal className="size-4" aria-hidden="true" />
+                  <span>Bộ lọc</span>
+                  {activeFilterCount > 0 && (
+                    <span className="inline-flex size-5 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                  <ChevronDown
+                    className={`size-4 transition-transform ${filtersOpen ? "rotate-180" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+            </div>
+
+            {!archivedOnly && filtersOpen && (
+              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-muted/30 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="space-y-1.5">
+                  <span className="block text-xs font-medium text-muted-foreground">{t("side")}</span>
                   <select
                     aria-label={t("side")}
-                    className="h-10 rounded-full border border-border bg-card px-3.5 text-sm text-foreground outline-none transition focus:border-primary/50"
+                    className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
                     value={side}
                     onChange={(event) => {
                       setSide(event.target.value);
@@ -1196,9 +1272,12 @@ function PlanningDashboardContent({
                       </option>
                     ))}
                   </select>
+                </label>
+                <label className="space-y-1.5">
+                  <span className="block text-xs font-medium text-muted-foreground">{t("group")}</span>
                   <select
                     aria-label={t("group")}
-                    className="h-10 rounded-full border border-border bg-card px-3.5 text-sm text-foreground outline-none transition focus:border-primary/50"
+                    className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
                     value={groupId}
                     onChange={(event) => {
                       setGroupId(event.target.value);
@@ -1212,9 +1291,12 @@ function PlanningDashboardContent({
                       </option>
                     ))}
                   </select>
+                </label>
+                <label className="space-y-1.5">
+                  <span className="block text-xs font-medium text-muted-foreground">Trạng thái RSVP</span>
                   <select
                     aria-label="Trạng thái RSVP"
-                    className="h-10 rounded-full border border-border bg-card px-3.5 text-sm text-foreground outline-none transition focus:border-primary/50"
+                    className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
                     value={statusFilter}
                     onChange={(e) => {
                       setStatusFilter(e.target.value);
@@ -1229,9 +1311,14 @@ function PlanningDashboardContent({
                     <option value="PENDING">Chưa phản hồi</option>
                     {!receptionId && <option value="UNALLOCATED">Chưa mời tiệc nào</option>}
                   </select>
+                </label>
+                <label className="space-y-1.5">
+                  <span className="block text-xs font-medium text-muted-foreground">
+                    {t("delivery.filterLabel")}
+                  </span>
                   <select
                     aria-label={t("delivery.filterLabel")}
-                    className="h-10 rounded-full border border-border bg-card px-3.5 text-sm text-foreground outline-none transition focus:border-primary/50"
+                    className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
                     value={deliveryFilter}
                     onChange={(event) => {
                       setDeliveryFilter(event.target.value);
@@ -1243,32 +1330,21 @@ function PlanningDashboardContent({
                     <option value="DELIVERY_HAND">{t("delivery.filterHand")}</option>
                     <option value="DELIVERY_ONLINE">{t("delivery.filterOnline")}</option>
                   </select>
-                </div>
-              )}
-            </div>
+                </label>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
               {!archivedOnly
-                ? weddingList.data && (
+                ? weddingList.data &&
+                  filteredGuestCount !== undefined && (
                     <p>
-                      {filteredGuestCount !== undefined ? (
-                        <>
-                          {weddingList.data.totalItems > weddingList.data.pageSize
-                            ? "Trang này"
-                            : "Hiển thị"}{" "}
-                          <span className="font-medium text-foreground">
-                            {formatNumber(filteredGuestCount, language)} khách
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          Hiển thị{" "}
-                          <span className="font-medium text-foreground">
-                            {formatNumber(weddingList.data.totalItems, language)}/
-                            {formatNumber(weddingList.data.summary.totalGuests, language)} nhóm
-                          </span>
-                        </>
-                      )}
+                      {weddingList.data.totalItems > weddingList.data.pageSize
+                        ? "Trang này"
+                        : "Hiển thị"}{" "}
+                      <span className="font-medium text-foreground">
+                        {formatNumber(filteredGuestCount, language)} khách
+                      </span>
                     </p>
                   )
                 : list.data && (
@@ -1393,6 +1469,19 @@ function PlanningDashboardContent({
                         setManaging(party);
                       }}
                       onCopyLink={(path) => void copyInvitation(path)}
+                      onDelete={
+                        can("GUEST_EDIT")
+                          ? (_party, info, label) => {
+                              if (!info.receptionInvitationId) return;
+                              setPendingDelete({
+                                guestId: info.receptionInvitationId,
+                                expectedVersion: info.version,
+                                targetReceptionId: info.receptionId,
+                                label,
+                              });
+                            }
+                          : undefined
+                      }
                       canToggleHandDelivery={canToggleHandDelivery}
                       onToggleHandDelivery={(
                         targetReceptionId,
@@ -1678,6 +1767,49 @@ function PlanningDashboardContent({
             : undefined
         }
       />
+      {pendingDelete && (
+        <Modal
+          open
+          size="small"
+          title="Xóa khách?"
+          onClose={() => {
+            if (!archiveGuest.isPending) setPendingDelete(null);
+          }}
+        >
+          <div className="space-y-5">
+            <p className="text-sm text-muted-foreground">
+              Thao tác này sẽ xóa <strong className="text-foreground">{pendingDelete.label}</strong>{" "}
+              khỏi danh sách khách mời và hoàn lại suất mời trong tiệc.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={archiveGuest.isPending}
+                onClick={() => setPendingDelete(null)}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="button"
+                disabled={archiveGuest.isPending}
+                className="bg-red-600 text-white hover:bg-red-700"
+                onClick={() => {
+                  const target = pendingDelete;
+                  setPendingDelete(null);
+                  archiveGuest.mutate({
+                    guestId: target.guestId,
+                    expectedVersion: target.expectedVersion,
+                    targetReceptionId: target.targetReceptionId,
+                  });
+                }}
+              >
+                {archiveGuest.isPending ? "Đang xóa…" : "Xóa khách"}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }

@@ -15,23 +15,26 @@ const Invitation = dynamic(
     loading: () => <SessionLoading />,
   },
 );
-export function GuestInvitation({ token }: { token: string }) {
+export function GuestInvitation({ token, forGuestId }: { token: string; forGuestId?: string }) {
   const { t } = useTranslation("public");
   const { api, queryClient } = useRuntime();
+  const normalizedFor = forGuestId?.trim() || undefined;
   usePublicWeddingSignal("invitation", token, () => {
     void queryClient.invalidateQueries({ queryKey: ["guest-invitation", token] });
     void queryClient.invalidateQueries({ queryKey: ["guest-seats", token] });
   });
   const invitation = useQuery({
-    queryKey: ["guest-invitation", token],
+    queryKey: ["guest-invitation", token, normalizedFor ?? null],
     retry: false,
     staleTime: 0,
-    queryFn: ({ signal }) =>
-      api.request(`/guest-invitations/${encodeURIComponent(token)}`, {
+    queryFn: ({ signal }) => {
+      const qs = normalizedFor ? `?for=${encodeURIComponent(normalizedFor)}` : "";
+      return api.request(`/guest-invitations/${encodeURIComponent(token)}${qs}`, {
         auth: "none",
         signal,
         schema: publicInvitationSchema,
-      }),
+      });
+    },
   });
   if (invitation.isPending) return <SessionLoading label={t("invitationLoading")} />;
   if (invitation.isError)

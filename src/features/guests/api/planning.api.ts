@@ -290,6 +290,7 @@ export function createPlanningGuestUpdateSchema(messages: PlanningGuestValidatio
       .nullable(),
     phone: createPhoneSchema(messages),
     note: z.string().trim().max(2000, messages.noteMax).nullable(),
+    dietaryNote: z.string().trim().max(500).nullable().optional(),
     email: z.union([z.email({ error: messages.emailInvalid }), z.literal("")]).nullable(),
   });
 }
@@ -310,6 +311,7 @@ export function createPlanningGuestCreateSchema(messages: PlanningGuestValidatio
       .nullable(),
     phone: createPhoneSchema(messages),
     note: z.string().trim().max(2000, messages.noteMax).nullable(),
+    dietaryNote: z.string().trim().max(500).nullable().optional(),
     email: z.union([z.email({ error: messages.emailInvalid }), z.literal("")]).nullable(),
   });
 }
@@ -563,6 +565,7 @@ export function createPlanningGuest(
       side?: string;
       group?: string;
       note?: string;
+      dietaryNote?: string;
       phone?: string;
       email?: string;
       honorific?: string;
@@ -694,6 +697,7 @@ export const weddingGuestMemberSchema = z.object({
   side: z.string().nullish(),
   group: groupKind.nullish(),
   note: z.string().nullish(),
+  dietaryNote: z.string().nullish(),
   statusByReception: z.record(z.string(), z.string()),
 });
 export const weddingGuestRowSchema = z.object({
@@ -841,6 +845,7 @@ export function createPartyMember(
     side?: string;
     group?: string;
     note?: string;
+    dietaryNote?: string;
     phone?: string;
     email?: string;
   },
@@ -873,7 +878,12 @@ export function getParty(
 export type PartyUpdate = Pick<
   WeddingGuestRow,
   "recipientName" | "honorific" | "side" | "group" | "phone" | "email" | "note"
-> & { expectedVersion: number; memberId?: string; confirmDuplicate?: boolean };
+> & {
+  expectedVersion: number;
+  memberId?: string;
+  confirmDuplicate?: boolean;
+  dietaryNote?: string | null;
+};
 export function renameParty(
   api: ApiClient,
   weddingId: string,
