@@ -19,7 +19,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "@/core/api/api-error";
 import { useRuntime } from "@/core/config/runtime";
-import { getPrintWorkspace, printDesignKey } from "@/shared/api/print-design";
+import { getPrintWorkspace, namesPrintedBare, printDesignKey } from "@/shared/api/print-design";
 import { usePermission } from "@/shared/components/permission-guard";
 import { findFormat } from "@/shared/print-card/geometry";
 import type { PackageMode } from "@/shared/print-card/pdf";
@@ -158,9 +158,7 @@ export function PrintDesignReadinessBanner({
   }
 
   const reprint = (workspace.data?.reprintGuestIds ?? []).filter((id) => availableIds.includes(id));
-  const plainNames = (workspace.data?.guests ?? [])
-    .filter((guest) => selectedIds.includes(guest.id) && !guest.honorific?.trim())
-    .map((guest) => guest.recipientName);
+  const plainNames = namesPrintedBare(workspace.data?.guests ?? [], selectedIds);
 
   if (reprint.length === 0 && plainNames.length === 0) return null;
 
