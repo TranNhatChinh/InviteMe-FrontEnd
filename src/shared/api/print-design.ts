@@ -75,11 +75,21 @@ export const printWorkspaceSchema = z.object({
       honorific: nullable,
       recipientLabel: z.string(),
       wordingContent: z.string(),
+      missingHonorific: z.boolean().optional(),
     }),
   ),
   reprintGuestIds: z.array(z.string()),
 });
 export type PrintWorkspace = z.infer<typeof printWorkspaceSchema>;
+
+/** Selected guests whose card shows a name without any form of address in front of it. */
+export const namesPrintedBare = (guests: PrintWorkspace["guests"], selectedIds: string[]) =>
+  guests
+    .filter(
+      (guest) =>
+        selectedIds.includes(guest.id) && (guest.missingHonorific ?? !guest.honorific?.trim()),
+    )
+    .map((guest) => guest.recipientName);
 
 export const printedGiftQrSchema = z.object({
   role: giftRole,
