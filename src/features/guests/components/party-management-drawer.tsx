@@ -47,6 +47,7 @@ import {
 import { PartyMemberForm } from "./party-member-form";
 import { GuestRuleDialog, type GuestRuleNotice } from "./guest-rule-dialog";
 import {
+  DIETARY_NOTE_MAX,
   PARTY_RECEPTION_PLACES_LIMIT,
   PARTY_RECEPTION_PLACES_MESSAGE,
 } from "../utils/party-limits";
@@ -674,7 +675,7 @@ export function PartyManagementDrawer({
                   Ăn uống / dị ứng
                   <input
                     type="text"
-                    maxLength={500}
+                    maxLength={DIETARY_NOTE_MAX}
                     readOnly={!canEdit}
                     placeholder="Ví dụ: ăn chay, dị ứng hải sản…"
                     value={profile.dietaryNote ?? ""}

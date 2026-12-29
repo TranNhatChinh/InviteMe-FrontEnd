@@ -18,7 +18,7 @@ export function hasRecipientPhone(guest: Pick<MessageRecipient, "phone">): boole
  * - EMAIL only: requires email
  * - SMS only: requires phone
  * - EMAIL + SMS: requires email OR phone (guests with only email get Email; guests with only phone get SMS)
- * - No channel selected: returns true so the UI does not lock rows while toggling channels
+ * - No channel selected: requires email OR phone, so guests without any contact stay listed as missing one
  */
 export function isRecipientEligibleForChannels(
   guest: Pick<MessageRecipient, "email" | "phone">,

@@ -26,7 +26,7 @@ import {
   type PlanningGuestCreate,
 } from "../api/planning.api";
 import { manualGuestAvailability } from "../utils/manual-guest-availability";
-import { PARTY_RECEPTION_PLACES_LIMIT } from "../utils/party-limits";
+import { DIETARY_NOTE_MAX, PARTY_RECEPTION_PLACES_LIMIT } from "../utils/party-limits";
 
 export type ManualGuestDraft = {
   profile: PlanningGuestCreate;
@@ -492,7 +492,7 @@ export function PlanningGuestCreateForm({
                 <Input
                   {...field}
                   value={String(field.value ?? "")}
-                  maxLength={500}
+                  maxLength={DIETARY_NOTE_MAX}
                   className="h-9 text-foreground shadow-none"
                   placeholder="Ví dụ ăn chay, dị ứng hải sản…"
                 />
@@ -673,7 +673,7 @@ export function PlanningGuestCreateForm({
                       className="h-8 text-xs shadow-none sm:col-span-2"
                       aria-label={`Ăn uống khách ${index + 2}`}
                       placeholder="Ăn uống / dị ứng (VD: ăn chay, dị ứng hải sản…)"
-                      maxLength={500}
+                      maxLength={DIETARY_NOTE_MAX}
                       value={person.dietaryNote ?? ""}
                       onChange={(e) => {
                         const dietaryNote = e.target.value;

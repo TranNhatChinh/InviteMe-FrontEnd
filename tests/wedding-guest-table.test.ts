@@ -134,14 +134,17 @@ test("RSVP filter shows just matching guests, preserves the unfiltered party and
   }
   statuses.forEach((status, i) => {
     const html = render(status, "a");
-    names.forEach((name, j) => assert.equal(html.includes(">" + name + "<span"), i === j));
+    names.forEach((name, j) => assert.equal(html.includes(">" + name + "<"), i === j));
     assert.doesNotMatch(html, /OtherReception|Uninvited|SharedInvitation|Chỗ đi cùng/);
-    assert.match(html, /role="group" aria-label="Nhóm GuestAlpha"/);
-    assert.equal((html.match(/role="listitem"/g) ?? []).length, 1);
+    // One card for the party, still named after the whole group, with only the matching guest in it.
+    assert.equal((html.match(/<article/g) ?? []).length, 1);
+    assert.match(html, /<article aria-label="Nhóm GuestAlpha"/);
   });
   assert.doesNotMatch(render("ATTENDING", undefined, "a"), /OtherReception/);
   assert.match(render("ATTENDING"), /OtherReception/);
-  assert.doesNotMatch(render("ATTENDING", "b"), /role="group"/);
+  // A party with one guest in the reception has no group header.
+  assert.match(render("ATTENDING", "b"), /OtherReception/);
+  assert.doesNotMatch(render("ATTENDING", "b"), /Quản lý nhóm/);
   assert.doesNotMatch(render("ATTENDING", "c"), /GuestAlpha|GuestBeta|OtherReception/);
   const full = render("", "a");
   for (const name of names) assert.ok(full.includes(name));
@@ -150,7 +153,7 @@ test("RSVP filter shows just matching guests, preserves the unfiltered party and
   assert.match(render("", "b"), /Nhóm OtherReception/);
   party.partyName = "Gia đình anh An";
   assert.match(render("", "a"), /Gia đình anh An/);
-  assert.match(render("ATTENDING", "a"), /role="group" aria-label="Gia đình anh An"/);
+  assert.match(render("ATTENDING", "a"), /<article aria-label="Gia đình anh An"/);
   party.partyName = null;
   assert.match(render("", "a"), /Nhóm GuestAlpha/);
 });

@@ -3,6 +3,7 @@ import type { ApiClient } from "@/core/api/api-client";
 import type { CoupleRow } from "../utils/couple-import";
 import { groupKind, groupLabels } from "@/shared/lib/planning-groups";
 import {
+  DIETARY_NOTE_MAX,
   PARTY_RECEPTION_PLACES_LIMIT,
   PARTY_RECEPTION_PLACES_MESSAGE,
 } from "../utils/party-limits";
@@ -290,7 +291,7 @@ export function createPlanningGuestUpdateSchema(messages: PlanningGuestValidatio
       .nullable(),
     phone: createPhoneSchema(messages),
     note: z.string().trim().max(2000, messages.noteMax).nullable(),
-    dietaryNote: z.string().trim().max(500).nullable().optional(),
+    dietaryNote: z.string().trim().max(DIETARY_NOTE_MAX).nullable().optional(),
     email: z.union([z.email({ error: messages.emailInvalid }), z.literal("")]).nullable(),
   });
 }
@@ -311,7 +312,7 @@ export function createPlanningGuestCreateSchema(messages: PlanningGuestValidatio
       .nullable(),
     phone: createPhoneSchema(messages),
     note: z.string().trim().max(2000, messages.noteMax).nullable(),
-    dietaryNote: z.string().trim().max(500).nullable().optional(),
+    dietaryNote: z.string().trim().max(DIETARY_NOTE_MAX).nullable().optional(),
     email: z.union([z.email({ error: messages.emailInvalid }), z.literal("")]).nullable(),
   });
 }
