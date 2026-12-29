@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { z } from "zod";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -10,6 +11,7 @@ import {
   LoaderCircle,
   Mail,
   MessageSquareText,
+  Pencil,
   RefreshCw,
   Send,
   SlidersHorizontal,
@@ -22,7 +24,11 @@ import { useLocale } from "@/i18n/language-context";
 import { formatNumber } from "@/i18n/format";
 import { MessageRecipientPicker } from "@/shared/components/message-recipient-picker";
 import { MAX_MESSAGE_RECIPIENTS, type MessageRecipient } from "@/shared/lib/message-recipients";
+import { useRuntime } from "@/core/config/runtime";
+import { ApiError } from "@/core/api/api-error";
+import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { Button } from "@/shared/ui/button";
+import { Modal } from "@/shared/ui/modal";
 import { cn } from "@/shared/lib/utils";
 import type {
   InvitationBatch,
@@ -186,7 +192,61 @@ export function MessagingSendStep({
 }) {
   const { t } = useTranslation("invitations");
   const { language } = useLocale();
+  const { api, queryClient } = useRuntime();
+  const scope = useReceptionScope();
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
+  const [editingContact, setEditingContact] = useState<{
+    guest: MessageRecipient;
+    email: string;
+    phone: string;
+    saving: boolean;
+    error: string;
+  } | null>(null);
+
+  async function saveQuickContact() {
+    if (!editingContact || editingContact.saving) return;
+    const { guest, email, phone } = editingContact;
+    setEditingContact((prev) => (prev ? { ...prev, saving: true, error: "" } : null));
+    const basePath = scope?.receptionId
+      ? `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(scope.receptionId)}/guest-planning`
+      : `/weddings/${encodeURIComponent(weddingId)}/guest-planning`;
+    try {
+      const detailSchema = z.object({
+        version: z.number(),
+        recipientName: z.string(),
+        honorific: z.string().nullable(),
+        side: z.string(),
+        group: z.object({ id: z.string() }).nullable(),
+        note: z.string().nullable().optional(),
+      });
+      const detail = await api.request(`${basePath}/guests/${encodeURIComponent(guest.id)}`, {
+        schema: detailSchema,
+      });
+      await api.request(`${basePath}/guests/${encodeURIComponent(guest.id)}`, {
+        method: "PUT",
+        body: {
+          expectedVersion: detail.version,
+          recipientName: detail.recipientName,
+          honorific: detail.honorific,
+          side: detail.side,
+          group: detail.group?.id ?? "OTHER",
+          phone: phone.trim() || null,
+          note: detail.note ?? null,
+          email: email.trim() || null,
+        },
+        schema: z.unknown(),
+      });
+      setEditingContact(null);
+      await queryClient.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
+      onReloadRecipients();
+    } catch (cause) {
+      const message =
+        cause instanceof ApiError && cause.message
+          ? cause.message
+          : "Không thể lưu liên hệ. Vui lòng thử lại.";
+      setEditingContact((prev) => (prev ? { ...prev, saving: false, error: message } : null));
+    }
+  }
 
   const disabled = sendPending || hasUncertainSend;
   const actionableItems = getActionableChecklistItems(checklist);
@@ -256,7 +316,10 @@ export function MessagingSendStep({
                         recipientStatusFilter === "NOT_IN_BATCH" &&
                         recipientContactFilter === "ALL",
                       onClick: () => {
-                        onRecipientStatusFilterChange("NOT_IN_BATCH");
+                        const alreadyActive =
+                          recipientStatusFilter === "NOT_IN_BATCH" &&
+                          recipientContactFilter === "ALL";
+                        onRecipientStatusFilterChange(alreadyActive ? "ALL" : "NOT_IN_BATCH");
                         onRecipientContactFilterChange("ALL");
                       },
                     },
@@ -266,7 +329,10 @@ export function MessagingSendStep({
                       active:
                         recipientContactFilter === "ELIGIBLE" && recipientStatusFilter === "ALL",
                       onClick: () => {
-                        onRecipientContactFilterChange("ELIGIBLE");
+                        const alreadyActive =
+                          recipientContactFilter === "ELIGIBLE" &&
+                          recipientStatusFilter === "ALL";
+                        onRecipientContactFilterChange(alreadyActive ? "ALL" : "ELIGIBLE");
                         onRecipientStatusFilterChange("ALL");
                       },
                     },
@@ -500,8 +566,32 @@ export function MessagingSendStep({
               failed={false}
               onRetry={onReloadRecipients}
               disabled={disabled}
-              totalRecipientCount={allRecipients.length}
+              totalRecipientCount={pickerRecipients.length}
               isRecipientEligible={(guest) => isRecipientEligibleForChannels(guest, [...channels])}
+              renderRecipientActions={
+                canViewGuests
+                  ? (guest) => (
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        aria-label={`Sửa email / SĐT của ${guest.recipientName}`}
+                        title="Sửa email / SĐT"
+                        onClick={() =>
+                          setEditingContact({
+                            guest,
+                            email: guest.email ?? "",
+                            phone: guest.phone ?? "",
+                            saving: false,
+                            error: "",
+                          })
+                        }
+                        className="inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-40"
+                      >
+                        <Pencil className="size-3.5" aria-hidden="true" />
+                      </button>
+                    )
+                  : undefined
+              }
               renderRecipientMeta={(guest) => {
                 const hasEmail = Boolean(guest.email?.trim());
                 const hasPhone = Boolean(guest.phone?.trim());
@@ -880,6 +970,73 @@ export function MessagingSendStep({
             </p>
           )}
         </section>
+      )}
+
+      {editingContact && (
+        <Modal
+          open
+          size="small"
+          title="Sửa liên hệ"
+          description={editingContact.guest.recipientName}
+          onClose={() => {
+            if (!editingContact.saving) setEditingContact(null);
+          }}
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveQuickContact();
+            }}
+          >
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">Email</span>
+              <input
+                type="email"
+                value={editingContact.email}
+                onChange={(event) =>
+                  setEditingContact((prev) =>
+                    prev ? { ...prev, email: event.target.value } : null,
+                  )
+                }
+                placeholder="khach@example.com"
+                className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
+              />
+            </label>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">Số điện thoại</span>
+              <input
+                type="tel"
+                value={editingContact.phone}
+                onChange={(event) =>
+                  setEditingContact((prev) =>
+                    prev ? { ...prev, phone: event.target.value } : null,
+                  )
+                }
+                placeholder="0901234567"
+                className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/15"
+              />
+            </label>
+            {editingContact.error && (
+              <p role="alert" className="text-xs text-destructive">
+                {editingContact.error}
+              </p>
+            )}
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={editingContact.saving}
+                onClick={() => setEditingContact(null)}
+              >
+                Hủy
+              </Button>
+              <Button type="submit" disabled={editingContact.saving}>
+                {editingContact.saving ? "Đang lưu…" : "Lưu liên hệ"}
+              </Button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );

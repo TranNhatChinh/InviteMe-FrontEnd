@@ -15,7 +15,6 @@ import {
   ChevronDown,
   ChevronUp,
   User,
-  Archive,
 } from "lucide-react";
 import { ApiError } from "@/core/api/api-error";
 import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
@@ -93,6 +92,7 @@ function profileOf(row: WeddingGuestRow, memberId?: string): Omit<PartyUpdate, "
     side: member?.side ?? "UNSPECIFIED",
     group: member?.group ?? "OTHER",
     note: member?.note ?? null,
+    dietaryNote: member?.dietaryNote ?? null,
   };
 }
 function countsOf(row: WeddingGuestRow) {
@@ -670,6 +670,20 @@ export function PartyManagementDrawer({
                     className={`${fieldClass} text-foreground`}
                   />
                 </label>
+                <label className="grid gap-1 text-xs text-muted-foreground">
+                  Ăn uống / dị ứng
+                  <input
+                    type="text"
+                    maxLength={500}
+                    readOnly={!canEdit}
+                    placeholder="Ví dụ: ăn chay, dị ứng hải sản…"
+                    value={profile.dietaryNote ?? ""}
+                    onChange={(e) =>
+                      setProfile((p) => ({ ...p, dietaryNote: e.target.value || null }))
+                    }
+                    className={`${fieldClass} text-foreground`}
+                  />
+                </label>
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-background px-3.5 py-2.5 text-xs">
                   <div className="min-w-0">
                     <p className="font-medium text-foreground">
@@ -858,7 +872,7 @@ export function PartyManagementDrawer({
                             if (base.members.length === 1) {
                               explain(
                                 "Đây là thành viên cuối cùng",
-                                "Hãy lưu trữ cả nhóm bằng nút Lưu trữ ở cuối ngăn kéo.",
+                                "Hãy xóa cả nhóm bằng nút Xóa khách ở cuối ngăn kéo.",
                               );
                               return;
                             }
@@ -1442,16 +1456,16 @@ export function PartyManagementDrawer({
                 disabled={busy || archiving}
                 onClick={() =>
                   setDialog({
-                    title: "Lưu trữ khách mời?",
+                    title: "Xóa khách?",
                     description:
-                      "Khách mời sẽ được chuyển sang mục Đã lưu trữ và suất mời sẽ được hoàn lại. Bạn có thể khôi phục sau.",
-                    actionLabel: "Lưu trữ",
+                      "Thao tác này sẽ gỡ khách khỏi danh sách và hoàn lại suất mời trong tiệc.",
+                    actionLabel: "Xóa khách",
                     action: () => onArchive(currentInvitationId, info.version, info.receptionId),
                   })
                 }
               >
-                <Archive className="mr-2 size-4" aria-hidden="true" />
-                {archiving ? "Đang lưu trữ…" : "Lưu trữ nhóm"}
+                <Trash2 className="mr-2 size-4" aria-hidden="true" />
+                {archiving ? "Đang xóa…" : "Xóa khách"}
               </Button>
             )}
           </div>

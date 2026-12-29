@@ -79,13 +79,13 @@ export function PrintCardSummary({
     <section
       aria-labelledby="print-card-summary"
       data-testid="reception-print-card-section"
-      className="overflow-hidden rounded-3xl border border-amber-200/80 bg-card shadow-2xs dark:border-amber-900/50"
+      className="overflow-hidden rounded-2xl border border-border/80 bg-card"
     >
-      {/* Distinct Channel Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200/60 bg-amber-50/45 px-5 py-3.5 sm:px-7 dark:border-amber-900/40 dark:bg-amber-950/20">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/80 bg-amber-100/90 px-2.5 py-0.5 text-xs font-semibold text-amber-950 dark:border-amber-800 dark:bg-amber-950/70 dark:text-amber-200">
-            <Printer className="size-3.5" aria-hidden="true" />
+      {/* Minimalist Channel Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 bg-muted/20 px-5 py-3 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-medium text-foreground">
+            <Printer className="size-3 text-muted-foreground" aria-hidden="true" />
             <span>{tInv("templateHub.print.badge")}</span>
           </span>
           <span className="text-xs text-muted-foreground">
@@ -95,29 +95,119 @@ export function PrintCardSummary({
 
         <Button
           asChild
-          variant="ghost"
+          variant="outline"
           size="sm"
-          className="h-8 gap-1.5 rounded-full px-3 text-xs text-amber-950 hover:bg-amber-100/70 dark:text-amber-200"
+          className="h-8 gap-1.5 rounded-lg bg-background px-3 text-xs font-medium"
         >
           <Link href={buildTemplatePickerHref(receptionBase, "print")}>
-            <LayoutGrid className="size-3.5" aria-hidden="true" />
+            <LayoutGrid className="size-3.5 text-muted-foreground" aria-hidden="true" />
             <span>{tInv("templateHub.print.browseCatalog")}</span>
           </Link>
         </Button>
       </div>
 
-      <div className="grid md:grid-cols-[304px_1fr]">
-        <div className="grid min-h-60 place-items-center border-b bg-muted/40 p-6 md:border-b-0 md:border-r">
+      <div className="grid md:grid-cols-[260px_1fr]">
+        <div className="grid min-h-52 place-items-center border-b border-border/60 bg-muted/20 p-6 md:border-r md:border-b-0">
           {design ? (
             <PrintCardThumbnail card={design.document} facts={facts} label={t("summary.title")} />
           ) : (
-            <div className="flex flex-col items-center gap-2 text-center text-muted-foreground">
-              <Printer className="size-11 opacity-60" aria-hidden="true" />
-              <span className="text-xs">{t("summary.none")}</span>
+            <div className="flex flex-col items-center gap-2.5 text-center text-muted-foreground">
+              <svg
+                width="108"
+                height="92"
+                viewBox="0 0 108 92"
+                fill="none"
+                aria-hidden="true"
+                className="text-muted-foreground/60"
+              >
+                {/* Left card */}
+                <g transform="rotate(-11 38 48)">
+                  <rect
+                    x="14"
+                    y="16"
+                    width="48"
+                    height="64"
+                    rx="4"
+                    fill="#fff"
+                    stroke="currentColor"
+                    strokeWidth="1.2"
+                  />
+                  {/* Minimalist leaf sprig */}
+                  <path
+                    d="M28 60C30 48 34 38 39 28"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M32 49C27 47 24 44 23 41C27 41 30 44 32 49Z"
+                    stroke="currentColor"
+                    strokeWidth="0.9"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M35 41C40 39 43 36 44 33C40 33 37 36 35 41Z"
+                    stroke="currentColor"
+                    strokeWidth="0.9"
+                    strokeLinejoin="round"
+                  />
+                  <path
+                    d="M30 56C35 55 38 53 40 50C36 49 32 52 30 56Z"
+                    stroke="currentColor"
+                    strokeWidth="0.9"
+                    strokeLinejoin="round"
+                  />
+                  {/* Tiny QR placeholder */}
+                  <rect
+                    x="42"
+                    y="60"
+                    width="12"
+                    height="12"
+                    rx="1.5"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                  />
+                  <rect x="44.5" y="62.5" width="3" height="3" fill="currentColor" />
+                  <rect x="49" y="62.5" width="2.5" height="2.5" fill="currentColor" />
+                  <rect x="44.5" y="67" width="2.5" height="2.5" fill="currentColor" />
+                  <rect x="48.5" y="66.5" width="3" height="3" fill="currentColor" />
+                </g>
+                {/* Right card */}
+                <g transform="rotate(8 72 48)">
+                  <rect
+                    x="48"
+                    y="15"
+                    width="48"
+                    height="64"
+                    rx="4"
+                    fill="#fff"
+                    stroke="currentColor"
+                    strokeWidth="1.2"
+                  />
+                  {/* Interlocking rings */}
+                  <circle cx="69" cy="34" r="5" stroke="currentColor" strokeWidth="1" />
+                  <circle cx="75" cy="34" r="5" stroke="currentColor" strokeWidth="1" />
+                  {/* Delicate text lines */}
+                  <path
+                    d="M58 48H86M62 54H82M65 60H79"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M61 68H83"
+                    stroke="currentColor"
+                    strokeWidth="0.9"
+                    strokeLinecap="round"
+                    opacity="0.55"
+                  />
+                </g>
+              </svg>
+              <span className="text-xs font-medium">{t("summary.none")}</span>
             </div>
           )}
         </div>
-        <div className="flex flex-col justify-between gap-5 p-5 sm:p-7 lg:p-8">
+        <div className="flex flex-col justify-between gap-5 p-5 sm:p-6">
           <div className="space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="space-y-1">
@@ -164,14 +254,15 @@ export function PrintCardSummary({
             )}
           </div>
 
-          <div className="flex flex-wrap gap-2.5 border-t pt-4">
+          <div className="flex flex-wrap gap-2.5 border-t border-border/60 pt-4">
             {can("WEDDING_EDIT") && (
               <Button
                 asChild
-                className="gap-1.5 rounded-full bg-amber-600 text-white hover:bg-amber-700"
+                size="sm"
+                className="h-9 gap-1.5 rounded-lg bg-foreground px-4 text-xs font-medium text-background hover:bg-foreground/90"
               >
                 <Link href={buildPaperStudioHref({ weddingId, receptionId })}>
-                  <Pencil className="size-4" aria-hidden="true" />
+                  <Pencil className="size-3.5" aria-hidden="true" />
                   {t(design ? "summary.edit" : "summary.create")}
                 </Link>
               </Button>
@@ -179,16 +270,17 @@ export function PrintCardSummary({
             <Button
               type="button"
               variant="outline"
-              className="gap-1.5 rounded-full"
+              size="sm"
+              className="h-9 gap-1.5 rounded-lg px-4 text-xs font-medium"
               onClick={onExport}
             >
-              <Printer className="size-4" aria-hidden="true" />
+              <Printer className="size-3.5 text-muted-foreground" aria-hidden="true" />
               <span>
                 {design?.isActive && !design.outdated
                   ? t("summary.export")
                   : tInv("templateHub.print.openExportTab")}
               </span>
-              <ArrowRight className="size-3.5" aria-hidden="true" />
+              <ArrowRight className="size-3.5 text-muted-foreground" aria-hidden="true" />
             </Button>
           </div>
         </div>

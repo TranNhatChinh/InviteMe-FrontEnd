@@ -20,6 +20,7 @@ export function MessageRecipientPicker({
   totalRecipientCount,
   selectionHint,
   renderRecipientMeta,
+  renderRecipientActions,
   isRecipientEligible,
 }: {
   recipients: MessageRecipient[];
@@ -32,6 +33,7 @@ export function MessageRecipientPicker({
   totalRecipientCount?: number;
   selectionHint?: string;
   renderRecipientMeta?: (recipient: MessageRecipient) => ReactNode;
+  renderRecipientActions?: (recipient: MessageRecipient) => ReactNode;
   isRecipientEligible?: (recipient: MessageRecipient) => boolean;
 }) {
   const { t } = useTranslation("common", { keyPrefix: "messageRecipients" });
@@ -164,9 +166,12 @@ export function MessageRecipientPicker({
               const rowDisabled =
                 disabled || Boolean(guest.thankYouSendStatus) || (ineligible && !isChecked);
               return (
-                <li key={guest.id}>
+                <li
+                  key={guest.id}
+                  className={`flex min-w-0 items-center gap-2 pr-2 transition-colors ${isChecked ? (ineligible ? "bg-amber-50/70" : "bg-primary/10") : rowDisabled ? "" : "hover:bg-muted/40"}`}
+                >
                   <label
-                    className={`flex min-w-0 items-center gap-3 px-3 py-3 transition-colors ${rowDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-muted/40"} ${isChecked ? (ineligible ? "bg-amber-50/70" : "bg-primary/10") : ""}`}
+                    className={`flex min-w-0 flex-1 items-center gap-3 py-3 pl-3 ${rowDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
                   >
                     <input
                       type="checkbox"
@@ -193,6 +198,9 @@ export function MessageRecipientPicker({
                       )}
                     </span>
                   </label>
+                  {renderRecipientActions && (
+                    <div className="shrink-0">{renderRecipientActions(guest)}</div>
+                  )}
                 </li>
               );
             })}

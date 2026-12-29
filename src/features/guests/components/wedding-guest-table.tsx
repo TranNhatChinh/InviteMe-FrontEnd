@@ -125,6 +125,7 @@ export function WeddingGuestTable({
   receptions,
   selectedReceptionId,
   onCopyLink,
+  onDelete,
   onManage,
   onReceptionSelect,
   search = "",
@@ -141,6 +142,12 @@ export function WeddingGuestTable({
   receptions: Reception[];
   selectedReceptionId?: string;
   onCopyLink: (path: string) => void;
+  onDelete?: (
+    party: WeddingGuestRow,
+    info: WeddingGuestRow["receptions"][number],
+    label: string,
+    member?: WeddingGuestRow["members"][number],
+  ) => void;
   onManage: (guest: WeddingGuestRow, receptionId?: string, memberId?: string) => void;
   onReceptionSelect?: (id: string) => void;
   search?: string;
@@ -159,6 +166,31 @@ export function WeddingGuestTable({
   });
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const scope = scopedReceptionId || selectedReceptionId;
+  if (scopedReceptionId && refreshPlaces)
+    return (
+      <ReceptionGuestList
+        key={scopedReceptionId + ":" + statusFilter + ":" + items.map((p) => p.id).join(",")}
+        items={items}
+        receptionId={scopedReceptionId}
+        statusFilter={statusFilter}
+        onManage={onManage}
+        onCopyLink={onCopyLink}
+        onDelete={onDelete}
+        onSave={savePlaces}
+        rsvpActions={rsvpActions}
+        refresh={refreshPlaces}
+        delivery={(party) => (
+          <GuestDeliveryCell
+            party={party}
+            receptions={receptions}
+            t={t}
+            canToggleHandDelivery={canToggleHandDelivery}
+            onToggleHandDelivery={onToggleHandDelivery}
+            pendingHandDeliveryId={pendingHandDeliveryId}
+          />
+        )}
+      />
+    );
   const matches = rsvpGuestsOnPage(items, statusFilter, scope);
   if (matches) {
     if (!matches.length) return <p>{t("noMatches")}</p>;
@@ -217,29 +249,6 @@ export function WeddingGuestTable({
       </div>
     );
   }
-  if (scopedReceptionId && refreshPlaces)
-    return (
-      <ReceptionGuestList
-        key={scopedReceptionId + ":" + items.map((p) => p.id).join(",")}
-        items={items}
-        receptionId={scopedReceptionId}
-        onManage={onManage}
-        onCopyLink={onCopyLink}
-        onSave={savePlaces}
-        rsvpActions={rsvpActions}
-        refresh={refreshPlaces}
-        delivery={(party) => (
-          <GuestDeliveryCell
-            party={party}
-            receptions={receptions}
-            t={t}
-            canToggleHandDelivery={canToggleHandDelivery}
-            onToggleHandDelivery={onToggleHandDelivery}
-            pendingHandDeliveryId={pendingHandDeliveryId}
-          />
-        )}
-      />
-    );
 
   return (
     <>

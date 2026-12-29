@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ChevronDown, Copy, Minus, Plus } from "lucide-react";
+import { ChevronDown, Copy, Minus, Plus, Trash2 } from "lucide-react";
 import { ApiError } from "@/core/api/api-error";
 import { groupLabels, sideLabels, type WeddingGuestRow } from "../api/planning.api";
 import { attendanceLabels, defaultPartyName, memberEditReason } from "../utils/party-lifecycle";
@@ -29,10 +29,17 @@ type Props = {
   receptionId: string;
   onManage: (party: WeddingGuestRow, receptionId: string, memberId?: string) => void;
   onCopyLink: (path: string) => void;
+  onDelete?: (
+    party: WeddingGuestRow,
+    info: ReceptionInfo,
+    label: string,
+    member?: WeddingGuestRow["members"][number],
+  ) => void;
   delivery: (party: WeddingGuestRow) => React.ReactNode;
   rsvpActions?: GuestRsvpActions;
   onSave?: (party: WeddingGuestRow, total: number) => Promise<unknown>;
   refresh: () => Promise<void>;
+  statusFilter?: string;
 };
 function guestInitials(name: string) {
   return (
@@ -225,9 +232,11 @@ export function ReceptionGuestList({
   receptionId,
   onManage,
   onCopyLink,
+  onDelete,
   rsvpActions,
   onSave,
   refresh,
+  statusFilter,
 }: Props) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -235,18 +244,28 @@ export function ReceptionGuestList({
   const [dialog, setDialog] = useState<GuestRuleNotice | null>(null);
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const rows = items.map((party) => {
-    const info = party.receptions.find((r) => r.receptionId === receptionId);
-    const members = party.members.filter((m) => Object.hasOwn(m.statusByReception, receptionId));
-    const extra = info?.additionalGuestAllowance ?? 0;
-    const available = !!(
-      onSave &&
-      info?.receptionInvitationId &&
-      info.phase !== "CLOSED" &&
-      party.receptions.every((r) => !r.receptionInvitationId || r.receptionId === receptionId)
-    );
-    return { party, info, members, extra, available };
-  });
+  const filterByStatus =
+    statusFilter && ["ATTENDING", "PENDING", "MAYBE", "DECLINED"].includes(statusFilter)
+      ? statusFilter
+      : null;
+  const rows = items
+    .map((party) => {
+      const info = party.receptions.find((r) => r.receptionId === receptionId);
+      const members = party.members.filter(
+        (m) =>
+          Object.hasOwn(m.statusByReception, receptionId) &&
+          (!filterByStatus || m.statusByReception[receptionId] === filterByStatus),
+      );
+      const extra = info?.additionalGuestAllowance ?? 0;
+      const available = !!(
+        onSave &&
+        info?.receptionInvitationId &&
+        info.phase !== "CLOSED" &&
+        party.receptions.every((r) => !r.receptionInvitationId || r.receptionId === receptionId)
+      );
+      return { party, info, members, extra, available };
+    })
+    .filter((row) => !filterByStatus || row.members.length > 0);
   type Row = (typeof rows)[number];
   function canSet(r: Row, count: number) {
     return (
@@ -429,12 +448,12 @@ export function ReceptionGuestList({
         </div>
       )}
       <div className="space-y-2.5 [font-family:system-ui,sans-serif]">
-        <div className="hidden grid-cols-[minmax(220px,1.5fr)_minmax(180px,1.2fr)_130px_minmax(110px,0.9fr)_84px] items-center gap-3 px-4 text-xs font-medium text-muted-foreground md:grid">
+        <div className="hidden grid-cols-[minmax(220px,1.5fr)_minmax(180px,1.2fr)_130px_minmax(110px,0.9fr)_40px] items-center gap-3 px-4 text-xs font-medium text-muted-foreground md:grid">
           <span>Khách mời</span>
           <span>Liên hệ</span>
           <span>RSVP</span>
           <span>Ăn uống</span>
-          <span className="text-right">Thao tác</span>
+          <span className="sr-only">Thao tác</span>
         </div>
         {rows.map((row) => {
           const { party, info, members, extra, available } = row;
@@ -558,12 +577,13 @@ export function ReceptionGuestList({
                   ]
                     .filter(Boolean)
                     .join(" · ");
-                  const dietary = (member as { dietaryNote?: string | null }).dietaryNote?.trim();
-                  const noteText = dietary || member.note?.trim() || "—";
+                  const dietary = member.dietaryNote?.trim();
+                  const noteText = dietary || "—";
                   return (
                     <div
                       key={member.key}
-                      className="grid grid-cols-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-[#fff0f4]/60 md:grid-cols-[minmax(220px,1.5fr)_minmax(180px,1.2fr)_130px_minmax(110px,0.9fr)_84px] dark:hover:bg-rose-400/10"
+                      onClick={() => onManage(party, receptionId, member.key)}
+                      className="grid cursor-pointer grid-cols-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-[#fff0f4]/60 md:grid-cols-[minmax(220px,1.5fr)_minmax(180px,1.2fr)_130px_minmax(110px,0.9fr)_72px] dark:hover:bg-rose-400/10"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         {!showGroupLabel && bulkMode && available && (
@@ -571,6 +591,7 @@ export function ReceptionGuestList({
                             type="checkbox"
                             aria-label={"Chọn " + label}
                             checked={selectedIds.includes(party.id)}
+                            onClick={(e) => e.stopPropagation()}
                             onChange={() => toggleRowSelection(party.id)}
                             className="size-3.5 shrink-0 accent-primary"
                           />
@@ -584,7 +605,10 @@ export function ReceptionGuestList({
                         <div className="min-w-0">
                           <button
                             type="button"
-                            onClick={() => onManage(party, receptionId, member.key)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onManage(party, receptionId, member.key);
+                            }}
                             className="block text-left text-[15px] font-semibold leading-snug text-foreground hover:underline [overflow-wrap:anywhere]"
                           >
                             {member.fullName}
@@ -605,9 +629,8 @@ export function ReceptionGuestList({
                         <p className="text-foreground/90 [overflow-wrap:anywhere]">
                           {memberContact || <span className="text-muted-foreground">—</span>}
                         </p>
-                        {!showGroupLabel && <div className="mt-0.5">{sendStatus}</div>}
                       </div>
-                      <div>
+                      <div onClick={(e) => e.stopPropagation()}>
                         <GuestRsvpBadge
                           party={party}
                           member={member}
@@ -619,7 +642,10 @@ export function ReceptionGuestList({
                       <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                         {noteText}
                       </div>
-                      <div className="flex items-center justify-end gap-1">
+                      <div
+                        className="flex items-center justify-end gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {!showGroupLabel && path && (
                           <button
                             type="button"
@@ -631,13 +657,20 @@ export function ReceptionGuestList({
                             <Copy size={14} />
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={() => onManage(party, receptionId, member.key)}
-                          className="rounded-md border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-muted"
-                        >
-                          Sửa
-                        </button>
+                        {onDelete && info?.receptionInvitationId && info.phase !== "CLOSED" && (
+                          <button
+                            type="button"
+                            className={
+                              compact +
+                              " text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            }
+                            aria-label={"Xóa " + member.fullName}
+                            title={`Xóa ${member.fullName}`}
+                            onClick={() => onDelete(party, info, member.fullName, member)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );

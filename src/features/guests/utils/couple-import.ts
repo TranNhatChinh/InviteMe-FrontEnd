@@ -269,6 +269,22 @@ export function importPeopleCount(row: CoupleRow, defaultSlots = 1) {
     : Number(row.values[2]) || 1;
 }
 
+export function normalizePhoneKey(value?: string | null): string {
+  const s = (value ?? "").trim();
+  if (!s) return "";
+  if (/^[=@-]/.test(s) || !/^\+?[0-9\s().-]+$/.test(s)) return "";
+  let digits = s.replace(/\D/g, "");
+  if (digits.length < 7 || digits.length > 15) return "";
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (/^840[35789]\d{8}$/.test(digits)) return "+84" + digits.slice(3);
+  if (/^0[35789]\d{8}$/.test(digits)) return "+84" + digits.slice(1);
+  if (/^84[35789]\d{8}$/.test(digits)) return "+" + digits;
+  if (/^[35789]\d{8}$/.test(digits)) return "+84" + digits;
+  if (/^02\d{8,9}$/.test(digits)) return "+84" + digits.slice(1);
+  if (/^842\d{8,9}$/.test(digits)) return "+" + digits;
+  return s.startsWith("+") ? "+" + digits : digits;
+}
+
 export function groupImportRow(
   line: number,
   groupCode: number | undefined,
@@ -302,6 +318,7 @@ export function groupImportRow(
       if (firstPerson.namedOnly) values[2] = "";
       return { ...p, values };
     });
+    const warnings = [...checked.warnings];
     if (groupCode !== undefined && roster.length > 1) {
       const seenMembers: { line: number; nameKey: string; phoneKey: string; emailKey: string }[] = [];
       for (const member of roster) {
@@ -310,22 +327,30 @@ export function groupImportRow(
           .toLocaleLowerCase("vi")
           .replace(/\s+/g, " ")
           .trim();
-        const phoneKey = (member.values[5] ?? "")
-          .replace(/[\s().-]/g, "")
-          .replace(/^\+84/, "0")
-          .replace(/^84(?=[35789]\d{8}$)/, "0");
+        const phoneKey = normalizePhoneKey(member.values[5]);
         const emailKey = (member.values[7] ?? "").normalize("NFC").trim().toLowerCase();
-        if (nameKey && (phoneKey || emailKey)) {
-          const dup = seenMembers.find(
-            (prev) =>
-              prev.nameKey === nameKey &&
-              ((phoneKey && prev.phoneKey === phoneKey) ||
-                (emailKey && prev.emailKey === emailKey)),
-          );
-          if (dup) {
-            errors.push(
-              `Dòng ${member.line}: Trùng thành viên với dòng ${dup.line} trong cùng nhóm (cùng tên và thông tin liên hệ). Hãy xóa hoặc sửa dòng trùng.`,
+        if (nameKey) {
+          if (phoneKey || emailKey) {
+            const dup = seenMembers.find(
+              (prev) =>
+                prev.nameKey === nameKey &&
+                ((phoneKey && prev.phoneKey === phoneKey) ||
+                  (emailKey && prev.emailKey === emailKey)),
             );
+            if (dup) {
+              errors.push(
+                `Dòng ${member.line}: Trùng thành viên với dòng ${dup.line} trong cùng nhóm (cùng tên và thông tin liên hệ). Hãy xóa hoặc sửa dòng trùng.`,
+              );
+            }
+          } else {
+            const sameName = seenMembers.find(
+              (prev) => prev.nameKey === nameKey && !prev.phoneKey && !prev.emailKey,
+            );
+            if (sameName) {
+              warnings.push(
+                `Dòng ${sameName.line} và dòng ${member.line}: Cùng tên trong cùng nhóm nhận chung thiệp (chưa có SĐT/Email để phân biệt).`,
+              );
+            }
           }
         }
         seenMembers.push({ line: member.line, nameKey, phoneKey, emailKey });
@@ -335,6 +360,7 @@ export function groupImportRow(
       ...checked,
       namedOnly: true,
       errors,
+      warnings,
       expected: errors.length ? null : checked.expected,
       groupCode,
       people: groupCode === undefined ? undefined : roster,
