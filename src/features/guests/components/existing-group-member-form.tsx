@@ -14,7 +14,7 @@ import {
   sideLabels,
   type WeddingGuestRow,
 } from "../api/planning.api";
-import { PARTY_RECEPTION_PLACES_LIMIT } from "../utils/party-limits";
+import { DIETARY_NOTE_MAX, PARTY_RECEPTION_PLACES_LIMIT } from "../utils/party-limits";
 
 const HONORIFIC_SUGGESTIONS = ["Anh", "Chị", "Cô", "Chú", "Bác", "Vợ chồng"] as const;
 const HONORIFIC_DATALIST = [
@@ -377,7 +377,8 @@ export function ExistingGroupMemberForm({
                 <p className="truncate text-sm font-semibold">{displayGroupTitle(selected)}</p>
                 <p className="text-xs text-muted-foreground">
                   {sideLabels[selected.side as keyof typeof sideLabels] ?? selected.side} ·{" "}
-                  {groupLabels[selected.group]} · {memberCount(selected)}/{PARTY_RECEPTION_PLACES_LIMIT} khách
+                  {groupLabels[selected.group]} · {memberCount(selected)}/
+                  {PARTY_RECEPTION_PLACES_LIMIT} khách
                 </p>
               </div>
               <Button
@@ -507,7 +508,7 @@ export function ExistingGroupMemberForm({
                   <Input
                     value={dietaryNote}
                     onChange={(event) => setDietaryNote(event.target.value)}
-                    maxLength={500}
+                    maxLength={DIETARY_NOTE_MAX}
                     placeholder="Ăn uống / dị ứng (VD: ăn chay, dị ứng hải sản…)"
                     className="h-9 text-foreground shadow-none sm:col-span-2"
                   />

@@ -68,7 +68,11 @@ test("eligibility checks follow selected channels strictly", () => {
   assert.equal(isRecipientEligibleForChannels(guestPhoneOnly, ["EMAIL", "SMS"]), true);
   assert.equal(isRecipientEligibleForChannels(guestNeither, ["EMAIL", "SMS"]), false);
 
-  assert.equal(isRecipientEligibleForChannels(guestNeither, []), true);
+  // Before a channel is chosen, only guests without any contact are already known to be unreachable.
+  assert.equal(isRecipientEligibleForChannels(guestBoth, []), true);
+  assert.equal(isRecipientEligibleForChannels(guestEmailOnly, []), true);
+  assert.equal(isRecipientEligibleForChannels(guestPhoneOnly, []), true);
+  assert.equal(isRecipientEligibleForChannels(guestNeither, []), false);
 });
 
 test("partitionInvitationRecipients separates missing contacts per channel and routes partial contacts", () => {
