@@ -1,31 +1,49 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { getImageProps } from "next/image";
 import { useTranslation } from "react-i18next";
 import { Download, FileSpreadsheet, Printer } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
 import { useLanguage } from "@/i18n/language-context";
-import { exportSeatingExcel, type SeatingPlan } from "../api/planning-seating.api";
+import {
+  exportSeatingExcel,
+  type CanvasLayout,
+  type SeatingPlan,
+} from "../api/planning-seating.api";
 import {
   buildAlphabeticalSeatingDirectory,
   buildPrintableSeatingHtml,
   buildSeatingTableGroups,
+  type FloorPictures,
   type SeatingPrintMode,
 } from "../utils/seating-export";
+import { seatingObjectImages } from "./seating-object-palette";
+
+// The same pictures as on the canvas, resized: the originals are about 2 MB each.
+const floorPictures: FloorPictures = Object.fromEntries(
+  Object.entries(seatingObjectImages).map(([kind, src]) => [
+    kind,
+    getImageProps({ src, alt: "", width: 384, height: 384 }).props.src,
+  ]),
+);
 
 export function SeatingExportDialog({
   plan,
   weddingId,
   receptionId,
   receptionName,
+  getLayout,
   disabled = false,
 }: {
   plan: SeatingPlan;
   weddingId: string;
   receptionId?: string;
   receptionName?: string | null;
+  /** What the canvas shows now, moves that are not saved yet included. */
+  getLayout: () => CanvasLayout | null;
   disabled?: boolean;
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "seating.export" });
@@ -38,6 +56,7 @@ export function SeatingExportDialog({
   const [includeDeclined, setIncludeDeclined] = useState(false);
   const [includeReserve, setIncludeReserve] = useState(true);
   const [showCheckInBox, setShowCheckInBox] = useState(false);
+  const [layout, setLayout] = useState<CanvasLayout | null>(null);
 
   const tableGroups = useMemo(
     () => (open ? buildSeatingTableGroups(plan, { includeDeclined, includeReserve }) : []),
@@ -49,6 +68,33 @@ export function SeatingExportDialog({
         ? buildAlphabeticalSeatingDirectory(plan, { includeDeclined, includeReserve })
         : [],
     [open, mode, plan, includeDeclined, includeReserve],
+  );
+
+  const floorPage = useMemo(
+    () =>
+      open && mode === "floor" && tableGroups.length > 0
+        ? buildPrintableSeatingHtml(plan, {
+            title: receptionName || t("defaultTitle"),
+            mode,
+            includeDeclined,
+            includeReserve,
+            language: language === "en" ? "en" : "vi",
+            layout,
+            pictures: floorPictures,
+          })
+        : "",
+    [
+      open,
+      mode,
+      tableGroups,
+      plan,
+      receptionName,
+      t,
+      layout,
+      includeDeclined,
+      includeReserve,
+      language,
+    ],
   );
 
   async function handleDownloadExcel() {
@@ -80,6 +126,8 @@ export function SeatingExportDialog({
       includeReserve,
       showCheckInBox,
       language: language === "en" ? "en" : "vi",
+      layout,
+      pictures: floorPictures,
     });
     const iframe = document.createElement("iframe");
     iframe.style.position = "fixed";
@@ -100,14 +148,18 @@ export function SeatingExportDialog({
     doc.open();
     doc.write(html);
     doc.close();
-    setTimeout(() => {
-      try {
-        win.focus();
-        win.print();
-      } finally {
-        setTimeout(() => iframe.remove(), 1500);
-      }
-    }, 150);
+    const print = () =>
+      setTimeout(() => {
+        try {
+          win.focus();
+          win.print();
+        } finally {
+          setTimeout(() => iframe.remove(), 1500);
+        }
+      }, 150);
+    // The pictures of the hall map have to arrive first.
+    if (doc.readyState === "complete") print();
+    else win.addEventListener("load", print, { once: true });
   }
 
   return (
@@ -119,6 +171,7 @@ export function SeatingExportDialog({
         disabled={disabled}
         onClick={() => {
           setError("");
+          setLayout(getLayout());
           setOpen(true);
         }}
       >
@@ -165,7 +218,7 @@ export function SeatingExportDialog({
                 <h3 className="font-semibold text-foreground">{t("printTitle")}</h3>
                 <p className="text-xs text-muted-foreground">{t("printDescription")}</p>
               </div>
-              <Button type="button" onClick={handlePrint} disabled={plan.tables.length === 0}>
+              <Button type="button" onClick={handlePrint} disabled={tableGroups.length === 0}>
                 <Printer className="size-4" aria-hidden="true" />
                 {t("printAction")}
               </Button>
@@ -173,7 +226,7 @@ export function SeatingExportDialog({
 
             <div className="flex flex-wrap items-center gap-3 border-y py-2.5 text-xs">
               <div className="inline-flex rounded-full bg-muted p-0.5">
-                {(["by-table", "alphabetical"] as const).map((value) => (
+                {(["by-table", "alphabetical", "floor"] as const).map((value) => (
                   <button
                     key={value}
                     type="button"
@@ -185,7 +238,13 @@ export function SeatingExportDialog({
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
-                    {t(value === "by-table" ? "modeByTable" : "modeAlphabetical")}
+                    {t(
+                      value === "floor"
+                        ? "modeFloor"
+                        : value === "by-table"
+                          ? "modeByTable"
+                          : "modeAlphabetical",
+                    )}
                   </button>
                 ))}
               </div>
@@ -210,20 +269,33 @@ export function SeatingExportDialog({
                 <span>{t("includeReserve")}</span>
               </label>
 
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-primary"
-                  checked={showCheckInBox}
-                  onChange={(e) => setShowCheckInBox(e.target.checked)}
-                />
-                <span>{t("showCheckInBox")}</span>
-              </label>
+              {mode !== "floor" && (
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={showCheckInBox}
+                    onChange={(e) => setShowCheckInBox(e.target.checked)}
+                  />
+                  <span>{t("showCheckInBox")}</span>
+                </label>
+              )}
             </div>
 
             {/* Preview */}
             <div className="max-h-[42dvh] overflow-y-auto rounded-xl border bg-muted/20 p-3">
-              {mode === "by-table" ? (
+              {mode === "floor" ? (
+                floorPage ? (
+                  <iframe
+                    title={t("modeFloor")}
+                    srcDoc={floorPage}
+                    sandbox=""
+                    className="block h-[38dvh] w-full rounded-lg bg-white"
+                  />
+                ) : (
+                  <p className="py-6 text-center text-xs text-muted-foreground">{t("empty")}</p>
+                )
+              ) : mode === "by-table" ? (
                 tableGroups.length === 0 ? (
                   <p className="py-6 text-center text-xs text-muted-foreground">{t("empty")}</p>
                 ) : (

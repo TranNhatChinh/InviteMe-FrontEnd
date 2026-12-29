@@ -1391,6 +1391,7 @@ export function PlanningSeating({
                   weddingId={weddingId}
                   receptionId={receptionId}
                   receptionName={receptionName}
+                  getLayout={() => canvasDraft.current ?? null}
                   disabled={saving}
                 />
               )}
