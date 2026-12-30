@@ -1,11 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { I18nextProvider } from "react-i18next";
+import { createRuntime, RuntimeContext } from "@/core/config/runtime";
+import { InvitationMessaging } from "@/features/invitations";
 import {
   buildSendChecklist,
   computeSmsMeter,
   getActionableChecklistItems,
   syncComposeChannel,
 } from "@/features/invitations/lib/messaging-readiness";
+import { createI18nInstance } from "@/i18n/client";
+import { LanguageProvider } from "@/i18n/language-context";
+import { WeddingAccessContext } from "@/shared/components/permission-guard";
+import { ReceptionScopeContext } from "@/shared/layout/reception-scope-context";
+import { WorkspaceContextProvider } from "@/shared/layout/workspace-context";
 
 test("computeSmsMeter classifies safe, warning, and over-limit segment counts accurately", () => {
   const safe = computeSmsMeter(2);
@@ -142,4 +153,98 @@ test("buildSendChecklist reports warning when SMS exceeds preferred 3 segments b
   assert.equal(actionable[0]?.id, "quotaAndSms");
   assert.equal(actionable[0]?.status, "warning");
   assert.equal(actionable[0]?.reasonKey, "smsPreferredLimit");
+});
+
+test("InvitationMessaging starts with zero guests selected instead of auto-selecting all recipients before drafting", () => {
+  const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
+  const receptionId = "c0861487-8158-443b-b6e8-9f70a7809952";
+  const runtime = createRuntime();
+  try {
+    runtime.queryClient.setQueryData(
+      ["invitation-messaging", weddingId, receptionId, "all-recipients"],
+      [
+        {
+          id: "guest-1",
+          partyId: "party-1",
+          recipientName: "Nguyễn Văn An",
+          phone: "0901111111",
+          email: "an@example.com",
+          group: { id: "FRIENDS", name: "Bạn bè" },
+          deliveryPreference: "UNASSIGNED",
+        },
+        {
+          id: "guest-2",
+          partyId: "party-2",
+          recipientName: "Trần Thị Bình",
+          phone: "0902222222",
+          email: "binh@example.com",
+          group: { id: "FAMILY", name: "Gia đình" },
+          deliveryPreference: "ONLINE",
+        },
+      ],
+    );
+    runtime.queryClient.setQueryData(["invitation-messaging", weddingId, "draft"], null);
+
+    const html = renderToStaticMarkup(
+      createElement(
+        I18nextProvider,
+        { i18n: createI18nInstance("vi") },
+        createElement(
+          LanguageProvider,
+          { language: "vi", setLanguage: () => undefined },
+          createElement(
+            RuntimeContext.Provider,
+            { value: runtime },
+            createElement(
+              QueryClientProvider,
+              { client: runtime.queryClient },
+              createElement(
+                WeddingAccessContext.Provider,
+                {
+                  value: {
+                    weddingId,
+                    isOwner: true,
+                    permissions: ["INVITATION_SEND", "GUEST_VIEW"],
+                  },
+                },
+                createElement(
+                  ReceptionScopeContext.Provider,
+                  {
+                    value: {
+                      weddingId,
+                      receptionId,
+                      name: "Lễ Thành Hôn",
+                      startsAt: "2027-01-08T04:30:00Z",
+                      timezone: "Asia/Ho_Chi_Minh",
+                      venueName: "Mộc Garden Wedding Hall",
+                    },
+                  },
+                  createElement(
+                    WorkspaceContextProvider,
+                    null,
+                    createElement(InvitationMessaging, {
+                      weddingId,
+                      isPublished: true,
+                    }),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Opens on Step 1 (Compose) first, before Step 2 (Select recipients), with 0 guests pre-selected
+    const step1Idx = html.indexOf('data-testid="messaging-step-1"');
+    const step2Idx = html.indexOf('data-testid="messaging-step-2"');
+    assert.ok(step1Idx > -1 && step2Idx > -1 && step1Idx < step2Idx);
+    assert.match(html, /data-testid="messaging-step-1"[^>]*aria-current="step"/);
+    assert.doesNotMatch(html, /data-testid="messaging-step-2"[^>]*aria-current="step"/);
+    assert.match(html, /0 đã chọn/);
+    assert.doesNotMatch(html, /2 đã chọn/);
+    assert.match(html, /Tiêu đề email/);
+  } finally {
+    runtime.queryClient.clear();
+  }
 });

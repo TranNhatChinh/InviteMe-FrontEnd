@@ -229,7 +229,7 @@
     "closeOptions": "Đóng tùy chọn định dạng",
     "printShopGuide": "Hướng dẫn tiệm in",
     "printShopGuideSubtitle": "Gửi kèm các thông số này cho nhà in để cắt gấp và quét mã QR chuẩn xác.",
-    "goHandoverAfterExport": "Sang Bước 2: Đánh dấu trao tay",
+    "goHandoverAfterExport": "Sang Checklist trao tay",
     "loadFailed": "Chưa tải được thiết kế thiệp giấy.",
     "retry": "Thử lại",
     "reprint_one": "{{count}} khách có thông tin đổi sau khi in, cần in lại.",

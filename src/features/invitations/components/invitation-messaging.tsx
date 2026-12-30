@@ -270,7 +270,7 @@ export function InvitationMessaging({
   const [composeChannel, setComposeChannel] = useState<InvitationChannel>("EMAIL");
   const [recipientMode, setRecipientMode] = useState<"GUESTS" | "GROUP">("GUESTS");
   const [groupId, setGroupId] = useState("");
-  const [picked, setSelectedIds] = useState<string[] | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [channels, setChannels] = useState<InvitationChannel[]>(["EMAIL"]);
   const [workspaceTab, setWorkspaceTab] = useState<"COMPOSE" | "LINK_SHARE" | "HISTORY">("COMPOSE");
   const [recipientGroupFilter, setRecipientGroupFilter] = useState("ALL");
@@ -383,16 +383,6 @@ export function InvitationMessaging({
         groupName: guest.group?.name,
       })),
     [recipientsQuery.data],
-  );
-  const selectedIds = useMemo(
-    () =>
-      picked ??
-      allRecipients
-        .filter(
-          (g) => g.deliveryPreference !== "PRINTED" && isRecipientEligibleForChannels(g, channels),
-        )
-        .map((g) => g.id),
-    [picked, allRecipients, channels],
   );
   const hiddenPrintedCount = useMemo(
     () => allRecipients.filter((g) => g.deliveryPreference === "PRINTED").length,
@@ -583,7 +573,7 @@ export function InvitationMessaging({
           const refreshedRecipients = await recipientsQuery.refetch();
           if (refreshedRecipients.data) {
             const availableIds = new Set(refreshedRecipients.data.map((recipient) => recipient.id));
-            setSelectedIds((current) => current?.filter((id) => availableIds.has(id)) ?? null);
+            setSelectedIds((current) => current.filter((id) => availableIds.has(id)));
             setPreviewGuestId((current) =>
               availableIds.has(current) ? current : (refreshedRecipients.data[0]?.id ?? ""),
             );
@@ -1092,9 +1082,7 @@ export function InvitationMessaging({
           allRecipients={allRecipients}
           groups={groups}
           selectedIds={selectedIds}
-          onSelectedIdsChange={(next) =>
-            setSelectedIds(typeof next === "function" ? next(selectedIds) : next)
-          }
+          onSelectedIdsChange={setSelectedIds}
           recipientMode={recipientMode}
           onRecipientModeChange={setRecipientMode}
           groupId={groupId}

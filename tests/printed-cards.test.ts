@@ -477,7 +477,7 @@ test("buildPrintedCardsCsvManifest emits UTF-8 BOM, escapes CSV cells, and neutr
   const text = new TextDecoder("utf-8").decode(bytes.subarray(3));
   assert.match(
     text,
-    /^STT,Danh xưng,Tên khách mời,Nhóm,Số suất,Đã gửi Online,Đã trao tay,Tên file ảnh,Link thiệp mời/,
+    /^STT,Danh xưng,Tên khách mời,Nhóm,Số khách,Đã gửi Online,Đã trao tay,Tên file ảnh,Link thiệp mời/,
   );
   assert.match(
     text,
@@ -1109,12 +1109,22 @@ test("PrintedQrCardsPanel previews the finalised paper card and offers no previe
   const withDesign = render([design]);
   assert.match(withDesign, /Thiệp của Bác Nguyễn Văn An/);
   assert.match(withDesign, /Bạn có chỉnh sửa chưa chốt/);
+  assert.match(withDesign, /2 khách/);
+  assert.doesNotMatch(withDesign, /suất/);
+  assert.doesNotMatch(withDesign, /print-design-setup-gate/);
   assert.equal(withDesign.match(/<canvas/g)?.length, 2);
 
   const without = render([{ ...design, isActive: false }]);
-  assert.match(without, /Bạn chưa chốt thiết kế thiệp giấy nào/);
-  assert.match(without, /Bác Nguyễn Văn An/);
+  assert.match(without, /print-design-setup-gate/);
+  assert.match(without, /Chưa có mẫu thiệp giấy cho buổi tiệc này/);
+  assert.match(without, /Chuyển sang Checklist trao tay/);
+  assert.doesNotMatch(without, /Bác Nguyễn Văn An/);
   assert.doesNotMatch(without, /<canvas|Xem thử thiệp/);
+
+  const outdated = render([{ ...design, outdated: true }]);
+  assert.doesNotMatch(outdated, /print-design-setup-gate/);
+  assert.match(outdated, /Bản thiết kế thiệp giấy cần chốt lại/);
+  assert.match(outdated, /Bác Nguyễn Văn An/);
 });
 
 test("printed card workflow helpers compute progress, primary status, grouping, preview navigation and safe CSV", () => {
@@ -1315,9 +1325,120 @@ test("PrintedQrCardsPanel Step 2 handover mode renders distraction-free checklis
     assert.match(html, /Gộp theo nhóm/);
     assert.match(html, /Tải checklist CSV/);
     assert.match(html, /Hoàn tác/);
+    assert.match(html, /2 khách/);
+    assert.doesNotMatch(html, /suất/);
     assert.match(html, /Tuyệt vời! Bạn đã trao đủ 1\/1 thiệp giấy/);
     assert.doesNotMatch(html, /<canvas/);
   } finally {
     runtime.queryClient.clear();
   }
+});
+
+test("PrintedQrCardsPanel handover checklist stays usable without a finalised paper card and enforces permissions", () => {
+  const weddingId = "c0861487-8158-443b-b6e8-9f70a7809951";
+  const receptionId = "c0861487-8158-443b-b6e8-9f70a7809952";
+  const facts = {
+    coupleNames: "Minh & Lan",
+    invitationTitle: "Lễ thành hôn",
+    startsAt: "2027-06-18T11:30:00Z",
+    timezone: "Asia/Ho_Chi_Minh",
+    venueName: "White Palace",
+    venueAddress: "194 Hoàng Văn Thụ",
+  };
+  const renderWith = (
+    access: { weddingId: string; isOwner: boolean; permissions: string[] },
+    initialStep: "export" | "handover",
+  ) => {
+    const runtime = createRuntime();
+    runtime.queryClient.setQueryData(printDesignKey(weddingId, receptionId), {
+      ...facts,
+      designs: [],
+      onlinePublished: true,
+      sampleQrSvg: "",
+      giftOptions: [],
+      guests: [],
+      reprintGuestIds: [],
+    });
+    runtime.queryClient.setQueryData(
+      ["printed-card-targets", weddingId, receptionId],
+      [
+        {
+          partyId: "party-1",
+          receptionId,
+          receptionInvitationId: "inv-1",
+          recipientName: "Trần Thị Bình",
+          honorific: "Cô",
+          group: "RELATIVES",
+          phone: "0909999999",
+          email: null,
+          expectedPeople: 3,
+          invitationSent: false,
+          handDelivered: false,
+          handDeliveredAt: null,
+        },
+      ],
+    );
+    const html = renderToStaticMarkup(
+      createElement(
+        I18nextProvider,
+        { i18n: createI18nInstance("vi") },
+        createElement(
+          RuntimeContext.Provider,
+          { value: runtime },
+          createElement(
+            QueryClientProvider,
+            { client: runtime.queryClient },
+            createElement(
+              WeddingAccessContext.Provider,
+              { value: access as never },
+              createElement(
+                ReceptionScopeContext.Provider,
+                { value: { weddingId, receptionId, name: "Lễ Thành Hôn", ...facts } },
+                createElement(
+                  WorkspaceContextProvider,
+                  null,
+                  createElement(PrintedQrCardsPanel, {
+                    weddingId,
+                    isPublished: true,
+                    initialStep,
+                    initialDeliveryFilter: "ALL",
+                    onGoToDesign: () => undefined,
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    runtime.queryClient.clear();
+    return html;
+  };
+
+  // External-print host can still check off hand delivery even with zero finalised paper card designs
+  const handoverNoDesignHtml = renderWith(
+    { weddingId, isOwner: true, permissions: ["INVITATION_SEND", "GUEST_VIEW", "WEDDING_EDIT"] },
+    "handover",
+  );
+  assert.doesNotMatch(handoverNoDesignHtml, /print-design-setup-gate/);
+  assert.match(handoverNoDesignHtml, /Cô Trần Thị Bình/);
+  assert.match(handoverNoDesignHtml, /3 khách/);
+  assert.doesNotMatch(handoverNoDesignHtml, /suất/);
+
+  // Co-host without WEDDING_EDIT gets fallback design button instead of Paper Studio link
+  const cohostNoEditHtml = renderWith(
+    { weddingId, isOwner: false, permissions: ["INVITATION_SEND", "GUEST_VIEW"] },
+    "export",
+  );
+  assert.match(cohostNoEditHtml, /print-design-setup-gate/);
+  assert.match(cohostNoEditHtml, /Mở tab Thiết kế thiệp/);
+  assert.doesNotMatch(cohostNoEditHtml, /Thiết kế thiệp giấy/);
+
+  // User without GUEST_VIEW cannot view guest list or setup gate
+  const noGuestViewHtml = renderWith(
+    { weddingId, isOwner: false, permissions: ["INVITATION_SEND"] },
+    "handover",
+  );
+  assert.match(noGuestViewHtml, /GUEST_VIEW/);
+  assert.doesNotMatch(noGuestViewHtml, /Cô Trần Thị Bình/);
 });
