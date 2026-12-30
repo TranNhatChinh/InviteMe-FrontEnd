@@ -383,3 +383,21 @@ function applyHistoryArray(
     skipped,
   };
 }
+
+export function resolveDismissedBuilderDisplayName(params: {
+  currentDisplayName: string;
+  customDisplayName: string;
+  suggestedDisplayName: string;
+  fallbackLabel: string;
+}): { action: "keep" | "choose"; displayName: string } {
+  const existing = params.currentDisplayName.trim().slice(0, 40);
+  if (existing) {
+    return { action: "keep", displayName: existing };
+  }
+  const chosen = (
+    params.customDisplayName.trim() ||
+    params.suggestedDisplayName.trim() ||
+    params.fallbackLabel.trim()
+  ).slice(0, 40);
+  return { action: "choose", displayName: chosen };
+}

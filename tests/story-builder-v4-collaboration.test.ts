@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   applyStoryHistoryOperation,
   mergeStoryDocuments,
+  resolveDismissedBuilderDisplayName,
   resolveStoryMergeConflict,
 } from "../src/features/weddings/schemas/story-builder-v4-collaboration";
 
@@ -115,5 +116,58 @@ test("undoing a section addition keeps a section added by another session", () =
   assert.deepEqual(
     result.document.pages[0]!.sections.map((section) => section.id),
     ["hero", "gallery-remote"],
+  );
+});
+
+test("dismissing identity prompt keeps existing display name and ignores unsaved input", () => {
+  const result = resolveDismissedBuilderDisplayName({
+    currentDisplayName: "Cô dâu",
+    customDisplayName: "Tên đang gõ dở",
+    suggestedDisplayName: "Chú rể",
+    fallbackLabel: "Người chỉnh sửa",
+  });
+  assert.deepEqual(result, { action: "keep", displayName: "Cô dâu" });
+});
+
+test("dismissing identity prompt on first entry uses custom, suggested, or fallback editor label", () => {
+  assert.deepEqual(
+    resolveDismissedBuilderDisplayName({
+      currentDisplayName: "",
+      customDisplayName: "  Minh Anh  ",
+      suggestedDisplayName: "Cô dâu",
+      fallbackLabel: "Người chỉnh sửa",
+    }),
+    { action: "choose", displayName: "Minh Anh" },
+  );
+
+  assert.deepEqual(
+    resolveDismissedBuilderDisplayName({
+      currentDisplayName: "   ",
+      customDisplayName: "   ",
+      suggestedDisplayName: "Cô dâu",
+      fallbackLabel: "Người chỉnh sửa",
+    }),
+    { action: "choose", displayName: "Cô dâu" },
+  );
+
+  assert.deepEqual(
+    resolveDismissedBuilderDisplayName({
+      currentDisplayName: "",
+      customDisplayName: "",
+      suggestedDisplayName: "",
+      fallbackLabel: "Người chỉnh sửa",
+    }),
+    { action: "choose", displayName: "Người chỉnh sửa" },
+  );
+
+  const longName = "A".repeat(60);
+  assert.equal(
+    resolveDismissedBuilderDisplayName({
+      currentDisplayName: "",
+      customDisplayName: longName,
+      suggestedDisplayName: "",
+      fallbackLabel: "Người chỉnh sửa",
+    }).displayName.length,
+    40,
   );
 });
