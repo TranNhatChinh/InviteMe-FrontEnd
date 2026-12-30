@@ -65,5 +65,17 @@
   "openManagementHub": "Mở trung tâm quản trị",
   "openManagementHubHint": "Mở đầy đủ menu Website, Thiệp, Khách mời, Sơ đồ bàn, Đón khách & Quà mừng.",
   "ownerRole": "Chủ tiệc",
-  "coHostRole": "Đồng tổ chức"
+  "coHostRole": "Đồng tổ chức",
+  "announcement": "Thông báo hỷ",
+  "invitationsAndRsvp": "Thiệp & RSVP",
+  "announcementTemplates": "Mẫu thông báo hỷ",
+  "receptionCount": "{{count}} tiệc",
+  "receptionActive": "Đang mở",
+  "receptionFinalized": "Đã kết thúc",
+  "createReceptionShort": "Tạo buổi tiệc mới",
+  "noReceptionTitle": "Chưa có buổi tiệc nào",
+  "noReceptionAssignedTitle": "Chưa có buổi tiệc được giao",
+  "noReceptionDescription": "Tạo buổi tiệc đầu tiên để quản lý khách mời, RSVP, sơ đồ bàn và đón khách.",
+  "noReceptionAssignedDescription": "Liên hệ chủ đám cưới để được phân công buổi tiệc.",
+  "createFirstReception": "Tạo tiệc đầu tiên"
 }
