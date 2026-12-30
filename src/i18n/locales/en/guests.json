@@ -647,8 +647,11 @@
     "nextRound": "Next reminder · {{date}}",
     "noUpcomingRound": "No upcoming automatic reminder.",
     "seatingScope": "Within your assigned groups",
-    "seatingPublished": "Guests can see their seats",
-    "seatingUnpublished": "Seats are hidden from guests",
+    "seatingPublished": "Visible to guests",
+    "seatingUnpublished": "Hidden",
+    "seatingProgress": "Seating progress",
+    "seatingProgressRatio": "{{assigned}}/{{total}} guests",
+    "seatingBaselineReady": "Baseline saved",
     "seatingPublicationLoading": "Checking guest visibility…",
     "seatingPublicationError": "Could not check guest visibility.",
     "backToReception": "Back to reception",
@@ -680,19 +683,19 @@
       },
       "seating": {
         "title": "Seating plan",
-        "description": "View tables, seat assignments and guest visibility by reception.",
+        "description": "Track tables, seating progress, and guest visibility for each reception.",
         "open": "Open seating plan"
       }
     },
     "metrics": {
       "tables": "Tables",
-      "seatsAssigned": "Assigned seats",
-      "seatsUnassigned": "Unassigned seats",
+      "seatsAssigned": "Seated",
+      "seatsUnassigned": "Unassigned",
       "eligible": "Eligible for a reminder",
       "failed": "Failed sends",
       "pending": "Pending",
       "arrived": "Arrived",
-      "expected": "Expected places",
+      "expected": "Expected guests",
       "envelopes": "Envelopes",
       "items": "Gifts received"
     }

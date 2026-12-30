@@ -647,8 +647,11 @@
     "nextRound": "Lịch nhắc tới · {{date}}",
     "noUpcomingRound": "Chưa có lịch nhắc tự động sắp tới.",
     "seatingScope": "Trong phạm vi nhóm được giao",
-    "seatingPublished": "Khách có thể xem chỗ ngồi",
-    "seatingUnpublished": "Khách chưa thấy chỗ ngồi",
+    "seatingPublished": "Khách xem được",
+    "seatingUnpublished": "Đang ẩn",
+    "seatingProgress": "Tiến độ xếp chỗ",
+    "seatingProgressRatio": "{{assigned}}/{{total}} khách",
+    "seatingBaselineReady": "Đã chốt mốc",
     "seatingPublicationLoading": "Đang kiểm tra quyền xem chỗ ngồi của khách…",
     "seatingPublicationError": "Không tải được trạng thái hiển thị chỗ ngồi.",
     "backToReception": "Về không gian tiệc",
@@ -680,19 +683,19 @@
       },
       "seating": {
         "title": "Sơ đồ chỗ ngồi",
-        "description": "Theo dõi bàn, suất đã xếp và trạng thái hiển thị chỗ ngồi của từng tiệc.",
-        "open": "Mở sơ đồ chỗ ngồi"
+        "description": "Theo dõi số bàn, tiến độ xếp chỗ và trạng thái công khai của từng buổi tiệc.",
+        "open": "Mở sơ đồ bàn"
       }
     },
     "metrics": {
       "tables": "Số bàn",
-      "seatsAssigned": "Suất đã xếp",
-      "seatsUnassigned": "Suất chưa xếp",
+      "seatsAssigned": "Đã xếp chỗ",
+      "seatsUnassigned": "Chưa xếp",
       "eligible": "Có thể nhắc",
       "failed": "Gửi thất bại",
       "pending": "Chờ xử lý",
       "arrived": "Đã đến",
-      "expected": "Suất dự kiến",
+      "expected": "Khách dự kiến",
       "envelopes": "Phong bì",
       "items": "Quà đã nhận"
     }

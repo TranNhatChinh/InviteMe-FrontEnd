@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CalendarClock, Eye, EyeOff, MapPin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "@/core/api/api-client";
 import { useRuntime } from "@/core/config/runtime";
@@ -14,7 +14,6 @@ import { useLocale } from "@/i18n/language-context";
 import type { Reception } from "@/shared/api/receptions";
 import { PageHeader } from "@/shared/components/page-header";
 import { usePermission } from "@/shared/components/permission-guard";
-import { ReceptionIllustration } from "@/shared/components/reception-illustration";
 import { EmptyState } from "@/shared/feedback/empty-state";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { LoadingState } from "@/shared/feedback/loading-state";
@@ -55,6 +54,9 @@ type ToolMetrics = {
   counts: { label: string; value: number }[];
   nextRound?: { at: string; timezone: string };
   seatingPublished?: boolean;
+  seatingAssigned?: number;
+  seatingTotal?: number;
+  seatingHasBaseline?: boolean;
 };
 
 async function fetchToolMetrics(
@@ -103,6 +105,9 @@ async function fetchToolMetrics(
           { label: "seatsUnassigned", value: plan.places.length - assigned },
         ],
         seatingPublished: publication.published,
+        seatingAssigned: assigned,
+        seatingTotal: plan.places.length,
+        seatingHasBaseline: Boolean(plan.baseline),
       };
     }
     case "gift-desk": {
@@ -178,31 +183,73 @@ function ReceptionToolCard({
   }, [realtime, reception.id, refetch, tool]);
   const title = reception.name;
   const action = t(`sections.${toolKeys[tool]}.open`);
+  const seatingTotal = stats.data?.seatingTotal ?? 0;
+  const seatingAssigned = stats.data?.seatingAssigned ?? 0;
+  const seatingPct = seatingTotal > 0 ? Math.round((seatingAssigned / seatingTotal) * 100) : 0;
+  const seatingComplete = seatingTotal > 0 && seatingAssigned >= seatingTotal;
+  const hasUnassigned =
+    tool === "seating" &&
+    Boolean(stats.data?.counts.some((c) => c.label === "seatsUnassigned" && c.value > 0));
+
   return (
     <article
+      data-testid={`reception-tool-card-${reception.id}`}
       className={cn(
-        "flex min-w-0 flex-col gap-4 rounded-2xl border bg-card p-5",
-        tool === "seating" && "max-w-sm flex-[1_1_18rem] rounded-3xl shadow-sm",
+        "group flex min-w-0 flex-col gap-4 rounded-2xl border border-border/80 bg-card p-5 shadow-2xs transition hover:border-primary/40 hover:shadow-md",
       )}
     >
-      {tool === "seating" && <ReceptionIllustration />}
-      <div>
-        <h2 className="break-words font-display text-xl">{title}</h2>
-        {reception.startsAt && (
-          <p className="mt-1 text-sm text-muted-foreground">
-            {formatDate(reception.startsAt, language, {
-              dateStyle: "medium",
-              timeStyle: "short",
-              timeZone: reception.timezone,
-            })}
-          </p>
-        )}
-        {(reception.venueName || reception.venueAddress) && (
-          <p className="mt-1 break-words text-sm text-muted-foreground">
-            {reception.venueName || reception.venueAddress}
-          </p>
+      {/* Header: Reception name + Seating visibility badge */}
+      <div className="space-y-2">
+        <div className="flex items-start justify-between gap-2.5">
+          <h2 className="min-w-0 break-words font-display text-xl font-semibold leading-snug text-foreground">
+            {title}
+          </h2>
+          {tool === "seating" && stats.isSuccess && (
+            <span
+              data-testid="seating-visibility-badge"
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                stats.data.seatingPublished
+                  ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300"
+                  : "bg-muted text-muted-foreground",
+              )}
+            >
+              {stats.data.seatingPublished ? (
+                <Eye className="size-3" aria-hidden="true" />
+              ) : (
+                <EyeOff className="size-3" aria-hidden="true" />
+              )}
+              <span>
+                {t(stats.data.seatingPublished ? "seatingPublished" : "seatingUnpublished")}
+              </span>
+            </span>
+          )}
+        </div>
+
+        {(reception.startsAt || reception.venueName || reception.venueAddress) && (
+          <div className="space-y-1 text-xs text-muted-foreground">
+            {reception.startsAt && (
+              <p className="flex items-center gap-1.5">
+                <CalendarClock className="size-3.5 shrink-0 text-primary/70" aria-hidden="true" />
+                <span>
+                  {formatDate(reception.startsAt, language, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: reception.timezone,
+                  })}
+                </span>
+              </p>
+            )}
+            {(reception.venueName || reception.venueAddress) && (
+              <p className="flex items-center gap-1.5">
+                <MapPin className="size-3.5 shrink-0 text-primary/70" aria-hidden="true" />
+                <span className="truncate">{reception.venueName || reception.venueAddress}</span>
+              </p>
+            )}
+          </div>
         )}
       </div>
+
       {tool === "guests" ? null : canReadStats ? (
         <>
           {stats.isPending && <LoadingState label={t("loadingStats")} />}
@@ -215,35 +262,82 @@ function ReceptionToolCard({
             </div>
           )}
           {stats.isSuccess && (
-            <>
-              <dl
-                className={`grid gap-3 border-t pt-4 ${tool === "seating" ? "grid-cols-3" : "grid-cols-2"}`}
-              >
-                {stats.data.counts.map(({ label, value }) => (
-                  <div key={label}>
-                    <dt className="text-sm text-muted-foreground">{t(`metrics.${label}`)}</dt>
-                    <dd
-                      className={
-                        label === "pending" && value > 0
-                          ? "mt-1 text-2xl font-semibold tabular-nums text-amber-700 dark:text-amber-300"
-                          : "mt-1 text-2xl font-semibold tabular-nums"
-                      }
-                    >
-                      {formatNumber(value, language)}
-                    </dd>
+            <div className="space-y-3.5 border-t border-border/60 pt-3.5">
+              {tool === "seating" && seatingTotal > 0 && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-muted-foreground">
+                      {t("seatingProgress")}
+                    </span>
+                    <span className="font-semibold text-foreground tabular-nums">
+                      {seatingPct}% ·{" "}
+                      <span className="font-normal text-muted-foreground">
+                        {t("seatingProgressRatio", {
+                          assigned: formatNumber(seatingAssigned, language),
+                          total: formatNumber(seatingTotal, language),
+                        })}
+                      </span>
+                    </span>
                   </div>
-                ))}
-              </dl>
-              {tool === "seating" && (
-                <div className="space-y-1 text-sm">
-                  <p>
-                    {t(stats.data.seatingPublished ? "seatingPublished" : "seatingUnpublished")}
-                  </p>
-                  {scopedSeating && <p className="text-muted-foreground">{t("seatingScope")}</p>}
+                  <div
+                    className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                    aria-hidden="true"
+                  >
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-all duration-300",
+                        seatingComplete ? "bg-emerald-500" : "bg-primary",
+                      )}
+                      style={{ width: `${Math.min(100, seatingPct)}%` }}
+                    />
+                  </div>
                 </div>
               )}
+
+              <dl className={`grid gap-2 ${tool === "seating" ? "grid-cols-3" : "grid-cols-2"}`}>
+                {stats.data.counts.map(({ label, value }) => {
+                  const highlightAmber =
+                    (label === "pending" && value > 0) ||
+                    (label === "seatsUnassigned" && value > 0);
+                  return (
+                    <div
+                      key={label}
+                      className={cn(
+                        "rounded-xl px-3 py-2.5",
+                        highlightAmber
+                          ? "bg-amber-50/80 ring-1 ring-amber-200/70 dark:bg-amber-950/20"
+                          : "bg-muted/30",
+                      )}
+                    >
+                      <dt className="truncate text-[11px] font-medium text-muted-foreground">
+                        {t(`metrics.${label}`)}
+                      </dt>
+                      <dd
+                        className={cn(
+                          "mt-1 text-xl font-semibold leading-none tabular-nums",
+                          highlightAmber ? "text-amber-700 dark:text-amber-300" : "text-foreground",
+                        )}
+                      >
+                        {formatNumber(value, language)}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+
+              {tool === "seating" && (stats.data.seatingHasBaseline || scopedSeating) && (
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  {stats.data.seatingHasBaseline && (
+                    <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                      {t("seatingBaselineReady")}
+                    </span>
+                  )}
+                  {scopedSeating && <span>{t("seatingScope")}</span>}
+                </div>
+              )}
+
               {tool === "rsvp/reminders" && (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {stats.data.nextRound
                     ? t("nextRound", {
                         date: formatDate(stats.data.nextRound.at, language, {
@@ -255,18 +349,32 @@ function ReceptionToolCard({
                     : t("noUpcomingRound")}
                 </p>
               )}
-            </>
+            </div>
           )}
         </>
       ) : (
         <p className="text-sm text-muted-foreground">{t("walkInAccess")}</p>
       )}
-      <Button asChild variant="outline" className="mt-auto w-full justify-between">
+
+      <Button
+        asChild
+        variant={hasUnassigned ? "default" : "outline"}
+        className={cn(
+          "mt-auto h-10 w-full justify-between rounded-xl px-4 text-xs font-semibold sm:text-sm",
+          !hasUnassigned &&
+            "group-hover:border-primary/50 group-hover:bg-primary/5 group-hover:text-primary",
+        )}
+      >
         <Link
           href={receptionToolHref(weddingId, tool, reception.id, view)}
           aria-label={t("openReception", { action, reception: title })}
         >
-          {action} <ArrowRight size={16} aria-hidden="true" />
+          <span>{action}</span>
+          <ArrowRight
+            size={15}
+            className="transition-transform group-hover:translate-x-0.5"
+            aria-hidden="true"
+          />
         </Link>
       </Button>
     </article>
@@ -307,13 +415,7 @@ export function ReceptionToolOverview({
     (permission) => can(permission) && (!policy.wideOnly || isWeddingWide(permission)),
   );
   const cards = (
-    <div
-      className={
-        tool === "seating"
-          ? "flex flex-wrap justify-center gap-5"
-          : "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
-      }
-    >
+    <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
       {receptions.options.map((reception) => (
         <ReceptionToolCard
           key={reception.id}
