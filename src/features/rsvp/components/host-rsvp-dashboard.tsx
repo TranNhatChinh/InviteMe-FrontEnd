@@ -375,19 +375,19 @@ export function HostRsvpDashboard({
       {summary.isPending && <LoadingState label={t("hostRsvp.loadingSummary")} />}
       {summary.isError && <ErrorState error={summary.error} retry={() => void summary.refetch()} />}
 
-      {/* Streamlined 2x2 KPI Grid */}
+      {/* Streamlined 1-row 4-KPI Grid */}
       {stats && breakdown && seatStats && activeTab === "responses" && (
         <section aria-label={t("hostRsvp.title")}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <button
               type="button"
               onClick={() => applyQuickStatus("")}
-              className={`rounded-2xl border bg-card p-4 text-left shadow-2xs transition hover:border-amber-300 hover:bg-amber-50/30 ${
+              className={`rounded-2xl border bg-card p-3.5 text-left shadow-2xs transition hover:border-amber-300 hover:bg-amber-50/30 ${
                 status === "" ? "ring-1 ring-primary/15" : ""
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1">
                   <span>Thiệp đã gửi</span>
                   <span
                     title="Tính theo nhóm/khách lẻ: chỉ cần ≥ 1 người trong nhóm nhận được qua Email/SMS/Copy link/Giấy là tính đã gửi."
@@ -398,29 +398,30 @@ export function HostRsvpDashboard({
                 </span>
                 <Clock className="size-4 text-amber-600" aria-hidden="true" />
               </div>
-              <div className="mt-2 flex flex-wrap items-baseline gap-2">
-                <strong className="text-2xl font-semibold tabular-nums text-foreground">
+              <div className="mt-1.5 flex flex-wrap items-baseline gap-1.5">
+                <strong className="text-xl font-semibold tabular-nums text-foreground">
                   {stats.delivery
                     ? `${formatNumber(stats.delivery.sent, language)} / ${formatNumber(stats.invitations.invited, language)}`
                     : `— / ${formatNumber(stats.invitations.invited, language)}`}
                 </strong>
+                <span className="text-[11px] font-medium text-muted-foreground">lời mời</span>
                 {stats.delivery && stats.invitations.invited > 0 && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 tabular-nums">
+                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 tabular-nums">
                     {Math.round((stats.delivery.sent / stats.invitations.invited) * 100)}%
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-[11px] text-muted-foreground">
                 {stats.delivery
-                  ? `${formatNumber(stats.delivery.unsent, language)} nhóm/khách lẻ chưa gửi`
-                  : `${formatNumber(stats.invitations.invited, language)} nhóm/khách lẻ`}
+                  ? `${formatNumber(stats.delivery.unsent, language)} lời mời chưa gửi`
+                  : `${formatNumber(stats.invitations.invited, language)} lời mời`}
               </p>
             </button>
 
             <button
               type="button"
               onClick={() => applyQuickStatus("NOT_RESPONDED")}
-              className={`rounded-2xl border bg-card p-4 text-left shadow-2xs transition hover:border-primary/40 hover:bg-muted/20 ${
+              className={`rounded-2xl border bg-card p-3.5 text-left shadow-2xs transition hover:border-primary/40 hover:bg-muted/20 ${
                 status === "NOT_RESPONDED" ? "border-primary/40 ring-1 ring-primary/20" : ""
               }`}
             >
@@ -428,16 +429,17 @@ export function HostRsvpDashboard({
                 <span>Khách đã phản hồi</span>
                 <CheckCircle2 className="size-4 text-primary" aria-hidden="true" />
               </div>
-              <div className="mt-2 flex flex-wrap items-baseline gap-2">
-                <strong className="text-2xl font-semibold tabular-nums text-foreground">
+              <div className="mt-1.5 flex flex-wrap items-baseline gap-1.5">
+                <strong className="text-xl font-semibold tabular-nums text-foreground">
                   {formatNumber(seatStats.responded, language)} /{" "}
                   {formatNumber(seatStats.total, language)}
                 </strong>
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary tabular-nums">
+                <span className="text-[11px] font-medium text-muted-foreground">khách</span>
+                <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary tabular-nums">
                   {seatStats.respondedPct}%
                 </span>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-[11px] text-muted-foreground">
                 {formatNumber(seatStats.pending, language)} khách chưa trả lời
               </p>
             </button>
@@ -445,7 +447,7 @@ export function HostRsvpDashboard({
             <button
               type="button"
               onClick={() => applyQuickStatus("ATTENDING")}
-              className={`rounded-2xl border bg-card p-4 text-left shadow-2xs transition hover:border-emerald-300 hover:bg-emerald-50/30 ${
+              className={`rounded-2xl border bg-card p-3.5 text-left shadow-2xs transition hover:border-emerald-300 hover:bg-emerald-50/30 ${
                 status === "ATTENDING" ? "border-emerald-300 ring-1 ring-emerald-200" : ""
               }`}
             >
@@ -453,10 +455,10 @@ export function HostRsvpDashboard({
                 <span>{t("hostRsvp.expectedGuests")}</span>
                 <Users className="size-4 text-emerald-600" aria-hidden="true" />
               </div>
-              <strong className="mt-2 block text-2xl font-semibold tabular-nums text-emerald-700">
+              <strong className="mt-1.5 block text-xl font-semibold tabular-nums text-emerald-700">
                 {formatNumber(stats.people.expected, language)} người
               </strong>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-[11px] text-muted-foreground">
                 {formatNumber(Math.max(0, stats.people.expected - stats.people.companions), language)} khách mời ·{" "}
                 {formatNumber(stats.people.companions, language)} đi kèm
               </p>
@@ -465,7 +467,7 @@ export function HostRsvpDashboard({
             <button
               type="button"
               onClick={() => applyQuickStatus("NEEDS_ACTION")}
-              className={`rounded-2xl border p-4 text-left shadow-2xs transition ${
+              className={`rounded-2xl border p-3.5 text-left shadow-2xs transition ${
                 stats.needsAction.invitations > 0
                   ? "border-amber-200 bg-amber-50/45 hover:border-amber-300 hover:bg-amber-50/80"
                   : "bg-card hover:border-border hover:bg-muted/20"
@@ -481,13 +483,13 @@ export function HostRsvpDashboard({
                 />
               </div>
               <strong
-                className={`mt-2 block text-2xl font-semibold tabular-nums ${
+                className={`mt-1.5 block text-xl font-semibold tabular-nums ${
                   stats.needsAction.invitations > 0 ? "text-amber-800" : "text-foreground"
                 }`}
               >
                 {formatNumber(stats.needsAction.invitations, language)}
               </strong>
-              <p className="mt-1 text-xs text-muted-foreground">
+              <p className="mt-1 text-[11px] text-muted-foreground">
                 {formatNumber(stats.needsAction.changeRequests, language)} yêu cầu sửa ·{" "}
                 {formatNumber(stats.needsAction.overLimit, language)} vượt chỗ mời
               </p>

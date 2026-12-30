@@ -141,16 +141,10 @@ const receptionSections: ReceptionNavSection[] = [
     permissions: ["GUEST_VIEW"],
   },
   {
-    key: "invitations",
-    label: "Thiệp mời & Gửi thiệp",
-    icon: "invitations",
-    permissions: ["INVITATION_SEND"],
-  },
-  {
     key: "rsvp",
-    label: "RSVP",
-    icon: "rsvp",
-    permissions: ["RSVP_VIEW"],
+    label: "Thiệp & RSVP",
+    icon: "invitations",
+    permissions: ["RSVP_VIEW", "INVITATION_SEND"],
   },
   {
     key: "seating",
@@ -321,6 +315,14 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
             if (s.key === "add") {
               return {
                 href: `${receptionPath(weddingId)}?create=1`,
+                label: s.label,
+                icon: s.icon,
+              };
+            }
+            if (s.key === "rsvp") {
+              const targetSection = canReceptionPerm("RSVP_VIEW") ? "rsvp" : "invitations";
+              return {
+                href: receptionToolHref(weddingId, targetSection, activeReceptionId),
                 label: s.label,
                 icon: s.icon,
               };

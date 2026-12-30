@@ -134,6 +134,7 @@ function localizeNavigationLabel(label: string, t: (key: string) => string) {
     "Mẫu thiệp": t("templates"),
     "Thông tin tiệc": t("receptionInfo"),
     "Thiệp mời & Gửi thiệp": t("invitationsAndDelivery"),
+    "Thiệp & RSVP": "Thiệp & RSVP",
     "Đón khách": t("checkIn"),
     "+ Thêm tiệc": t("addReception"),
     "Thành viên & phân quyền": t("membersAndPermissions"),
@@ -172,6 +173,15 @@ function isActiveRoute(pathname: string, href: string) {
   if (href === "/admin") return pathname === "/admin" || pathname === "/admin/dashboard";
   if (href === "/weddings") return pathname === "/weddings" || pathname === "/weddings/new";
   const navigationPath = weddingNavigationPath(pathname);
+  // Keep merged "Thiệp & RSVP" sidebar item highlighted across all 4 tabs.
+  const isMergedInvitationsRsvp =
+    href.endsWith("/rsvp") || href.endsWith("/invitations");
+  if (isMergedInvitationsRsvp) {
+    const base = href.replace(/\/(rsvp|invitations)$/, "");
+    return ["/rsvp", "/invitations", "/waitlist"].some(
+      (sub) => navigationPath === `${base}${sub}` || navigationPath.startsWith(`${base}${sub}/`),
+    );
+  }
   return navigationPath === href || navigationPath.startsWith(`${href}/`);
 }
 
