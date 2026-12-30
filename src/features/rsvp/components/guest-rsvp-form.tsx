@@ -400,6 +400,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
               fullName: member.isPersisted ? null : member.fullName.trim() || null,
               decision,
               guestId: member.guestId ? (identityIds.get(member.guestId) ?? null) : null,
+              dietaryNote: decision === "DECLINED" ? "" : (member.dietaryNote ?? "").trim(),
             },
           ];
         });
@@ -737,6 +738,22 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 <p className="text-xs leading-relaxed text-[#8d616d]">
                   {t("rsvp.wizard.step1Hint")}
                 </p>
+                {(() => {
+                  const invitedCapacity = effectiveReceptions.reduce(
+                    (max, rec) => Math.max(max, rec.rsvp.maxPeople || 0),
+                    0,
+                  );
+                  if (invitedCapacity <= 0) return null;
+                  return (
+                    <div className="mt-2 rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-2 text-xs leading-relaxed text-[#6e3a48]">
+                      Thiệp này trân trọng dành cho{" "}
+                      <strong className="font-semibold text-[#5e2333]">
+                        {invitedCapacity} khách
+                      </strong>
+                      . Nếu gia đình cần thêm người đi cùng, anh/chị có thể điền thêm để cô dâu chú rể sắp xếp bàn nhé.
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="space-y-3">
@@ -1124,6 +1141,27 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                   );
                                 })}
                               </div>
+                              {(currentDecision === "ATTENDING" || currentDecision === "MAYBE") && (
+                                <label className="mt-1 flex items-center gap-2 text-xs text-[#7d5862]">
+                                  <Utensils className="size-3.5 shrink-0 text-[#c8647c]" aria-hidden="true" />
+                                  <input
+                                    type="text"
+                                    disabled={readOnly}
+                                    value={member.dietaryNote ?? ""}
+                                    maxLength={RSVP_DIETARY_NOTE_MAX}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setMembers((prev) =>
+                                        prev.map((m, i) =>
+                                          i === idx ? { ...m, dietaryNote: val } : m,
+                                        ),
+                                      );
+                                    }}
+                                    placeholder="Ăn chay / dị ứng riêng của khách này (nếu có)"
+                                    className="h-9 w-full rounded-lg border border-rose-200/80 bg-[#fffbfc] px-3 text-xs text-[#5e2333] outline-none placeholder:text-[#bfa3aa] focus:border-[#d86c86] focus:ring-2 focus:ring-rose-100 disabled:opacity-50"
+                                  />
+                                </label>
+                              )}
                             </div>
                           );
                         })}
@@ -1201,44 +1239,56 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 })}
               </div>
 
-              {/* Dietary & Note */}
-              <div className="space-y-3 pt-1">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="rsvp-dietary"
-                    className="flex items-center gap-1.5 text-xs font-medium text-[#5e2333]"
-                  >
-                    <Utensils className="size-3.5 text-[#c8647c]" aria-hidden="true" />
-                    <span>{t("rsvp.dietaryLabel")}</span>
-                  </label>
-                  <input
-                    id="rsvp-dietary"
-                    value={dietary}
-                    maxLength={RSVP_DIETARY_NOTE_MAX}
-                    onChange={(e) => setDietary(e.target.value)}
-                    placeholder={t("rsvp.dietaryPlaceholder")}
-                    className="h-11 w-full rounded-xl border border-rose-200/80 bg-[#fffbfc] px-3.5 text-sm text-[#5e2333] outline-none placeholder:text-[#bfa3aa] focus:border-[#d86c86] focus:ring-2 focus:ring-rose-100"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="rsvp-note"
-                    className="flex items-center gap-1.5 text-xs font-medium text-[#5e2333]"
-                  >
-                    <PenLine className="size-3.5 text-[#c8647c]" aria-hidden="true" />
-                    <span>{t("rsvp.noteLabel")}</span>
-                  </label>
-                  <textarea
-                    id="rsvp-note"
-                    value={note}
-                    maxLength={RSVP_NOTE_MAX}
-                    onChange={(e) => setNote(e.target.value)}
-                    rows={3}
-                    placeholder={t("rsvp.notePlaceholder")}
-                    className="w-full rounded-xl border border-rose-200/80 bg-[#fffbfc] p-3.5 text-sm text-[#5e2333] outline-none placeholder:text-[#bfa3aa] focus:border-[#d86c86] focus:ring-2 focus:ring-rose-100"
-                  />
-                </div>
-              </div>
+              {/* Dietary & Note (branch: hide dietary when nobody attends or maybe) */}
+              {(() => {
+                const hasAttendingOrMaybe = effectiveReceptions.some((rec) => {
+                  const list = decisions[rec.receptionInvitationId] ?? [];
+                  return list.some((d) => d === "ATTENDING" || d === "MAYBE");
+                });
+                const answeredPeople = members.filter((_, idx) =>
+                  effectiveReceptions.some((rec) => {
+                    const d = (decisions[rec.receptionInvitationId] ?? [])[idx];
+                    return d === "ATTENDING" || d === "MAYBE" || d === "DECLINED";
+                  }),
+                ).length;
+
+                return (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex items-center justify-between text-xs text-[#8d616d]">
+                      <span>Tiến độ phản hồi nhóm</span>
+                      <span className="rounded-full bg-rose-100/80 px-2.5 py-0.5 font-semibold text-[#a62b4c] tabular-nums">
+                        Đã trả lời {answeredPeople} / {members.length} người
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="rsvp-note"
+                        className="flex items-center gap-1.5 text-xs font-medium text-[#5e2333]"
+                      >
+                        <PenLine className="size-3.5 text-[#c8647c]" aria-hidden="true" />
+                        <span>
+                          {hasAttendingOrMaybe
+                            ? t("rsvp.noteLabel")
+                            : "Lời chúc gửi cô dâu chú rể (không bắt buộc)"}
+                        </span>
+                      </label>
+                      <textarea
+                        id="rsvp-note"
+                        value={note}
+                        maxLength={RSVP_NOTE_MAX}
+                        onChange={(e) => setNote(e.target.value)}
+                        rows={3}
+                        placeholder={
+                          hasAttendingOrMaybe
+                            ? t("rsvp.notePlaceholder")
+                            : "Tiếc quá khi chưa thể chung vui! Anh/chị gửi lời chúc tới cô dâu chú rể nhé..."
+                        }
+                        className="w-full rounded-xl border border-rose-200/80 bg-[#fffbfc] p-3.5 text-sm text-[#5e2333] outline-none placeholder:text-[#bfa3aa] focus:border-[#d86c86] focus:ring-2 focus:ring-rose-100"
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
 
               {error && (
                 <div

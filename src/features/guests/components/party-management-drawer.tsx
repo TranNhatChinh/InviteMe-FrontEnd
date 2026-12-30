@@ -762,6 +762,15 @@ export function PartyManagementDrawer({
                     pattern="(?!\s*[=+@\-]).*"
                     title="Tên nhóm không bắt đầu bằng =, +, @ hoặc -."
                   />
+                  <span className="text-[11px] leading-relaxed text-muted-foreground">
+                    Chỉ dùng để quản lý nội bộ (không in lên thiệp). Bìa thiệp luôn ghi{" "}
+                    <strong className="font-medium text-foreground">
+                      “{base.members[0]?.honorific ? `${base.members[0].honorific} ` : ""}
+                      {base.members[0]?.fullName ?? "Người đại diện"}
+                      {base.members.length >= 2 ? " cùng người thân" : ""}”
+                    </strong>
+                    .
+                  </span>
                 </label>
                 {canEdit && nameChanged && (
                   <Button type="submit" size="sm" disabled={busy}>

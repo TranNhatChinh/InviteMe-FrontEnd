@@ -307,46 +307,67 @@ export function MessagingSendStep({
 
             {recipientMode === "GUESTS" && (
               <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    {
-                      key: "unsent",
-                      label: t("messagingUi.compact.quickFilterUnsent"),
-                      active:
-                        recipientStatusFilter === "NOT_IN_BATCH" &&
-                        recipientContactFilter === "ALL",
-                      onClick: () => {
-                        const alreadyActive =
+                {(() => {
+                  const baseReady = allRecipients.filter((g) =>
+                    isRecipientEligibleForChannels(g, [...channels]),
+                  ).length;
+                  const baseMissing = Math.max(0, allRecipients.length - baseReady);
+                  return (
+                    [
+                      {
+                        key: "ready",
+                        label: `Sẵn sàng gửi (${formatNumber(baseReady, language)})`,
+                        active:
                           recipientStatusFilter === "NOT_IN_BATCH" &&
-                          recipientContactFilter === "ALL";
-                        onRecipientStatusFilterChange(alreadyActive ? "ALL" : "NOT_IN_BATCH");
-                        onRecipientContactFilterChange("ALL");
+                          recipientContactFilter === "ELIGIBLE",
+                        onClick: () => {
+                          const alreadyActive =
+                            recipientStatusFilter === "NOT_IN_BATCH" &&
+                            recipientContactFilter === "ELIGIBLE";
+                          onRecipientStatusFilterChange(alreadyActive ? "ALL" : "NOT_IN_BATCH");
+                          onRecipientContactFilterChange(alreadyActive ? "ALL" : "ELIGIBLE");
+                        },
                       },
-                    },
-                    {
-                      key: "eligible",
-                      label: t("messagingUi.compact.quickFilterEligible"),
-                      active:
-                        recipientContactFilter === "ELIGIBLE" && recipientStatusFilter === "ALL",
-                      onClick: () => {
-                        const alreadyActive =
-                          recipientContactFilter === "ELIGIBLE" &&
-                          recipientStatusFilter === "ALL";
-                        onRecipientContactFilterChange(alreadyActive ? "ALL" : "ELIGIBLE");
-                        onRecipientStatusFilterChange("ALL");
+                      {
+                        key: "missing",
+                        label: `Thiếu liên hệ (${formatNumber(baseMissing, language)})`,
+                        active:
+                          recipientStatusFilter === "NOT_IN_BATCH" &&
+                          recipientContactFilter === "MISSING",
+                        onClick: () => {
+                          const alreadyActive =
+                            recipientStatusFilter === "NOT_IN_BATCH" &&
+                            recipientContactFilter === "MISSING";
+                          onRecipientStatusFilterChange(alreadyActive ? "ALL" : "NOT_IN_BATCH");
+                          onRecipientContactFilterChange(alreadyActive ? "ALL" : "MISSING");
+                        },
                       },
-                    },
-                    {
-                      key: "all",
-                      label: t("messagingUi.compact.quickFilterAll"),
-                      active: recipientStatusFilter === "ALL" && recipientContactFilter === "ALL",
-                      onClick: () => {
-                        onRecipientStatusFilterChange("ALL");
-                        onRecipientContactFilterChange("ALL");
+                      {
+                        key: "unsent",
+                        label: t("messagingUi.compact.quickFilterUnsent"),
+                        active:
+                          recipientStatusFilter === "NOT_IN_BATCH" &&
+                          recipientContactFilter === "ALL",
+                        onClick: () => {
+                          const alreadyActive =
+                            recipientStatusFilter === "NOT_IN_BATCH" &&
+                            recipientContactFilter === "ALL";
+                          onRecipientStatusFilterChange(alreadyActive ? "ALL" : "NOT_IN_BATCH");
+                          onRecipientContactFilterChange("ALL");
+                        },
                       },
-                    },
-                  ] as const
-                ).map((chip) => (
+                      {
+                        key: "all",
+                        label: `${t("messagingUi.compact.quickFilterAll")} (${formatNumber(allRecipients.length, language)})`,
+                        active: recipientStatusFilter === "ALL" && recipientContactFilter === "ALL",
+                        onClick: () => {
+                          onRecipientStatusFilterChange("ALL");
+                          onRecipientContactFilterChange("ALL");
+                        },
+                      },
+                    ] as const
+                  );
+                })().map((chip) => (
                   <button
                     key={chip.key}
                     type="button"
@@ -598,28 +619,37 @@ export function MessagingSendStep({
                 const wantsEmail = channels.includes("EMAIL");
                 const wantsSms = channels.includes("SMS");
                 const bothChannels = wantsEmail && wantsSms;
+                const isEligibleSelf = isRecipientEligibleForChannels(guest, [...channels]);
+                const householdHasContact =
+                  !isEligibleSelf &&
+                  Boolean(guest.partyId) &&
+                  allRecipients.some(
+                    (other) =>
+                      other.id !== guest.id &&
+                      other.partyId === guest.partyId &&
+                      isRecipientEligibleForChannels(other, [...channels]),
+                  );
+                const missingChannelLabel =
+                  wantsEmail && !wantsSms
+                    ? t("missingEmail")
+                    : wantsSms && !wantsEmail
+                      ? t("missingPhone")
+                      : t("messagingUi.recipients.noContact");
                 return (
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-muted-foreground">
                     {guest.groupName && <span>{guest.groupName}</span>}
-                    {!hasEmail && !hasPhone ? (
-                      <span className="font-medium text-rose-700">
-                        {t("messagingUi.recipients.noContact")}
+                    {isEligibleSelf ? (
+                      <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+                        ✓ Sẵn sàng gửi
+                      </span>
+                    ) : householdHasContact ? (
+                      <span className="inline-flex items-center rounded-full border border-border bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                        ✓ Nhóm đã có liên hệ
                       </span>
                     ) : (
-                      <>
-                        {hasEmail && <span className="text-emerald-700">Email</span>}
-                        {!hasEmail && wantsEmail && !bothChannels && (
-                          <span className="text-rose-700">{t("missingEmail")}</span>
-                        )}
-                        {hasPhone && (
-                          <span className="text-emerald-700">
-                            {t("messagingUi.recipients.phoneShort")}
-                          </span>
-                        )}
-                        {!hasPhone && wantsSms && !bothChannels && (
-                          <span className="text-rose-700">{t("missingPhone")}</span>
-                        )}
-                      </>
+                      <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-medium text-rose-700">
+                        {missingChannelLabel}
+                      </span>
                     )}
                     {bothChannels && hasEmail && !hasPhone && (
                       <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-900">

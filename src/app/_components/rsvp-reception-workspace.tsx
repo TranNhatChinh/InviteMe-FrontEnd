@@ -24,6 +24,7 @@ import {
   HostRsvpDashboard,
   RsvpPermissionFallback,
 } from "@/features/rsvp";
+import { ReceptionInvitationsRsvpTabs } from "./reception-invitations-rsvp-tabs";
 import { receptionPath, useReceptionPermissionOptions } from "@/features/weddings";
 
 const overviewPath = (weddingId: string) => `/weddings/${encodeURIComponent(weddingId)}/rsvp`;
@@ -271,6 +272,11 @@ export function RsvpReceptionDetail({
         </div>
       }
     >
+      <ReceptionInvitationsRsvpTabs
+        weddingId={weddingId}
+        receptionId={receptionId}
+        active="rsvp"
+      />
       <HostRsvpDashboard
         key={receptionId}
         weddingId={weddingId}

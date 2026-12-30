@@ -12,6 +12,7 @@ const attendeeSchema = z.object({
   fullName: z.string().trim().max(150).nullable(),
   decision: decisionSchema,
   guestId: z.string().uuid().nullable().optional(),
+  dietaryNote: z.string().max(RSVP_DIETARY_NOTE_MAX).nullable().optional(),
 });
 const placeStatusSchema = z.enum(["PENDING", "USED", "UNUSED"]);
 const requestStatusSchema = z.enum(["PENDING", "APPROVED", "REJECTED", "SUPERSEDED"]);
@@ -81,6 +82,7 @@ export const rsvpSchema = z.object({
       role: z.string(),
       attendanceStatus: z.string(),
       guestId: z.string().uuid().nullable().optional(),
+      dietaryNote: z.string().nullable().optional(),
     }),
   ),
   locked: z.boolean(),
