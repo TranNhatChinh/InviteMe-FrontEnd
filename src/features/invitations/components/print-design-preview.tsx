@@ -19,16 +19,27 @@ const ZOOM_PX_PER_MM = 8;
 
 type Guest = { id: string; honorific?: string | null | undefined; recipientName: string };
 
-/** The finalised paper card. It shares its query with the export panel. */
-export function useActivePrintDesign(weddingId: string, receptionId: string, enabled: boolean) {
+/** The finalised paper card state. It shares its query with the export panel. */
+export function usePrintDesignState(weddingId: string, receptionId: string, enabled: boolean) {
   const { api } = useRuntime();
-  const workspace = useQuery({
+  const query = useQuery({
     queryKey: printDesignKey(weddingId, receptionId),
     queryFn: ({ signal }) => getPrintWorkspace(api, weddingId, receptionId, signal),
     enabled,
-  }).data;
+  });
+  const workspace = query.data;
   const design = workspace?.designs.find((value) => value.isActive);
-  return workspace && design ? { workspace, design } : null;
+  return {
+    active: workspace && design ? { workspace, design } : null,
+    isLoaded: Boolean(workspace),
+    isError: query.isError,
+    refetch: query.refetch,
+  };
+}
+
+/** The finalised paper card. It shares its query with the export panel. */
+export function useActivePrintDesign(weddingId: string, receptionId: string, enabled: boolean) {
+  return usePrintDesignState(weddingId, receptionId, enabled).active;
 }
 
 function ZoomedSidesStage({
@@ -348,7 +359,9 @@ export function PrintDesignPreview({
         </div>
       )}
 
-      {canNavigate && <p className="text-[11px] text-muted-foreground">{t("preview.sampleCodes")}</p>}
+      {canNavigate && (
+        <p className="text-[11px] text-muted-foreground">{t("preview.sampleCodes")}</p>
+      )}
 
       {zoomOpen && (
         <Modal

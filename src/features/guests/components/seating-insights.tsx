@@ -16,6 +16,9 @@ export function SeatingInsights({
   saving = false,
   onReleaseDeclined,
   onOpenArrange,
+  compact = false,
+  menuItem = false,
+  onAction,
 }: {
   plan: SeatingPlan;
   kind: "attention" | "tools";
@@ -24,9 +27,13 @@ export function SeatingInsights({
   saving?: boolean;
   onReleaseDeclined?: (placeIds: string[]) => void;
   onOpenArrange?: () => void;
+  compact?: boolean;
+  menuItem?: boolean;
+  onAction?: () => void;
 }) {
   const id = useId();
   const [statsOpen, setStatsOpen] = useState(false);
+  const [priorityOpen, setPriorityOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [side, setSide] = useState("all");
   const places = new Map(plan.places.map((place) => [place.id, place]));
@@ -81,10 +88,26 @@ export function SeatingInsights({
   if (kind === "attention")
     return (
       <>
-        <Button size="sm" variant="outline" popoverTarget={id}>
-          <Bell className="size-4 text-amber-700" /> Lưu ý
+        <Button
+          size="sm"
+          variant="outline"
+          popoverTarget={id}
+          aria-label="Lưu ý xếp bàn"
+          title="Lưu ý xếp bàn"
+          className={
+            compact
+              ? `h-8 rounded-full px-2.5 text-xs ${
+                  attention.length > 0
+                    ? "border-amber-300 bg-amber-50/70 text-amber-900 hover:bg-amber-100/70"
+                    : ""
+                }`
+              : undefined
+          }
+        >
+          <Bell className="size-3.5 text-amber-700" aria-hidden="true" />
+          {!compact && <span>Lưu ý</span>}
           {attention.length > 0 && (
-            <span className="rounded-full bg-amber-100 px-1.5 text-xs text-amber-900">
+            <span className="rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-900 tabular-nums">
               {attention.length}
             </span>
           )}
@@ -113,9 +136,9 @@ export function SeatingInsights({
             )}
             {unused.length > 0 && (
               <div className="py-3">
-                <p className="font-medium">{unused.length} suất không sử dụng</p>
+                <p className="font-medium">{unused.length} chỗ dự phòng chưa đặt tên</p>
                 <p className="text-xs text-muted-foreground">
-                  Suất mời vẫn còn hiệu lực nhưng không cần xếp ghế.
+                  Lời mời vẫn còn hiệu lực nhưng chưa cần giữ ghế tại bàn.
                 </p>
               </div>
             )}
@@ -189,38 +212,71 @@ export function SeatingInsights({
 
   return (
     <>
-      <Button size="sm" variant="ghost" popoverTarget={id}>
-        <ListOrdered className="size-4" /> Ưu tiên xếp bàn
-      </Button>
-      <div
-        id={id}
-        popover="auto"
-        className="fixed inset-auto right-4 top-40 z-50 m-0 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border bg-card p-4 text-foreground shadow-xl"
+      {menuItem ? (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              onAction?.();
+              setPriorityOpen(true);
+            }}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground transition hover:bg-muted"
+          >
+            <ListOrdered className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            <span>Ưu tiên xếp bàn</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onAction?.();
+              setStatsOpen(true);
+            }}
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground transition hover:bg-muted"
+          >
+            <ChartColumn className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            <span>Thống kê theo bàn</span>
+          </button>
+        </>
+      ) : (
+        <>
+          <Button size="sm" variant="ghost" onClick={() => setPriorityOpen(true)}>
+            <ListOrdered className="size-4" /> Ưu tiên xếp bàn
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setStatsOpen(true)}>
+            <ChartColumn className="size-4" /> Thống kê
+          </Button>
+        </>
+      )}
+      <Modal
+        open={priorityOpen}
+        onClose={() => setPriorityOpen(false)}
+        title="Thứ tự ưu tiên vị trí"
+        size="small"
       >
-        <h2 className="font-semibold">Thứ tự ưu tiên vị trí</h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Nhóm khách được ưu tiên bố trí theo thứ tự từ trên xuống.
-        </p>
-        <div className="my-3 grid justify-items-center gap-1 rounded-lg bg-primary/10 p-3 text-xs text-primary">
-          <Presentation className="size-5" /> SÂN KHẤU
+        <div className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Nhóm khách được ưu tiên bố trí theo thứ tự từ trên xuống.
+          </p>
+          <div className="grid justify-items-center gap-1 rounded-lg bg-primary/10 p-3 text-xs text-primary">
+            <Presentation className="size-5" /> SÂN KHẤU
+          </div>
+          <ol className="space-y-2 text-sm">
+            {(plan.positionPriority ?? defaultPositionPriority).map((group, index) => (
+              <li key={group} className="flex items-center gap-2">
+                <span className="grid size-6 place-items-center rounded bg-muted text-xs">
+                  {index + 1}
+                </span>
+                {groupLabels[group]}
+                {index === 0 && (
+                  <span className="ml-auto text-[10px] text-muted-foreground">
+                    Ưu tiên cao nhất
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
         </div>
-        <ol className="space-y-2 text-sm">
-          {(plan.positionPriority ?? defaultPositionPriority).map((group, index) => (
-            <li key={group} className="flex items-center gap-2">
-              <span className="grid size-6 place-items-center rounded bg-muted text-xs">
-                {index + 1}
-              </span>
-              {groupLabels[group]}
-              {index === 0 && (
-                <span className="ml-auto text-[10px] text-muted-foreground">Ưu tiên cao nhất</span>
-              )}
-            </li>
-          ))}
-        </ol>
-      </div>
-      <Button size="sm" variant="ghost" onClick={() => setStatsOpen(true)}>
-        <ChartColumn className="size-4" /> Thống kê
-      </Button>
+      </Modal>
       <Modal
         open={statsOpen}
         onClose={() => setStatsOpen(false)}

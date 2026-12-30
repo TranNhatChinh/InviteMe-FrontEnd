@@ -7,7 +7,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   CalendarHeart,
-  CheckCircle2,
   Eye,
   Layers,
   LayoutGrid,
@@ -17,7 +16,6 @@ import {
   Printer,
   Send,
   Smartphone,
-  Users,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useRuntime } from "@/core/config/runtime";
@@ -385,7 +383,7 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
   const summary = deliverySummary.data;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {summary && (
         <section
           aria-label={t("hub.kpiTotal")}
@@ -395,7 +393,7 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
           <button
             type="button"
             onClick={() => selectTab("online")}
-            className={`px-5 py-4 text-left transition hover:bg-muted/30 ${
+            className={`px-4 py-3 text-left transition hover:bg-muted/30 ${
               activeTab === "online" ? "bg-muted/25" : ""
             }`}
           >
@@ -403,15 +401,17 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
               <span>{t("hub.kpiOnline")}</span>
               <Send className="size-3.5 text-sky-700/80" aria-hidden="true" />
             </div>
-            <p className="mt-2 font-display text-[26px] leading-none font-medium text-sky-700 tabular-nums dark:text-sky-400">
-              {summary.onlineTotalCount}
-            </p>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              {t("hub.kpiOnlineSub", {
-                sent: summary.onlineSentCount,
-                link: summary.linkSharedCount,
-              })}
-            </p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <p className="font-display text-2xl leading-none font-medium text-sky-700 tabular-nums dark:text-sky-400">
+                {summary.onlineTotalCount}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t("hub.kpiOnlineSub", {
+                  sent: summary.onlineSentCount,
+                  link: summary.linkSharedCount,
+                })}
+              </p>
+            </div>
           </button>
 
           <button
@@ -424,7 +424,7 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
                   : "NOT_EXPORTED",
               )
             }
-            className={`px-5 py-4 text-left transition hover:bg-muted/30 ${
+            className={`px-4 py-3 text-left transition hover:bg-muted/30 ${
               activeTab === "print" ? "bg-muted/25" : ""
             }`}
           >
@@ -432,15 +432,17 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
               <span>{t("hub.kpiPrinted")}</span>
               <Printer className="size-3.5 text-emerald-700/80" aria-hidden="true" />
             </div>
-            <p className="mt-2 font-display text-[26px] leading-none font-medium text-emerald-700 tabular-nums dark:text-emerald-400">
-              {summary.handDeliveredCount} / {summary.printedExportedCount}
-            </p>
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              {t("hub.kpiPrintedSub", {
-                delivered: summary.handDeliveredCount,
-                exported: summary.printedExportedCount,
-              })}
-            </p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <p className="font-display text-2xl leading-none font-medium text-emerald-700 tabular-nums dark:text-emerald-400">
+                {summary.handDeliveredCount} / {summary.printedExportedCount}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t("hub.kpiPrintedSub", {
+                  delivered: summary.handDeliveredCount,
+                  exported: summary.printedExportedCount,
+                })}
+              </p>
+            </div>
           </button>
         </section>
       )}

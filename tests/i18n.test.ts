@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { defaultLanguage, getIntlLocale, isLanguage } from "../src/i18n/config";
 import { formatDate, formatNumber } from "../src/i18n/format";
 import { namespaces, resources } from "../src/i18n/resources";
+import { localizeNavigationLabel } from "../src/shared/layout/dashboard-shell";
+import { ReceptionSwitcherMenu } from "../src/features/weddings/components/reception-switcher-menu";
 import {
   formatGuestSide,
   formatRecipientLabel,
@@ -133,4 +137,63 @@ test("screen-reader labels on invitations and thank-you pages exist in both Viet
   assert.ok(resources.en.admin.accessPermissionNames.ADMIN_WEDDINGS_MANAGE?.trim());
   assert.ok(resources.vi.weddings.announcement.public.openEnvelopeAria?.trim());
   assert.ok(resources.en.weddings.announcement.public.openEnvelopeAria?.trim());
+});
+
+test("sidebar navigation labels translate Thông báo hỷ, Thiệp & RSVP, and Announcement Templates into English and Vietnamese", () => {
+  const tEn = (key: string) =>
+    resources.en.navigation[key as keyof typeof resources.en.navigation] ?? key;
+  const tVi = (key: string) =>
+    resources.vi.navigation[key as keyof typeof resources.vi.navigation] ?? key;
+
+  assert.equal(localizeNavigationLabel("Thông báo hỷ", tEn), "Announcement");
+  assert.equal(localizeNavigationLabel("Thông báo hỷ", tVi), "Thông báo hỷ");
+  assert.equal(localizeNavigationLabel("Thiệp & RSVP", tEn), "Invitations & RSVP");
+  assert.equal(localizeNavigationLabel("Thiệp & RSVP", tVi), "Thiệp & RSVP");
+  assert.equal(localizeNavigationLabel("Announcement Templates", tEn), "Announcement templates");
+  assert.equal(localizeNavigationLabel("Announcement Templates", tVi), "Mẫu thông báo hỷ");
+});
+
+test("ReceptionSwitcherMenu renders compact trigger with full tooltip and count without overflowing venue text", () => {
+  const html = renderToStaticMarkup(
+    createElement(ReceptionSwitcherMenu, {
+      value: "r-2",
+      options: [
+        {
+          id: "r-1",
+          label: "Lễ Thành Hôn",
+          description: "03/01/2027 · The Reverie Saigon",
+          dateLabel: "03/01/2027",
+          venueName: "The Reverie Saigon",
+          status: "ACTIVE",
+        },
+        {
+          id: "r-2",
+          label: "Lễ Vu Quy",
+          description: "09/01/2027 · Mộc Garden Wedding Hall",
+          dateLabel: "09/01/2027",
+          venueName: "Mộc Garden Wedding Hall",
+          status: "ACTIVE",
+        },
+      ],
+      onSelect: () => {},
+      managementHref: "/weddings/w-1/receptions",
+      createHref: "/weddings/w-1/receptions?create=1",
+      labels: {
+        selectReception: "Chọn tiệc",
+        menuTitle: "Chuyển buổi tiệc",
+        emptyTitle: "Chưa có tiệc",
+        emptyDescription: "",
+        manage: "Quản lý tiệc",
+        createNew: "Tạo buổi tiệc mới",
+        countLabel: "2 tiệc",
+        statusActive: "Đang mở",
+        statusFinalized: "Đã kết thúc",
+      },
+    }),
+  );
+
+  assert.match(html, /Lễ Vu Quy/);
+  assert.match(html, /09\/01\/2027 · 2 tiệc/);
+  assert.match(html, /title="Lễ Vu Quy · 09\/01\/2027 · Mộc Garden Wedding Hall"/);
+  assert.match(html, /aria-haspopup="menu"/);
 });

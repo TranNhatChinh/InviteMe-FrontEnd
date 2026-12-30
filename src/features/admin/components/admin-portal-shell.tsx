@@ -25,7 +25,11 @@ const completeNavigation: (NavigationGroup & { permission: string })[] = [
       { href: "/admin/templates", label: "Templates", icon: "templates" },
       { href: "/admin/print-templates", label: "Paper Templates", icon: "invitations" },
       { href: "/admin/story-templates", label: "Story Templates", icon: "templates" },
-      { href: "/admin/announcement-templates", label: "Thông báo hỷ", icon: "announcement" },
+      {
+        href: "/admin/announcement-templates",
+        label: "Announcement Templates",
+        icon: "announcement",
+      },
       { href: "/admin/music", label: "Music", icon: "music" },
       { href: "/admin/plans", label: "Plans", icon: "plans" },
     ],

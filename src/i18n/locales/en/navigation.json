@@ -65,5 +65,17 @@
   "openManagementHub": "Open management hub",
   "openManagementHubHint": "Open the full menu for Website, Invitations, Guests, Seating, Check-in & Gifts.",
   "ownerRole": "Owner",
-  "coHostRole": "Co-host"
+  "coHostRole": "Co-host",
+  "announcement": "Announcement",
+  "invitationsAndRsvp": "Invitations & RSVP",
+  "announcementTemplates": "Announcement templates",
+  "receptionCount": "{{count}} receptions",
+  "receptionActive": "Active",
+  "receptionFinalized": "Ended",
+  "createReceptionShort": "New reception",
+  "noReceptionTitle": "No receptions yet",
+  "noReceptionAssignedTitle": "No receptions assigned",
+  "noReceptionDescription": "Create your first reception to manage guests, RSVPs, seating, and check-in.",
+  "noReceptionAssignedDescription": "Contact the wedding owner to be assigned to a reception.",
+  "createFirstReception": "Create first reception"
 }

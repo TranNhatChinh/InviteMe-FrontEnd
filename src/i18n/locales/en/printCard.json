@@ -229,7 +229,7 @@
     "closeOptions": "Close layout options",
     "printShopGuide": "Print shop guide",
     "printShopGuideSubtitle": "Share these specs with your print shop so cutting, folding, and QR scanning come out sharp.",
-    "goHandoverAfterExport": "Go to Step 2: Handover checklist",
+    "goHandoverAfterExport": "Open Handover checklist",
     "loadFailed": "The paper card design could not be loaded.",
     "retry": "Try again",
     "reprint_one": "{{count}} guest changed after printing and needs a new card.",

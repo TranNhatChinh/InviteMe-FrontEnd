@@ -113,6 +113,7 @@ import { StoryBuilderV4Renderer } from "./story-builder-v4-renderer";
 import { getGiftAccounts, type GiftBankAccount } from "@/features/gifts";
 import {
   mergeStoryDocuments,
+  resolveDismissedBuilderDisplayName,
   resolveStoryMergeConflict,
   type StoryMergeConflict,
 } from "../schemas/story-builder-v4-collaboration";
@@ -2621,11 +2622,34 @@ function V4Studio({
     const normalized = value.trim().slice(0, 40);
     if (!normalized) return;
     const labelKey = `inviteme:builder:${weddingId}:label`;
-    sessionStorage.setItem(labelKey, normalized);
-    localStorage.setItem(labelKey, normalized);
+    try {
+      sessionStorage.setItem(labelKey, normalized);
+      localStorage.setItem(labelKey, normalized);
+    } catch {
+      // Ignore storage quota or private-mode access errors; in-memory state still works.
+    }
     setDisplayName(normalized);
     setCustomDisplayName(normalized);
     setIdentityPromptOpen(false);
+  }
+
+  function dismissIdentityPrompt() {
+    const result = resolveDismissedBuilderDisplayName({
+      currentDisplayName: displayName,
+      customDisplayName,
+      suggestedDisplayName,
+      fallbackLabel: t("builderV4.collaboration.editorName"),
+    });
+    if (result.action === "keep") {
+      setCustomDisplayName(result.displayName);
+      setIdentityPromptOpen(false);
+      return;
+    }
+    if (result.displayName) {
+      chooseDisplayName(result.displayName);
+    } else {
+      setIdentityPromptOpen(false);
+    }
   }
 
   async function clearLocalRecovery() {
@@ -5090,7 +5114,7 @@ function V4Studio({
       />
       <Modal
         open={identityPromptOpen}
-        onClose={() => {}}
+        onClose={dismissIdentityPrompt}
         title={t("builderV4.collaboration.identityTitle")}
         description={t("builderV4.collaboration.identityDescription")}
       >

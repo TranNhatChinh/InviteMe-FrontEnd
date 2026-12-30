@@ -245,7 +245,7 @@ export function buildPrintedCardsCsvManifest(
     "Danh xưng",
     "Tên khách mời",
     "Nhóm",
-    "Số suất",
+    "Số khách",
     "Đã gửi Online",
     "Đã trao tay",
     "Tên file ảnh",

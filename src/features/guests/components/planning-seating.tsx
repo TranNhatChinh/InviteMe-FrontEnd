@@ -43,6 +43,7 @@ import {
   Info,
   Maximize2,
   Minimize2,
+  MoreHorizontal,
   PanelLeft,
   Pencil,
   Plus,
@@ -276,14 +277,18 @@ export function PlanningSeating({
   weddingId,
   receptionId,
   headerAction,
+  secondaryTools,
   initialView,
   initialQueueFilter,
+  initialLens = "official",
 }: {
   weddingId: string;
   receptionId?: string;
   headerAction?: ReactNode;
+  secondaryTools?: ReactNode;
   initialView?: "floor" | "list";
   initialQueueFilter?: SeatingQueueFilter;
+  initialLens?: "official" | "baseline" | "comparison";
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [preferredView, setPreferredView] = useState(initialView);
@@ -340,7 +345,7 @@ export function PlanningSeating({
     queryFn: ({ signal }) => getSeatingPublication(api, weddingId, signal, receptionId),
     enabled: can("SEATING_VIEW"),
   });
-  const [planLens, setPlanLens] = useState<"official" | "baseline" | "comparison">("official");
+  const [planLens, setPlanLens] = useState<"official" | "baseline" | "comparison">(initialLens);
   const [capturingBaseline, setCapturingBaseline] = useState(false);
   const [confirmOverwriteBaseline, setConfirmOverwriteBaseline] = useState(false);
   const baselineQuery = useQuery({
@@ -581,15 +586,18 @@ export function PlanningSeating({
   const [focusMode, setFocusMode] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
   const [publicationMenuOpen, setPublicationMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const legendPopoverRef = useRef<HTMLDivElement>(null);
   const publicationPopoverRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!legendOpen && !publicationMenuOpen) return;
+    if (!legendOpen && !publicationMenuOpen && !moreMenuOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setLegendOpen(false);
         setPublicationMenuOpen(false);
+        setMoreMenuOpen(false);
       }
     };
     const onPointerDown = (event: PointerEvent) => {
@@ -604,6 +612,9 @@ export function PlanningSeating({
       ) {
         setPublicationMenuOpen(false);
       }
+      if (moreMenuOpen && moreMenuRef.current && !moreMenuRef.current.contains(target)) {
+        setMoreMenuOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("pointerdown", onPointerDown);
@@ -611,7 +622,7 @@ export function PlanningSeating({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("pointerdown", onPointerDown);
     };
-  }, [legendOpen, publicationMenuOpen]);
+  }, [legendOpen, publicationMenuOpen, moreMenuOpen]);
   const isOnline = useSyncExternalStore(
     (onStoreChange) => {
       window.addEventListener("online", onStoreChange);
@@ -1358,24 +1369,21 @@ export function PlanningSeating({
           className="fixed inset-0 z-30 flex h-dvh flex-col overflow-auto bg-background lg:overflow-hidden [&>*]:shrink-0"
         >
           <header
+            data-testid="seating-studio-header"
             className={
               focusMode
                 ? "hidden"
-                : "relative isolate flex min-h-12 flex-wrap items-center gap-x-2.5 gap-y-1.5 overflow-hidden border-b border-primary/15 bg-gradient-to-r from-card via-background to-primary/5 px-3 py-1.5 sm:px-5"
+                : "relative z-30 flex min-h-12 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-border/80 bg-card px-3 py-1.5 sm:px-5"
             }
           >
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-64 bg-[url('/images/hero/botanical-flower.webp')] bg-contain bg-right bg-no-repeat opacity-15"
-            />
             <BrandLogo
               size="sm"
-              className="hidden border-r border-primary/15 pr-3 2xl:inline-flex"
+              className="hidden border-r border-border/80 pr-3 2xl:inline-flex"
             />
             <Button
               variant="ghost"
               size="sm"
-              className="h-8 rounded-full bg-primary/5 px-2.5 text-xs"
+              className="h-8 rounded-full px-2.5 text-xs text-muted-foreground hover:text-foreground"
               asChild
             >
               <Link
@@ -1395,7 +1403,7 @@ export function PlanningSeating({
                 </span>
               </Link>
             </Button>
-            <div className="flex min-w-0 items-center gap-2 border-l border-primary/15 pl-2.5">
+            <div className="flex min-w-0 items-center gap-2 border-l border-border/70 pl-2.5">
               <h1 className="truncate font-display text-base font-semibold leading-tight sm:text-lg">
                 {t("seating.headerTitle")}
               </h1>
@@ -1414,9 +1422,62 @@ export function PlanningSeating({
                 {headerAction}
               </fieldset>
             )}
-            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+
+            {/* Center: Single Data Lens Switcher (Official / Baseline / Comparison) */}
+            <div
+              role="group"
+              aria-label="Chế độ Sơ đồ dự kiến và Chính thức"
+              className="flex items-center gap-1.5 lg:mx-auto"
+            >
+              {plan.baseline ? (
+                <div className="flex rounded-full border border-border/80 bg-muted/60 p-0.5">
+                  {(
+                    [
+                      ["official", "Chính thức"],
+                      ["baseline", "Dự kiến"],
+                      ["comparison", "So sánh"],
+                    ] as const
+                  ).map(([lens, label]) => (
+                    <button
+                      key={lens}
+                      type="button"
+                      aria-pressed={planLens === lens}
+                      disabled={saving || dragIds.length > 0}
+                      onClick={() => setPlanLens(lens)}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                        planLens === lens
+                          ? "bg-background text-primary shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {lens === "comparison" && (
+                        <GitCompareArrows className="size-3" aria-hidden="true" />
+                      )}
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                canCaptureBaseline &&
+                !generationDraft &&
+                hasMainTables(plan) && (
+                  <button
+                    type="button"
+                    disabled={capturingBaseline || saving}
+                    onClick={() => void handleCaptureBaseline(false)}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
+                  >
+                    <Camera className="size-3.5" aria-hidden="true" />
+                    <span>{capturingBaseline ? "Đang chốt..." : "Chốt mốc dự kiến"}</span>
+                  </button>
+                )
+              )}
+            </div>
+
+            {/* Right: Focused Primary Actions + Publish + Overflow More Tools */}
+            <div className="ml-auto flex flex-wrap items-center gap-1.5 lg:ml-0">
               {generationDraft && (
-                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium">
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                   Bản nháp
                 </span>
               )}
@@ -1430,12 +1491,14 @@ export function PlanningSeating({
                 </span>
               )}
               <SeatingQuickFind
+                compact
                 plan={plan}
                 onLocateSeat={(targetTableId, seatNumber) =>
                   locateSearchedSeat(targetTableId, seatNumber)
                 }
               />
               <SeatingInsights
+                compact
                 plan={plan}
                 kind="attention"
                 onLocate={locateInsightTable}
@@ -1452,88 +1515,6 @@ export function PlanningSeating({
                     : undefined
                 }
               />
-              {!generationDraft && (
-                <SeatingExportDialog
-                  plan={plan}
-                  weddingId={weddingId}
-                  receptionId={receptionId}
-                  receptionName={receptionName}
-                  getLayout={() => canvasDraft.current ?? null}
-                  disabled={saving}
-                />
-              )}
-              <div
-                role="group"
-                aria-label="Chế độ Sơ đồ dự kiến và Chính thức"
-                className="flex items-center gap-1.5"
-              >
-                {plan.baseline ? (
-                  <div className="flex rounded-full border border-primary/20 bg-primary/5 p-0.5">
-                    {(
-                      [
-                        ["official", "Chính thức"],
-                        ["baseline", "Dự kiến"],
-                        ["comparison", "So sánh"],
-                      ] as const
-                    ).map(([lens, label]) => (
-                      <button
-                        key={lens}
-                        type="button"
-                        aria-pressed={planLens === lens}
-                        disabled={saving || dragIds.length > 0}
-                        onClick={() => setPlanLens(lens)}
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
-                          planLens === lens
-                            ? "bg-white text-primary shadow-sm"
-                            : "text-stone-600 hover:text-stone-950"
-                        }`}
-                      >
-                        {lens === "comparison" && (
-                          <GitCompareArrows className="size-3" aria-hidden="true" />
-                        )}
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <>
-                    <span className="hidden rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 sm:inline-flex">
-                      Sơ đồ dự kiến (Gợi ý)
-                    </span>
-                    {canCaptureBaseline && !generationDraft && hasMainTables(plan) && (
-                      <button
-                        type="button"
-                        disabled={capturingBaseline || saving}
-                        onClick={() => void handleCaptureBaseline(false)}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
-                      >
-                        <Camera className="size-3.5" aria-hidden="true" />
-                        <span>{capturingBaseline ? "Đang chốt..." : "Chốt mốc dự kiến"}</span>
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-              {planLens === "official" && (
-                <div
-                  role="group"
-                  aria-label={t("studio.viewMode")}
-                  className="flex rounded-full bg-stone-100 p-0.5"
-                >
-                  {(["floor", "list"] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      aria-pressed={view === mode}
-                      disabled={saving || dragIds.length > 0}
-                      onClick={() => selectView(mode)}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${view === mode ? "bg-white text-stone-950 shadow-sm" : "text-stone-500 hover:text-stone-900"}`}
-                    >
-                      {t(mode === "floor" ? "studio.floorPlan" : "studio.listView")}
-                    </button>
-                  ))}
-                </div>
-              )}
               {!hasMainTables(plan) &&
                 !generationDraft &&
                 editable &&
@@ -1617,6 +1598,202 @@ export function PlanningSeating({
                   </div>
                 </>
               )}
+
+              {/* Publication Popover — promoted to primary Header */}
+              <div ref={publicationPopoverRef} className="relative">
+                <button
+                  type="button"
+                  data-testid="seating-publish-button"
+                  aria-expanded={publicationMenuOpen}
+                  onClick={() => {
+                    setLegendOpen(false);
+                    setMoreMenuOpen(false);
+                    setPublicationMenuOpen((open) => !open);
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`size-2 rounded-full ${
+                      publicationError || publication.isError
+                        ? "bg-red-500"
+                        : publication.data?.published
+                          ? "bg-emerald-500"
+                          : "bg-stone-400"
+                    }`}
+                  />
+                  <span>
+                    {publication.isPending
+                      ? t("studio.publicationButton")
+                      : publication.data?.published
+                        ? t("studio.publishedShort")
+                        : t("studio.unpublishedShort")}
+                  </span>
+                  <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                </button>
+                {publicationMenuOpen && (
+                  <div className="absolute right-0 top-full z-50 mt-1.5 w-72 space-y-2.5 rounded-xl border bg-card p-3 text-xs shadow-lg">
+                    <div className="space-y-1">
+                      {publication.isPending ? (
+                        <p role="status" className="text-muted-foreground">
+                          {tGuests("seatingPublicationLoading")}
+                        </p>
+                      ) : publication.isError ? (
+                        <div className="flex items-center justify-between gap-2">
+                          <p role="status" className="text-muted-foreground">
+                            {tGuests("seatingPublicationError")}
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void publication.refetch()}
+                          >
+                            {tGuests("retry")}
+                          </Button>
+                        </div>
+                      ) : (
+                        <p className="font-medium text-foreground">
+                          {t(
+                            publication.data.published
+                              ? "seating.visibleToGuests"
+                              : "seating.notPublished",
+                          )}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {editable && canPublishSeating && publication.data && (
+                        <Button
+                          size="sm"
+                          variant={publication.data.published ? "outline" : "default"}
+                          className="h-8 text-xs"
+                          disabled={
+                            publishing ||
+                            !!generationDraft ||
+                            (!publication.data.published &&
+                              (weddingPlan.isPending || weddingPlan.isError || publicationLocked))
+                          }
+                          onClick={() => void togglePublication()}
+                        >
+                          {publishing
+                            ? t("seating.updating")
+                            : publication.data.published
+                              ? t("seating.unpublish")
+                              : t("seating.publish")}
+                        </Button>
+                      )}
+                      {plan.tables.length > 0 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs"
+                          onClick={() => {
+                            setPublicationMenuOpen(false);
+                            setPreviewCanvas(canvasDraft.current ?? plan.canvasLayout ?? null);
+                            setGuestPreviewOpen(true);
+                          }}
+                        >
+                          <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
+                          {tSeatingMap("hostPreviewButton")}
+                        </Button>
+                      )}
+                    </div>
+                    {editable &&
+                      canPublishSeating &&
+                      !publication.data?.published &&
+                      publicationLocked && (
+                        <p className="text-muted-foreground">
+                          {t("seating.publicationPlanRequired")}{" "}
+                          <Link
+                            className="font-medium text-primary underline"
+                            href={`/weddings/${encodeURIComponent(weddingId)}/plan`}
+                          >
+                            {t("seating.viewPlans")}
+                          </Link>
+                        </p>
+                      )}
+                    {editable &&
+                      canPublishSeating &&
+                      !publication.data?.published &&
+                      weddingPlan.isError && (
+                        <button
+                          type="button"
+                          className="text-primary underline"
+                          onClick={() => void weddingPlan.refetch()}
+                        >
+                          {t("seating.retryPublicationPlan")}
+                        </button>
+                      )}
+                    {editable && !canPublishSeating && (
+                      <p className="text-muted-foreground">{t("seating.publishPermission")}</p>
+                    )}
+                    {can("SEATING_VIEW") && !can("SEATING_EDIT") && (
+                      <p role="status" className="text-amber-900">
+                        {t("seating.readOnly")}
+                      </p>
+                    )}
+                    {publicationError && (
+                      <p role="alert" className="text-red-800">
+                        {publicationError}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Overflow Menu: Export, Priority, Table Stats & Secondary Tools */}
+              <div ref={moreMenuRef} className="relative">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  data-testid="seating-more-tools-button"
+                  aria-label="Công cụ khác"
+                  title="Công cụ khác"
+                  aria-expanded={moreMenuOpen}
+                  onClick={() => {
+                    setPublicationMenuOpen(false);
+                    setLegendOpen(false);
+                    setMoreMenuOpen((open) => !open);
+                  }}
+                  className="size-8 rounded-full"
+                >
+                  <MoreHorizontal className="size-4" aria-hidden="true" />
+                </Button>
+                <div
+                  data-testid="seating-more-tools-menu"
+                  className={
+                    moreMenuOpen
+                      ? "absolute right-0 top-full z-50 mt-1.5 w-60 space-y-1 rounded-xl border border-border bg-card p-1.5 text-xs shadow-lg"
+                      : "hidden"
+                  }
+                >
+                  {!generationDraft && (
+                    <SeatingExportDialog
+                      menuItem
+                      onOpenModal={() => setMoreMenuOpen(false)}
+                      plan={plan}
+                      weddingId={weddingId}
+                      receptionId={receptionId}
+                      receptionName={receptionName}
+                      getLayout={() => canvasDraft.current ?? null}
+                      disabled={saving}
+                    />
+                  )}
+                  <SeatingInsights
+                    menuItem
+                    onAction={() => setMoreMenuOpen(false)}
+                    plan={plan}
+                    kind="tools"
+                    onLocate={locateInsightTable}
+                  />
+                  {secondaryTools && (
+                    <div className="border-t border-border/70 pt-1.5">{secondaryTools}</div>
+                  )}
+                </div>
+              </div>
             </div>
           </header>
           {status !== "connected" && (
@@ -1655,10 +1832,13 @@ export function PlanningSeating({
             </p>
           )}
           <div
-            className={`flex min-h-[20rem] flex-1 flex-col overflow-hidden bg-card lg:grid lg:min-h-0 ${sidebarOpen ? "lg:grid-cols-[350px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)]"}`}
+            className={`flex min-h-[20rem] flex-1 flex-col overflow-hidden bg-card lg:grid lg:min-h-0 ${sidebarOpen && planLens === "official" ? "lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[340px_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)]"}`}
           >
-            {sidebarOpen && (
-              <aside className="min-h-0 min-w-0 max-h-[30dvh] shrink-0 overflow-auto border-b bg-card lg:max-h-none lg:border-b-0 lg:border-r">
+            {sidebarOpen && planLens === "official" && (
+              <aside
+                data-testid="seating-guest-sidebar"
+                className="min-h-0 min-w-0 max-h-[30dvh] shrink-0 overflow-auto border-b bg-card lg:max-h-none lg:border-b-0 lg:border-r"
+              >
                 {editable && paletteOpen ? (
                   <SeatingObjectPalette
                     tableDisabled={saving || plan.tables.length >= 100}
@@ -1747,361 +1927,249 @@ export function PlanningSeating({
               className="flex min-h-0 min-w-0 flex-1 flex-col [&>*]:shrink-0"
               aria-label={generationDraft ? t("generation.draftTitle") : t("seating.savedPlan")}
             >
-              <div className="relative z-20 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b bg-card px-3 py-1.5 text-xs">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 rounded-full bg-muted"
-                    aria-label={t("studio.toggleSidebar")}
-                    aria-expanded={sidebarOpen}
-                    onClick={() => setSidebarOpen((open) => !open)}
-                  >
-                    <PanelLeft className="size-4" />
-                  </Button>
-                  {editable && (
+              {planLens === "official" && (
+                <div
+                  data-testid="seating-canvas-toolbar"
+                  className="relative z-20 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-border/70 bg-muted/15 px-3 py-1.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                       type="button"
-                      size="sm"
-                      className="h-8 rounded-full bg-stone-950 px-3 text-xs text-white hover:bg-stone-800"
-                      aria-expanded={paletteOpen && sidebarOpen}
-                      onClick={() => {
-                        setPaletteOpen(!(paletteOpen && sidebarOpen));
-                        setSidebarOpen(true);
-                      }}
+                      variant="ghost"
+                      size="icon"
+                      className="size-8 rounded-full bg-background ring-1 ring-border/70"
+                      aria-label={t("studio.toggleSidebar")}
+                      aria-expanded={sidebarOpen}
+                      onClick={() => setSidebarOpen((open) => !open)}
                     >
-                      <Plus className="size-3.5" />
-                      {t("studio.addObjects")}
+                      <PanelLeft className="size-4" />
                     </Button>
-                  )}
-                  {isWeddingWide("SEATING_VIEW") && isWeddingWide("RSVP_VIEW") && planQuery.data ? (
-                    <SeatingReserveDialog
-                      compact
-                      weddingId={weddingId}
-                      receptionId={receptionId}
-                      receptionLabel={receptionName || t("seating.headerTitle")}
-                      plan={planQuery.data}
-                      checkedInCount={checkedInCount}
-                      hasDraft={Boolean(generationDraft)}
-                      canManageReserve={isWeddingWide("SEATING_EDIT")}
-                      isReceiving={Boolean(
-                        receptionQuery.data?.status === "ACTIVE" &&
-                        receptionQuery.data.receptionStartedAt,
-                      )}
-                      onLocateReserve={(id) => locateInsightTable(id, false)}
-                    />
-                  ) : (
-                    checkedInCount !== null && (
-                      <span className="inline-flex h-8 items-center rounded-full bg-muted/60 px-2.5 text-xs font-semibold tabular-nums">
-                        {t("seating.checkedInCount", { count: checkedInCount })}
-                      </span>
-                    )
-                  )}
-                  <div ref={publicationPopoverRef} className="relative">
-                    <button
-                      type="button"
-                      aria-expanded={publicationMenuOpen}
-                      onClick={() => {
-                        setLegendOpen(false);
-                        setPublicationMenuOpen((open) => !open);
-                      }}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-primary"
+                    {editable && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 rounded-full bg-stone-950 px-3 text-xs text-white hover:bg-stone-800"
+                        aria-expanded={paletteOpen && sidebarOpen}
+                        onClick={() => {
+                          setPaletteOpen(!(paletteOpen && sidebarOpen));
+                          setSidebarOpen(true);
+                        }}
+                      >
+                        <Plus className="size-3.5" />
+                        {t("studio.addObjects")}
+                      </Button>
+                    )}
+                    <div
+                      role="group"
+                      aria-label={t("studio.viewMode")}
+                      className="flex rounded-full border border-border/70 bg-background p-0.5"
                     >
-                      <span
-                        aria-hidden="true"
-                        className={`size-2 rounded-full ${
-                          publicationError || publication.isError
-                            ? "bg-red-500"
-                            : publication.data?.published
-                              ? "bg-emerald-500"
-                              : "bg-stone-400"
-                        }`}
+                      {(["floor", "list"] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={view === mode}
+                          disabled={saving || dragIds.length > 0}
+                          onClick={() => selectView(mode)}
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold transition-colors disabled:opacity-50 ${view === mode ? "bg-muted text-foreground shadow-2xs" : "text-muted-foreground hover:text-foreground"}`}
+                        >
+                          {t(mode === "floor" ? "studio.floorPlan" : "studio.listView")}
+                        </button>
+                      ))}
+                    </div>
+                    {isWeddingWide("SEATING_VIEW") &&
+                    isWeddingWide("RSVP_VIEW") &&
+                    planQuery.data ? (
+                      <SeatingReserveDialog
+                        compact
+                        weddingId={weddingId}
+                        receptionId={receptionId}
+                        receptionLabel={receptionName || t("seating.headerTitle")}
+                        plan={planQuery.data}
+                        checkedInCount={checkedInCount}
+                        hasDraft={Boolean(generationDraft)}
+                        canManageReserve={isWeddingWide("SEATING_EDIT")}
+                        isReceiving={Boolean(
+                          receptionQuery.data?.status === "ACTIVE" &&
+                          receptionQuery.data.receptionStartedAt,
+                        )}
+                        onLocateReserve={(id) => locateInsightTable(id, false)}
                       />
-                      <span>
-                        {publication.isPending
-                          ? t("studio.publicationButton")
-                          : publication.data?.published
-                            ? t("studio.publishedShort")
-                            : t("studio.unpublishedShort")}
-                      </span>
-                      <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                    </button>
-                    {publicationMenuOpen && (
-                      <div className="absolute left-0 top-full z-40 mt-1.5 w-72 space-y-2.5 rounded-xl border bg-card p-3 text-xs shadow-lg">
-                        <div className="space-y-1">
-                          {publication.isPending ? (
-                            <p role="status" className="text-muted-foreground">
-                              {tGuests("seatingPublicationLoading")}
-                            </p>
-                          ) : publication.isError ? (
-                            <div className="flex items-center justify-between gap-2">
-                              <p role="status" className="text-muted-foreground">
-                                {tGuests("seatingPublicationError")}
-                              </p>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => void publication.refetch()}
-                              >
-                                {tGuests("retry")}
-                              </Button>
-                            </div>
-                          ) : (
-                            <p className="font-medium text-foreground">
-                              {t(
-                                publication.data.published
-                                  ? "seating.visibleToGuests"
-                                  : "seating.notPublished",
-                              )}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {editable && canPublishSeating && publication.data && (
-                            <Button
-                              size="sm"
-                              variant={publication.data.published ? "outline" : "default"}
-                              className="h-8 text-xs"
-                              disabled={
-                                publishing ||
-                                !!generationDraft ||
-                                (!publication.data.published &&
-                                  (weddingPlan.isPending ||
-                                    weddingPlan.isError ||
-                                    publicationLocked))
-                              }
-                              onClick={() => void togglePublication()}
-                            >
-                              {publishing
-                                ? t("seating.updating")
-                                : publication.data.published
-                                  ? t("seating.unpublish")
-                                  : t("seating.publish")}
-                            </Button>
-                          )}
-                          {plan.tables.length > 0 && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              className="h-8 text-xs"
-                              onClick={() => {
-                                setPublicationMenuOpen(false);
-                                setPreviewCanvas(canvasDraft.current ?? plan.canvasLayout ?? null);
-                                setGuestPreviewOpen(true);
-                              }}
-                            >
-                              <Eye className="mr-1.5 size-3.5" aria-hidden="true" />
-                              {tSeatingMap("hostPreviewButton")}
-                            </Button>
-                          )}
-                        </div>
-                        {editable &&
-                          canPublishSeating &&
-                          !publication.data?.published &&
-                          publicationLocked && (
-                            <p className="text-muted-foreground">
-                              {t("seating.publicationPlanRequired")}{" "}
-                              <Link
-                                className="font-medium text-primary underline"
-                                href={`/weddings/${encodeURIComponent(weddingId)}/plan`}
-                              >
-                                {t("seating.viewPlans")}
-                              </Link>
-                            </p>
-                          )}
-                        {editable &&
-                          canPublishSeating &&
-                          !publication.data?.published &&
-                          weddingPlan.isError && (
+                    ) : (
+                      checkedInCount !== null && (
+                        <span className="inline-flex h-8 items-center rounded-full bg-background px-2.5 text-xs font-semibold tabular-nums ring-1 ring-border/70">
+                          {t("seating.checkedInCount", { count: checkedInCount })}
+                        </span>
+                      )
+                    )}
+                    {editable && tableSlot && (
+                      <AddSeatingTableDialog
+                        draft={!!generationDraft}
+                        key={
+                          tableSlot
+                            ? `${tableSlot.side}:${tableSlot.row}:${tableSlot.column}`
+                            : "toolbar"
+                        }
+                        plan={plan}
+                        disabled={saving}
+                        slot={tableSlot}
+                        shape={tableShape}
+                        onCloseSlot={() => setTableSlot(null)}
+                        onChange={(input) =>
+                          change(input, undefined, undefined, (next) => {
+                            const created = next.tables.find(
+                              (table) => !plan.tables.some((existing) => existing.id === table.id),
+                            );
+                            if (created)
+                              setTableShapes((current) => ({
+                                ...current,
+                                [created.id]: tableShape,
+                              }));
+                            if (created && tableDrop)
+                              setTablePositions((current) => ({
+                                ...current,
+                                [created.id]: tableDrop,
+                              }));
+                          })
+                        }
+                        error={failure ? message : undefined}
+                      />
+                    )}
+                  </div>
+                  <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                    {!generationDraft && liveProgress && (
+                      <SeatingLiveBar
+                        inline
+                        liveMode={liveMode}
+                        onToggleLiveMode={() => setLiveModeOverride(!liveMode)}
+                        summary={liveProgress}
+                        recentArrivals={recentArrivals}
+                        onDismissTicker={() => setRecentArrivals([])}
+                        onJumpArrivedUnseated={() => {
+                          setPaletteOpen(false);
+                          setSidebarOpen(true);
+                          setQueueFilterOverride("arrived-unseated");
+                        }}
+                        operationalAlertCount={operationalAlerts?.totalAlerts ?? 0}
+                        onOpenOperationalAlerts={() => setLiveAlertsOpen(true)}
+                      />
+                    )}
+                    <div ref={legendPopoverRef} className="relative">
+                      <button
+                        type="button"
+                        aria-expanded={legendOpen}
+                        onClick={() => {
+                          setPublicationMenuOpen(false);
+                          setMoreMenuOpen(false);
+                          setLegendOpen((open) => !open);
+                        }}
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
+                          legendOpen
+                            ? "border-primary/40 bg-primary/10 text-primary"
+                            : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                        }`}
+                      >
+                        <Info className="size-3.5" aria-hidden="true" />
+                        <span>{t("studio.legendButton")}</span>
+                      </button>
+                      {legendOpen && (
+                        <div className="absolute right-0 top-full z-40 mt-1.5 w-80 space-y-3 rounded-xl border bg-card p-3.5 text-xs shadow-lg sm:w-[26rem]">
+                          <div className="flex items-center justify-between gap-2 border-b pb-2">
+                            <span className="font-semibold text-foreground">
+                              {t("studio.legendTitle")}
+                            </span>
                             <button
                               type="button"
-                              className="text-primary underline"
-                              onClick={() => void weddingPlan.refetch()}
+                              aria-label={t("seating.hideNotice")}
+                              onClick={() => setLegendOpen(false)}
+                              className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                             >
-                              {t("seating.retryPublicationPlan")}
+                              <X className="size-3.5" aria-hidden="true" />
                             </button>
+                          </div>
+                          <SeatingLegend canvas />
+                          <div className="border-t pt-2.5">
+                            <ul
+                              aria-label={t("layout.side")}
+                              className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-stone-600"
+                            >
+                              {(["GROOM", "BRIDE", null] as const).map((side) => (
+                                <li key={side ?? "none"} className="flex items-center gap-1.5">
+                                  <span
+                                    aria-hidden="true"
+                                    className={`size-3 rounded-full ${tableSideColors(side).surface}`}
+                                  />
+                                  {t(`layout.${tableSideColors(side).label}`)}
+                                </li>
+                              ))}
+                              <li className="flex items-center gap-1.5 font-medium text-violet-900">
+                                <span
+                                  aria-hidden="true"
+                                  className="size-3 rounded-full border border-dashed border-violet-500 bg-violet-200"
+                                />
+                                {t("layout.reserveTable")}
+                              </li>
+                            </ul>
+                          </div>
+                          {liveMode && (
+                            <div className="space-y-1.5 border-t pt-2.5">
+                              <p className="text-[11px] font-semibold text-muted-foreground">
+                                {t("studio.liveLegendHeading")}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+                                <span className="inline-flex items-center gap-1">
+                                  <span
+                                    aria-hidden="true"
+                                    className="size-2.5 rounded-full bg-emerald-500"
+                                  />
+                                  {t("seating.live.legendReady")}
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <span
+                                    aria-hidden="true"
+                                    className="size-2.5 rounded-full bg-amber-400"
+                                  />
+                                  {t("seating.live.legendFilling")}
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <span
+                                    aria-hidden="true"
+                                    className="size-2.5 rounded-full bg-stone-300"
+                                  />
+                                  {t("seating.live.legendEmpty")}
+                                </span>
+                              </div>
+                            </div>
                           )}
-                        {editable && !canPublishSeating && (
-                          <p className="text-muted-foreground">{t("seating.publishPermission")}</p>
-                        )}
-                        {can("SEATING_VIEW") && !can("SEATING_EDIT") && (
-                          <p role="status" className="text-amber-900">
-                            {t("seating.readOnly")}
-                          </p>
-                        )}
-                        {publicationError && (
-                          <p role="alert" className="text-red-800">
-                            {publicationError}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  <SeatingInsights plan={plan} kind="tools" onLocate={locateInsightTable} />
-                  {editable && tableSlot && (
-                    <AddSeatingTableDialog
-                      draft={!!generationDraft}
-                      key={
-                        tableSlot
-                          ? `${tableSlot.side}:${tableSlot.row}:${tableSlot.column}`
-                          : "toolbar"
-                      }
-                      plan={plan}
-                      disabled={saving}
-                      slot={tableSlot}
-                      shape={tableShape}
-                      onCloseSlot={() => setTableSlot(null)}
-                      onChange={(input) =>
-                        change(input, undefined, undefined, (next) => {
-                          const created = next.tables.find(
-                            (table) => !plan.tables.some((existing) => existing.id === table.id),
-                          );
-                          if (created)
-                            setTableShapes((current) => ({ ...current, [created.id]: tableShape }));
-                          if (created && tableDrop)
-                            setTablePositions((current) => ({
-                              ...current,
-                              [created.id]: tableDrop,
-                            }));
-                        })
-                      }
-                      error={failure ? message : undefined}
-                    />
-                  )}
-                </div>
-                <div className="ml-auto flex flex-wrap items-center gap-1.5">
-                  {!generationDraft && liveProgress && (
-                    <SeatingLiveBar
-                      inline
-                      liveMode={liveMode}
-                      onToggleLiveMode={() => setLiveModeOverride(!liveMode)}
-                      summary={liveProgress}
-                      recentArrivals={recentArrivals}
-                      onDismissTicker={() => setRecentArrivals([])}
-                      onJumpArrivedUnseated={() => {
-                        setPaletteOpen(false);
-                        setSidebarOpen(true);
-                        setQueueFilterOverride("arrived-unseated");
-                      }}
-                      operationalAlertCount={operationalAlerts?.totalAlerts ?? 0}
-                      onOpenOperationalAlerts={() => setLiveAlertsOpen(true)}
-                    />
-                  )}
-                  <div ref={legendPopoverRef} className="relative">
+                        </div>
+                      )}
+                    </div>
                     <button
                       type="button"
-                      aria-expanded={legendOpen}
-                      onClick={() => {
-                        setPublicationMenuOpen(false);
-                        setLegendOpen((open) => !open);
-                      }}
+                      aria-pressed={focusMode}
+                      aria-label={
+                        focusMode ? t("studio.exitFocusMode") : t("studio.enterFocusMode")
+                      }
+                      title={focusMode ? t("studio.exitFocusMode") : t("studio.enterFocusMode")}
+                      onClick={() => setFocusMode((current) => !current)}
                       className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
-                        legendOpen
-                          ? "border-primary/40 bg-primary/10 text-primary"
-                          : "border-border bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                        focusMode
+                          ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
+                          : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
                       }`}
                     >
-                      <Info className="size-3.5" aria-hidden="true" />
-                      <span>{t("studio.legendButton")}</span>
+                      {focusMode ? (
+                        <>
+                          <Minimize2 className="size-3.5" aria-hidden="true" />
+                          <span>{t("studio.exitFocusMode")}</span>
+                        </>
+                      ) : (
+                        <Maximize2 className="size-3.5" aria-hidden="true" />
+                      )}
                     </button>
-                    {legendOpen && (
-                      <div className="absolute right-0 top-full z-40 mt-1.5 w-80 space-y-3 rounded-xl border bg-card p-3.5 text-xs shadow-lg sm:w-[26rem]">
-                        <div className="flex items-center justify-between gap-2 border-b pb-2">
-                          <span className="font-semibold text-foreground">
-                            {t("studio.legendTitle")}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={t("seating.hideNotice")}
-                            onClick={() => setLegendOpen(false)}
-                            className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                          >
-                            <X className="size-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                        <SeatingLegend canvas />
-                        <div className="border-t pt-2.5">
-                          <ul
-                            aria-label={t("layout.side")}
-                            className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-stone-600"
-                          >
-                            {(["GROOM", "BRIDE", null] as const).map((side) => (
-                              <li key={side ?? "none"} className="flex items-center gap-1.5">
-                                <span
-                                  aria-hidden="true"
-                                  className={`size-3 rounded-full ${tableSideColors(side).surface}`}
-                                />
-                                {t(`layout.${tableSideColors(side).label}`)}
-                              </li>
-                            ))}
-                            <li className="flex items-center gap-1.5 font-medium text-violet-900">
-                              <span
-                                aria-hidden="true"
-                                className="size-3 rounded-full border border-dashed border-violet-500 bg-violet-200"
-                              />
-                              {t("layout.reserveTable")}
-                            </li>
-                          </ul>
-                        </div>
-                        {liveMode && (
-                          <div className="space-y-1.5 border-t pt-2.5">
-                            <p className="text-[11px] font-semibold text-muted-foreground">
-                              {t("studio.liveLegendHeading")}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-                              <span className="inline-flex items-center gap-1">
-                                <span
-                                  aria-hidden="true"
-                                  className="size-2.5 rounded-full bg-emerald-500"
-                                />
-                                {t("seating.live.legendReady")}
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <span
-                                  aria-hidden="true"
-                                  className="size-2.5 rounded-full bg-amber-400"
-                                />
-                                {t("seating.live.legendFilling")}
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <span
-                                  aria-hidden="true"
-                                  className="size-2.5 rounded-full bg-stone-300"
-                                />
-                                {t("seating.live.legendEmpty")}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
                   </div>
-                  <button
-                    type="button"
-                    aria-pressed={focusMode}
-                    aria-label={focusMode ? t("studio.exitFocusMode") : t("studio.enterFocusMode")}
-                    title={focusMode ? t("studio.exitFocusMode") : t("studio.enterFocusMode")}
-                    onClick={() => setFocusMode((current) => !current)}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
-                      focusMode
-                        ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
-                        : "border-border bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                    }`}
-                  >
-                    {focusMode ? (
-                      <>
-                        <Minimize2 className="size-3.5" aria-hidden="true" />
-                        <span>{t("studio.exitFocusMode")}</span>
-                      </>
-                    ) : (
-                      <Maximize2 className="size-3.5" aria-hidden="true" />
-                    )}
-                  </button>
                 </div>
-              </div>
+              )}
               {!generationDraft && liveProgress && operationalAlerts && (
                 <SeatingLiveAlertsModal
                   open={liveAlertsOpen}

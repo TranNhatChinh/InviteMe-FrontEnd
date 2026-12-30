@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import {
   appendReceptionNameSuffix,
@@ -91,4 +93,16 @@ test("evaluateReceptionFormReadiness and isValidHttpMapUrl evaluate readiness ac
   assert.equal(isValidHttpMapUrl("https://maps.google.com/?q=White+Palace"), true);
   assert.equal(isValidHttpMapUrl("javascript:alert(1)"), false);
   assert.equal(isValidHttpMapUrl("https://user:pass@maps.google.com"), false);
+});
+
+test("ReceptionForm keeps live preview & readiness checklist while removing legacy 'suất' wording", () => {
+  const source = readFileSync(
+    path.join(process.cwd(), "src/features/weddings/components/reception-form.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(source, /suất/i, "ReceptionForm should not use legacy 'suất' wording");
+  assert.match(source, /Xem trước buổi tiệc/);
+  assert.match(source, /Mức độ sẵn sàng/);
+  assert.match(source, /Tạo buổi tiệc mới/);
+  assert.match(source, /Tùy chọn nâng cao/);
 });

@@ -50,6 +50,7 @@ export function PrintDesignReadinessBanner({
   availableIds,
   onSelect,
   onGoToDesign,
+  hideWhenNoDesign = false,
 }: {
   weddingId: string;
   receptionId: string;
@@ -57,6 +58,7 @@ export function PrintDesignReadinessBanner({
   availableIds: string[];
   onSelect: (ids: string[]) => void;
   onGoToDesign?: (() => void) | undefined;
+  hideWhenNoDesign?: boolean;
 }) {
   const { t } = useTranslation("printCard");
   const { api } = useRuntime();
@@ -86,73 +88,56 @@ export function PrintDesignReadinessBanner({
   const studioHref = buildPaperStudioHref({ weddingId, receptionId });
 
   if (!ready) {
+    if (!active && hideWhenNoDesign) return null;
     return (
       <section
         aria-labelledby="print-design-readiness"
-        className="overflow-hidden rounded-2xl border border-amber-200/90 bg-gradient-to-br from-amber-50/80 via-card to-card p-5 shadow-2xs dark:border-amber-900/50 dark:from-amber-950/20"
+        className="flex flex-col gap-3 rounded-xl border border-amber-200/90 bg-amber-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-amber-900/50 dark:bg-amber-950/20"
       >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3.5">
-            <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-              {active?.outdated ? (
-                <AlertTriangle className="size-5" aria-hidden="true" />
-              ) : (
-                <Printer className="size-5" aria-hidden="true" />
-              )}
-            </div>
-            <div className="space-y-1">
-              <h3 id="print-design-readiness" className="text-base font-semibold text-foreground">
-                {active?.outdated ? t("export.outdatedTitle") : t("export.none")}
-              </h3>
-              <p className="max-w-2xl text-sm text-muted-foreground">
-                {active?.outdated ? t("outdated") : t("export.emptyJourneyHint")}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {can("WEDDING_EDIT") ? (
-              <Button
-                asChild
-                className="gap-1.5 rounded-full bg-amber-600 text-white hover:bg-amber-700"
-              >
-                <Link href={studioHref}>
-                  <PenTool className="size-4" aria-hidden="true" />
-                  <span>{active ? t("summary.edit") : t("summary.create")}</span>
-                </Link>
-              </Button>
-            ) : (
-              onGoToDesign && (
-                <Button type="button" size="sm" className="rounded-full" onClick={onGoToDesign}>
-                  <PenTool className="size-4" aria-hidden="true" />
-                  {t("export.goDesign")}
-                </Button>
-              )
-            )}
+        <div className="flex items-start gap-2.5">
+          {active?.outdated ? (
+            <AlertTriangle
+              className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
+              aria-hidden="true"
+            />
+          ) : (
+            <Printer
+              className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
+              aria-hidden="true"
+            />
+          )}
+          <div className="space-y-0.5">
+            <h3 id="print-design-readiness" className="text-sm font-semibold text-foreground">
+              {active?.outdated ? t("export.outdatedTitle") : t("export.none")}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {active?.outdated ? t("outdated") : t("export.emptyJourneyHint")}
+            </p>
           </div>
         </div>
 
-        {!active && (
-          <ol className="mt-4 grid gap-2 border-t border-amber-200/60 pt-4 text-xs sm:grid-cols-3 dark:border-amber-900/40">
-            {(
-              [
-                ["1", t("export.journeySteps.design")],
-                ["2", t("export.journeySteps.export")],
-                ["3", t("export.journeySteps.handover")],
-              ] as const
-            ).map(([num, label]) => (
-              <li
-                key={num}
-                className="flex items-center gap-2.5 rounded-xl bg-background/80 px-3 py-2 text-muted-foreground ring-1 ring-amber-200/50"
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {can("WEDDING_EDIT") ? (
+            <Button asChild size="sm" className="h-8 gap-1.5 rounded-full px-3.5 text-xs">
+              <Link href={studioHref}>
+                <PenTool className="size-3.5" aria-hidden="true" />
+                <span>{active ? t("summary.edit") : t("summary.create")}</span>
+              </Link>
+            </Button>
+          ) : (
+            onGoToDesign && (
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 gap-1.5 rounded-full px-3.5 text-xs"
+                onClick={onGoToDesign}
               >
-                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-amber-100 text-[11px] font-bold text-amber-900">
-                  {num}
-                </span>
-                <span className="font-medium text-foreground">{label}</span>
-              </li>
-            ))}
-          </ol>
-        )}
+                <PenTool className="size-3.5" aria-hidden="true" />
+                {t("export.goDesign")}
+              </Button>
+            )
+          )}
+        </div>
       </section>
     );
   }
@@ -337,7 +322,7 @@ export function PrintDesignExport({
   return (
     <section
       aria-labelledby="print-design-export"
-      className="sticky bottom-3 z-10 space-y-3 rounded-2xl border border-amber-200/90 bg-card/95 p-3.5 shadow-lg backdrop-blur-sm sm:p-4 dark:border-amber-900/50"
+      className="sticky bottom-3 z-10 space-y-3 rounded-2xl border border-border/90 bg-card/95 p-3.5 shadow-lg backdrop-blur-sm sm:p-4"
     >
       <h3 id="print-design-export" className="sr-only">
         {t("export.title")}

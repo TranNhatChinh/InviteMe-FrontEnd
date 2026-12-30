@@ -107,7 +107,7 @@ const weddingRouteLabels: Record<string, string> = {
   "co-hosts": "Co-host",
 };
 
-function localizeNavigationLabel(label: string, t: (key: string) => string) {
+export function localizeNavigationLabel(label: string, t: (key: string) => string) {
   const translations: Record<string, string> = {
     "Không gian làm việc": t("workspace"),
     Workspace: t("workspace"),
@@ -126,15 +126,20 @@ function localizeNavigationLabel(label: string, t: (key: string) => string) {
     Music: t("musicLibrary"),
     "Paper Templates": t("printTemplates"),
     "Story Templates": t("storyTemplates"),
+    "Announcement Templates": t("announcementTemplates"),
+    "Mẫu thông báo hỷ": t("announcementTemplates"),
     Plans: t("plans"),
     "Roles & permissions": t("rolesPermissions"),
     "Audit logs": t("auditLogs"),
     "Website đám cưới": t("weddingWebsite"),
     "Website cưới": t("weddingWebsite"),
+    "Thông báo hỷ": t("announcement"),
+    Announcement: t("announcement"),
     "Mẫu thiệp": t("templates"),
     "Thông tin tiệc": t("receptionInfo"),
     "Thiệp mời & Gửi thiệp": t("invitationsAndDelivery"),
-    "Thiệp & RSVP": "Thiệp & RSVP",
+    "Thiệp & RSVP": t("invitationsAndRsvp"),
+    "Invitations & RSVP": t("invitationsAndRsvp"),
     "Đón khách": t("checkIn"),
     "+ Thêm tiệc": t("addReception"),
     "Thành viên & phân quyền": t("membersAndPermissions"),
@@ -174,8 +179,7 @@ function isActiveRoute(pathname: string, href: string) {
   if (href === "/weddings") return pathname === "/weddings" || pathname === "/weddings/new";
   const navigationPath = weddingNavigationPath(pathname);
   // Keep merged "Thiệp & RSVP" sidebar item highlighted across all 4 tabs.
-  const isMergedInvitationsRsvp =
-    href.endsWith("/rsvp") || href.endsWith("/invitations");
+  const isMergedInvitationsRsvp = href.endsWith("/rsvp") || href.endsWith("/invitations");
   if (isMergedInvitationsRsvp) {
     const base = href.replace(/\/(rsvp|invitations)$/, "");
     return ["/rsvp", "/invitations", "/waitlist"].some(
@@ -571,15 +575,21 @@ function DashboardShellFrame({
                         }
                         onClick={() => setOpen(false)}
                         className={cn(
-                          "relative flex min-h-11 items-center gap-3 rounded-xl border-l-2 border-transparent px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                          "relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                           "md:justify-start",
                           collapsed &&
-                            "md:mx-auto md:size-10 md:min-h-10 md:justify-center md:border-l-0 md:px-0",
+                            "md:mx-auto md:size-10 md:min-h-10 md:justify-center md:px-0",
                           active
-                            ? "border-primary-hover bg-petal font-semibold text-primary-hover"
-                            : "text-foreground hover:bg-petal/80 hover:text-primary-hover",
+                            ? "bg-petal font-semibold text-primary-hover"
+                            : "text-foreground hover:bg-petal/70 hover:text-primary-hover",
                         )}
                       >
+                        {active && !collapsed && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute left-1 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-primary-hover"
+                          />
+                        )}
                         <Icon className="size-[1.125rem] shrink-0" aria-hidden="true" />
                         <span className={cn(collapsed && "md:sr-only")}>
                           {localizeNavigationLabel(item.label, t)}
@@ -667,7 +677,7 @@ function DashboardShellFrame({
                       key={group.label}
                       aria-label={localizeNavigationLabel(group.label, t)}
                       className={cn(
-                        group.content && !collapsed && "rounded-xl bg-primary/[0.04] p-1.5",
+                        group.content && !collapsed && "border-t border-border/75 pt-4",
                       )}
                     >
                       {collapsed && groupIndex > 0 && (
@@ -709,14 +719,20 @@ function DashboardShellFrame({
                                 setOpen(false);
                               }}
                               className={cn(
-                                "relative flex min-h-11 items-center gap-3 rounded-xl border-l-2 border-transparent px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                                "relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
                                 collapsed &&
-                                  "md:mx-auto md:size-10 md:min-h-10 md:justify-center md:border-l-0 md:px-0",
+                                  "md:mx-auto md:size-10 md:min-h-10 md:justify-center md:px-0",
                                 active
-                                  ? "border-primary-hover bg-petal font-semibold text-primary-hover"
-                                  : "text-foreground hover:bg-petal/80 hover:text-primary-hover",
+                                  ? "bg-petal font-semibold text-primary-hover"
+                                  : "text-foreground hover:bg-petal/70 hover:text-primary-hover",
                               )}
                             >
+                              {active && !collapsed && (
+                                <span
+                                  aria-hidden="true"
+                                  className="absolute left-1 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-primary-hover"
+                                />
+                              )}
                               <Icon className="size-[1.125rem] shrink-0" aria-hidden="true" />
                               <span className={cn("truncate", collapsed && "md:sr-only")}>
                                 {localizeNavigationLabel(item.label, t)}

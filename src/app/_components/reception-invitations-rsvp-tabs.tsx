@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { BellRing, CalendarCheck2, Inbox, Send, Users } from "lucide-react";
+import { ArrowLeft, BellRing, CalendarCheck2, Send, UserCheck } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 type MergedTab = "rsvp" | "invitations" | "waitlist" | "reminders";
 
@@ -14,12 +15,28 @@ export function ReceptionInvitationsRsvpTabs({
   receptionId: string;
   active: MergedTab;
 }) {
+  const { t } = useTranslation("invitations");
   const base = `/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}`;
   const tabs: { id: MergedTab; label: string; href: string; icon: typeof Send }[] = [
-    { id: "rsvp", label: "Theo dõi & Phản hồi", href: `${base}/rsvp`, icon: CalendarCheck2 },
-    { id: "invitations", label: "Gửi thiệp (AI / SMS / Giấy)", href: `${base}/invitations`, icon: Send },
-    { id: "waitlist", label: "Cần duyệt (+1)", href: `${base}/waitlist`, icon: Inbox },
-    { id: "reminders", label: "Nhắc hẹn RSVP", href: `${base}/rsvp/reminders`, icon: BellRing },
+    { id: "rsvp", label: t("hub.receptionTabs.rsvp"), href: `${base}/rsvp`, icon: CalendarCheck2 },
+    {
+      id: "invitations",
+      label: t("hub.receptionTabs.invitations"),
+      href: `${base}/invitations`,
+      icon: Send,
+    },
+    {
+      id: "waitlist",
+      label: t("hub.receptionTabs.waitlist"),
+      href: `${base}/waitlist`,
+      icon: UserCheck,
+    },
+    {
+      id: "reminders",
+      label: t("hub.receptionTabs.reminders"),
+      href: `${base}/rsvp/reminders`,
+      icon: BellRing,
+    },
   ];
 
   return (
@@ -28,7 +45,7 @@ export function ReceptionInvitationsRsvpTabs({
       className="mx-auto mb-4 flex w-full max-w-[1160px] flex-wrap items-center justify-between gap-2 border-b border-border pb-3"
     >
       <nav
-        aria-label="Thiệp & RSVP"
+        aria-label={t("hub.receptionTabs.navLabel")}
         className="flex flex-wrap items-center gap-1 rounded-2xl bg-muted/60 p-1"
       >
         {tabs.map((tab) => {
@@ -56,8 +73,8 @@ export function ReceptionInvitationsRsvpTabs({
         href={`${base}/guests`}
         className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground underline-offset-4 transition hover:text-foreground hover:underline"
       >
-        <Users className="size-3.5" aria-hidden="true" />
-        <span>← Về Khách mời</span>
+        <ArrowLeft className="size-3.5" aria-hidden="true" />
+        <span>{t("hub.receptionTabs.backToGuests")}</span>
       </Link>
     </div>
   );

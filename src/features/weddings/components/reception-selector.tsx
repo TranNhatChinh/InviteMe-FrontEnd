@@ -121,6 +121,7 @@ export function ReceptionSelector({
       ? (assignedReceptionIdsProp ?? undefined)
       : permissionCtx.access?.receptionIds;
   const { t } = useTranslation("cohost");
+  const { t: tNav } = useTranslation("navigation");
   const { api } = useRuntime();
   const router = useRouter();
   const pathname = usePathname();
@@ -191,18 +192,16 @@ export function ReceptionSelector({
     return (
       <div
         data-reception-scope-state="empty"
-        className="rounded-xl border border-dashed border-primary/25 bg-background/80 p-3 text-xs"
+        className="mb-1.5 rounded-lg border border-dashed border-primary/35 bg-card p-3 text-xs shadow-2xs"
       >
         <p className="font-semibold text-foreground">
-          {isOwner ? "Chưa có buổi tiệc nào" : "Chưa có buổi tiệc được giao"}
+          {isOwner ? tNav("noReceptionTitle") : tNav("noReceptionAssignedTitle")}
         </p>
         <p className="mt-1 leading-relaxed text-muted-foreground">
-          {isOwner
-            ? "Tạo buổi tiệc đầu tiên để quản lý khách mời, RSVP, sơ đồ bàn và đón khách."
-            : "Liên hệ chủ đám cưới để được phân công buổi tiệc."}
+          {isOwner ? tNav("noReceptionDescription") : tNav("noReceptionAssignedDescription")}
         </p>
         {isOwner && (
-          <Button asChild size="sm" className="mt-2.5 w-full rounded-lg gap-1.5">
+          <Button asChild size="sm" className="mt-2.5 w-full gap-1.5 rounded-lg">
             <Link
               href={`${receptionPath(weddingId)}?create=1`}
               onClick={(event) => {
@@ -210,7 +209,7 @@ export function ReceptionSelector({
               }}
             >
               <Plus className="size-3.5" aria-hidden="true" />
-              Tạo tiệc đầu tiên
+              {tNav("createFirstReception")}
             </Link>
           </Button>
         )}
@@ -218,27 +217,56 @@ export function ReceptionSelector({
     );
   }
 
-  // 1 reception: static badge showing name/date/venue, NEVER a 1-option dropdown!
+  const receptionById = new Map(active.map((row) => [row.id, row]));
+  const formatReceptionDate = (startsAt: string | null, timezone: string) =>
+    startsAt
+      ? formatDate(startsAt, language, {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          timeZone: timezone,
+        })
+      : t("workspace.dateNotSet");
+
+  // 1 reception: static badge showing name/date/status, NEVER a 1-option dropdown!
   const single = active.length === 1 && !seatingStudio ? disambiguated[0] : undefined;
   if (single) {
+    const singleRow = receptionById.get(single.id);
+    const singleDate = singleRow
+      ? formatReceptionDate(singleRow.startsAt, singleRow.timezone)
+      : single.description;
+    const singleFullTitle = [single.label, singleDate, singleRow?.venueName?.trim()]
+      .filter(Boolean)
+      .join(" · ");
     return (
       <div
         data-reception-scope-state="single"
-        className="mb-1.5 flex min-h-11 w-full items-center rounded-xl border border-primary/15 bg-background/80 px-2.5 py-2"
+        title={singleFullTitle}
+        className="mb-1.5 flex min-h-12 w-full items-center gap-2.5 rounded-lg border border-border bg-card px-2.5 py-2 shadow-2xs"
       >
         <span
-          className="mr-2.5 flex w-7 shrink-0 items-center justify-center border-r border-primary/15 pr-2 text-primary"
+          className="flex size-8 shrink-0 items-center justify-center rounded-md bg-petal text-primary-hover"
           aria-hidden="true"
         >
-          <CalendarHeart className="size-4" strokeWidth={1.6} />
+          <CalendarHeart className="size-4" strokeWidth={1.75} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold leading-4 text-foreground">
-            {single.label}
+          <span className="flex items-center gap-1.5">
+            <span className="truncate text-[13px] font-semibold leading-tight text-foreground">
+              {single.label}
+            </span>
+            {singleRow && (
+              <span
+                aria-hidden="true"
+                className={`size-1.5 shrink-0 rounded-full ${
+                  singleRow.status === "FINALIZED" ? "bg-slate-400" : "bg-emerald-500"
+                }`}
+              />
+            )}
           </span>
-          {single.description && (
-            <span className="mt-0.5 block truncate text-[0.7rem] leading-4 text-muted-foreground">
-              {single.description}
+          {singleDate && (
+            <span className="mt-0.5 block truncate text-[11px] leading-tight text-muted-foreground tabular-nums">
+              {singleDate}
             </span>
           )}
         </span>
@@ -261,11 +289,18 @@ export function ReceptionSelector({
       <ReceptionSwitcherMenu
         value={currentSelected}
         managementHref={seatingStudio ? undefined : receptionPath(weddingId)}
-        options={disambiguated.map((opt) => ({
-          id: opt.id,
-          label: opt.label,
-          description: opt.description,
-        }))}
+        createHref={isOwner && !seatingStudio ? `${receptionPath(weddingId)}?create=1` : undefined}
+        options={disambiguated.map((opt) => {
+          const row = receptionById.get(opt.id);
+          return {
+            id: opt.id,
+            label: opt.label,
+            description: opt.description,
+            dateLabel: row ? formatReceptionDate(row.startsAt, row.timezone) : opt.description,
+            venueName: row?.venueName?.trim() || undefined,
+            status: row?.status,
+          };
+        })}
         labels={
           assignedOnly
             ? {
@@ -274,6 +309,9 @@ export function ReceptionSelector({
                 emptyTitle: t("workspace.emptyTitle"),
                 emptyDescription: t("workspace.emptyDescription"),
                 manage: t("workspace.viewAssignedReceptions"),
+                countLabel: tNav("receptionCount", { count: active.length }),
+                statusActive: tNav("receptionActive"),
+                statusFinalized: tNav("receptionFinalized"),
               }
             : {
                 selectReception: t("workspace.selectAnyReception"),
@@ -283,6 +321,10 @@ export function ReceptionSelector({
                 emptyTitle: t("workspace.noReceptionsTitle"),
                 emptyDescription: t("workspace.noReceptionsDescription"),
                 manage: t("workspace.manageReceptions"),
+                createNew: tNav("createReceptionShort"),
+                countLabel: tNav("receptionCount", { count: active.length }),
+                statusActive: tNav("receptionActive"),
+                statusFinalized: tNav("receptionFinalized"),
               }
         }
         onSelect={(id) => {

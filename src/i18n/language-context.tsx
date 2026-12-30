@@ -15,7 +15,7 @@ export function LanguageProvider({
   language,
   setLanguage,
   children,
-}: LanguageContextValue & { children: ReactNode }) {
+}: LanguageContextValue & { children?: ReactNode }) {
   return <LanguageContext value={{ language, setLanguage }}>{children}</LanguageContext>;
 }
 
