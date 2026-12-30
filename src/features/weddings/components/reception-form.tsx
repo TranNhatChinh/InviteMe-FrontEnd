@@ -19,7 +19,6 @@ import {
   MapPin,
   Plus,
   SlidersHorizontal,
-  Sparkles,
   UsersRound,
   X,
 } from "lucide-react";
@@ -86,11 +85,13 @@ function ReceptionFormError({ error, weddingId }: { error: unknown; weddingId: s
   ) {
     const { limit, used, requested } = error.entitlement;
     return (
-      <div role="alert" className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
+      <div
+        role="alert"
+        className="space-y-2.5 rounded-xl border border-primary/30 bg-primary/5 p-4"
+      >
         <p className="text-sm font-semibold">Đã đạt giới hạn buổi tiệc của gói hiện tại</p>
-        <p className="text-sm text-muted-foreground">
-          Gói hiện tại cho phép tối đa {limit} buổi tiệc (đang sử dụng {used}, cần {requested}). Hãy
-          nâng cấp gói để tạo thêm buổi tiệc.
+        <p className="text-xs text-muted-foreground">
+          Gói cho phép tối đa {limit} buổi tiệc (đang dùng {used}, cần {requested}).
         </p>
         <Button asChild size="sm">
           <Link href={`/weddings/${encodeURIComponent(weddingId)}/plan`}>Xem gói nâng cấp</Link>
@@ -115,6 +116,36 @@ function ReceptionFormError({ error, weddingId }: { error: unknown; weddingId: s
     >
       {message}
     </p>
+  );
+}
+
+function CompactSwitchRow({
+  checked,
+  label,
+  onToggle,
+}: {
+  checked: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={onToggle}
+      className="flex w-full items-center justify-between gap-3 py-2 text-left text-sm text-foreground transition hover:text-primary-hover"
+    >
+      <span className="leading-snug">{label}</span>
+      <span
+        aria-hidden="true"
+        className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
+          checked ? "justify-end bg-primary" : "justify-start bg-muted-foreground/30"
+        }`}
+      >
+        <span className="size-4 rounded-full bg-white shadow-xs" />
+      </span>
+    </button>
   );
 }
 
@@ -180,9 +211,7 @@ export function ReceptionForm({
   const [notifyOnReceptionStart, setNotifyOnReceptionStart] = useState(
     row?.notifyOnReceptionStart ?? true,
   );
-  const [notifyOnVipArrival, setNotifyOnVipArrival] = useState(
-    row?.notifyOnVipArrival ?? true,
-  );
+  const [notifyOnVipArrival, setNotifyOnVipArrival] = useState(row?.notifyOnVipArrival ?? true);
   const [notifyOnCheckInExceptions, setNotifyOnCheckInExceptions] = useState(
     row?.notifyOnCheckInExceptions ?? true,
   );
@@ -245,10 +274,10 @@ export function ReceptionForm({
         const allocated = capacity.allocated;
         if (allocated != null && input.maxCapacity != null && input.maxCapacity < allocated)
           throw new Error(
-            `Không thể giảm sức chứa xuống ${input.maxCapacity} vì tiệc hiện có ${allocated} suất đã phân bổ.`,
+            `Không thể giảm sức chứa xuống ${input.maxCapacity} vì tiệc hiện có ${allocated} khách đã được xếp.`,
           );
         if (allocated > 0 && input.maxCapacity == null && row.maxCapacity != null)
-          throw new Error("Không thể để trống sức chứa khi tiệc đã có khách được phân bổ.");
+          throw new Error("Không thể để trống sức chứa khi tiệc đã có khách mời.");
 
         if (!input.confirmInvitationImpact) {
           const impact = await previewReceptionUpdateImpact(api, weddingId, row.id, input);
@@ -282,7 +311,7 @@ export function ReceptionForm({
       if (quota) {
         const { limit, requested } = quota;
         setLimitMessage(
-          `Gói hiện tại cho phép tối đa ${limit} suất. Hãy nâng cấp gói để đặt sức chứa ${requested} người.`,
+          `Gói hiện tại cho phép tối đa ${limit} khách. Hãy nâng cấp gói để đặt sức chứa ${requested} người.`,
         );
       }
     },
@@ -340,7 +369,7 @@ export function ReceptionForm({
       if ((cleanStartTime && !day) || (cleanWelcomeTime && !effectiveWelcomeDay))
         throw new Error("Vui lòng chọn ngày tổ chức trước khi đặt giờ.");
       if (day && !cleanStartTime && (!cleanWelcomeTime || day !== effectiveWelcomeDay))
-        throw new Error("Vui lòng chọn giờ tổ chức.");
+        throw new Error("Vui lòng chọn giờ khai tiệc.");
 
       const timestamp = (local: string, original?: string | null) =>
         !local
@@ -358,9 +387,9 @@ export function ReceptionForm({
       const rsvpDeadline = row?.rsvpDeadline ?? null;
 
       if (welcomeAt && startsAt && Date.parse(welcomeAt) > Date.parse(startsAt))
-        throw new Error("Giờ đón khách phải trước hoặc bằng giờ tổ chức.");
+        throw new Error("Giờ đón khách phải trước hoặc bằng giờ khai tiệc.");
       if (endsAt && (!startsAt || Date.parse(endsAt) <= Date.parse(startsAt)))
-        throw new Error("Giờ kết thúc phải sau giờ tổ chức.");
+        throw new Error("Giờ kết thúc phải sau giờ khai tiệc.");
       if (rsvpDeadline && startsAt && Date.parse(rsvpDeadline) > Date.parse(startsAt))
         throw new Error(
           "Hạn RSVP hiện tại muộn hơn giờ tổ chức. Hãy chỉnh hạn trong Cài đặt RSVP trước khi đổi lịch.",
@@ -383,7 +412,7 @@ export function ReceptionForm({
           throw new Error("Sức chứa phải là số nguyên dương từ 1 trở lên.");
         if (plan?.limits.guestPlaces != null && parsedMaxCapacity > plan.limits.guestPlaces) {
           setLimitMessage(
-            `Gói ${plan.planName} cho phép tối đa ${plan.limits.guestPlaces} suất. Hãy nâng cấp gói để đặt sức chứa ${parsedMaxCapacity} người.`,
+            `Gói ${plan.planName} cho phép tối đa ${plan.limits.guestPlaces} khách. Hãy nâng cấp gói để đặt sức chứa ${parsedMaxCapacity} người.`,
           );
           return;
         }
@@ -392,10 +421,10 @@ export function ReceptionForm({
       const cleanVenueName = venueName.trim();
       if (cleanVenueName.length > 200) throw new Error("Tên địa điểm tối đa 200 ký tự.");
       const cleanVenueAddress = venueAddress.trim();
-      if (cleanVenueAddress.length > 2000) throw new Error("Địa chỉ tổ chức tối đa 2000 ký tự.");
+      if (cleanVenueAddress.length > 2000) throw new Error("Địa chỉ tối đa 2000 ký tự.");
 
       if (!Number.isInteger(defaultPartySlots) || defaultPartySlots < 1 || defaultPartySlots > 10) {
-        throw new Error("Số suất mặc định mỗi lời mời phải từ 1 đến 10.");
+        throw new Error("Số khách mặc định mỗi thiệp phải từ 1 đến 10.");
       }
 
       save.mutate({
@@ -423,76 +452,56 @@ export function ReceptionForm({
   }
 
   return (
-    <form data-reception-form data-reception-dirty={dirty} onSubmit={submit} className="space-y-6">
-      {/* Top navigation & page header */}
+    <form
+      data-reception-form
+      data-reception-dirty={dirty}
+      onSubmit={submit}
+      className={row ? "space-y-5" : "space-y-5 pb-8"}
+    >
+      {/* Minimal Header (Create mode) */}
       {!row && (
-        <header className="space-y-3 border-b pb-5">
+        <header className="space-y-3 border-b border-border/80 pb-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               onClick={requestCancel}
-              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition hover:text-foreground hover:underline"
+              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition hover:text-foreground"
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
-              Quay lại danh sách tiệc cưới
+              Danh sách tiệc
             </button>
 
             {plan && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-3 py-1 text-xs font-medium text-muted-foreground">
-                <CalendarHeart className="size-3.5 text-primary" aria-hidden="true" />
-                Gói {plan.planName}:{" "}
-                <strong className="text-foreground">
-                  {receptionLimit === null
-                    ? `${activeReceptionCount} buổi tiệc · Không giới hạn`
-                    : `${activeReceptionCount} / ${receptionLimit} buổi tiệc`}
-                </strong>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-0.5 text-xs text-muted-foreground">
+                <CalendarHeart className="size-3.5 text-primary-hover" aria-hidden="true" />
+                <span>
+                  {plan.planName}:{" "}
+                  <strong className="font-semibold text-foreground tabular-nums">
+                    {receptionLimit === null
+                      ? `${activeReceptionCount} tiệc`
+                      : `${activeReceptionCount}/${receptionLimit} tiệc`}
+                  </strong>
+                </span>
               </span>
             )}
           </div>
 
-          <div className="flex items-start gap-3">
-            <span
-              aria-hidden="true"
-              className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary"
-            >
-              <CalendarHeart className="size-5" />
-            </span>
-            <div>
-              <h1 className="font-display text-2xl font-semibold sm:text-3xl">Tạo buổi tiệc mới</h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Chỉ cần tên tiệc để tạo ngay. Bạn có thể điền trước lịch, địa điểm và sức chứa để
-                sẵn sàng thêm khách và lên thiệp luôn.
-              </p>
-            </div>
-          </div>
+          <h1 className="font-display text-2xl font-semibold text-foreground sm:text-3xl">
+            Tạo buổi tiệc mới
+          </h1>
         </header>
       )}
 
-      {/* Split-View Studio Layout */}
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(310px,0.95fr)]">
-        {/* LEFT COLUMN: Structured 3-card form + Advanced accordion */}
-        <fieldset disabled={!editable || save.isPending} className="min-w-0 space-y-5">
-          {/* Card 1: Identity & Quick Name Presets */}
-          <section className="space-y-4 rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
-            <div className="flex items-center gap-2.5">
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                1
-              </span>
-              <div>
-                <h2 className="text-base font-semibold text-foreground">
-                  {row ? "Chỉnh sửa tên & định danh tiệc" : "Tên & định danh buổi tiệc"}
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Chọn nhanh tên phổ biến hoặc tự đặt theo cách gọi của gia đình.
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-3">
+      {/* Balanced Split Layout: Clean Form (Left) + Live Preview & Readiness (Right) */}
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(300px,0.9fr)]">
+        <fieldset disabled={!editable || save.isPending} className="min-w-0 space-y-4">
+          <div className="divide-y divide-border/80 rounded-2xl border border-border bg-card shadow-2xs">
+            {/* 1. Name */}
+            <section className="space-y-3 p-5 sm:p-6">
               <label className="grid gap-1.5 text-sm">
-                <span className="flex items-center justify-between gap-2 font-medium">
+                <span className="flex items-center justify-between gap-2 font-semibold text-foreground">
                   <span>
-                    Tên tiệc <span className="text-destructive">*</span>
+                    Tên buổi tiệc <span className="text-destructive">*</span>
                   </span>
                   <span className="text-xs font-normal tabular-nums text-muted-foreground">
                     {nameValue.length}/{MAX_RECEPTION_NAME_LENGTH}
@@ -508,8 +517,8 @@ export function ReceptionForm({
                       setNameValue(e.target.value);
                       markChanged();
                     }}
-                    placeholder="Ví dụ: Tiệc nhà trai"
-                    className={nameValue && editable ? "h-11 pr-9 text-base" : "h-11 text-base"}
+                    placeholder="VD: Lễ Thành Hôn, Tiệc nhà trai..."
+                    className={nameValue && editable ? "h-11 pr-9 text-[15px]" : "h-11 text-[15px]"}
                   />
                   {nameValue && editable && (
                     <button
@@ -525,92 +534,54 @@ export function ReceptionForm({
               </label>
 
               {editable && (
-                <div className="space-y-2" data-testid="reception-name-presets">
+                <div data-testid="reception-name-presets">
                   {row && !showPresets ? (
                     <button
                       type="button"
                       onClick={() => setShowPresets(true)}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                      className="text-xs font-medium text-primary-hover hover:underline"
                     >
-                      <Sparkles className="size-3.5" aria-hidden="true" />
-                      Gợi ý tên tiệc nhanh
+                      + Gợi ý tên tiệc
                     </button>
                   ) : (
-                    <>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                          <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-                          Chọn nhanh:
-                        </span>
-                        <div className="flex items-center gap-2.5">
+                    <div
+                      role="group"
+                      aria-label="Đề xuất tên tiệc nhanh"
+                      className="flex flex-wrap items-center gap-1.5"
+                    >
+                      {[
+                        ...nameSuggestions.primary,
+                        ...(showExtendedPresets ? nameSuggestions.extended : []),
+                      ].map((preset) => {
+                        const isSelected =
+                          normalizedCurrentInput === normalizeReceptionName(preset.label);
+                        return (
                           <button
+                            key={preset.label}
                             type="button"
-                            onClick={() => setShowExtendedPresets((prev) => !prev)}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                            aria-pressed={isSelected}
+                            onClick={() => applyNamePreset(preset.label)}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                              isSelected
+                                ? "border-primary bg-petal text-primary-hover"
+                                : preset.alreadyUsed
+                                  ? "border-border/70 bg-muted/35 text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                                  : "border-border bg-background text-foreground hover:border-primary/50 hover:bg-petal/50"
+                            }`}
                           >
-                            {showExtendedPresets ? (
-                              <>
-                                Thu gọn
-                                <ChevronUp className="size-3.5" aria-hidden="true" />
-                              </>
-                            ) : (
-                              <>
-                                Xem thêm gợi ý
-                                <ChevronDown className="size-3.5" aria-hidden="true" />
-                              </>
-                            )}
+                            {isSelected && <Check className="size-3 shrink-0" aria-hidden="true" />}
+                            <span>{preset.label}</span>
                           </button>
-                          {row && (
-                            <button
-                              type="button"
-                              onClick={() => setShowPresets(false)}
-                              className="text-xs text-muted-foreground hover:text-foreground"
-                            >
-                              Ẩn
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div
-                        role="group"
-                        aria-label="Đề xuất tên tiệc nhanh"
-                        className="flex flex-wrap gap-1.5"
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => setShowExtendedPresets((prev) => !prev)}
+                        className="inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted/60 hover:text-foreground"
                       >
-                        {[
-                          ...nameSuggestions.primary,
-                          ...(showExtendedPresets ? nameSuggestions.extended : []),
-                        ].map((preset) => {
-                          const isSelected =
-                            normalizedCurrentInput === normalizeReceptionName(preset.label);
-                          return (
-                            <button
-                              key={preset.label}
-                              type="button"
-                              aria-pressed={isSelected}
-                              onClick={() => applyNamePreset(preset.label)}
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                                isSelected
-                                  ? "border-primary bg-primary/10 text-primary shadow-2xs"
-                                  : preset.alreadyUsed
-                                    ? "border-border/70 bg-muted/40 text-muted-foreground hover:border-primary/40 hover:text-foreground"
-                                    : "border-border bg-background text-foreground hover:border-primary/50 hover:bg-primary/5"
-                              }`}
-                            >
-                              {isSelected && (
-                                <Check className="size-3 shrink-0" aria-hidden="true" />
-                              )}
-                              <span>{preset.label}</span>
-                              {preset.alreadyUsed && !isSelected && (
-                                <span className="rounded-full bg-muted px-1.5 py-0.2 text-[10px] font-normal text-muted-foreground">
-                                  Đã có
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </>
+                        {showExtendedPresets ? "Thu gọn" : "+ Khác"}
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
@@ -619,19 +590,11 @@ export function ReceptionForm({
                 <div
                   role="status"
                   data-testid="duplicate-reception-name-warning"
-                  className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950"
+                  className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-xs text-amber-950"
                 >
-                  <p className="flex items-start gap-2 leading-relaxed">
-                    <AlertTriangle
-                      className="mt-0.5 size-3.5 shrink-0 text-amber-700"
-                      aria-hidden="true"
-                    />
-                    <span>
-                      Tên này trùng với một buổi tiệc đã tạo. Bạn vẫn có thể dùng tiếp hoặc nối hậu
-                      tố nhanh bên dưới để dễ phân biệt:
-                    </span>
-                  </p>
-                  <div className="flex flex-wrap gap-1.5 pl-5">
+                  <AlertTriangle className="size-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                  <span>Tên trùng tiệc đã có. Thêm hậu tố:</span>
+                  <div className="flex flex-wrap gap-1">
                     {DUPLICATE_NAME_SUFFIX_SUGGESTIONS.map((suffix) => (
                       <button
                         key={suffix}
@@ -639,7 +602,7 @@ export function ReceptionForm({
                         onClick={() =>
                           applyNamePreset(appendReceptionNameSuffix(nameValue, suffix))
                         }
-                        className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-medium text-amber-900 transition hover:bg-amber-100"
+                        className="rounded-full border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-medium text-amber-900 transition hover:bg-amber-100"
                       >
                         + {suffix}
                       </button>
@@ -647,60 +610,46 @@ export function ReceptionForm({
                   </div>
                 </div>
               )}
-            </div>
-          </section>
+            </section>
 
-          {/* Card 2: Schedule & Quick Time Presets */}
-          <section className="space-y-4 rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                  2
-                </span>
-                <div>
-                  <h2 className="text-base font-semibold text-foreground">Thời gian tổ chức</h2>
-                  <p className="text-xs text-muted-foreground">
-                    Dùng hiển thị trên thiệp mời, thiệp in QR và trang sự kiện.
-                  </p>
-                </div>
-              </div>
-              <span className="rounded-full bg-muted/60 px-2.5 py-0.5 text-[11px] text-muted-foreground">
-                Tùy chọn
-              </span>
-            </div>
+            {/* 2. Schedule */}
+            <section className="space-y-3.5 p-5 sm:p-6">
+              <h2 className="text-sm font-semibold text-foreground">Thời gian</h2>
 
-            <div className="grid gap-3.5 sm:grid-cols-2">
-              <DateTimePicker
-                dateOnly
-                label="Ngày tổ chức"
-                name="eventDate"
-                timezone={timezone}
-                defaultValue={eventDate}
-                onValueChange={(next) => {
-                  setEventDate(next);
-                  markChanged();
-                }}
-              />
-
-              <label className="grid gap-1.5 text-sm">
-                <span className="font-medium">Giờ khai tiệc</span>
-                <Input
-                  name="startTime"
-                  type="time"
-                  value={startTime}
-                  onChange={(e) => {
-                    setStartTime(e.target.value);
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <DateTimePicker
+                  dateOnly
+                  label="Ngày tổ chức"
+                  name="eventDate"
+                  timezone={timezone}
+                  defaultValue={eventDate}
+                  onValueChange={(next) => {
+                    setEventDate(next);
                     markChanged();
                   }}
-                  className="h-11"
                 />
-              </label>
-            </div>
 
-            {editable && (
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-muted-foreground">Khung giờ phổ biến:</p>
-                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Khung giờ nhanh">
+                <label className="grid gap-1.5 text-sm">
+                  <span className="font-medium text-foreground">Giờ khai tiệc</span>
+                  <Input
+                    name="startTime"
+                    type="time"
+                    value={startTime}
+                    onChange={(e) => {
+                      setStartTime(e.target.value);
+                      markChanged();
+                    }}
+                    className="h-11"
+                  />
+                </label>
+              </div>
+
+              {editable && (
+                <div
+                  className="flex flex-wrap items-center gap-1.5"
+                  role="group"
+                  aria-label="Khung giờ nhanh"
+                >
                   {RECEPTION_TIME_PRESETS.map((preset) => {
                     const active =
                       startTime === preset.startTime &&
@@ -711,74 +660,70 @@ export function ReceptionForm({
                         type="button"
                         aria-pressed={active}
                         onClick={() => applyTimePreset(preset)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums transition ${
                           active
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-border bg-background text-foreground hover:border-primary/40 hover:bg-primary/5"
+                            ? "border-primary bg-petal text-primary-hover"
+                            : "border-border bg-background text-foreground hover:border-primary/40 hover:bg-petal/50"
                         }`}
                       >
-                        <Clock className="size-3 shrink-0" aria-hidden="true" />
-                        <span>
-                          {preset.label} · {preset.startTime}
-                        </span>
-                        <span className="text-[11px] text-muted-foreground">
-                          (đón {preset.welcomeTime})
-                        </span>
+                        <Clock className="size-3 shrink-0 opacity-75" aria-hidden="true" />
+                        {preset.label} · {preset.startTime}
                       </button>
                     );
                   })}
                 </div>
-              </div>
-            )}
+              )}
 
-            <div className="border-t pt-3">
               {showWelcomeTime ? (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-foreground">Giờ đón khách</span>
-                    {editable && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowWelcomeTime(false);
-                          setWelcomeTime("");
-                          setWelcomeDate("");
-                          markChanged();
-                        }}
-                        className="text-xs text-muted-foreground hover:text-foreground"
+                <div className="grid gap-3 rounded-xl bg-background/70 p-3 sm:grid-cols-2">
+                  <div className="grid gap-1.5 text-sm">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="reception-welcome-time"
+                        className="text-xs font-medium text-foreground"
                       >
-                        Bỏ giờ đón khách
-                      </button>
-                    )}
+                        Giờ đón khách
+                      </label>
+                      {editable && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowWelcomeTime(false);
+                            setWelcomeTime("");
+                            setWelcomeDate("");
+                            markChanged();
+                          }}
+                          className="text-xs text-muted-foreground hover:text-foreground"
+                        >
+                          Bỏ
+                        </button>
+                      )}
+                    </div>
+                    <Input
+                      id="reception-welcome-time"
+                      name="welcomeTime"
+                      type="time"
+                      value={welcomeTime}
+                      onChange={(e) => {
+                        setWelcomeTime(e.target.value);
+                        markChanged();
+                      }}
+                      className="h-10"
+                    />
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="grid gap-1.5 text-sm">
-                      <span className="text-xs text-muted-foreground">Giờ đón khách</span>
-                      <Input
-                        name="welcomeTime"
-                        type="time"
-                        value={welcomeTime}
-                        onChange={(e) => {
-                          setWelcomeTime(e.target.value);
-                          markChanged();
-                        }}
-                        className="h-10"
-                      />
-                    </label>
-                    {initialHasSeparateWelcomeDay && (
-                      <DateTimePicker
-                        dateOnly
-                        label="Ngày đón khách"
-                        name="welcomeDate"
-                        timezone={timezone}
-                        defaultValue={welcomeDate}
-                        onValueChange={(next) => {
-                          setWelcomeDate(next);
-                          markChanged();
-                        }}
-                      />
-                    )}
-                  </div>
+                  {initialHasSeparateWelcomeDay && (
+                    <DateTimePicker
+                      dateOnly
+                      label="Ngày đón khách"
+                      name="welcomeDate"
+                      timezone={timezone}
+                      defaultValue={welcomeDate}
+                      onValueChange={(next) => {
+                        setWelcomeDate(next);
+                        markChanged();
+                      }}
+                    />
+                  )}
                 </div>
               ) : (
                 editable && (
@@ -789,339 +734,245 @@ export function ReceptionForm({
                       if (!welcomeTime && startTime === "18:00") setWelcomeTime("17:30");
                       markChanged();
                     }}
-                    className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary-hover hover:underline"
                   >
                     <Plus className="size-3.5" aria-hidden="true" />
-                    Thêm giờ đón khách (trước giờ khai tiệc)
+                    Thêm giờ đón khách
                   </button>
                 )
               )}
-            </div>
-          </section>
+            </section>
 
-          {/* Card 3: Venue & Guest Capacity */}
-          <section className="space-y-4 rounded-2xl border bg-card p-5 shadow-xs sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                  3
-                </span>
-                <div>
-                  <h2 className="text-base font-semibold text-foreground">
-                    Địa điểm &amp; quy mô khách mời
-                  </h2>
-                  <p className="text-xs text-muted-foreground">
-                    Đặt sức chứa ngay để có thể thêm danh sách khách mời liền sau khi tạo.
-                  </p>
-                </div>
-              </div>
-              <span className="rounded-full bg-muted/60 px-2.5 py-0.5 text-[11px] text-muted-foreground">
-                Tùy chọn
-              </span>
-            </div>
+            {/* 3. Venue & Capacity */}
+            <section className="space-y-3.5 p-5 sm:p-6">
+              <h2 className="text-sm font-semibold text-foreground">Địa điểm &amp; Sức chứa</h2>
 
-            <div className="grid gap-3.5 sm:grid-cols-2">
-              <label className="grid gap-1.5 text-sm sm:col-span-2">
-                <span className="font-medium">Tên nhà hàng / Sảnh tiệc / Tư gia</span>
-                <Input
-                  name="venueName"
-                  maxLength={200}
-                  value={venueName}
-                  onChange={(e) => {
-                    setVenueName(e.target.value);
-                    markChanged();
-                  }}
-                  placeholder="Ví dụ: Trung tâm Hội nghị White Palace — Sảnh Pearl"
-                  className="h-11"
-                />
-              </label>
-
-              <label className="grid gap-1.5 text-sm sm:col-span-2">
-                <span className="font-medium">Địa chỉ cụ thể</span>
-                <Input
-                  name="venueAddress"
-                  maxLength={2000}
-                  value={venueAddress}
-                  onChange={(e) => {
-                    setVenueAddress(e.target.value);
-                    markChanged();
-                  }}
-                  placeholder="Ví dụ: 194 Hoàng Văn Thụ, Phường 9, Quận Phú Nhuận, TP.HCM"
-                  className="h-11"
-                />
-              </label>
-            </div>
-
-            <div className="space-y-2.5 border-t pt-4">
-              <label className="grid gap-1.5 text-sm">
-                <span className="flex flex-wrap items-center justify-between gap-2 font-medium">
-                  <span>Số khách tối đa (sức chứa)</span>
-                  {plan?.limits.guestPlaces != null && (
-                    <span className="text-xs font-normal text-muted-foreground">
-                      Gói {plan.planName}: tối đa {plan.limits.guestPlaces} suất
-                    </span>
-                  )}
-                </span>
-                <Input
-                  name="maxCapacity"
-                  type="number"
-                  min={1}
-                  max={2147483647}
-                  step={1}
-                  value={maxCapacity}
-                  onChange={(e) => {
-                    setMaxCapacity(e.target.value);
-                    markChanged();
-                  }}
-                  placeholder="Ví dụ: 250"
-                  className="h-11"
-                />
-              </label>
-
-              {editable && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-muted-foreground">Chọn nhanh:</span>
-                  {capacityPresets.map(({ value, exceedsLimit }) => {
-                    const active = maxCapacity.trim() === String(value);
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        disabled={exceedsLimit}
-                        aria-pressed={active}
-                        onClick={() => {
-                          setMaxCapacity(String(value));
-                          markChanged();
-                        }}
-                        className={`rounded-full border px-3 py-1 text-xs font-medium tabular-nums transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                          active
-                            ? "border-primary bg-primary/10 text-primary"
-                            : "border-border bg-background text-foreground hover:border-primary/40 hover:bg-primary/5"
-                        }`}
-                      >
-                        {value} khách
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* Card 4: Collapsible Advanced Settings */}
-          <section className="rounded-2xl border bg-card shadow-xs">
-            <button
-              type="button"
-              aria-expanded={showAdvanced}
-              onClick={() => setShowAdvanced((prev) => !prev)}
-              className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left sm:px-6"
-            >
-              <div className="flex items-center gap-2.5">
-                <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden="true" />
-                <div>
-                  <p className="text-sm font-semibold text-foreground">Tùy chọn nâng cao</p>
-                  <p className="text-xs text-muted-foreground">
-                    Link Google Maps, tiêu đề riêng trên thiệp, số suất mặc định, giờ kết thúc.
-                  </p>
-                </div>
-              </div>
-              {showAdvanced ? (
-                <ChevronUp className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              )}
-            </button>
-
-            {showAdvanced && (
-              <div className="space-y-4 border-t px-5 py-5 sm:px-6">
+              <div className="grid gap-3.5">
                 <label className="grid gap-1.5 text-sm">
-                  <span className="flex items-center justify-between gap-2 font-medium">
-                    <span>Đường dẫn Google Maps (tùy chọn)</span>
-                    {validMapLink && (
-                      <a
-                        href={mapUrl.trim()}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                      >
-                        Mở thử bản đồ
-                        <ExternalLink className="size-3" aria-hidden="true" />
-                      </a>
-                    )}
-                  </span>
+                  <span className="font-medium text-foreground">Tên địa điểm / Sảnh tiệc</span>
                   <Input
-                    name="mapUrl"
-                    type="url"
-                    maxLength={2048}
-                    value={mapUrl}
+                    name="venueName"
+                    maxLength={200}
+                    value={venueName}
                     onChange={(e) => {
-                      setMapUrl(e.target.value);
+                      setVenueName(e.target.value);
                       markChanged();
                     }}
-                    placeholder="https://maps.google.com/..."
+                    placeholder="VD: White Palace — Sảnh Pearl"
+                    className="h-11"
                   />
                 </label>
 
                 <label className="grid gap-1.5 text-sm">
-                  <span className="flex items-center justify-between gap-2 font-medium">
-                    <span>Tiêu đề hiển thị trên thiệp (nếu muốn khác tên tiệc)</span>
-                    <span className="text-xs font-normal tabular-nums text-muted-foreground">
-                      {invitationTitle.length}/150
-                    </span>
-                  </span>
+                  <span className="font-medium text-foreground">Địa chỉ</span>
                   <Input
-                    name="invitationTitle"
-                    maxLength={150}
-                    value={invitationTitle}
+                    name="venueAddress"
+                    maxLength={2000}
+                    value={venueAddress}
                     onChange={(e) => {
-                      setInvitationTitle(e.target.value);
+                      setVenueAddress(e.target.value);
                       markChanged();
                     }}
-                    placeholder={nameValue.trim() || "Ví dụ: Lễ Thành Hôn & Tiệc Cưới"}
+                    placeholder="Số nhà, tên đường, quận/huyện, tỉnh/TP"
+                    className="h-11"
                   />
-                  <span className="text-xs text-muted-foreground">
-                    Để trống sẽ hiển thị đúng theo Tên tiệc ở mục 1.
-                  </span>
                 </label>
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
                   <label className="grid gap-1.5 text-sm">
-                    <span className="font-medium">Số suất mặc định mỗi lời mời (1–10)</span>
+                    <span className="flex flex-wrap items-center justify-between gap-2 font-medium text-foreground">
+                      <span>Số khách tối đa</span>
+                      {plan?.limits.guestPlaces != null && (
+                        <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                          Tối đa {plan.limits.guestPlaces} khách ({plan.planName})
+                        </span>
+                      )}
+                    </span>
                     <Input
-                      name="defaultPartySlots"
+                      name="maxCapacity"
                       type="number"
                       min={1}
-                      max={10}
+                      max={2147483647}
                       step={1}
-                      value={defaultPartySlots}
+                      value={maxCapacity}
                       onChange={(e) => {
-                        const parsed = Number(e.target.value);
-                        setDefaultPartySlots(Number.isNaN(parsed) ? 1 : parsed);
+                        setMaxCapacity(e.target.value);
                         markChanged();
                       }}
+                      placeholder="VD: 250"
+                      className="h-11"
                     />
                   </label>
 
-                  <DateTimePicker
-                    label="Giờ kết thúc dự kiến (tùy chọn)"
-                    timezone={timezone}
-                    name="endsAt"
-                    defaultValue={endsAtLocal}
-                    onValueChange={(next) => {
-                      setEndsAtLocal(next);
-                      markChanged();
-                    }}
-                  />
-                </div>
-
-                <div className="rounded-xl border bg-muted/20 p-3.5">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={allowExtraSlotRequests}
-                    onClick={() => {
-                      setAllowExtraSlotRequests((prev) => !prev);
-                      markChanged();
-                    }}
-                    className="flex w-full items-start gap-3 text-left"
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
-                        allowExtraSlotRequests
-                          ? "justify-end bg-primary"
-                          : "justify-start bg-muted-foreground/30"
-                      }`}
-                    >
-                      <span className="size-4 rounded-full bg-white shadow-xs" />
-                    </span>
-                    <span>
-                      <span className="block text-sm font-medium text-foreground">
-                        Cho phép khách xin thêm suất đi cùng khi RSVP
-                      </span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">
-                        Khách có thể thêm người đi cùng theo ngưỡng tự duyệt ở mục RSVP; phần vượt
-                        ngưỡng (hoặc khi ngưỡng = 0) sẽ chuyển vào hàng chờ để bạn duyệt.
-                      </span>
-                    </span>
-                  </button>
-                </div>
-
-                <div className="space-y-3 rounded-xl border bg-muted/20 p-3.5">
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">
-                      Thông báo trong ngày tiệc
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Chọn các nhóm thông báo được gửi vào chuông khi buổi tiệc bắt đầu đón khách.
-                    </p>
-                  </div>
-                  {(
-                    [
-                      {
-                        key: "start",
-                        checked: notifyOnReceptionStart,
-                        toggle: () => {
-                          setNotifyOnReceptionStart((prev) => !prev);
-                          markChanged();
-                        },
-                        title: "Khai tiệc & mốc tiến độ đón khách (25% / 50% / 75% / 90% / 100%)",
-                        desc: "Báo khi có lượt check-in đầu tiên và khi tổng khách đến đạt các mốc quan trọng.",
-                      },
-                      {
-                        key: "vip",
-                        checked: notifyOnVipArrival,
-                        toggle: () => {
-                          setNotifyOnVipArrival((prev) => !prev);
-                          markChanged();
-                        },
-                        title: "Khách VIP & Gia đình đã đến",
-                        desc: "Thông báo ngay khi khách thuộc nhóm VIP hoặc Gia đình check-in để kịp đón tiếp.",
-                      },
-                      {
-                        key: "exceptions",
-                        checked: notifyOnCheckInExceptions,
-                        toggle: () => {
-                          setNotifyOnCheckInExceptions((prev) => !prev);
-                          markChanged();
-                        },
-                        title: "Cảnh báo cần xử lý (chưa có ghế, chờ duyệt, vượt sức chứa, trùng QR)",
-                        desc: "Khuyến nghị luôn bật để đội vận hành kịp xếp bàn hoặc xử lý tình huống phát sinh.",
-                      },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      role="switch"
-                      aria-checked={item.checked}
-                      onClick={item.toggle}
-                      className="flex w-full items-start gap-3 border-t pt-3 text-left first:border-t-0 first:pt-0"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className={`mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition ${
-                          item.checked
-                            ? "justify-end bg-primary"
-                            : "justify-start bg-muted-foreground/30"
-                        }`}
-                      >
-                        <span className="size-4 rounded-full bg-white shadow-xs" />
-                      </span>
-                      <span>
-                        <span className="block text-sm font-medium text-foreground">
-                          {item.title}
-                        </span>
-                        <span className="mt-0.5 block text-xs text-muted-foreground">
-                          {item.desc}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
+                  {editable && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {capacityPresets.map(({ value, exceedsLimit }) => {
+                        const active = maxCapacity.trim() === String(value);
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            disabled={exceedsLimit}
+                            aria-pressed={active}
+                            onClick={() => {
+                              setMaxCapacity(String(value));
+                              markChanged();
+                            }}
+                            className={`rounded-full border px-2.5 py-1 text-xs font-medium tabular-nums transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                              active
+                                ? "border-primary bg-petal text-primary-hover"
+                                : "border-border bg-background text-foreground hover:border-primary/40 hover:bg-petal/50"
+                            }`}
+                          >
+                            {value} khách
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
-            )}
-          </section>
+            </section>
+
+            {/* 4. Collapsible Advanced Options */}
+            <section>
+              <button
+                type="button"
+                aria-expanded={showAdvanced}
+                onClick={() => setShowAdvanced((prev) => !prev)}
+                className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-petal/35 sm:px-6"
+              >
+                <span className="inline-flex items-center gap-2 text-sm font-medium text-foreground">
+                  <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden="true" />
+                  Tùy chọn nâng cao
+                </span>
+                <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                  <span className="hidden sm:inline">Bản đồ, tiêu đề thiệp, thông báo</span>
+                  {showAdvanced ? (
+                    <ChevronUp className="size-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="size-4 shrink-0" aria-hidden="true" />
+                  )}
+                </span>
+              </button>
+
+              {showAdvanced && (
+                <div className="space-y-4 border-t border-border/70 px-5 py-5 sm:px-6">
+                  <div className="grid gap-3.5 sm:grid-cols-2">
+                    <label className="grid gap-1.5 text-sm sm:col-span-2">
+                      <span className="flex items-center justify-between gap-2 font-medium">
+                        <span>Link Google Maps</span>
+                        {validMapLink && (
+                          <a
+                            href={mapUrl.trim()}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-primary-hover hover:underline"
+                          >
+                            Mở thử
+                            <ExternalLink className="size-3" aria-hidden="true" />
+                          </a>
+                        )}
+                      </span>
+                      <Input
+                        name="mapUrl"
+                        type="url"
+                        maxLength={2048}
+                        value={mapUrl}
+                        onChange={(e) => {
+                          setMapUrl(e.target.value);
+                          markChanged();
+                        }}
+                        placeholder="https://maps.google.com/..."
+                      />
+                    </label>
+
+                    <label className="grid gap-1.5 text-sm sm:col-span-2">
+                      <span className="flex items-center justify-between gap-2 font-medium">
+                        <span>Tiêu đề riêng trên thiệp</span>
+                        <span className="text-xs font-normal tabular-nums text-muted-foreground">
+                          {invitationTitle.length}/150
+                        </span>
+                      </span>
+                      <Input
+                        name="invitationTitle"
+                        maxLength={150}
+                        value={invitationTitle}
+                        onChange={(e) => {
+                          setInvitationTitle(e.target.value);
+                          markChanged();
+                        }}
+                        placeholder={nameValue.trim() || "Mặc định dùng tên buổi tiệc"}
+                      />
+                    </label>
+
+                    <label className="grid gap-1.5 text-sm">
+                      <span className="font-medium">Số khách mặc định mỗi thiệp</span>
+                      <Input
+                        name="defaultPartySlots"
+                        type="number"
+                        min={1}
+                        max={10}
+                        step={1}
+                        value={defaultPartySlots}
+                        onChange={(e) => {
+                          const parsed = Number(e.target.value);
+                          setDefaultPartySlots(Number.isNaN(parsed) ? 1 : parsed);
+                          markChanged();
+                        }}
+                      />
+                    </label>
+
+                    <DateTimePicker
+                      label="Giờ kết thúc dự kiến"
+                      timezone={timezone}
+                      name="endsAt"
+                      defaultValue={endsAtLocal}
+                      onValueChange={(next) => {
+                        setEndsAtLocal(next);
+                        markChanged();
+                      }}
+                    />
+                  </div>
+
+                  <div className="divide-y divide-border/70 rounded-xl border border-border/80 bg-background/60 px-3.5 py-1">
+                    <CompactSwitchRow
+                      checked={allowExtraSlotRequests}
+                      label="Cho phép khách thêm người đi cùng khi RSVP"
+                      onToggle={() => {
+                        setAllowExtraSlotRequests((prev) => !prev);
+                        markChanged();
+                      }}
+                    />
+                    <CompactSwitchRow
+                      checked={notifyOnReceptionStart}
+                      label="Thông báo các mốc tiến độ đón khách (25% – 100%)"
+                      onToggle={() => {
+                        setNotifyOnReceptionStart((prev) => !prev);
+                        markChanged();
+                      }}
+                    />
+                    <CompactSwitchRow
+                      checked={notifyOnVipArrival}
+                      label="Thông báo khi khách VIP & Gia đình check-in"
+                      onToggle={() => {
+                        setNotifyOnVipArrival((prev) => !prev);
+                        markChanged();
+                      }}
+                    />
+                    <CompactSwitchRow
+                      checked={notifyOnCheckInExceptions}
+                      label="Cảnh báo sự cố đón khách (chưa có ghế, vượt chỗ, trùng QR)"
+                      onToggle={() => {
+                        setNotifyOnCheckInExceptions((prev) => !prev);
+                        markChanged();
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
 
           {formError && (
             <p
@@ -1135,62 +986,52 @@ export function ReceptionForm({
             <ReceptionFormError error={save.error} weddingId={weddingId} />
           )}
 
-          {/* Action Bar */}
+          {/* Clean Footer Action Bar */}
           {editable && (
-            <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card/95 px-4 py-3.5 shadow-md backdrop-blur-xs sm:px-5">
-              <p className="text-xs text-muted-foreground">
-                {readiness.readyForGuests && readiness.readyForPublish
-                  ? "Đầy đủ thông tin — sẵn sàng thêm khách và lên thiệp ngay."
-                  : readiness.hasName
-                    ? "Đã đủ điều kiện tạo tiệc (có thể bổ sung thông tin còn lại sau)."
-                    : "Nhập hoặc chọn nhanh Tên tiệc để bắt đầu."}
-              </p>
-              <div className="flex items-center gap-2.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={save.isPending}
-                  onClick={requestCancel}
-                >
-                  Hủy
-                </Button>
-                <Button
-                  type="submit"
-                  className="rounded-xl px-5"
-                  disabled={save.isPending || (!dirty && Boolean(row))}
-                >
-                  {save.isPending ? "Đang lưu…" : row ? "Lưu thông tin tiệc" : "Tạo buổi tiệc"}
-                </Button>
-              </div>
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-xl"
+                disabled={save.isPending}
+                onClick={requestCancel}
+              >
+                Hủy
+              </Button>
+              <Button
+                type="submit"
+                className="rounded-xl px-6"
+                disabled={save.isPending || (!dirty && Boolean(row))}
+              >
+                {save.isPending ? "Đang lưu…" : row ? "Lưu thay đổi" : "Tạo buổi tiệc"}
+              </Button>
             </div>
           )}
         </fieldset>
 
-        {/* RIGHT COLUMN: Sticky Live Preview Card & Readiness Checklist */}
+        {/* Right Sticky Column: Live Preview & Concise Readiness Checklist */}
         <aside className="space-y-4 xl:sticky xl:top-4">
-          <div className="overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-b from-primary/[0.04] to-card shadow-xs">
-            <div className="border-b border-primary/10 px-5 py-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-primary">
-                  Xem trước buổi tiệc
-                </span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                    readiness.readyForGuests
-                      ? "bg-emerald-50 text-emerald-800"
-                      : "bg-amber-100/80 text-amber-900"
-                  }`}
-                >
-                  {readiness.readyForGuests ? "Có thể thêm khách" : "Chưa đặt sức chứa"}
-                </span>
-              </div>
+          <div className="overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-b from-petal/50 via-card to-card shadow-2xs">
+            <div className="flex items-center justify-between gap-2 border-b border-border/70 px-5 py-3">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-primary-hover">
+                Xem trước buổi tiệc
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                  readiness.readyForGuests
+                    ? "bg-emerald-50 text-emerald-800"
+                    : "bg-amber-100/80 text-amber-900"
+                }`}
+              >
+                {readiness.readyForGuests ? "Sẵn sàng thêm khách" : "Chưa đặt sức chứa"}
+              </span>
             </div>
 
             <div className="space-y-4 p-5">
               <div>
                 <h3
                   className={`font-display text-2xl font-semibold leading-snug ${
-                    nameValue.trim() ? "text-foreground" : "text-muted-foreground/60"
+                    nameValue.trim() ? "text-foreground" : "text-muted-foreground/55"
                   }`}
                 >
                   {previewTitle}
@@ -1199,49 +1040,57 @@ export function ReceptionForm({
                   nameValue.trim() &&
                   invitationTitle.trim() !== nameValue.trim() && (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Tên quản lý nội bộ: <span className="font-medium">{nameValue.trim()}</span>
+                      Tên nội bộ: <span className="font-medium">{nameValue.trim()}</span>
                     </p>
                   )}
               </div>
 
               <dl className="space-y-2.5 text-xs text-muted-foreground">
                 <div className="flex items-start gap-2.5">
-                  <CalendarClock className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <CalendarClock
+                    className="mt-0.5 size-4 shrink-0 text-primary-hover"
+                    aria-hidden="true"
+                  />
                   <dd className="space-y-0.5">
                     <p className="font-medium text-foreground">
                       {previewDateLabel ?? "Chưa chọn ngày tổ chức"}
                     </p>
                     <p>
-                      {showWelcomeTime && welcomeTime ? `Đón khách: ${welcomeTime}` : null}
+                      {showWelcomeTime && welcomeTime ? `Đón khách ${welcomeTime}` : null}
                       {showWelcomeTime && welcomeTime && startTime ? " · " : null}
                       {startTime
-                        ? `Khai tiệc: ${startTime}`
+                        ? `Khai tiệc ${startTime}`
                         : !(showWelcomeTime && welcomeTime)
-                          ? "Chưa đặt giờ tổ chức"
+                          ? "Chưa đặt giờ"
                           : null}
                     </p>
                   </dd>
                 </div>
 
                 <div className="flex items-start gap-2.5">
-                  <MapPin className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <MapPin
+                    className="mt-0.5 size-4 shrink-0 text-primary-hover"
+                    aria-hidden="true"
+                  />
                   <dd className="space-y-0.5">
                     <p className="font-medium text-foreground">
-                      {venueName.trim() || "Chưa đặt tên địa điểm"}
+                      {venueName.trim() || "Chưa đặt địa điểm"}
                     </p>
-                    {venueAddress.trim() && <p>{venueAddress.trim()}</p>}
+                    {venueAddress.trim() && (
+                      <p className="leading-relaxed">{venueAddress.trim()}</p>
+                    )}
                     {validMapLink && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary-hover">
                         <ExternalLink className="size-3" aria-hidden="true" />
-                        Đã đính kèm Google Maps
+                        Có link Google Maps
                       </span>
                     )}
                   </dd>
                 </div>
 
                 <div className="flex items-center gap-2.5">
-                  <UsersRound className="size-4 shrink-0 text-primary" />
-                  <dd className="font-medium text-foreground">
+                  <UsersRound className="size-4 shrink-0 text-primary-hover" aria-hidden="true" />
+                  <dd className="font-medium text-foreground tabular-nums">
                     {maxCapacity.trim() && Number(maxCapacity) > 0
                       ? `Tối đa ${maxCapacity.trim()} khách`
                       : "Chưa đặt số khách tối đa"}
@@ -1251,9 +1100,9 @@ export function ReceptionForm({
             </div>
           </div>
 
-          <div className="space-y-3 rounded-2xl border bg-card p-5 shadow-xs">
+          <div className="space-y-3 rounded-2xl border border-border bg-card p-5 shadow-2xs">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 Mức độ sẵn sàng
               </h3>
               <span className="text-xs font-semibold tabular-nums text-foreground">
@@ -1261,7 +1110,7 @@ export function ReceptionForm({
               </span>
             </div>
 
-            <div className="h-2 w-full overflow-hidden rounded-full bg-muted" aria-hidden="true">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-petal" aria-hidden="true">
               <div
                 className="h-full rounded-full bg-emerald-500 transition-all duration-300"
                 style={{
@@ -1270,46 +1119,46 @@ export function ReceptionForm({
               />
             </div>
 
-            <ul className="space-y-2.5 text-xs">
+            <ul className="space-y-2 text-xs">
               {[
                 {
                   done: readiness.hasName,
-                  title: "Tên buổi tiệc (bắt buộc)",
-                  hint: "Đủ để tạo buổi tiệc trong hệ thống.",
+                  label: "Tên buổi tiệc",
+                  note: "Bắt buộc",
                 },
                 {
                   done: readiness.readyForGuests,
-                  title: "Sẵn sàng thêm khách mời",
-                  hint: "Cần đặt số khách tối đa cho buổi tiệc.",
+                  label: "Số khách tối đa",
+                  note: "Để thêm khách mời",
                 },
                 {
                   done: readiness.readyForPublish,
-                  title: "Sẵn sàng lên thiệp & website",
-                  hint: "Cần có ngày giờ tổ chức và tên địa điểm.",
+                  label: "Ngày giờ & địa điểm",
+                  note: "Để hiển thị trên thiệp",
                 },
               ].map((item) => (
-                <li key={item.title} className="flex items-start gap-2.5">
-                  {item.done ? (
-                    <CheckCircle2
-                      className="mt-0.5 size-4 shrink-0 text-emerald-600"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Circle
-                      className="mt-0.5 size-4 shrink-0 text-muted-foreground/50"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <div>
-                    <p
-                      className={`font-medium ${
-                        item.done ? "text-foreground" : "text-muted-foreground"
-                      }`}
+                <li key={item.label} className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2">
+                    {item.done ? (
+                      <CheckCircle2
+                        className="size-4 shrink-0 text-emerald-600"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Circle
+                        className="size-4 shrink-0 text-muted-foreground/45"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span
+                      className={
+                        item.done ? "font-medium text-foreground" : "text-muted-foreground"
+                      }
                     >
-                      {item.title}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground">{item.hint}</p>
-                  </div>
+                      {item.label}
+                    </span>
+                  </span>
+                  <span className="text-[11px] text-muted-foreground/85">{item.note}</span>
                 </li>
               ))}
             </ul>
@@ -1341,7 +1190,7 @@ export function ReceptionForm({
         {impactConfirmation && (
           <div className="space-y-4 text-sm" data-testid="reception-impact-modal">
             <p className="text-muted-foreground">
-              Lưu thay đổi sẽ cập nhật các widget dưới đây trên thiệp của{" "}
+              Lưu thay đổi sẽ cập nhật các thông tin dưới đây trên thiệp của{" "}
               <strong>{row?.name ?? impactConfirmation.input.name}</strong>.
             </p>
             <div className="space-y-2 rounded-xl border bg-muted/25 p-3">
@@ -1364,7 +1213,7 @@ export function ReceptionForm({
             </div>
 
             <p className="text-xs text-muted-foreground">
-              Link thiệp giữ nguyên. Email/SMS đã gửi hoặc đang chờ gửi giữ nội dung đã lưu.
+              Link thiệp giữ nguyên. Email/SMS đã gửi giữ nguyên nội dung cũ.
             </p>
 
             <div className="flex justify-end gap-2.5 pt-1">
@@ -1375,7 +1224,7 @@ export function ReceptionForm({
                 data-testid="cancel-reception-impact"
                 onClick={() => setImpactConfirmation(null)}
               >
-                Hủy thay đổi
+                Hủy
               </Button>
               <Button
                 type="button"
@@ -1388,7 +1237,7 @@ export function ReceptionForm({
                   })
                 }
               >
-                {save.isPending ? "Đang cập nhật…" : "Xác nhận cập nhật"}
+                {save.isPending ? "Đang cập nhật…" : "Xác nhận"}
               </Button>
             </div>
           </div>
