@@ -12,9 +12,11 @@ import { searchSeatedGuests, type SeatedSearchHit } from "../utils/seating-searc
 export function SeatingQuickFind({
   plan,
   onLocateSeat,
+  compact = false,
 }: {
   plan: SeatingPlan;
   onLocateSeat: (tableId: string, seatNumber: number, placeId: string | null) => void;
+  compact?: boolean;
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "seating.quickFind" });
   const [open, setOpen] = useState(false);
@@ -51,20 +53,34 @@ export function SeatingQuickFind({
 
   return (
     <>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="gap-1.5"
-        onClick={() => setOpen(true)}
-        aria-label={t("triggerAria")}
-      >
-        <Search className="size-4" aria-hidden="true" />
-        <span className="hidden sm:inline">{t("trigger")}</span>
-        <kbd className="hidden rounded border bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground lg:inline">
-          Ctrl K
-        </kbd>
-      </Button>
+      {compact ? (
+        <Button
+          type="button"
+          size="icon"
+          variant="outline"
+          className="size-8 rounded-full"
+          onClick={() => setOpen(true)}
+          aria-label={t("triggerAria")}
+          title={`${t("trigger")} (Ctrl K)`}
+        >
+          <Search className="size-3.5" aria-hidden="true" />
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="gap-1.5"
+          onClick={() => setOpen(true)}
+          aria-label={t("triggerAria")}
+        >
+          <Search className="size-4" aria-hidden="true" />
+          <span className="hidden sm:inline">{t("trigger")}</span>
+          <kbd className="hidden rounded border bg-muted px-1 py-0.5 font-sans text-[10px] text-muted-foreground lg:inline">
+            Ctrl K
+          </kbd>
+        </Button>
+      )}
 
       <Modal open={open} onClose={() => setOpen(false)} title={t("title")} size="small">
         <div className="space-y-3">

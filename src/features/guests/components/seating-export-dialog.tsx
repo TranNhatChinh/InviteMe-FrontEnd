@@ -37,6 +37,8 @@ export function SeatingExportDialog({
   receptionName,
   getLayout,
   disabled = false,
+  menuItem = false,
+  onOpenModal,
 }: {
   plan: SeatingPlan;
   weddingId: string;
@@ -45,6 +47,8 @@ export function SeatingExportDialog({
   /** What the canvas shows now, moves that are not saved yet included. */
   getLayout: () => CanvasLayout | null;
   disabled?: boolean;
+  menuItem?: boolean;
+  onOpenModal?: () => void;
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "seating.export" });
   const { language } = useLanguage();
@@ -164,20 +168,37 @@ export function SeatingExportDialog({
 
   return (
     <>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={disabled}
-        onClick={() => {
-          setError("");
-          setLayout(getLayout());
-          setOpen(true);
-        }}
-      >
-        <Printer className="size-4" aria-hidden="true" />
-        {t("trigger")}
-      </Button>
+      {menuItem ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            onOpenModal?.();
+            setError("");
+            setLayout(getLayout());
+            setOpen(true);
+          }}
+          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground transition hover:bg-muted disabled:opacity-50"
+        >
+          <Printer className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          <span>{t("trigger")}</span>
+        </button>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => {
+            setError("");
+            setLayout(getLayout());
+            setOpen(true);
+          }}
+        >
+          <Printer className="size-4" aria-hidden="true" />
+          {t("trigger")}
+        </Button>
+      )}
 
       <Modal open={open} onClose={() => setOpen(false)} title={t("title")} size="wide">
         <div className="space-y-5 text-sm">

@@ -26,11 +26,9 @@ export default async function Page({
         initialView={initialView}
         initialQueueFilter={initialQueueFilter}
         headerAction={
-          <>
-            <ReceptionSelector weddingId={weddingId} selectedId={receptionId} seatingStudio />
-            <DemoRsvpPanel weddingId={weddingId} compact />
-          </>
+          <ReceptionSelector weddingId={weddingId} selectedId={receptionId} seatingStudio />
         }
+        secondaryTools={<DemoRsvpPanel weddingId={weddingId} compact />}
       />
     </PermissionGuard>
   );
