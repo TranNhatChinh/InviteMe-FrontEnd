@@ -487,10 +487,24 @@ export function GuestSeatingMapViewer({
         )}
 
         {wayfindingText ? (
-          <div className="mx-auto mt-2.5 flex max-w-5xl items-center gap-2 rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2 text-xs text-foreground">
+          <div className="mx-auto mt-2.5 flex max-w-5xl flex-wrap items-center gap-2 rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2 text-xs text-foreground">
             <MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />
             <span className="font-semibold text-primary">{t("seatingMap.yourTableBadge")}:</span>
             <span className="truncate font-medium">{wayfindingText}</span>
+            {activeSeats.some(
+              (s) => s.plannedTableName && s.tableName && s.plannedTableName !== s.tableName,
+            ) && (
+              <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
+                Đã cập nhật chỗ ngồi:{" "}
+                {activeSeats
+                  .filter(
+                    (s) => s.plannedTableName && s.tableName && s.plannedTableName !== s.tableName,
+                  )
+                  .map((s) => `${s.plannedTableName} → ${s.tableName}`)
+                  .filter((v, i, arr) => arr.indexOf(v) === i)
+                  .join(", ")}
+              </span>
+            )}
           </div>
         ) : (
           !loading &&

@@ -1,11 +1,9 @@
 "use client";
 import { SeatingInsights } from "./seating-insights";
+import { SeatingComparisonView } from "./seating-comparison-view";
 import { SeatingExportDialog } from "./seating-export-dialog";
 import { SeatingQuickFind } from "./seating-quick-find";
-import {
-  buildUndoAction,
-  createDebouncedCallback,
-} from "../utils/seating-search-and-undo";
+import { buildUndoAction, createDebouncedCallback } from "../utils/seating-search-and-undo";
 import { changesSeatingCheckIn, seatingCheckedInCount } from "../utils/seating-check-in";
 
 import {
@@ -38,8 +36,10 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ArrowLeftRight,
+  Camera,
   ChevronDown,
   Eye,
+  GitCompareArrows,
   Info,
   Maximize2,
   Minimize2,
@@ -73,9 +73,15 @@ import {
   applySeatingArrangement,
   type ArrangeSeatingInput,
   type SeatingGenerationApply,
+  captureSeatingBaseline,
+  exportSeatingExcel,
+  getSeatingBaseline,
+  getSeatingComparison,
   getSeatingPlan,
   getSeatingPublication,
   setSeatingPublication,
+  seatingBaselineKey,
+  seatingComparisonKey,
   seatingPublicationKey,
   changeSeatingPlan,
   seatingKey,
@@ -334,6 +340,70 @@ export function PlanningSeating({
     queryFn: ({ signal }) => getSeatingPublication(api, weddingId, signal, receptionId),
     enabled: can("SEATING_VIEW"),
   });
+  const [planLens, setPlanLens] = useState<"official" | "baseline" | "comparison">("official");
+  const [capturingBaseline, setCapturingBaseline] = useState(false);
+  const [confirmOverwriteBaseline, setConfirmOverwriteBaseline] = useState(false);
+  const baselineQuery = useQuery({
+    queryKey: seatingBaselineKey(weddingId, receptionId),
+    queryFn: ({ signal }) => getSeatingBaseline(api, weddingId, signal, receptionId),
+    enabled: can("SEATING_VIEW") && planLens !== "official",
+  });
+  const comparisonQuery = useQuery({
+    queryKey: seatingComparisonKey(weddingId, receptionId),
+    queryFn: ({ signal }) => getSeatingComparison(api, weddingId, signal, receptionId),
+    enabled: can("SEATING_VIEW") && planLens === "comparison",
+  });
+  const canCaptureBaseline =
+    editable && isWeddingWide("SEATING_EDIT") && isWeddingWide("SEATING_VIEW");
+
+  async function handleCaptureBaseline(confirmOverwrite = false) {
+    if (!canCaptureBaseline || capturingBaseline) return;
+    setCapturingBaseline(true);
+    setFailure(false);
+    setMessage("");
+    try {
+      await captureSeatingBaseline(api, weddingId, confirmOverwrite, receptionId);
+      setConfirmOverwriteBaseline(false);
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: key }),
+        cache.invalidateQueries({ queryKey: seatingBaselineKey(weddingId, receptionId) }),
+        cache.invalidateQueries({ queryKey: seatingComparisonKey(weddingId, receptionId) }),
+      ]);
+      setMessage(
+        "Đã chốt mốc Sơ đồ dự kiến (Gợi ý). Từ giờ bạn có thể so sánh với Sơ đồ chính thức.",
+      );
+    } catch (error) {
+      if (error instanceof ApiError && error.backendCode === "SEATING_BASELINE_ALREADY_CAPTURED") {
+        setConfirmOverwriteBaseline(true);
+      } else {
+        setFailure(true);
+        setMessage(
+          error instanceof ApiError ? error.message : "Không thể chốt mốc sơ đồ dự kiến lúc này.",
+        );
+      }
+    } finally {
+      setCapturingBaseline(false);
+    }
+  }
+
+  async function handleExportComparisonExcel() {
+    try {
+      const blob = await exportSeatingExcel(api, weddingId, receptionId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "so-do-cho-ngoi-doi-chieu.xlsx";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setFailure(true);
+      setMessage(
+        error instanceof ApiError ? error.message : "Không thể xuất file Excel đối chiếu.",
+      );
+    }
+  }
   const [publishing, setPublishing] = useState(false);
   const [publicationError, setPublicationError] = useState("");
   const [guestPreviewOpen, setGuestPreviewOpen] = useState(false);
@@ -498,10 +568,7 @@ export function PlanningSeating({
     planQuery.data?.places ?? [],
     receptionQuery.data?.receptionStartedAt,
   );
-  const liveProgress = useMemo(
-    () => (plan ? computeSeatingLiveProgress(plan) : null),
-    [plan],
-  );
+  const liveProgress = useMemo(() => (plan ? computeSeatingLiveProgress(plan) : null), [plan]);
   const [liveModeOverride, setLiveModeOverride] = useState<boolean | null>(null);
   const [liveAlertsOpen, setLiveAlertsOpen] = useState(false);
   const [arrangeOpenRequest, setArrangeOpenRequest] = useState(0);
@@ -585,10 +652,7 @@ export function PlanningSeating({
     }
     return map;
   }, [plan]);
-  const tablesById = useMemo(
-    () => new Map((plan?.tables ?? []).map((tb) => [tb.id, tb])),
-    [plan],
-  );
+  const tablesById = useMemo(() => new Map((plan?.tables ?? []).map((tb) => [tb.id, tb])), [plan]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [queueFilterOverride, setQueueFilterOverride] = useState<SeatingQueueFilter | null>(null);
   const [recentArrivals, setRecentArrivals] = useState<LiveArrivalItem[]>([]);
@@ -621,9 +685,7 @@ export function PlanningSeating({
       if (!latestPlan) return;
       if (seenCheckedInRef.current === null) {
         seenCheckedInRef.current = new Set(
-          latestPlan.places
-            .filter((p) => p.isCheckedIn && !p.isDeclined)
-            .map((p) => p.id),
+          latestPlan.places.filter((p) => p.isCheckedIn && !p.isDeclined).map((p) => p.id),
         );
         return;
       }
@@ -1310,7 +1372,12 @@ export function PlanningSeating({
               size="sm"
               className="hidden border-r border-primary/15 pr-3 2xl:inline-flex"
             />
-            <Button variant="ghost" size="sm" className="h-8 rounded-full bg-primary/5 px-2.5 text-xs" asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-full bg-primary/5 px-2.5 text-xs"
+              asChild
+            >
               <Link
                 href={
                   receptionId
@@ -1397,22 +1464,76 @@ export function PlanningSeating({
               )}
               <div
                 role="group"
-                aria-label={t("studio.viewMode")}
-                className="flex rounded-full bg-stone-100 p-0.5"
+                aria-label="Chế độ Sơ đồ dự kiến và Chính thức"
+                className="flex items-center gap-1.5"
               >
-                {(["floor", "list"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    aria-pressed={view === mode}
-                    disabled={saving || dragIds.length > 0}
-                    onClick={() => selectView(mode)}
-                    className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${view === mode ? "bg-white text-stone-950 shadow-sm" : "text-stone-500 hover:text-stone-900"}`}
-                  >
-                    {t(mode === "floor" ? "studio.floorPlan" : "studio.listView")}
-                  </button>
-                ))}
+                {plan.baseline ? (
+                  <div className="flex rounded-full border border-primary/20 bg-primary/5 p-0.5">
+                    {(
+                      [
+                        ["official", "Chính thức"],
+                        ["baseline", "Dự kiến"],
+                        ["comparison", "So sánh"],
+                      ] as const
+                    ).map(([lens, label]) => (
+                      <button
+                        key={lens}
+                        type="button"
+                        aria-pressed={planLens === lens}
+                        disabled={saving || dragIds.length > 0}
+                        onClick={() => setPlanLens(lens)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                          planLens === lens
+                            ? "bg-white text-primary shadow-sm"
+                            : "text-stone-600 hover:text-stone-950"
+                        }`}
+                      >
+                        {lens === "comparison" && (
+                          <GitCompareArrows className="size-3" aria-hidden="true" />
+                        )}
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    <span className="hidden rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-900 sm:inline-flex">
+                      Sơ đồ dự kiến (Gợi ý)
+                    </span>
+                    {canCaptureBaseline && !generationDraft && hasMainTables(plan) && (
+                      <button
+                        type="button"
+                        disabled={capturingBaseline || saving}
+                        onClick={() => void handleCaptureBaseline(false)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
+                      >
+                        <Camera className="size-3.5" aria-hidden="true" />
+                        <span>{capturingBaseline ? "Đang chốt..." : "Chốt mốc dự kiến"}</span>
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
+              {planLens === "official" && (
+                <div
+                  role="group"
+                  aria-label={t("studio.viewMode")}
+                  className="flex rounded-full bg-stone-100 p-0.5"
+                >
+                  {(["floor", "list"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={view === mode}
+                      disabled={saving || dragIds.length > 0}
+                      onClick={() => selectView(mode)}
+                      className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-50 ${view === mode ? "bg-white text-stone-950 shadow-sm" : "text-stone-500 hover:text-stone-900"}`}
+                    >
+                      {t(mode === "floor" ? "studio.floorPlan" : "studio.listView")}
+                    </button>
+                  ))}
+                </div>
+              )}
               {!hasMainTables(plan) &&
                 !generationDraft &&
                 editable &&
@@ -1503,7 +1624,9 @@ export function PlanningSeating({
               {t("seating.reconnecting")}
             </p>
           )}
-          {collaboration.leases.some((lease) => lease.connectionId !== collaboration.connectionId) && (
+          {collaboration.leases.some(
+            (lease) => lease.connectionId !== collaboration.connectionId,
+          ) && (
             <div aria-live="polite" className="flex flex-wrap gap-1.5 border-b bg-card px-3 py-1">
               {collaboration.leases
                 .filter((lease) => lease.connectionId !== collaboration.connectionId)
@@ -1652,9 +1775,7 @@ export function PlanningSeating({
                       {t("studio.addObjects")}
                     </Button>
                   )}
-                  {isWeddingWide("SEATING_VIEW") &&
-                  isWeddingWide("RSVP_VIEW") &&
-                  planQuery.data ? (
+                  {isWeddingWide("SEATING_VIEW") && isWeddingWide("RSVP_VIEW") && planQuery.data ? (
                     <SeatingReserveDialog
                       compact
                       weddingId={weddingId}
@@ -1666,7 +1787,7 @@ export function PlanningSeating({
                       canManageReserve={isWeddingWide("SEATING_EDIT")}
                       isReceiving={Boolean(
                         receptionQuery.data?.status === "ACTIVE" &&
-                          receptionQuery.data.receptionStartedAt,
+                        receptionQuery.data.receptionStartedAt,
                       )}
                       onLocateReserve={(id) => locateInsightTable(id, false)}
                     />
@@ -2043,559 +2164,590 @@ export function PlanningSeating({
                 </div>
               )}
               <div className="relative flex min-h-0 flex-1 flex-col">
-                {!generationDraft && recentArrivals.length > 0 && (
-                  <div className="pointer-events-none absolute inset-x-0 top-2.5 z-20 flex justify-center px-3">
-                    <SeatingArrivalTicker
-                      recentArrivals={recentArrivals}
-                      onDismiss={() => setRecentArrivals([])}
-                    />
-                  </div>
-                )}
-              {view === "list" && (
-                <div
-                  className="min-h-0 flex-1 overflow-y-auto bg-stone-100/80 p-4 sm:p-6"
-                  aria-label={t("studio.listView")}
-                >
-                  {!plan.tables.length && (
-                    <p className="py-12 text-center text-sm text-muted-foreground">
-                      {t("studio.noTables")}
-                    </p>
-                  )}
-                  <div className="grid items-start gap-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                    {plan.tables.map((table) => {
-                      const members = assignmentsByTable.get(table.id) ?? [];
-                      const tableArrivals = arrivalsByTable.get(table.id) ?? [];
-                      const totalOccupied = members.length + tableArrivals.length;
-                      const colors = tableSideColors(
-                        table.side,
-                        Boolean(table.isReserve),
-                        Boolean(table.reserveOpenedAt),
-                      );
-                      const tableLive = liveProgress?.byTable.get(table.id);
-                      const isSearchedTable = highlightedSeat?.tableId === table.id;
-                      const liveCardRing = isSearchedTable
-                        ? "ring-2 ring-sky-500 shadow-md"
-                        : liveMode && tableLive && tableLive.assigned > 0
-                          ? tableLive.status === "ready"
-                            ? "ring-2 ring-emerald-500/70"
-                            : tableLive.status === "filling"
-                              ? "ring-1 ring-amber-400/80"
-                              : ""
-                          : "";
-                      return (
-                        <DropTarget
-                          key={table.id}
-                          id={`table:${table.id}`}
-                          anchor={`table:${table.id}`}
-                          target={{ tableId: table.id }}
-                          disabled={!editable || saving}
-                          highlighted={dragTarget?.tableId === table.id}
-                          invalid={
-                            dragTarget?.tableId === table.id && dragFeedback?.valid === false
-                          }
-                          label={t("seating.dropZone", { table: table.name })}
-                          className={`rounded-2xl border p-5 ${colors.card} ${!table.isReserve && !totalOccupied ? "border-dashed" : ""} ${liveCardRing}`}
-                        >
-                          <div
-                            id={`seating-table-${table.id}`}
-                            className="mb-3 flex scroll-mt-6 items-center gap-2"
-                          >
-                            <h3 className="min-w-0 flex-1 truncate text-lg font-semibold">
-                              {table.name}
-                            </h3>
-                            {table.isReserve ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-violet-700 px-2 py-0.5 text-[10px] font-semibold text-white">
-                                {t("layout.reserveBadge")}
-                                <span className="opacity-80">
-                                  ·{" "}
-                                  {t(
-                                    table.reserveOpenedAt
-                                      ? "layout.reserveOpen"
-                                      : "layout.reserveClosed",
-                                  )}
-                                </span>
-                              </span>
-                            ) : (
-                              <span className="text-xs text-stone-600">
-                                {t(`layout.${colors.label}`)}
-                              </span>
-                            )}
-                            <span className="text-xs text-muted-foreground">
-                              {totalOccupied}/{table.capacity}
-                            </span>
-                            <button
-                              type="button"
-                              className="rounded-md p-1 text-stone-600 hover:bg-stone-100"
-                              aria-label={t("studio.editTable", { name: table.name })}
-                              onClick={() => {
-                                setTableId(table.id);
-                                setSeat(null);
-                                setPlaceId(null);
-                              }}
-                            >
-                              <Pencil className="size-4" />
-                            </button>
-                          </div>
-                          {liveMode && tableLive && tableLive.assigned > 0 && (
-                            <div className="mb-3 space-y-1.5">
-                              <div className="flex items-center justify-between gap-2 text-xs">
-                                <span className="font-medium text-muted-foreground tabular-nums">
-                                  {t("seating.live.tableArrivedCount", {
-                                    arrived: tableLive.arrived,
-                                    assigned: tableLive.assigned,
-                                  })}
-                                </span>
-                                {tableLive.status === "ready" && (
-                                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                                    {t("seating.live.tableReadyBadge")}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                                <div
-                                  className={`h-full rounded-full transition-all ${tableLive.status === "ready" ? "bg-emerald-500" : "bg-amber-400"}`}
-                                  style={{ width: `${tableLive.rate}%` }}
-                                />
-                              </div>
-                            </div>
-                          )}
-                          <ol className="space-y-1">
-                            {Array.from({ length: table.capacity }, (_, index) => {
-                              const number = index + 1;
-                              const assignment = members.find((a) => a.seatNumber === number);
-                              const arrivalSeat = tableArrivals.find((a) => a.seatNumber === number);
-                              const id = assignment?.placeId;
-                              const isHighlighted =
-                                highlightedSeat?.tableId === table.id &&
-                                highlightedSeat.seatNumber === number;
-                              return (
-                                <li key={number}>
-                                  <DropTarget
-                                    id={`seat:${table.id}:${number}`}
-                                    target={{ tableId: table.id, seatNumber: number }}
-                                    disabled={!editable || saving}
-                                    highlighted={
-                                      dragTarget?.tableId === table.id &&
-                                      dragFeedback?.valid === true &&
-                                      dragFeedback.seats.includes(number)
-                                    }
-                                    invalid={
-                                      dragTarget?.tableId === table.id &&
-                                      dragTarget.seatNumber === number &&
-                                      dragFeedback?.valid === false
-                                    }
-                                    className="rounded-md"
-                                  >
-                                    <DragSource
-                                      id={`chair:${table.id}:${number}`}
-                                      ids={id ? [id] : []}
-                                      disabled={
-                                        !id ||
-                                        !editable ||
-                                        saving ||
-                                        (!generationDraft && status !== "connected")
-                                      }
-                                      label={t("seating.seatLabel", {
-                                        table: table.name,
-                                        seat: number,
-                                        guest: arrivalSeat
-                                          ? arrivalSeat.guestName
-                                          : id
-                                            ? placeName(id)
-                                            : t("seating.emptySeat"),
-                                      })}
-                                      className={`flex min-h-10 w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-primary ${
-                                        isHighlighted
-                                          ? "bg-sky-100 ring-2 ring-sky-500 animate-pulse"
-                                          : id && swapSourceId === id
-                                            ? "bg-sky-50 ring-2 ring-sky-600"
-                                            : ""
-                                      }`}
-                                      onClick={() => {
-                                        if (swapSourceId && editable && id) {
-                                          swapPlaces(swapSourceId, id);
-                                          return;
-                                        }
-                                        if (selection.length && editable) {
-                                          move(selection, table.id, number);
-                                          return;
-                                        }
-                                        setTableId(table.id);
-                                        setSeat(number);
-                                        setPlaceId(id ?? null);
-                                      }}
-                                    >
-                                      <span className="w-5 shrink-0 text-stone-700">{number}.</span>
-                                      <span
-                                        className={`min-w-0 flex-1 truncate ${arrivalSeat || id ? "text-stone-950" : "text-stone-400"}`}
-                                      >
-                                        {arrivalSeat
-                                          ? arrivalSeat.guestName
-                                          : id
-                                            ? placeName(id)
-                                            : t("studio.addGuest")}
-                                      </span>
-                                      {arrivalSeat && (
-                                        <span className="shrink-0 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-800">
-                                          {t("seating.legend.walkIn")}
-                                        </span>
-                                      )}
-                                      {(arrivalSeat || (id && placesById.get(id)?.isCheckedIn)) && (
-                                        <SeatingArrivalMark />
-                                      )}
-                                    </DragSource>
-                                  </DropTarget>
-                                </li>
-                              );
-                            })}
-                          </ol>
-                        </DropTarget>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-              <div className={view === "floor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-                <SeatingCanvas
-                  key={generationDraft ? "draft" : "saved"}
-                  plan={plan}
-                  objects={roomObjects}
-                  tablePositions={tablePositions}
-                  tableShapes={tableShapes}
-                  onPaletteDrop={editable && !saving ? addCanvasItem : undefined}
-                  onCaptureLayout={(layout: CanvasLayout) => {
-                    canvasDraft.current = layout;
-                  }}
-                  onEditTable={(table) => {
-                    setTableId(table.id);
-                    setPlaceId(null);
-                    setSeat(null);
-                  }}
-                  onDeleteTable={(table) => {
-                    setFailure(false);
-                    setPendingDelete({ id: table.id, name: table.name });
-                  }}
-                  onDuplicateTable={(table, point) => {
-                    const shape =
-                      tableShapes[table.id] ??
-                      plan.canvasLayout?.tables[table.id]?.shape ??
-                      "round";
-                    void change(
-                      {
-                        action: "CREATE_TABLE",
-                        name: t("layout.defaultTableName", {
-                          number: nextSeatingTableNumber(plan.tables),
-                        }),
-                        capacity: table.capacity,
-                        groupId: table.groupId ?? "OTHER",
-                        ...(table.side ? { side: table.side } : {}),
-                      },
-                      undefined,
-                      undefined,
-                      (next) => {
-                        const created = next.tables.find(
-                          (item) => !plan.tables.some((existing) => existing.id === item.id),
-                        );
-                        if (!created) return;
-                        setTableShapes((current) => ({ ...current, [created.id]: shape }));
-                        setTablePositions((current) => ({
-                          ...current,
-                          [created.id]: { x: point.x + 32, y: point.y + 32 },
-                        }));
-                      },
-                    );
-                  }}
-                  onSaveLayout={
-                    generationDraft
-                      ? undefined
-                      : async (layout: CanvasLayout, version: number) => {
-                          const saved = await change(
-                            { action: "UPDATE_CANVAS_LAYOUT", canvasLayout: layout },
-                            undefined,
-                            version,
-                          );
-                          if (saved) {
-                            setObjects(null);
-                            setTablePositions({});
-                            setTableShapes({});
-                          }
-                          return saved;
-                        }
-                  }
-                  onRemoveObject={(id) =>
-                    setObjects(roomObjects.filter((object) => object.id !== id))
-                  }
-                  hasUnsavedLayout={
-                    objects !== null ||
-                    Object.keys(tablePositions).length > 0 ||
-                    Object.keys(tableShapes).length > 0
-                  }
-                  focusMode={focusMode}
-                  onToggleFocusMode={() => setFocusMode((current) => !current)}
-                  editable={
-                    editable && isWeddingWide("SEATING_EDIT") && isWeddingWide("SEATING_VIEW")
-                  }
-                  saving={saving}
-                  renderTable={(table) => {
-                    if (view !== "floor") return null;
-                    const shape =
-                      tableShapes[table.id] ??
-                      plan.canvasLayout?.tables[table.id]?.shape ??
-                      "round";
-                    const members = assignmentsByTable.get(table.id) ?? [];
-                    const tableArrivals = arrivalsByTable.get(table.id) ?? [];
-                    const totalOccupied = members.length + tableArrivals.length;
-                    const colors = tableSideColors(
-                      table.side,
-                      Boolean(table.isReserve),
-                      Boolean(table.reserveOpenedAt),
-                    );
-                    const remote = collaboration.leases.filter(
-                      (lease) =>
-                        lease.connectionId !== collaboration.connectionId &&
-                        lease.tableId === table.id,
-                    );
-                    const ghostSeats = remote.flatMap((lease) => {
-                      const feedback = seatingDropFeedback(plan, lease.placeIds, {
-                        tableId: table.id,
-                        ...(lease.seatNumber ? { seatNumber: lease.seatNumber } : {}),
-                      });
-                      return feedback?.valid ? feedback.seats : [];
-                    });
-                    const moving = dragIds.length ? dragIds : selection;
-                    const occupied =
-                      members.filter((a) => !moving.includes(a.placeId)).length +
-                      tableArrivals.length;
-                    const shortage = Math.max(0, moving.length - (table.capacity - occupied));
-                    const tableLive = liveProgress?.byTable.get(table.id);
-                    const isSearchedTable = highlightedSeat?.tableId === table.id;
-                    const liveTableRing = isSearchedTable
-                      ? "ring-4 ring-sky-500 shadow-lg"
-                      : tableId === table.id
-                        ? "ring-2 ring-primary"
-                        : liveMode && tableLive && tableLive.assigned > 0
-                          ? tableLive.status === "ready"
-                            ? "ring-2 ring-emerald-500 shadow-sm"
-                            : tableLive.status === "filling"
-                              ? "ring-2 ring-amber-400"
-                              : ""
-                          : "";
-                    return (
-                      <DropTarget
-                        key={table.id}
-                        anchor={`table:${table.id}`}
-                        id={`table:${table.id}`}
-                        target={{ tableId: table.id }}
-                        disabled={!editable || saving}
-                        className={`relative h-full w-full max-w-full rounded-xl p-2 transition-colors border ${table.isReserve ? "border-dashed border-violet-300/90 bg-violet-50/30 hover:border-violet-400 hover:bg-violet-50/60" : "border-transparent hover:border-stone-200 hover:bg-white/60"} ${totalOccupied === table.capacity ? "opacity-60" : ""} ${moving.length ? (shortage ? "border-red-300" : "border-primary/60") : ""}`}
-                        highlighted={dragTarget?.tableId === table.id || remote.length > 0}
-                        invalid={
-                          dragTarget?.tableId === table.id
-                            ? dragFeedback?.valid === false
-                            : shortage > 0
-                        }
-                        hint={
-                          moving.length
-                            ? dragTarget?.tableId === table.id && dragFeedback
-                              ? t(dragFeedback.messageKey, dragFeedback.messageValues)
-                              : shortage
-                                ? t("seating.shortageCount", { count: shortage })
-                                : t("seating.enoughSpace", { count: moving.length })
-                            : undefined
-                        }
-                        label={t("seating.dropZone", { table: table.name })}
+                {planLens !== "official" ? (
+                  <SeatingComparisonView
+                    mode={planLens}
+                    officialPlan={plan}
+                    baseline={baselineQuery.data}
+                    comparison={comparisonQuery.data}
+                    loading={
+                      (planLens === "baseline" && baselineQuery.isLoading) ||
+                      (planLens === "comparison" &&
+                        (comparisonQuery.isLoading || baselineQuery.isLoading))
+                    }
+                    capturing={capturingBaseline}
+                    canCapture={canCaptureBaseline}
+                    onCaptureBaseline={(overwrite) =>
+                      void handleCaptureBaseline(Boolean(overwrite))
+                    }
+                    onExportComparisonExcel={() => void handleExportComparisonExcel()}
+                    onBackToOfficial={() => setPlanLens("official")}
+                  />
+                ) : (
+                  <>
+                    {!generationDraft && recentArrivals.length > 0 && (
+                      <div className="pointer-events-none absolute inset-x-0 top-2.5 z-20 flex justify-center px-3">
+                        <SeatingArrivalTicker
+                          recentArrivals={recentArrivals}
+                          onDismiss={() => setRecentArrivals([])}
+                        />
+                      </div>
+                    )}
+                    {view === "list" && (
+                      <div
+                        className="min-h-0 flex-1 overflow-y-auto bg-stone-100/80 p-4 sm:p-6"
+                        aria-label={t("studio.listView")}
                       >
-                        {remote.length > 0 && (
-                          <p className="mb-1 truncate text-center text-xs text-muted-foreground">
-                            {t("seating.remoteSelecting", {
-                              names: remote.map((lease) => lease.displayName).join(", "),
-                            })}
+                        {!plan.tables.length && (
+                          <p className="py-12 text-center text-sm text-muted-foreground">
+                            {t("studio.noTables")}
                           </p>
                         )}
-                        <div
-                          id={`seating-table-${table.id}`}
-                          className="relative aspect-square scroll-mt-6"
-                        >
-                          <button
-                            className={`absolute flex flex-col items-center justify-center text-center text-sm ${colors.surface} ${table.isReserve ? "" : "text-stone-950"} ${shape === "round" ? "left-[21%] top-[21%] size-[58%] rounded-full" : "left-[14%] top-[25%] h-[50%] w-[72%] rounded-xl"} ${liveTableRing}`}
-                            aria-pressed={tableId === table.id && seat === null}
-                            aria-label={t("seating.viewTableGuests", { table: table.name })}
-                            aria-haspopup="dialog"
-                            onClick={(event) => {
-                              if (selection.length && editable) {
-                                move(selection, table.id);
-                                return;
-                              }
-                              if (
-                                event.detail !== 0 &&
-                                !(
-                                  event.nativeEvent instanceof PointerEvent &&
-                                  event.nativeEvent.pointerType === "touch"
-                                )
-                              )
-                                return;
-                              setTableId(table.id);
-                              setPlaceId(null);
-                              setSeat(null);
-                            }}
-                            onDoubleClick={() => {
-                              if (selection.length) return;
-                              setTableId(table.id);
-                              setPlaceId(null);
-                              setSeat(null);
-                            }}
-                          >
-                            {table.isReserve && (
-                              <span className="mb-0.5 rounded-full bg-violet-700 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white leading-none">
-                                {t("layout.reserveBadge")}
-                              </span>
-                            )}
-                            <strong>{table.name}</strong>
-                            {table.isReserve ? (
-                              <span
-                                className={`mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none ${
-                                  table.reserveOpenedAt
-                                    ? "bg-emerald-600/15 text-emerald-900"
-                                    : "bg-violet-200/90 text-violet-900"
-                                }`}
-                              >
-                                {t(
-                                  table.reserveOpenedAt
-                                    ? "layout.reserveOpen"
-                                    : "layout.reserveClosed",
-                                )}
-                              </span>
-                            ) : (
-                              <span className="text-[10px] text-stone-700">
-                                {t(`layout.${colors.label}`)}
-                              </span>
-                            )}
-                            {!table.isReserve && table.groupId && (
-                              <span className="block max-w-24 truncate text-[10px] text-muted-foreground">
-                                {groupNames.get(table.groupId) ?? t("seating.groupScope")}
-                              </span>
-                            )}
-                            <span className="text-xs">
-                              {t("seating.placesCount", {
-                                count: totalOccupied,
-                                capacity: table.capacity,
-                              })}
-                            </span>
-                            {liveMode && tableLive && tableLive.assigned > 0 && (
-                              <span
-                                className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none ${
-                                  tableLive.status === "ready"
-                                    ? "bg-emerald-600 text-white"
-                                    : tableLive.status === "filling"
-                                      ? "bg-amber-100 text-amber-900"
-                                      : "bg-stone-200/80 text-stone-700"
-                                }`}
-                              >
-                                {tableLive.status === "ready"
-                                  ? `${t("seating.live.tableReadyBadge")} · ${tableLive.arrived}/${tableLive.assigned}`
-                                  : t("seating.live.tableArrivedCount", {
-                                      arrived: tableLive.arrived,
-                                      assigned: tableLive.assigned,
-                                    })}
-                              </span>
-                            )}
-                          </button>
-                          {Array.from({ length: table.capacity }, (_, i) => {
-                            const n = i + 1;
-                            const seatPoint = tableSeatPoint(shape, i, table.capacity);
-                            const a = members.find((x) => x.seatNumber === n),
-                              p = a ? placesById.get(a.placeId) : undefined,
-                              arrivalSeat = tableArrivals.find((x) => x.seatNumber === n);
+                        <div className="grid items-start gap-6 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                          {plan.tables.map((table) => {
+                            const members = assignmentsByTable.get(table.id) ?? [];
+                            const tableArrivals = arrivalsByTable.get(table.id) ?? [];
+                            const totalOccupied = members.length + tableArrivals.length;
+                            const colors = tableSideColors(
+                              table.side,
+                              Boolean(table.isReserve),
+                              Boolean(table.reserveOpenedAt),
+                            );
+                            const tableLive = liveProgress?.byTable.get(table.id);
+                            const isSearchedTable = highlightedSeat?.tableId === table.id;
+                            const liveCardRing = isSearchedTable
+                              ? "ring-2 ring-sky-500 shadow-md"
+                              : liveMode && tableLive && tableLive.assigned > 0
+                                ? tableLive.status === "ready"
+                                  ? "ring-2 ring-emerald-500/70"
+                                  : tableLive.status === "filling"
+                                    ? "ring-1 ring-amber-400/80"
+                                    : ""
+                                : "";
                             return (
                               <DropTarget
-                                key={n}
-                                id={`seat:${table.id}:${n}`}
-                                target={{ tableId: table.id, seatNumber: n }}
+                                key={table.id}
+                                id={`table:${table.id}`}
+                                anchor={`table:${table.id}`}
+                                target={{ tableId: table.id }}
                                 disabled={!editable || saving}
+                                highlighted={dragTarget?.tableId === table.id}
                                 invalid={
-                                  moving.length > 0 &&
-                                  (shortage > 0 ||
-                                    Boolean(arrivalSeat) ||
-                                    (!!a && !moving.includes(a.placeId)))
+                                  dragTarget?.tableId === table.id && dragFeedback?.valid === false
                                 }
-                                className={`absolute h-10 w-9 rounded-lg ${ghostSeats.includes(n) ? "border-2 border-dashed border-primary bg-primary/10" : ""} ${dragTarget?.tableId === table.id && dragFeedback?.valid && dragFeedback.seats.includes(n) ? "bg-primary/20 ring-2 ring-primary" : ""}`}
-                                label={
-                                  dragTarget?.tableId === table.id &&
-                                  dragFeedback?.valid &&
-                                  dragFeedback.seats.includes(n)
-                                    ? t("seating.seatDestination", { table: table.name, seat: n })
-                                    : undefined
-                                }
-                                style={{
-                                  left: `calc(${seatPoint.x}% - 18px)`,
-                                  top: `calc(${seatPoint.y}% - 20px)`,
-                                }}
+                                label={t("seating.dropZone", { table: table.name })}
+                                className={`rounded-2xl border p-5 ${colors.card} ${!table.isReserve && !totalOccupied ? "border-dashed" : ""} ${liveCardRing}`}
                               >
-                                <DragSource
-                                  id={`chair:${table.id}:${n}`}
-                                  ids={p ? [p.id] : []}
-                                  disabled={
-                                    !p ||
-                                    !editable ||
-                                    saving ||
-                                    (!generationDraft && status !== "connected")
-                                  }
-                                  label={t("seating.seatLabel", {
-                                    table: table.name,
-                                    seat: n,
-                                    guest: arrivalSeat
-                                      ? arrivalSeat.guestName
-                                      : p
-                                        ? placeName(p.id)
-                                        : t("seating.emptySeat"),
-                                  })}
-                                  onClick={() => {
-                                    if (swapSourceId && editable && p) {
-                                      swapPlaces(swapSourceId, p.id);
-                                      return;
-                                    }
-                                    if (selection.length && editable) {
-                                      move(selection, table.id, n);
-                                      return;
-                                    }
-                                    setTableId(table.id);
-                                    setSeat(n);
-                                    setPlaceId(p?.id ?? null);
-                                  }}
-                                  className={`relative size-full rounded focus-visible:outline-2 focus-visible:outline-primary ${
-                                    highlightedSeat?.tableId === table.id &&
-                                    highlightedSeat.seatNumber === n
-                                      ? "ring-4 ring-sky-500 animate-pulse"
-                                      : p && swapSourceId === p.id
-                                        ? "ring-2 ring-sky-600"
-                                        : p && attentionPlaceIds.has(p.id)
-                                          ? "ring-2 ring-amber-500"
-                                          : ""
-                                  }`}
+                                <div
+                                  id={`seating-table-${table.id}`}
+                                  className="mb-3 flex scroll-mt-6 items-center gap-2"
                                 >
-                                  <SeatingSeatBadge
-                                    name={
-                                      arrivalSeat
-                                        ? arrivalSeat.guestName
-                                        : p
-                                          ? placeName(p.id)
-                                          : undefined
-                                    }
-                                    status={
-                                      arrivalSeat ? "WALK_IN" : p?.person?.attendanceStatus
-                                    }
-                                    checkedIn={Boolean(arrivalSeat || p?.isCheckedIn)}
-                                  />
-                                </DragSource>
+                                  <h3 className="min-w-0 flex-1 truncate text-lg font-semibold">
+                                    {table.name}
+                                  </h3>
+                                  {table.isReserve ? (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-violet-700 px-2 py-0.5 text-[10px] font-semibold text-white">
+                                      {t("layout.reserveBadge")}
+                                      <span className="opacity-80">
+                                        ·{" "}
+                                        {t(
+                                          table.reserveOpenedAt
+                                            ? "layout.reserveOpen"
+                                            : "layout.reserveClosed",
+                                        )}
+                                      </span>
+                                    </span>
+                                  ) : (
+                                    <span className="text-xs text-stone-600">
+                                      {t(`layout.${colors.label}`)}
+                                    </span>
+                                  )}
+                                  <span className="text-xs text-muted-foreground">
+                                    {totalOccupied}/{table.capacity}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="rounded-md p-1 text-stone-600 hover:bg-stone-100"
+                                    aria-label={t("studio.editTable", { name: table.name })}
+                                    onClick={() => {
+                                      setTableId(table.id);
+                                      setSeat(null);
+                                      setPlaceId(null);
+                                    }}
+                                  >
+                                    <Pencil className="size-4" />
+                                  </button>
+                                </div>
+                                {liveMode && tableLive && tableLive.assigned > 0 && (
+                                  <div className="mb-3 space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2 text-xs">
+                                      <span className="font-medium text-muted-foreground tabular-nums">
+                                        {t("seating.live.tableArrivedCount", {
+                                          arrived: tableLive.arrived,
+                                          assigned: tableLive.assigned,
+                                        })}
+                                      </span>
+                                      {tableLive.status === "ready" && (
+                                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                          {t("seating.live.tableReadyBadge")}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                                      <div
+                                        className={`h-full rounded-full transition-all ${tableLive.status === "ready" ? "bg-emerald-500" : "bg-amber-400"}`}
+                                        style={{ width: `${tableLive.rate}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                )}
+                                <ol className="space-y-1">
+                                  {Array.from({ length: table.capacity }, (_, index) => {
+                                    const number = index + 1;
+                                    const assignment = members.find((a) => a.seatNumber === number);
+                                    const arrivalSeat = tableArrivals.find(
+                                      (a) => a.seatNumber === number,
+                                    );
+                                    const id = assignment?.placeId;
+                                    const isHighlighted =
+                                      highlightedSeat?.tableId === table.id &&
+                                      highlightedSeat.seatNumber === number;
+                                    return (
+                                      <li key={number}>
+                                        <DropTarget
+                                          id={`seat:${table.id}:${number}`}
+                                          target={{ tableId: table.id, seatNumber: number }}
+                                          disabled={!editable || saving}
+                                          highlighted={
+                                            dragTarget?.tableId === table.id &&
+                                            dragFeedback?.valid === true &&
+                                            dragFeedback.seats.includes(number)
+                                          }
+                                          invalid={
+                                            dragTarget?.tableId === table.id &&
+                                            dragTarget.seatNumber === number &&
+                                            dragFeedback?.valid === false
+                                          }
+                                          className="rounded-md"
+                                        >
+                                          <DragSource
+                                            id={`chair:${table.id}:${number}`}
+                                            ids={id ? [id] : []}
+                                            disabled={
+                                              !id ||
+                                              !editable ||
+                                              saving ||
+                                              (!generationDraft && status !== "connected")
+                                            }
+                                            label={t("seating.seatLabel", {
+                                              table: table.name,
+                                              seat: number,
+                                              guest: arrivalSeat
+                                                ? arrivalSeat.guestName
+                                                : id
+                                                  ? placeName(id)
+                                                  : t("seating.emptySeat"),
+                                            })}
+                                            className={`flex min-h-10 w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-primary ${
+                                              isHighlighted
+                                                ? "bg-sky-100 ring-2 ring-sky-500 animate-pulse"
+                                                : id && swapSourceId === id
+                                                  ? "bg-sky-50 ring-2 ring-sky-600"
+                                                  : ""
+                                            }`}
+                                            onClick={() => {
+                                              if (swapSourceId && editable && id) {
+                                                swapPlaces(swapSourceId, id);
+                                                return;
+                                              }
+                                              if (selection.length && editable) {
+                                                move(selection, table.id, number);
+                                                return;
+                                              }
+                                              setTableId(table.id);
+                                              setSeat(number);
+                                              setPlaceId(id ?? null);
+                                            }}
+                                          >
+                                            <span className="w-5 shrink-0 text-stone-700">
+                                              {number}.
+                                            </span>
+                                            <span
+                                              className={`min-w-0 flex-1 truncate ${arrivalSeat || id ? "text-stone-950" : "text-stone-400"}`}
+                                            >
+                                              {arrivalSeat
+                                                ? arrivalSeat.guestName
+                                                : id
+                                                  ? placeName(id)
+                                                  : t("studio.addGuest")}
+                                            </span>
+                                            {arrivalSeat && (
+                                              <span className="shrink-0 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-800">
+                                                {t("seating.legend.walkIn")}
+                                              </span>
+                                            )}
+                                            {(arrivalSeat ||
+                                              (id && placesById.get(id)?.isCheckedIn)) && (
+                                              <SeatingArrivalMark />
+                                            )}
+                                          </DragSource>
+                                        </DropTarget>
+                                      </li>
+                                    );
+                                  })}
+                                </ol>
                               </DropTarget>
                             );
                           })}
                         </div>
-                      </DropTarget>
-                    );
-                  }}
-                />
-              </div>
+                      </div>
+                    )}
+                    <div className={view === "floor" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+                      <SeatingCanvas
+                        key={generationDraft ? "draft" : "saved"}
+                        plan={plan}
+                        objects={roomObjects}
+                        tablePositions={tablePositions}
+                        tableShapes={tableShapes}
+                        onPaletteDrop={editable && !saving ? addCanvasItem : undefined}
+                        onCaptureLayout={(layout: CanvasLayout) => {
+                          canvasDraft.current = layout;
+                        }}
+                        onEditTable={(table) => {
+                          setTableId(table.id);
+                          setPlaceId(null);
+                          setSeat(null);
+                        }}
+                        onDeleteTable={(table) => {
+                          setFailure(false);
+                          setPendingDelete({ id: table.id, name: table.name });
+                        }}
+                        onDuplicateTable={(table, point) => {
+                          const shape =
+                            tableShapes[table.id] ??
+                            plan.canvasLayout?.tables[table.id]?.shape ??
+                            "round";
+                          void change(
+                            {
+                              action: "CREATE_TABLE",
+                              name: t("layout.defaultTableName", {
+                                number: nextSeatingTableNumber(plan.tables),
+                              }),
+                              capacity: table.capacity,
+                              groupId: table.groupId ?? "OTHER",
+                              ...(table.side ? { side: table.side } : {}),
+                            },
+                            undefined,
+                            undefined,
+                            (next) => {
+                              const created = next.tables.find(
+                                (item) => !plan.tables.some((existing) => existing.id === item.id),
+                              );
+                              if (!created) return;
+                              setTableShapes((current) => ({ ...current, [created.id]: shape }));
+                              setTablePositions((current) => ({
+                                ...current,
+                                [created.id]: { x: point.x + 32, y: point.y + 32 },
+                              }));
+                            },
+                          );
+                        }}
+                        onSaveLayout={
+                          generationDraft
+                            ? undefined
+                            : async (layout: CanvasLayout, version: number) => {
+                                const saved = await change(
+                                  { action: "UPDATE_CANVAS_LAYOUT", canvasLayout: layout },
+                                  undefined,
+                                  version,
+                                );
+                                if (saved) {
+                                  setObjects(null);
+                                  setTablePositions({});
+                                  setTableShapes({});
+                                }
+                                return saved;
+                              }
+                        }
+                        onRemoveObject={(id) =>
+                          setObjects(roomObjects.filter((object) => object.id !== id))
+                        }
+                        hasUnsavedLayout={
+                          objects !== null ||
+                          Object.keys(tablePositions).length > 0 ||
+                          Object.keys(tableShapes).length > 0
+                        }
+                        focusMode={focusMode}
+                        onToggleFocusMode={() => setFocusMode((current) => !current)}
+                        editable={
+                          editable && isWeddingWide("SEATING_EDIT") && isWeddingWide("SEATING_VIEW")
+                        }
+                        saving={saving}
+                        renderTable={(table) => {
+                          if (view !== "floor") return null;
+                          const shape =
+                            tableShapes[table.id] ??
+                            plan.canvasLayout?.tables[table.id]?.shape ??
+                            "round";
+                          const members = assignmentsByTable.get(table.id) ?? [];
+                          const tableArrivals = arrivalsByTable.get(table.id) ?? [];
+                          const totalOccupied = members.length + tableArrivals.length;
+                          const colors = tableSideColors(
+                            table.side,
+                            Boolean(table.isReserve),
+                            Boolean(table.reserveOpenedAt),
+                          );
+                          const remote = collaboration.leases.filter(
+                            (lease) =>
+                              lease.connectionId !== collaboration.connectionId &&
+                              lease.tableId === table.id,
+                          );
+                          const ghostSeats = remote.flatMap((lease) => {
+                            const feedback = seatingDropFeedback(plan, lease.placeIds, {
+                              tableId: table.id,
+                              ...(lease.seatNumber ? { seatNumber: lease.seatNumber } : {}),
+                            });
+                            return feedback?.valid ? feedback.seats : [];
+                          });
+                          const moving = dragIds.length ? dragIds : selection;
+                          const occupied =
+                            members.filter((a) => !moving.includes(a.placeId)).length +
+                            tableArrivals.length;
+                          const shortage = Math.max(0, moving.length - (table.capacity - occupied));
+                          const tableLive = liveProgress?.byTable.get(table.id);
+                          const isSearchedTable = highlightedSeat?.tableId === table.id;
+                          const liveTableRing = isSearchedTable
+                            ? "ring-4 ring-sky-500 shadow-lg"
+                            : tableId === table.id
+                              ? "ring-2 ring-primary"
+                              : liveMode && tableLive && tableLive.assigned > 0
+                                ? tableLive.status === "ready"
+                                  ? "ring-2 ring-emerald-500 shadow-sm"
+                                  : tableLive.status === "filling"
+                                    ? "ring-2 ring-amber-400"
+                                    : ""
+                                : "";
+                          return (
+                            <DropTarget
+                              key={table.id}
+                              anchor={`table:${table.id}`}
+                              id={`table:${table.id}`}
+                              target={{ tableId: table.id }}
+                              disabled={!editable || saving}
+                              className={`relative h-full w-full max-w-full rounded-xl p-2 transition-colors border ${table.isReserve ? "border-dashed border-violet-300/90 bg-violet-50/30 hover:border-violet-400 hover:bg-violet-50/60" : "border-transparent hover:border-stone-200 hover:bg-white/60"} ${totalOccupied === table.capacity ? "opacity-60" : ""} ${moving.length ? (shortage ? "border-red-300" : "border-primary/60") : ""}`}
+                              highlighted={dragTarget?.tableId === table.id || remote.length > 0}
+                              invalid={
+                                dragTarget?.tableId === table.id
+                                  ? dragFeedback?.valid === false
+                                  : shortage > 0
+                              }
+                              hint={
+                                moving.length
+                                  ? dragTarget?.tableId === table.id && dragFeedback
+                                    ? t(dragFeedback.messageKey, dragFeedback.messageValues)
+                                    : shortage
+                                      ? t("seating.shortageCount", { count: shortage })
+                                      : t("seating.enoughSpace", { count: moving.length })
+                                  : undefined
+                              }
+                              label={t("seating.dropZone", { table: table.name })}
+                            >
+                              {remote.length > 0 && (
+                                <p className="mb-1 truncate text-center text-xs text-muted-foreground">
+                                  {t("seating.remoteSelecting", {
+                                    names: remote.map((lease) => lease.displayName).join(", "),
+                                  })}
+                                </p>
+                              )}
+                              <div
+                                id={`seating-table-${table.id}`}
+                                className="relative aspect-square scroll-mt-6"
+                              >
+                                <button
+                                  className={`absolute flex flex-col items-center justify-center text-center text-sm ${colors.surface} ${table.isReserve ? "" : "text-stone-950"} ${shape === "round" ? "left-[21%] top-[21%] size-[58%] rounded-full" : "left-[14%] top-[25%] h-[50%] w-[72%] rounded-xl"} ${liveTableRing}`}
+                                  aria-pressed={tableId === table.id && seat === null}
+                                  aria-label={t("seating.viewTableGuests", { table: table.name })}
+                                  aria-haspopup="dialog"
+                                  onClick={(event) => {
+                                    if (selection.length && editable) {
+                                      move(selection, table.id);
+                                      return;
+                                    }
+                                    if (
+                                      event.detail !== 0 &&
+                                      !(
+                                        event.nativeEvent instanceof PointerEvent &&
+                                        event.nativeEvent.pointerType === "touch"
+                                      )
+                                    )
+                                      return;
+                                    setTableId(table.id);
+                                    setPlaceId(null);
+                                    setSeat(null);
+                                  }}
+                                  onDoubleClick={() => {
+                                    if (selection.length) return;
+                                    setTableId(table.id);
+                                    setPlaceId(null);
+                                    setSeat(null);
+                                  }}
+                                >
+                                  {table.isReserve && (
+                                    <span className="mb-0.5 rounded-full bg-violet-700 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white leading-none">
+                                      {t("layout.reserveBadge")}
+                                    </span>
+                                  )}
+                                  <strong>{table.name}</strong>
+                                  {table.isReserve ? (
+                                    <span
+                                      className={`mt-0.5 rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none ${
+                                        table.reserveOpenedAt
+                                          ? "bg-emerald-600/15 text-emerald-900"
+                                          : "bg-violet-200/90 text-violet-900"
+                                      }`}
+                                    >
+                                      {t(
+                                        table.reserveOpenedAt
+                                          ? "layout.reserveOpen"
+                                          : "layout.reserveClosed",
+                                      )}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] text-stone-700">
+                                      {t(`layout.${colors.label}`)}
+                                    </span>
+                                  )}
+                                  {!table.isReserve && table.groupId && (
+                                    <span className="block max-w-24 truncate text-[10px] text-muted-foreground">
+                                      {groupNames.get(table.groupId) ?? t("seating.groupScope")}
+                                    </span>
+                                  )}
+                                  <span className="text-xs">
+                                    {t("seating.placesCount", {
+                                      count: totalOccupied,
+                                      capacity: table.capacity,
+                                    })}
+                                  </span>
+                                  {liveMode && tableLive && tableLive.assigned > 0 && (
+                                    <span
+                                      className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9px] font-semibold leading-none ${
+                                        tableLive.status === "ready"
+                                          ? "bg-emerald-600 text-white"
+                                          : tableLive.status === "filling"
+                                            ? "bg-amber-100 text-amber-900"
+                                            : "bg-stone-200/80 text-stone-700"
+                                      }`}
+                                    >
+                                      {tableLive.status === "ready"
+                                        ? `${t("seating.live.tableReadyBadge")} · ${tableLive.arrived}/${tableLive.assigned}`
+                                        : t("seating.live.tableArrivedCount", {
+                                            arrived: tableLive.arrived,
+                                            assigned: tableLive.assigned,
+                                          })}
+                                    </span>
+                                  )}
+                                </button>
+                                {Array.from({ length: table.capacity }, (_, i) => {
+                                  const n = i + 1;
+                                  const seatPoint = tableSeatPoint(shape, i, table.capacity);
+                                  const a = members.find((x) => x.seatNumber === n),
+                                    p = a ? placesById.get(a.placeId) : undefined,
+                                    arrivalSeat = tableArrivals.find((x) => x.seatNumber === n);
+                                  return (
+                                    <DropTarget
+                                      key={n}
+                                      id={`seat:${table.id}:${n}`}
+                                      target={{ tableId: table.id, seatNumber: n }}
+                                      disabled={!editable || saving}
+                                      invalid={
+                                        moving.length > 0 &&
+                                        (shortage > 0 ||
+                                          Boolean(arrivalSeat) ||
+                                          (!!a && !moving.includes(a.placeId)))
+                                      }
+                                      className={`absolute h-10 w-9 rounded-lg ${ghostSeats.includes(n) ? "border-2 border-dashed border-primary bg-primary/10" : ""} ${dragTarget?.tableId === table.id && dragFeedback?.valid && dragFeedback.seats.includes(n) ? "bg-primary/20 ring-2 ring-primary" : ""}`}
+                                      label={
+                                        dragTarget?.tableId === table.id &&
+                                        dragFeedback?.valid &&
+                                        dragFeedback.seats.includes(n)
+                                          ? t("seating.seatDestination", {
+                                              table: table.name,
+                                              seat: n,
+                                            })
+                                          : undefined
+                                      }
+                                      style={{
+                                        left: `calc(${seatPoint.x}% - 18px)`,
+                                        top: `calc(${seatPoint.y}% - 20px)`,
+                                      }}
+                                    >
+                                      <DragSource
+                                        id={`chair:${table.id}:${n}`}
+                                        ids={p ? [p.id] : []}
+                                        disabled={
+                                          !p ||
+                                          !editable ||
+                                          saving ||
+                                          (!generationDraft && status !== "connected")
+                                        }
+                                        label={t("seating.seatLabel", {
+                                          table: table.name,
+                                          seat: n,
+                                          guest: arrivalSeat
+                                            ? arrivalSeat.guestName
+                                            : p
+                                              ? placeName(p.id)
+                                              : t("seating.emptySeat"),
+                                        })}
+                                        onClick={() => {
+                                          if (swapSourceId && editable && p) {
+                                            swapPlaces(swapSourceId, p.id);
+                                            return;
+                                          }
+                                          if (selection.length && editable) {
+                                            move(selection, table.id, n);
+                                            return;
+                                          }
+                                          setTableId(table.id);
+                                          setSeat(n);
+                                          setPlaceId(p?.id ?? null);
+                                        }}
+                                        className={`relative size-full rounded focus-visible:outline-2 focus-visible:outline-primary ${
+                                          highlightedSeat?.tableId === table.id &&
+                                          highlightedSeat.seatNumber === n
+                                            ? "ring-4 ring-sky-500 animate-pulse"
+                                            : p && swapSourceId === p.id
+                                              ? "ring-2 ring-sky-600"
+                                              : p && attentionPlaceIds.has(p.id)
+                                                ? "ring-2 ring-amber-500"
+                                                : ""
+                                        }`}
+                                      >
+                                        <SeatingSeatBadge
+                                          name={
+                                            arrivalSeat
+                                              ? arrivalSeat.guestName
+                                              : p
+                                                ? placeName(p.id)
+                                                : undefined
+                                          }
+                                          status={
+                                            arrivalSeat ? "WALK_IN" : p?.person?.attendanceStatus
+                                          }
+                                          checkedIn={Boolean(arrivalSeat || p?.isCheckedIn)}
+                                        />
+                                      </DragSource>
+                                    </DropTarget>
+                                  );
+                                })}
+                              </div>
+                            </DropTarget>
+                          );
+                        }}
+                      />
+                    </div>
+                  </>
+                )}
               </div>
             </section>
             <dialog
@@ -2657,7 +2809,7 @@ export function PlanningSeating({
                     !generationDraft &&
                     Boolean(
                       receptionQuery.data?.status === "ACTIVE" &&
-                        receptionQuery.data.receptionStartedAt,
+                      receptionQuery.data.receptionStartedAt,
                     ) &&
                     isWeddingWide("SEATING_EDIT") &&
                     isWeddingWide("SEATING_VIEW")
@@ -2889,6 +3041,35 @@ export function PlanningSeating({
           </div>
         }
       />
+      <Modal
+        open={confirmOverwriteBaseline}
+        onClose={() => setConfirmOverwriteBaseline(false)}
+        title="Xác nhận chụp lại mốc Sơ đồ dự kiến"
+      >
+        <div className="space-y-4 text-sm">
+          <p className="text-muted-foreground">
+            Buổi tiệc đã có khách check-in. Nếu chụp lại mốc <strong>Sơ đồ dự kiến</strong> lúc này,
+            bản đối chiếu sẽ lấy bố cục hiện tại làm mốc ban đầu mới và không còn giữ bản dự kiến
+            trước đó.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setConfirmOverwriteBaseline(false)}
+            >
+              Hủy
+            </Button>
+            <Button
+              type="button"
+              disabled={capturingBaseline}
+              onClick={() => void handleCaptureBaseline(true)}
+            >
+              {capturingBaseline ? "Đang chụp lại..." : "Xác nhận ghi đè mốc"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </SeatingDragPresenceContext.Provider>
   );
 }

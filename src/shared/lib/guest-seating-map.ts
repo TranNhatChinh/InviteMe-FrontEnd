@@ -28,6 +28,8 @@ export type GuestMapSeatAssignment = {
   tableId: string | null;
   tableName: string | null;
   seatNumber: number | null;
+  plannedTableName?: string | null;
+  plannedSeatNumber?: number | null;
 };
 
 export type GuestMapTable = {
@@ -268,7 +270,12 @@ export function computeGuestFloorScene(reception: GuestMapReception): GuestFloor
       if (groomZone) zones.push(groomZone);
     }
 
-    if (!hasExplicitAisle && brideZone && groomZone && groomZone.x > brideZone.x + brideZone.width) {
+    if (
+      !hasExplicitAisle &&
+      brideZone &&
+      groomZone &&
+      groomZone.x > brideZone.x + brideZone.width
+    ) {
       const gapLeft = brideZone.x + brideZone.width;
       const gapRight = groomZone.x;
       const gapWidth = gapRight - gapLeft;
