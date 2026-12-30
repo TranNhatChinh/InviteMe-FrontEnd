@@ -9,21 +9,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
-  BellRing,
-  CalendarCheck2,
-  CalendarClock,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
   Download,
   FlaskConical,
-  Inbox,
-  LayoutGrid,
+  Info,
   Lock,
   Search,
   Settings2,
-  ShieldCheck,
   Users,
   Utensils,
   X,
@@ -89,6 +84,38 @@ function message(error: unknown, t: (key: string) => string) {
     return t("hostRsvp.errors.generic");
   }
   return t("hostRsvp.errors.generic");
+}
+
+function deliveryBadge(guest: RsvpGuestRow) {
+  const onl = Boolean(guest.onlineSent);
+  const paper = Boolean(guest.handDelivered);
+  if (onl && paper) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-800 whitespace-nowrap">
+        ✓ Onl · Trao tay
+      </span>
+    );
+  }
+  if (onl) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800 whitespace-nowrap">
+        Đã gửi Onl
+      </span>
+    );
+  }
+  if (paper) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 whitespace-nowrap">
+        Đã trao tay
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 whitespace-nowrap">
+      <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+      Chưa gửi
+    </span>
+  );
 }
 
 function statusPillTone(rsvpStatus: string): string {
@@ -222,7 +249,7 @@ export function HostRsvpDashboard({
   const hasActiveFilters = Boolean(status || side || search.trim());
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="mx-auto w-full max-w-[1160px] space-y-6 pb-8">
       {/* Unified Warm Hero Header */}
       {receptionPhase && receptionPhase !== "OPEN" && (
         <div
@@ -247,94 +274,48 @@ export function HostRsvpDashboard({
           </button>
         </div>
       )}
-      <header className="rounded-3xl border border-rose-200/60 bg-gradient-to-br from-rose-50/55 via-card to-card p-5 shadow-2xs sm:p-6 dark:border-rose-950/40 dark:from-rose-950/20">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-3.5">
-            <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
-              <CalendarCheck2 className="size-5" aria-hidden="true" />
-            </div>
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-                  {t("hostRsvp.title")}
-                </h1>
-                {receptionName && (
-                  <span className="inline-flex items-center rounded-full border border-border bg-background/90 px-3 py-0.5 text-xs font-semibold text-foreground">
-                    {receptionName}
-                  </span>
-                )}
-                {receptionPhase && (
-                  <span
-                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${PHASE_TONE[receptionPhase] ?? PHASE_TONE.NOT_OPEN}`}
-                  >
-                    {t(`hostRsvp.workspace.phase.${receptionPhase}`)}
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground sm:text-sm">
-                <span>{t("hostRsvp.description")}</span>
-                {deadlineValue && (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-foreground/80">
-                    <CalendarClock className="size-3.5 text-primary" aria-hidden="true" />
-                    {t("hostRsvp.deadlineLabel")}:{" "}
-                    {formatDate(deadlineValue, language, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+          {t("hostRsvp.title")}
+        </h1>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {receptionSwitcher}
-            {overviewHref && (
-              <Button asChild size="sm" variant="ghost" className="h-9 rounded-full text-xs">
-                <Link href={overviewHref} onClick={onGuardNavigate}>
-                  <LayoutGrid className="size-3.5" aria-hidden="true" />
-                  <span>{t("hostRsvp.workspace.overview")}</span>
-                </Link>
-              </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab(activeTab === "rules" ? "responses" : "rules")}
+            aria-pressed={activeTab === "rules"}
+            className={`inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-semibold transition ${
+              activeTab === "rules"
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border bg-card text-foreground hover:bg-muted/40"
+            }`}
+          >
+            <Settings2 className="size-3.5" aria-hidden="true" />
+            <span>{activeTab === "rules" ? "← Danh sách phản hồi" : t("hostRsvp.tabRules")}</span>
+            {activeTab !== "rules" && settings.data && (
+              <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                {!settings.data.allowExtraSlotRequests
+                  ? t("hostRsvp.extraRequestsDisabledBadge")
+                  : settings.data.autoApproveExtraLimit > 0
+                    ? t("hostRsvp.autoApproveBadge", { count: settings.data.autoApproveExtraLimit })
+                    : t("hostRsvp.autoApproveManualBadge")}
+              </span>
             )}
-            {remindersHref && (
-              <Button asChild size="sm" variant="outline" className="h-9 rounded-full text-xs">
-                <Link href={remindersHref} onClick={onGuardNavigate}>
-                  <BellRing className="size-3.5 text-primary" aria-hidden="true" />
-                  <span>{t("hostRsvp.workspace.reminders")}</span>
-                </Link>
-              </Button>
-            )}
-            {requestsHref && (
-              <Button
-                asChild
-                size="sm"
-                variant={pendingChangeCount > 0 ? "default" : "outline"}
-                className="h-9 gap-1.5 rounded-full text-xs"
-              >
-                <Link href={requestsHref} onClick={onGuardNavigate}>
-                  <Inbox className="size-3.5" aria-hidden="true" />
-                  <span>{t("hostRsvp.workspace.requests")}</span>
-                  {pendingChangeCount > 0 && (
-                    <span className="rounded-full bg-white/25 px-1.5 py-0.5 text-[11px] font-bold tabular-nums">
-                      {formatNumber(pendingChangeCount, language)}
-                    </span>
-                  )}
-                </Link>
-              </Button>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={exporting}
-              onClick={() => void download()}
-              className="h-9 gap-1.5 rounded-full text-xs"
-            >
-              <Download className="size-3.5" aria-hidden="true" />
-              <span>{exporting ? t("hostRsvp.exporting") : t("hostRsvp.exportCsv")}</span>
-            </Button>
-          </div>
+          </button>
+
+          {receptionSwitcher}
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={exporting}
+            onClick={() => void download()}
+            className="h-9 gap-1.5 rounded-xl text-xs"
+          >
+            <Download className="size-3.5" aria-hidden="true" />
+            <span>{exporting ? t("hostRsvp.exporting") : t("hostRsvp.exportCsv")}</span>
+          </Button>
         </div>
       </header>
 
@@ -384,8 +365,8 @@ export function HostRsvpDashboard({
           <span>
             {stats.capacity.overCapacity
               ? t("hostRsvp.overCapacity", {
-                  count: formatNumber(stats.capacity.overBy, language),
-                })
+                count: formatNumber(stats.capacity.overBy, language),
+              })
               : t("hostRsvp.maybeMayExceed")}
           </span>
         </div>
@@ -394,22 +375,60 @@ export function HostRsvpDashboard({
       {summary.isPending && <LoadingState label={t("hostRsvp.loadingSummary")} />}
       {summary.isError && <ErrorState error={summary.error} retry={() => void summary.refetch()} />}
 
-      {/* Interactive 4 KPI Cards (counted by people) + Segmented Response Progress Strip */}
-      {stats && breakdown && seatStats && (
-        <section aria-label={t("hostRsvp.title")} className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Streamlined 2x2 KPI Grid */}
+      {stats && breakdown && seatStats && activeTab === "responses" && (
+        <section aria-label={t("hostRsvp.title")}>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <button
               type="button"
               onClick={() => applyQuickStatus("")}
+              className={`rounded-2xl border bg-card p-4 text-left shadow-2xs transition hover:border-amber-300 hover:bg-amber-50/30 ${
+                status === "" ? "ring-1 ring-primary/15" : ""
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <span>Thiệp đã gửi</span>
+                  <span
+                    title="Tính theo nhóm/khách lẻ: chỉ cần ≥ 1 người trong nhóm nhận được qua Email/SMS/Copy link/Giấy là tính đã gửi."
+                    className="inline-flex text-muted-foreground/80"
+                  >
+                    <Info className="size-3.5" aria-hidden="true" />
+                  </span>
+                </span>
+                <Clock className="size-4 text-amber-600" aria-hidden="true" />
+              </div>
+              <div className="mt-2 flex flex-wrap items-baseline gap-2">
+                <strong className="text-2xl font-semibold tabular-nums text-foreground">
+                  {stats.delivery
+                    ? `${formatNumber(stats.delivery.sent, language)} / ${formatNumber(stats.invitations.invited, language)}`
+                    : `— / ${formatNumber(stats.invitations.invited, language)}`}
+                </strong>
+                {stats.delivery && stats.invitations.invited > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 tabular-nums">
+                    {Math.round((stats.delivery.sent / stats.invitations.invited) * 100)}%
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {stats.delivery
+                  ? `${formatNumber(stats.delivery.unsent, language)} nhóm/khách lẻ chưa gửi`
+                  : `${formatNumber(stats.invitations.invited, language)} nhóm/khách lẻ`}
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => applyQuickStatus("NOT_RESPONDED")}
               className={`rounded-2xl border bg-card p-4 text-left shadow-2xs transition hover:border-primary/40 hover:bg-muted/20 ${
-                activeTab === "responses" && status === "" ? "ring-2 ring-primary/20" : ""
+                status === "NOT_RESPONDED" ? "border-primary/40 ring-1 ring-primary/20" : ""
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
                 <span>Khách đã phản hồi</span>
                 <CheckCircle2 className="size-4 text-primary" aria-hidden="true" />
               </div>
-              <div className="mt-2 flex items-baseline gap-2">
+              <div className="mt-2 flex flex-wrap items-baseline gap-2">
                 <strong className="text-2xl font-semibold tabular-nums text-foreground">
                   {formatNumber(seatStats.responded, language)} /{" "}
                   {formatNumber(seatStats.total, language)}
@@ -419,28 +438,7 @@ export function HostRsvpDashboard({
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Tổng {formatNumber(stats.invitations.invited, language)} nhóm
-              </p>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => applyQuickStatus("NOT_RESPONDED")}
-              className={`rounded-2xl border bg-card p-4 text-left shadow-2xs transition hover:border-sky-300 hover:bg-sky-50/30 ${
-                activeTab === "responses" && status === "NOT_RESPONDED"
-                  ? "border-sky-300 ring-2 ring-sky-200"
-                  : ""
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
-                <span>Chưa trả lời</span>
-                <Clock className="size-4 text-sky-600" aria-hidden="true" />
-              </div>
-              <strong className="mt-2 block text-2xl font-semibold tabular-nums text-foreground">
-                {formatNumber(seatStats.pending, language)} người
-              </strong>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {formatNumber(stats.invitations.notResponded, language)} nhóm chưa phản hồi
+                {formatNumber(seatStats.pending, language)} khách chưa trả lời
               </p>
             </button>
 
@@ -448,9 +446,7 @@ export function HostRsvpDashboard({
               type="button"
               onClick={() => applyQuickStatus("ATTENDING")}
               className={`rounded-2xl border bg-card p-4 text-left shadow-2xs transition hover:border-emerald-300 hover:bg-emerald-50/30 ${
-                activeTab === "responses" && status === "ATTENDING"
-                  ? "border-emerald-300 ring-2 ring-emerald-200"
-                  : ""
+                status === "ATTENDING" ? "border-emerald-300 ring-1 ring-emerald-200" : ""
               }`}
             >
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
@@ -461,13 +457,8 @@ export function HostRsvpDashboard({
                 {formatNumber(stats.people.expected, language)} người
               </strong>
               <p className="mt-1 text-xs text-muted-foreground">
-                {stats.people.companions > 0
-                  ? t("hostRsvp.companionsIncluded", {
-                      count: stats.people.companions,
-                    })
-                  : seatStats.maybe > 0
-                    ? `${formatNumber(seatStats.maybe, language)} người phân vân`
-                    : `${formatNumber(seatStats.attending, language)} người tham dự`}
+                {formatNumber(Math.max(0, stats.people.expected - stats.people.companions), language)} khách mời ·{" "}
+                {formatNumber(stats.people.companions, language)} đi kèm
               </p>
             </button>
 
@@ -478,7 +469,7 @@ export function HostRsvpDashboard({
                 stats.needsAction.invitations > 0
                   ? "border-amber-200 bg-amber-50/45 hover:border-amber-300 hover:bg-amber-50/80"
                   : "bg-card hover:border-border hover:bg-muted/20"
-              } ${activeTab === "responses" && status === "NEEDS_ACTION" ? "ring-2 ring-amber-300" : ""}`}
+              } ${status === "NEEDS_ACTION" ? "ring-1 ring-amber-300" : ""}`}
             >
               <div className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
                 <span>{t("hostRsvp.needsAction")}</span>
@@ -497,138 +488,13 @@ export function HostRsvpDashboard({
                 {formatNumber(stats.needsAction.invitations, language)}
               </strong>
               <p className="mt-1 text-xs text-muted-foreground">
-                {formatNumber(stats.needsAction.changeRequests, language)}{" "}
-                {t("hostRsvp.pendingChange").toLocaleLowerCase()} ·{" "}
-                {formatNumber(stats.needsAction.overLimit, language)}{" "}
-                {t("hostRsvp.overLimitBadge").toLocaleLowerCase()}
+                {formatNumber(stats.needsAction.changeRequests, language)} yêu cầu sửa ·{" "}
+                {formatNumber(stats.needsAction.overLimit, language)} vượt chỗ mời
               </p>
             </button>
           </div>
-
-          {/* Multi-color Segmented Response Breakdown (by people) */}
-          {seatStats.total > 0 && (
-            <div className="rounded-2xl border bg-card/80 px-4 py-3.5 shadow-2xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                  <span className="inline-flex items-center gap-1.5 text-emerald-800">
-                    <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
-                    <strong className="tabular-nums">
-                      {formatNumber(seatStats.attending, language)}
-                    </strong>{" "}
-                    người tham dự
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-amber-800">
-                    <span className="size-2 rounded-full bg-amber-400" aria-hidden="true" />
-                    <strong className="tabular-nums">
-                      {formatNumber(seatStats.maybe, language)}
-                    </strong>{" "}
-                    người phân vân
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-slate-600">
-                    <span className="size-2 rounded-full bg-slate-400" aria-hidden="true" />
-                    <strong className="tabular-nums">
-                      {formatNumber(seatStats.declined, language)}
-                    </strong>{" "}
-                    người không tham dự
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                    <span className="size-2 rounded-full bg-muted-foreground/30" aria-hidden="true" />
-                    <strong className="tabular-nums">
-                      {formatNumber(seatStats.pending, language)}
-                    </strong>{" "}
-                    người chưa trả lời
-                  </span>
-                  {stats.lockedGuests > 0 && receptionPhase !== "NOT_OPEN" && (
-                    <span className="inline-flex items-center gap-1 text-muted-foreground">
-                      <Lock className="size-3" aria-hidden="true" />
-                      {formatNumber(stats.lockedGuests, language)} {t("hostRsvp.locked")}
-                    </span>
-                  )}
-                </div>
-                <span className="font-semibold text-foreground tabular-nums">
-                  {t("hostRsvp.respondedRateLabel", { percent: seatStats.respondedPct })}
-                </span>
-              </div>
-              <div
-                className="mt-2.5 flex h-2 w-full overflow-hidden rounded-full bg-muted"
-                aria-hidden="true"
-              >
-                {seatStats.attendingPct > 0 && (
-                  <div
-                    className="h-full bg-emerald-500 transition-all duration-300"
-                    style={{ width: `${seatStats.attendingPct}%` }}
-                  />
-                )}
-                {seatStats.maybePct > 0 && (
-                  <div
-                    className="h-full bg-amber-400 transition-all duration-300"
-                    style={{ width: `${seatStats.maybePct}%` }}
-                  />
-                )}
-                {seatStats.declinedPct > 0 && (
-                  <div
-                    className="h-full bg-slate-400 transition-all duration-300"
-                    style={{ width: `${seatStats.declinedPct}%` }}
-                  />
-                )}
-              </div>
-            </div>
-          )}
         </section>
       )}
-
-      {/* Clean 2-Tab Segmented Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-        <div
-          role="tablist"
-          aria-label={t("hostRsvp.tabsLabel")}
-          className="inline-flex flex-wrap gap-1 rounded-2xl bg-muted/65 p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "responses"}
-            onClick={() => setActiveTab("responses")}
-            className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition ${
-              activeTab === "responses"
-                ? "bg-card text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Users className="size-4" aria-hidden="true" />
-            <span>Danh sách nhóm</span>
-            {breakdown && (
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary tabular-nums">
-                {formatNumber(breakdown.totalInvited, language)} nhóm
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "rules"}
-            onClick={() => setActiveTab("rules")}
-            className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition ${
-              activeTab === "rules"
-                ? "bg-card text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <Settings2 className="size-4" aria-hidden="true" />
-            <span>{t("hostRsvp.tabRules")}</span>
-            {settings.data && (
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground tabular-nums">
-                {!settings.data.allowExtraSlotRequests
-                  ? t("hostRsvp.extraRequestsDisabledBadge")
-                  : settings.data.autoApproveExtraLimit > 0
-                    ? t("hostRsvp.autoApproveBadge", { count: settings.data.autoApproveExtraLimit })
-                    : t("hostRsvp.autoApproveManualBadge")}
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
 
       {/* TAB 1: GUEST RESPONSES (Default) */}
       {activeTab === "responses" && (
@@ -649,26 +515,24 @@ export function HostRsvpDashboard({
                     setStatus(value);
                     setPage(1);
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                    active
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition ${active
                       ? isNeedsAction
                         ? "border-amber-400 bg-amber-100/80 text-amber-950"
                         : "border-primary bg-primary/10 text-primary"
                       : "border-border bg-background text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                  }`}
+                    }`}
                 >
                   <span>{t(`hostRsvp.status.${value || "ALL"}`)}</span>
                   {pillCount !== undefined && (
                     <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
-                        active
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${active
                           ? isNeedsAction
                             ? "bg-amber-200/80 text-amber-950"
                             : "bg-primary/15 text-primary"
                           : isNeedsAction && pillCount > 0
                             ? "bg-amber-100 text-amber-900"
                             : "bg-muted text-muted-foreground"
-                      }`}
+                        }`}
                     >
                       {formatNumber(pillCount, language)}
                     </span>
@@ -716,11 +580,10 @@ export function HostRsvpDashboard({
                         setSide(item.value);
                         setPage(1);
                       }}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                        active
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${active
                           ? "bg-card text-foreground shadow-2xs"
                           : "text-muted-foreground hover:text-foreground"
-                      }`}
+                        }`}
                     >
                       {item.value === "" ? "Tất cả" : t(item.labelKey)}
                     </button>
@@ -777,8 +640,9 @@ export function HostRsvpDashboard({
                 <>
                   {/* Grouped Household Card List (matching Guests UI) */}
                   <div className="space-y-3">
-                    <div className="hidden grid-cols-[minmax(0,1fr)_180px_140px_100px] gap-3 px-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:grid">
+                    <div className="hidden grid-cols-[minmax(0,1fr)_140px_140px_120px_90px] gap-3 px-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground md:grid">
                       <span>Nhóm / Khách mời</span>
+                      <span>Thiệp mời</span>
                       <span>Trạng thái</span>
                       <span>SL tham dự</span>
                       <span className="text-right">{t("hostRsvp.columns.actions")}</span>
@@ -811,17 +675,16 @@ export function HostRsvpDashboard({
                           key={guest.guestId}
                           data-selected={isSelected ? "true" : undefined}
                           onClick={() => setSelected(guest)}
-                          className={`cursor-pointer overflow-hidden rounded-2xl border bg-card shadow-2xs transition ${
-                            isSelected
+                          className={`cursor-pointer overflow-hidden rounded-2xl border bg-card shadow-2xs transition ${isSelected
                               ? "border-primary/40 ring-2 ring-primary/15"
                               : "hover:border-primary/35"
-                          }`}
+                            }`}
                         >
                           {isGroup ? (
                             <>
                               {/* Group Header */}
-                              <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/25 px-4 py-2.5 text-xs">
-                                <div className="flex flex-wrap items-center gap-2">
+                              <div className="grid grid-cols-1 items-center gap-2 border-b bg-muted/25 px-4 py-2.5 text-xs md:grid-cols-[minmax(0,1fr)_140px_140px_120px_90px] md:gap-3">
+                                <div className="flex flex-wrap items-center gap-2 min-w-0">
                                   <span className="font-semibold text-foreground">
                                     {groupLabel}
                                   </span>
@@ -845,10 +708,14 @@ export function HostRsvpDashboard({
                                     </span>
                                   )}
                                 </div>
-                                <div className="flex items-center gap-3">
+                                <div>{deliveryBadge(guest)}</div>
+                                <div className="hidden md:block" />
+                                <div>
                                   <span className={`font-semibold tabular-nums ${countColor}`}>
                                     {countText}
                                   </span>
+                                </div>
+                                <div className="flex md:justify-end">
                                   <span className="inline-flex items-center gap-0.5 font-medium text-primary">
                                     {t("hostRsvp.viewDetailsShort")}
                                     <ChevronRight className="size-3.5" aria-hidden="true" />
@@ -863,7 +730,7 @@ export function HostRsvpDashboard({
                                   return (
                                     <div
                                       key={member.personId ?? idx}
-                                      className="grid grid-cols-1 items-center gap-2 px-4 py-3 md:grid-cols-[minmax(0,1fr)_180px_140px_100px] md:gap-3"
+                                      className="grid grid-cols-1 items-center gap-2 px-4 py-3 md:grid-cols-[minmax(0,1fr)_140px_140px_120px_90px] md:gap-3"
                                     >
                                       <div className="flex min-w-0 items-center gap-3">
                                         <div
@@ -887,6 +754,7 @@ export function HostRsvpDashboard({
                                           </div>
                                         </div>
                                       </div>
+                                      <div className="hidden md:block" />
                                       <div>
                                         <span
                                           className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusPillTone(mStatus)}`}
@@ -907,7 +775,7 @@ export function HostRsvpDashboard({
                             </>
                           ) : (
                             /* Solo guest row matching the exact same grid rhythm */
-                            <div className="grid grid-cols-1 items-center gap-2 px-4 py-3.5 md:grid-cols-[minmax(0,1fr)_180px_140px_100px] md:gap-3">
+                            <div className="grid grid-cols-1 items-center gap-2 px-4 py-3.5 md:grid-cols-[minmax(0,1fr)_140px_140px_120px_90px] md:gap-3">
                               <div className="flex min-w-0 items-center gap-3">
                                 <div
                                   aria-hidden="true"
@@ -930,6 +798,7 @@ export function HostRsvpDashboard({
                                   </div>
                                 </div>
                               </div>
+                              <div>{deliveryBadge(guest)}</div>
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span
                                   className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusPillTone(guest.rsvpStatus)}`}
@@ -1056,9 +925,8 @@ export function HostRsvpDashboard({
                 </div>
               </div>
               <ChevronDown
-                className={`size-4 shrink-0 text-muted-foreground transition-transform ${
-                  demoExpanded ? "rotate-180" : ""
-                }`}
+                className={`size-4 shrink-0 text-muted-foreground transition-transform ${demoExpanded ? "rotate-180" : ""
+                  }`}
                 aria-hidden="true"
               />
             </button>
@@ -1123,9 +991,9 @@ function SettingsEditor({
             <strong className="font-semibold text-foreground">
               {settings.rsvpDeadline
                 ? formatDate(settings.rsvpDeadline, language, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })
                 : t("hostRsvp.notSet")}
             </strong>
             . {t(settings.receptionId ? "hostRsvp.deadlineReceptionHelp" : "hostRsvp.deadlineHelp")}
@@ -1162,11 +1030,10 @@ function SettingsEditor({
           </legend>
           <div className="space-y-2">
             <label
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
-                !settings.allowExtraSlotRequests
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${!settings.allowExtraSlotRequests
                   ? "border-primary bg-primary/5"
                   : "border-border bg-background/60 opacity-80"
-              }`}
+                }`}
             >
               <input
                 type="radio"
@@ -1185,11 +1052,10 @@ function SettingsEditor({
             </label>
 
             <label
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
-                settings.allowExtraSlotRequests && limit === 0
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${settings.allowExtraSlotRequests && limit === 0
                   ? "border-primary bg-primary/5"
                   : "border-border bg-background hover:bg-muted/40"
-              }`}
+                }`}
             >
               <input
                 type="radio"
@@ -1210,11 +1076,10 @@ function SettingsEditor({
             </label>
 
             <label
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
-                settings.allowExtraSlotRequests && limit > 0
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${settings.allowExtraSlotRequests && limit > 0
                   ? "border-primary bg-primary/5"
                   : "border-border bg-background hover:bg-muted/40"
-              }`}
+                }`}
             >
               <input
                 type="radio"
@@ -1246,11 +1111,10 @@ function SettingsEditor({
                           type="button"
                           aria-pressed={active}
                           onClick={() => setLimit(preset)}
-                          className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-semibold transition ${
-                            active
+                          className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-semibold transition ${active
                               ? "border-primary bg-primary text-primary-foreground"
                               : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                          }`}
+                            }`}
                         >
                           {preset === 2
                             ? t("hostRsvp.extraApproval.presetRecommended")
@@ -1290,11 +1154,10 @@ function SettingsEditor({
           </legend>
           <div className="grid gap-3 sm:grid-cols-2">
             <label
-              className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm transition ${
-                checkInPolicy === "REQUIRED"
+              className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm transition ${checkInPolicy === "REQUIRED"
                   ? "border-primary bg-primary/5 ring-1 ring-primary/15"
                   : "border-border bg-background hover:bg-muted/30"
-              }`}
+                }`}
             >
               <input
                 type="radio"
@@ -1314,11 +1177,10 @@ function SettingsEditor({
               </span>
             </label>
             <label
-              className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm transition ${
-                checkInPolicy === "OPTIONAL"
+              className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 text-sm transition ${checkInPolicy === "OPTIONAL"
                   ? "border-primary bg-primary/5 ring-1 ring-primary/15"
                   : "border-border bg-background hover:bg-muted/30"
-              }`}
+                }`}
             >
               <input
                 type="radio"

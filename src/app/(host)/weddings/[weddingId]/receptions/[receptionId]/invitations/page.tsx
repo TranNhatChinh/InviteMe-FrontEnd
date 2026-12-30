@@ -1,9 +1,9 @@
 "use client";
 
 import { use } from "react";
-import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { InvitationManagement } from "@/app/_components/invitation-management";
+import { ReceptionInvitationsRsvpTabs } from "@/app/_components/reception-invitations-rsvp-tabs";
 import { PermissionGuard } from "@/shared/components/permission-guard";
 import { EmptyState } from "@/shared/feedback/empty-state";
 export default function Page({
@@ -23,20 +23,17 @@ export default function Page({
         />
       }
     >
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div className="space-y-1">
-            <h1 className="font-serif text-3xl">{t("pages.invitations.title")}</h1>
-            <p className="max-w-2xl text-sm text-muted-foreground">
-              {t("pages.invitations.description")}
-            </p>
-          </div>
-          <Link
-            href={`/weddings/${encodeURIComponent(weddingId)}/receptions/${encodeURIComponent(receptionId)}/guests`}
-            className="text-xs font-medium text-muted-foreground underline-offset-4 transition hover:text-foreground hover:underline"
-          >
-            ← Về Khách mời
-          </Link>
+      <section className="mx-auto w-full max-w-[1160px] space-y-4">
+        <ReceptionInvitationsRsvpTabs
+          weddingId={weddingId}
+          receptionId={receptionId}
+          active="invitations"
+        />
+        <div className="space-y-1">
+          <h1 className="font-serif text-3xl">{t("pages.invitations.title")}</h1>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            {t("pages.invitations.description")}
+          </p>
         </div>
         <InvitationManagement weddingId={weddingId} />
       </section>

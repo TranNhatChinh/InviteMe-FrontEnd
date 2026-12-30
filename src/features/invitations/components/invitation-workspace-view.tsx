@@ -140,7 +140,7 @@ export function InvitationWorkspaceView(props: Props) {
   const { t } = useTranslation("invitations");
   const { t: tPlans } = useTranslation("plans");
   const { language } = useLocale();
-  const [step, setStep] = useState<MessagingStep>(1);
+  const [step, setStep] = useState<MessagingStep>(2);
   const [advancing, setAdvancing] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -380,44 +380,78 @@ export function InvitationWorkspaceView(props: Props) {
           disabled={props.sendPending || props.hasUncertainSend || props.plan.isPending}
         />
 
-        <nav
-          aria-label={t("workflowSteps")}
-          className="inline-flex items-center gap-1 rounded-full bg-muted/70 p-1"
-        >
-          <button
-            type="button"
-            data-testid="messaging-step-1"
-            aria-current={step === 1 ? "step" : undefined}
-            onClick={() => setStep(1)}
-            className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition",
-              step === 1
-                ? "bg-card text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {step1Done && <Check className="size-3.5 text-emerald-600" aria-hidden="true" />}
-            <span>{t("messagingUi.compact.step1Label")}</span>
-          </button>
-          <button
-            type="button"
-            data-testid="messaging-step-2"
-            aria-current={step === 2 ? "step" : undefined}
-            onClick={() => setStep(2)}
-            className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition",
-              step === 2
-                ? "bg-card text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <span>{t("messagingUi.compact.step2Label")}</span>
-            <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary tabular-nums">
-              {formatNumber(props.selectionCount, language)}
-            </span>
-          </button>
-        </nav>
       </div>
+
+      {/* Phương án B: Full-width clear Stepper (1. Chọn người nhận -> 2. Soạn nội dung & Xem trước) */}
+      <nav
+        aria-label={t("workflowSteps")}
+        className="grid grid-cols-1 gap-2 rounded-2xl border border-border bg-card p-1.5 sm:grid-cols-2"
+      >
+        <button
+          type="button"
+          data-testid="messaging-step-2"
+          aria-current={step === 2 ? "step" : undefined}
+          onClick={() => setStep(2)}
+          className={cn(
+            "flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition sm:text-sm",
+            step === 2
+              ? "bg-primary/10 text-primary ring-1 ring-primary/20"
+              : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+          )}
+        >
+          <span
+            className={cn(
+              "grid size-5 place-items-center rounded-full text-[11px] font-bold",
+              step === 2
+                ? "bg-primary text-primary-foreground"
+                : props.selectionCount > 0
+                  ? "bg-emerald-600 text-white"
+                  : "bg-muted text-muted-foreground",
+            )}
+          >
+            {step !== 2 && props.selectionCount > 0 ? (
+              <Check className="size-3" aria-hidden="true" />
+            ) : (
+              "1"
+            )}
+          </span>
+          <span>Chọn người nhận</span>
+          <span className="rounded-full bg-background/90 px-2 py-0.5 text-[11px] font-semibold text-foreground tabular-nums shadow-2xs">
+            {formatNumber(props.selectionCount, language)} đã chọn
+          </span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="messaging-step-1"
+          aria-current={step === 1 ? "step" : undefined}
+          onClick={() => setStep(1)}
+          className={cn(
+            "flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold transition sm:text-sm",
+            step === 1
+              ? "bg-primary/10 text-primary ring-1 ring-primary/20"
+              : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+          )}
+        >
+          <span
+            className={cn(
+              "grid size-5 place-items-center rounded-full text-[11px] font-bold",
+              step === 1
+                ? "bg-primary text-primary-foreground"
+                : step1Done
+                  ? "bg-emerald-600 text-white"
+                  : "bg-muted text-muted-foreground",
+            )}
+          >
+            {step !== 1 && step1Done ? (
+              <Check className="size-3" aria-hidden="true" />
+            ) : (
+              "2"
+            )}
+          </span>
+          <span>Soạn nội dung &amp; Xem trước</span>
+        </button>
+      </nav>
 
       {/* Step 1: Compose & Live Preview */}
       {step === 1 && (

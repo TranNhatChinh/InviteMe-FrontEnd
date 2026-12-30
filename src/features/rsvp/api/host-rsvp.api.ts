@@ -74,6 +74,16 @@ export const rsvpDashboardSchema = z.object({
   bySide: z.array(
     z.object({ side: sideSchema, invited: count, responded: count, expected: count }),
   ),
+  delivery: z
+    .object({
+      sent: count,
+      unsent: count,
+      online: count,
+      handDelivered: count,
+      totalSends: count,
+    })
+    .nullable()
+    .optional(),
 });
 export const rsvpGuestRowSchema = z
   .object({
@@ -110,6 +120,9 @@ export const rsvpGuestRowSchema = z
         }),
       )
       .optional(),
+    onlineSent: z.boolean().optional(),
+    handDelivered: z.boolean().optional(),
+    sendCount: count.optional(),
   })
   .transform(({ group, ...row }) => ({ ...row, groupId: group }));
 
