@@ -1088,6 +1088,49 @@ function SeatingTab({ data }: { data: PostReceptionSummary }) {
         </div>
       </div>
 
+      {s.baselineComparison?.hasBaseline && (
+        <div className="rounded-2xl border border-primary/20 bg-card p-5 text-sm">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">
+              Đối chiếu Sơ đồ Dự kiến (Gợi ý) ↔ Chính thức
+            </h2>
+            {s.baselineComparison.adherenceRate != null && (
+              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums">
+                Ngồi đúng dự kiến: {s.baselineComparison.adherenceRate}%
+              </span>
+            )}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl bg-stone-50 p-3">
+              <p className="text-xs text-muted-foreground">Giữ nguyên bàn dự kiến</p>
+              <p className="mt-1 text-xl font-bold text-emerald-700 tabular-nums">
+                {s.baselineComparison.stayedAtPlannedTableCount}/
+                {s.baselineComparison.plannedSeatedCount}
+              </p>
+            </div>
+            <div className="rounded-xl bg-stone-50 p-3">
+              <p className="text-xs text-muted-foreground">Đổi bàn thực tế</p>
+              <p className="mt-1 text-xl font-bold text-sky-700 tabular-nums">
+                {s.baselineComparison.movedTableCount} khách
+              </p>
+            </div>
+            <div className="rounded-xl bg-stone-50 p-3">
+              <p className="text-xs text-muted-foreground">Phát sinh / Xếp thêm mới</p>
+              <p className="mt-1 text-xl font-bold text-amber-700 tabular-nums">
+                +{s.baselineComparison.newlySeatedCount} khách
+              </p>
+            </div>
+            <div className="rounded-xl bg-stone-50 p-3">
+              <p className="text-xs text-muted-foreground">Bàn dự phòng mở / Gộp trống</p>
+              <p className="mt-1 text-xl font-bold text-foreground tabular-nums">
+                +{s.baselineComparison.openedReserveTables} / -
+                {s.baselineComparison.mergedEmptyTables} bàn
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="rounded-2xl border bg-card p-5">
         <h2 className="mb-4 text-base font-semibold">Khách theo bàn</h2>
         {s.tables.length === 0 ? (

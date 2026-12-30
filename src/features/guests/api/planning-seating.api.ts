@@ -54,9 +54,124 @@ const canvasLayoutSchema = z.object({
 });
 export type CanvasLayout = z.infer<typeof canvasLayoutSchema>;
 
+export const seatingBaselineMetaSchema = z.object({
+  capturedAt: z.string(),
+  capturedBy: z.string().nullish(),
+  trigger: z.string(),
+  sourcePlanVersion: z.number().int(),
+});
+export type SeatingBaselineMeta = z.infer<typeof seatingBaselineMetaSchema>;
+
+export const seatingBaselineTableSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  capacity: z.number().int(),
+  group: groupKind.nullish(),
+  side: z.enum(["BRIDE", "GROOM"]).nullish(),
+  row: z.number().int().nullish(),
+  column: z.number().int().nullish(),
+  isReserve: z.boolean().optional(),
+  reserveOpenedAt: z.string().nullish(),
+  isExtraEmergency: z.boolean().optional(),
+});
+
+export const seatingBaselineAssignmentSchema = z.object({
+  placeId: z.string(),
+  guestId: z.string(),
+  displayName: z.string(),
+  invitationName: z.string(),
+  side: z.string().nullish(),
+  group: groupKind.nullish(),
+  tableId: z.string(),
+  tableName: z.string(),
+  seatNumber: z.number().int(),
+});
+
+export const seatingBaselineSchema = z.object({
+  weddingId: z.string(),
+  meta: seatingBaselineMetaSchema,
+  snapshot: z.object({
+    tables: z.array(seatingBaselineTableSchema),
+    assignments: z.array(seatingBaselineAssignmentSchema),
+    brideTablesPerRow: z.number().int(),
+    groomTablesPerRow: z.number().int(),
+    canvasLayout: canvasLayoutSchema.nullish(),
+  }),
+});
+export type SeatingBaseline = z.infer<typeof seatingBaselineSchema>;
+
+export const seatingComparisonSummarySchema = z.object({
+  hasBaseline: z.boolean(),
+  capturedAt: z.string().nullish(),
+  trigger: z.string().nullish(),
+  plannedSeatedCount: z.number().int(),
+  officialSeatedCount: z.number().int(),
+  actualCheckedInCount: z.number().int(),
+  stayedAtPlannedTableCount: z.number().int(),
+  adherenceRate: z.number().nullish(),
+  movedTableCount: z.number().int(),
+  newlySeatedCount: z.number().int(),
+  removedOrReleasedCount: z.number().int(),
+  noShowCount: z.number().int(),
+  plannedActiveTables: z.number().int(),
+  officialActiveTables: z.number().int(),
+  openedReserveTables: z.number().int(),
+  mergedEmptyTables: z.number().int(),
+});
+export type SeatingComparisonSummary = z.infer<typeof seatingComparisonSummarySchema>;
+
+export const seatingTableComparisonSchema = z.object({
+  tableId: z.string(),
+  tableName: z.string(),
+  side: z.string().nullish(),
+  group: groupKind.nullish(),
+  capacity: z.number().int(),
+  isReserve: z.boolean(),
+  isExtraEmergency: z.boolean(),
+  plannedCount: z.number().int(),
+  officialCount: z.number().int(),
+  checkedInCount: z.number().int(),
+  stayedCount: z.number().int(),
+  movedInCount: z.number().int(),
+  movedOutCount: z.number().int(),
+  newlyAddedCount: z.number().int(),
+  status: z.enum(["UNCHANGED", "MODIFIED", "MERGED_EMPTY", "OPENED_RESERVE", "EXTRA_EMERGENCY"]),
+});
+export type SeatingTableComparison = z.infer<typeof seatingTableComparisonSchema>;
+
+export const seatingGuestComparisonSchema = z.object({
+  placeId: z.string().nullish(),
+  arrivalId: z.string().nullish(),
+  guestId: z.string().nullish(),
+  displayName: z.string(),
+  invitationName: z.string(),
+  side: z.string().nullish(),
+  group: groupKind.nullish(),
+  plannedTableId: z.string().nullish(),
+  plannedTableName: z.string().nullish(),
+  plannedSeatNumber: z.number().int().nullish(),
+  officialTableId: z.string().nullish(),
+  officialTableName: z.string().nullish(),
+  officialSeatNumber: z.number().int().nullish(),
+  isCheckedIn: z.boolean(),
+  isWalkIn: z.boolean(),
+  changeKind: z.enum(["UNCHANGED", "MOVED_TABLE", "ADDED_NEW", "REMOVED_OR_RELEASED"]),
+});
+export type SeatingGuestComparison = z.infer<typeof seatingGuestComparisonSchema>;
+
+export const seatingComparisonSchema = z.object({
+  weddingId: z.string(),
+  baseline: seatingBaselineMetaSchema.nullish(),
+  summary: seatingComparisonSummarySchema,
+  tables: z.array(seatingTableComparisonSchema),
+  guests: z.array(seatingGuestComparisonSchema),
+});
+export type SeatingComparison = z.infer<typeof seatingComparisonSchema>;
+
 export const seatingPlanSchema = z.object({
   weddingId: z.string(),
   canvasLayout: canvasLayoutSchema.nullish(),
+  baseline: seatingBaselineMetaSchema.nullish(),
   version: z.number().int(),
   brideTablesPerRow: z.number().int().min(1).max(4).optional(),
   groomTablesPerRow: z.number().int().min(1).max(4).optional(),
@@ -96,7 +211,16 @@ export const seatingPlanSchema = z.object({
         .nullable(),
     }),
   ),
-  arrivalSeats: z.array(z.object({ arrivalId: z.string(), tableId: z.string(), seatNumber: z.number().int(), guestName: z.string() })).nullish(),
+  arrivalSeats: z
+    .array(
+      z.object({
+        arrivalId: z.string(),
+        tableId: z.string(),
+        seatNumber: z.number().int(),
+        guestName: z.string(),
+      }),
+    )
+    .nullish(),
   maxCapacity: z.number().int().positive().nullish(),
   assignments: z.array(
     z.object({ placeId: z.string(), tableId: z.string(), seatNumber: z.number().int() }),
@@ -105,7 +229,13 @@ export const seatingPlanSchema = z.object({
 export type SeatingPlan = z.infer<typeof seatingPlanSchema>;
 export type SeatingChange =
   | { action: "SET_RESERVE_TABLES"; tableCount: number; capacity: number }
-  | { action: "ADD_RESERVE_TABLE"; tableCount: number; capacity: number; openImmediately?: boolean; reason?: string }
+  | {
+      action: "ADD_RESERVE_TABLE";
+      tableCount: number;
+      capacity: number;
+      openImmediately?: boolean;
+      reason?: string;
+    }
   | { action: "OPEN_RESERVE_TABLE"; tableId: string }
   | { action: "UPDATE_CANVAS_LAYOUT"; canvasLayout: CanvasLayout }
   | {
@@ -156,6 +286,14 @@ export const seatingPublicationKey = (id: string, receptionId?: string) =>
   receptionId
     ? (["seating-publication", id, receptionId] as const)
     : (["seating-publication", id] as const);
+export const seatingBaselineKey = (id: string, receptionId?: string) =>
+  receptionId
+    ? (["seating-baseline", id, receptionId] as const)
+    : (["seating-baseline", id] as const);
+export const seatingComparisonKey = (id: string, receptionId?: string) =>
+  receptionId
+    ? (["seating-comparison", id, receptionId] as const)
+    : (["seating-comparison", id] as const);
 export const seatingPublicationSchema = z.object({
   published: z.boolean(),
   publishedAt: z.string().nullable(),
@@ -199,6 +337,45 @@ export function getSeatingPlan(
 }
 export function exportSeatingExcel(api: ApiClient, id: string, receptionId?: string) {
   return api.download(`${path(id, receptionId)}/export.xlsx`);
+}
+export function getSeatingBaseline(
+  api: ApiClient,
+  id: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api
+    .request(`${path(id, receptionId)}/baseline`, {
+      signal,
+      schema: z.union([
+        seatingBaselineSchema,
+        z.object({ captured: z.literal(false), baseline: z.null() }),
+      ]),
+    })
+    .then((res) => ("captured" in res ? null : res));
+}
+export function captureSeatingBaseline(
+  api: ApiClient,
+  id: string,
+  confirmOverwrite = false,
+  receptionId?: string,
+) {
+  return api.request(`${path(id, receptionId)}/baseline`, {
+    method: "POST",
+    body: { confirmOverwrite },
+    schema: seatingBaselineSchema,
+  });
+}
+export function getSeatingComparison(
+  api: ApiClient,
+  id: string,
+  signal?: AbortSignal,
+  receptionId?: string,
+) {
+  return api.request(`${path(id, receptionId)}/comparison`, {
+    signal,
+    schema: seatingComparisonSchema,
+  });
 }
 export function changeSeatingPlan(
   api: ApiClient,
