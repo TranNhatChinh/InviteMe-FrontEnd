@@ -75,6 +75,7 @@ export function CoupleImport({
   onImport,
   onCheck,
   weddingTitle,
+  upgradeHref,
   isMock,
   initialRows,
   initialFilename,
@@ -91,6 +92,7 @@ export function CoupleImport({
     defaultReceptionIds?: string[],
   ) => Promise<PlanningImportPreview>;
   weddingTitle?: string;
+  upgradeHref?: string;
   isMock?: boolean;
   initialRows?: CoupleRow[];
   initialFilename?: string;
@@ -109,6 +111,9 @@ export function CoupleImport({
   const [saving, setSaving] = useState(false);
   const [serverErrors, setServerErrors] = useState<Record<number, string[]>>({});
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
+  const [excludedMembers, setExcludedMembers] = useState<
+    { line: number; groupCode?: number; values: string[] }[]
+  >([]);
   const [checked, setChecked] = useState<{
     signature: string;
     value: PlanningImportPreview;
@@ -568,8 +573,19 @@ export function CoupleImport({
       ...[...excluded].flatMap((line) =>
         expandRow(line, "Đã bỏ qua", "bg-stone-100 text-stone-600", false, "Đã bỏ qua"),
       ),
-    ];
-    const totalSkipped = completed.skippedCount + excluded.size;
+      ...excludedMembers.map((member) => ({
+        key: `excluded-member-${member.line}`,
+        line: member.line,
+        name: [member.values[1], member.values[0]].filter(Boolean).join(" ") || `Dòng ${member.line}`,
+        groupCode: member.groupCode,
+        meta: [member.values[3], member.values[4], member.values[5]].filter(Boolean).join(" · "),
+        note: member.values[6] ?? "",
+        badge: "Đã bỏ qua",
+        badgeClass: "bg-stone-100 text-stone-600",
+        ok: false,
+      })),
+    ].sort((a, b) => a.line - b.line);
+    const totalSkipped = entries.filter((e) => !e.ok).length;
     const totalUpdated = completed.updatedGuestCount ?? 0;
     const totalNoChange = completed.noChangeCount ?? 0;
     const succeededEntries = entries.filter((e) => e.ok).length;
@@ -752,6 +768,7 @@ export function CoupleImport({
           receptions={receptions}
           rowAllocations={rowAllocations}
           defaultReceptionIds={defaultReceptionIds}
+          upgradeHref={upgradeHref}
           onChangeRowAllocation={(line, receptionId, expectedPeople) => {
             setRowAllocations((prev) => {
               const current = prev[line] ?? [];
@@ -783,6 +800,18 @@ export function CoupleImport({
           onEditGroup={(line, people: ImportPerson[]) => {
             const current = rows.find((row) => row.line === line);
             if (!current) return;
+            const remainingLines = new Set(people.map((person) => person.line));
+            const dropped = (current.people ?? []).filter((p) => !remainingLines.has(p.line));
+            if (dropped.length > 0) {
+              setExcludedMembers((prev) => [
+                ...prev.filter((item) => !dropped.some((d) => d.line === item.line)),
+                ...dropped.map((d) => ({
+                  line: d.line,
+                  groupCode: current.groupCode,
+                  values: [...d.values],
+                })),
+              ]);
+            }
             const sourceErrors = current.sourceErrors?.filter((message) =>
               people.some((person) => message.startsWith(`Dòng ${person.line}:`)),
             );
@@ -1197,6 +1226,14 @@ export function CoupleImport({
           </p>
         )}
       </div>
+      {error && (
+        <p
+          role="alert"
+          className="rounded-xl border border-destructive/30 bg-red-50/70 p-4 text-sm text-destructive"
+        >
+          {error}
+        </p>
+      )}
       <details className="group rounded-xl border bg-card">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 font-medium">
           Hướng dẫn điền file
@@ -1234,14 +1271,6 @@ export function CoupleImport({
           </div>
         </div>
       </details>
-      {error && (
-        <p
-          role="alert"
-          className="rounded-xl border border-destructive/30 bg-card p-4 text-sm text-destructive"
-        >
-          {error}
-        </p>
-      )}
       {rows && (
         <section
           className="space-y-4 rounded-2xl border bg-card p-5"

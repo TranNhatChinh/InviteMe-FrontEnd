@@ -376,6 +376,8 @@ export function importBody(
         phone: r.values[5] || null,
         email: r.values[7] || null,
         note: r.values[6] || null,
+        ...(r.partyName ? { partyName: r.partyName } : {}),
+        ...(r.dietaryNote ? { dietaryNote: r.dietaryNote } : {}),
         ...(r.people
           ? {
               members: r.people
@@ -401,6 +403,7 @@ export function importBody(
                   note: person.values[6] || null,
                   phone: person.values[5] || null,
                   email: person.values[7] || null,
+                  ...(person.dietaryNote ? { dietaryNote: person.dietaryNote } : {}),
                 })),
             }
           : {}),

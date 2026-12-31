@@ -843,6 +843,7 @@ function PlanningDashboardContent({
         receptions={activeReceptions}
         initialReceptionId={receptionFilter}
         fixedReceptionId={receptionId}
+        upgradeHref={`/weddings/${encodeURIComponent(weddingId)}/plan`}
         weddingTitle={wedding?.id === weddingId ? wedding.name : undefined}
         onClose={() => setImporting(false)}
         onImport={save}

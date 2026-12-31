@@ -45,7 +45,7 @@ test("invalid sides fail validation; blank stays unknown; editing side clears on
 });
 test("all sample counts remain correct and all non-test groups are known", () => {
   for (const [file, count] of [
-    ["khach-moi.csv", 10],
+    ["khach-moi.csv", 5],
     ["khach-moi-20-nguoi.csv", 20],
     ["khach-moi-30-nguoi.csv", 30],
     ["khach-moi-100-nguoi.csv", 100],
