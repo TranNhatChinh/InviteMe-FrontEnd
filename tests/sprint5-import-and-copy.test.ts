@@ -13,10 +13,8 @@ import {
 } from "../src/features/guests/utils/planning-import-review";
 import {
   checkImportGuests,
-  copyGuestsFromReception,
   importBody,
   importGuests,
-  previewCopyGuests,
   type PlanningImportPreview,
 } from "../src/features/guests/api/planning.api";
 
@@ -93,7 +91,7 @@ test("single-reception import defaults intra-file duplicates to SKIP while keepi
   assert.match(ctx.candidates[0]!.message, /Chọn Bỏ qua hoặc Vẫn tạo riêng/);
 });
 
-test("reception-scoped import and copy API helpers hit /receptions/{receptionId}/guest-planning endpoints", async () => {
+test("reception-scoped import API helpers hit /receptions/{receptionId}/guest-planning endpoints", async () => {
   const calls: { path: string; options: Record<string, unknown> }[] = [];
   const api = {
     request: async (path: string, options: Record<string, unknown>) => {
@@ -124,26 +122,4 @@ test("reception-scoped import and copy API helpers hit /receptions/{receptionId}
     "rec-a",
   );
   assert.equal(calls[1]?.path, "/weddings/w-1/receptions/rec-a/guest-planning/imports");
-
-  await previewCopyGuests(api, "w-1", "rec-b", {
-    sourceReceptionId: "rec-a",
-    copyContacts: true,
-    copyMembers: true,
-    keepExpectedPeople: false,
-  });
-  assert.equal(calls[2]?.path, "/weddings/w-1/receptions/rec-b/guest-planning/copy/preview");
-
-  await copyGuestsFromReception(
-    api,
-    "w-1",
-    "rec-b",
-    {
-      sourceReceptionId: "rec-a",
-      partyIds: ["p-1"],
-      decisions: [{ sourcePartyId: "p-1", action: "CREATE_SEPARATE" }],
-    },
-    "idem-copy-1",
-  );
-  assert.equal(calls[3]?.path, "/weddings/w-1/receptions/rec-b/guest-planning/copy");
-  assert.deepEqual(calls[3]?.options.headers, { "Idempotency-Key": "idem-copy-1" });
 });

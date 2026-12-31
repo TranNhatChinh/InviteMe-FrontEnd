@@ -20,7 +20,6 @@ import { ChevronDown, Download, Search, SlidersHorizontal, X } from "lucide-reac
 import { useWeddingPlan } from "@/features/plans";
 import { PlanningImportTasks } from "./planning-import-tasks";
 import { CoupleImport } from "./couple-import";
-import { CopyGuestsModal } from "./copy-guests-modal";
 import {
   setWeddingGuestReceptions,
   setPartyRsvpLock,
@@ -122,7 +121,6 @@ function PlanningDashboardContent({
   const canImportReception = receptionId ? can("GUEST_EDIT") : canEditParty;
   const cache = useQueryClient();
   const [importing, setImporting] = useState(false);
-  const [copyingGuests, setCopyingGuests] = useState(false);
   const [showReceptionRequired, setShowReceptionRequired] = useState(false);
   const [creatingGuest, setCreatingGuest] = useState(false);
   const [createMode, setCreateMode] = useState<"new" | "existing">("new");
@@ -202,9 +200,6 @@ function PlanningDashboardContent({
       : null;
   const viewableReceptions = (receptionsQuery.data ?? []).filter(
     (r) => r.status !== "DELETING" && (!receptionId || r.id === receptionId),
-  );
-  const copySourceReceptions = (receptionsQuery.data ?? []).filter(
-    (r) => r.status !== "DELETING" && r.id !== receptionId,
   );
   const activeReceptions = viewableReceptions.filter((r) => r.status === "ACTIVE");
   const singleActiveReception = activeReceptions.length === 1 ? activeReceptions[0] : undefined;
@@ -892,19 +887,6 @@ function PlanningDashboardContent({
           )}
           {can("GUEST_EDIT") && !archivedOnly && (
             <>
-              {receptionId && copySourceReceptions.length > 0 && activeReceptions.length > 0 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setNotice("");
-                    setCopyingGuests(true);
-                  }}
-                >
-                  <Copy className="mr-1.5 size-4" aria-hidden="true" />
-                  Sao chép khách
-                </Button>
-              )}
               {newGuestBlock && (
                 <p role="status" className="max-w-md text-sm text-muted-foreground">
                   {newGuestBlock}{" "}
@@ -979,31 +961,6 @@ function PlanningDashboardContent({
           {notice}
         </p>
       )}
-      {copyingGuests &&
-        receptionId &&
-        selectedCreateReception &&
-        copySourceReceptions.length > 0 && (
-          <CopyGuestsModal
-            api={api}
-            weddingId={weddingId}
-            targetReception={selectedCreateReception}
-            sourceReceptions={copySourceReceptions}
-            allowedTargetGroups={(groups.data?.items ?? []).map((g) => g.id)}
-            isTargetWeddingWide={groups.data?.isWeddingWide ?? isWeddingWide("GUEST_EDIT")}
-            language={language}
-            onClose={() => setCopyingGuests(false)}
-            onCopied={async (copyResult) => {
-              setCopyingGuests(false);
-              setNotice(
-                `Đã sao chép ${copyResult.createdPartyCount} nhóm khách (${copyResult.createdPlaceCount} khách) sang ${selectedCreateReception.name}.`,
-              );
-              await Promise.all([
-                cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
-                cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
-              ]);
-            }}
-          />
-        )}
       {creatingGuest && can("GUEST_EDIT") && (
         <Modal
           open
