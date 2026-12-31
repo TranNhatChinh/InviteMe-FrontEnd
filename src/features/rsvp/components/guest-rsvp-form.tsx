@@ -128,6 +128,7 @@ export function guestRsvpErrorKey(cause: unknown): RsvpWizardErrorKey {
     case "RECEPTION_CAPACITY_EXCEEDED":
     case "WEDDING_CAPACITY_EXCEEDED":
       return "capacityExceeded";
+    case "SYSTEM_GUEST_LIMIT_REACHED":
     case "PLAN_LIMIT_REACHED":
       return "planLimitReached";
     default:
@@ -209,7 +210,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
   const [memberPicker, setMemberPicker] = useState<string | null>(null);
   const [members, setMembers] = useState<WizardMember[]>(initial.members);
   const [decisions, setDecisions] = useState<Record<string, MemberDecision[]>>(initial.decisions);
-  const [dietary, setDietary] = useState(initial.dietary);
+  const [dietary] = useState(initial.dietary);
   const [note, setNote] = useState(initial.note);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");

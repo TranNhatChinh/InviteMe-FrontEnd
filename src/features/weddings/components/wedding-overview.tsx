@@ -212,6 +212,7 @@ function ReceptionMetricsCard({
 
 export function WeddingOverview({ weddingId }: { weddingId: string }) {
   const { t } = useTranslation("weddings");
+  const { t: tPlans } = useTranslation("plans");
   const { language } = useLocale();
   const [coverFailed, setCoverFailed] = useState(false);
   const searchParams = useSearchParams();
@@ -393,8 +394,8 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
               Các buổi tiệc &amp; tiến độ vận hành
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Thống kê độc lập theo từng buổi tiệc (đơn vị theo nhóm mời, số khách và lượt phản
-              hồi; một khách dự nhiều tiệc được tính riêng ở mỗi tiệc).
+              Thống kê độc lập theo từng buổi tiệc (đơn vị theo nhóm mời, số khách và lượt phản hồi;
+              một khách dự nhiều tiệc được tính riêng ở mỗi tiệc).
             </p>
           </div>
           {canEditSetup && (
@@ -560,7 +561,7 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
                 </span>
                 {planQuery.data && (
                   <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                    {planQuery.data.planName}
+                    {planQuery.data.legacy ? tPlans("manager.legacy") : planQuery.data.planName}
                   </span>
                 )}
               </div>

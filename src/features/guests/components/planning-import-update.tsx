@@ -215,8 +215,8 @@ export function PlanningImportUpdateEditor({
                 )}
               {fields.includes("expectedPeople") && (
                 <p>
-                  Tổng số người mới thay thế số cũ, không cộng thêm. Hệ thống kiểm tra lại RSVP,
-                  chỗ đã xếp và quota trước khi lưu.
+                  Tổng số người mới thay thế số cũ, không cộng thêm. Hệ thống kiểm tra lại RSVP, chỗ
+                  đã xếp và hạn mức gói trước khi lưu.
                 </p>
               )}
             </div>

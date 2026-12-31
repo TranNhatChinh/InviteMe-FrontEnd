@@ -780,7 +780,7 @@
       "statRequested": "Muốn tham dự",
       "statConfirmed": "Đã xác nhận",
       "statPendingExtra": "Chờ duyệt thêm",
-      "cardHint": "Phần phát sinh chưa được xác nhận tham dự và chưa được xếp chỗ. Khi duyệt, hệ thống kiểm tra sức chứa tiệc và quota toàn đám cưới.",
+      "cardHint": "Phần phát sinh chưa được xác nhận tham dự và chưa được xếp chỗ. Khi duyệt, hệ thống kiểm tra sức chứa tiệc và hạn mức khách của toàn đám cưới.",
       "personFallback": "Người {{number}}",
       "extraSlotTag": " · Xin thêm người",
       "approveButton": "Duyệt thêm {{count}} người",

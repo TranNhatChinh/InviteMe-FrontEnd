@@ -1,4 +1,10 @@
 "use client";
+import {
+  MAX_WEDDING_GUESTS,
+  systemGuestLimitMessage,
+  planErrorMessage,
+  planLimitMessage,
+} from "@/shared/lib/plan-error";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -136,13 +142,14 @@ function PlanningDashboardContent({
   const [exporting, setExporting] = useState(false);
   const [archivedOnly, setArchivedOnly] = useState(false);
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
+  const [search, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  function setSearch(value: string) {
+    setSearchInput(value);
+    if (!value.trim()) setDebouncedSearch("");
+  }
   useEffect(() => {
-    if (!search.trim()) {
-      setDebouncedSearch("");
-      return;
-    }
+    if (!search.trim()) return;
     const timer = window.setTimeout(() => setDebouncedSearch(search), 300);
     return () => window.clearTimeout(timer);
   }, [search]);
@@ -182,6 +189,17 @@ function PlanningDashboardContent({
     refetchInterval: 10000,
   });
   const weddingPlan = useWeddingPlan(weddingId, !archivedOnly);
+  const guestLimit = weddingPlan.data?.limits.guestPlaces;
+  const usedGuests = weddingPlan.data?.usage.guestPlaces ?? 0;
+  const atSystemLimit = usedGuests >= MAX_WEDDING_GUESTS;
+  const newGuestBlock = atSystemLimit
+    ? systemGuestLimitMessage(language)
+    : guestLimit != null && usedGuests >= guestLimit
+      ? planLimitMessage(
+          { feature: "guestPlaces", used: usedGuests, limit: guestLimit, requested: 1 },
+          language,
+        )
+      : null;
   const viewableReceptions = (receptionsQuery.data ?? []).filter(
     (r) => r.status !== "DELETING" && (!receptionId || r.id === receptionId),
   );
@@ -332,22 +350,23 @@ function PlanningDashboardContent({
         setCreateError("");
         return;
       }
-      if (
-        error instanceof ApiError &&
-        (error.backendCode === "RECEPTION_CAPACITY_EXCEEDED" ||
-          error.backendCode === "PLAN_LIMIT_REACHED")
-      ) {
+      const planError = planErrorMessage(error, language);
+      if (planError) {
+        setCreateError(planError);
+        void weddingPlan.refetch();
+        void manualCapacity.refetch();
+        return;
+      }
+      if (error instanceof ApiError && error.backendCode === "RECEPTION_CAPACITY_EXCEEDED") {
         const usage = error.entitlement;
         const target = usage?.receptionId ?? variables.receptionId;
         const reception = activeReceptions.find((item) => item.id === target);
         const reason =
-          error.backendCode === "PLAN_LIMIT_REACHED"
-            ? "quota gói dùng chung"
-            : usage?.feature === "weddingCapacity"
-              ? "sức chứa toàn đám cưới"
-              : reception
-                ? `sức chứa riêng của ${reception.name}`
-                : "sức chứa riêng của tiệc";
+          usage?.feature === "weddingCapacity"
+            ? "sức chứa toàn đám cưới"
+            : reception
+              ? `sức chứa riêng của ${reception.name}`
+              : "sức chứa riêng của tiệc";
         const details =
           usage?.limit != null
             ? ` Hiện còn ${Math.max(0, usage.limit - usage.used)} chỗ, bản nháp cần ${usage.requested} khách.`
@@ -886,7 +905,21 @@ function PlanningDashboardContent({
                   Sao chép khách
                 </Button>
               )}
+              {newGuestBlock && (
+                <p role="status" className="max-w-md text-sm text-muted-foreground">
+                  {newGuestBlock}{" "}
+                  {isOwner && !atSystemLimit && (
+                    <a
+                      className="underline"
+                      href={`/weddings/${encodeURIComponent(weddingId)}/plan`}
+                    >
+                      {language === "vi" ? "Xem gói dịch vụ" : "View plans"}
+                    </a>
+                  )}
+                </p>
+              )}
               <Button
+                disabled={Boolean(newGuestBlock)}
                 variant="outline"
                 onClick={() => {
                   createAttempt.current = null;
@@ -1255,7 +1288,9 @@ function PlanningDashboardContent({
             {!archivedOnly && filtersOpen && (
               <div className="grid grid-cols-1 gap-3 rounded-2xl border border-border bg-muted/30 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="space-y-1.5">
-                  <span className="block text-xs font-medium text-muted-foreground">{t("side")}</span>
+                  <span className="block text-xs font-medium text-muted-foreground">
+                    {t("side")}
+                  </span>
                   <select
                     aria-label={t("side")}
                     className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
@@ -1274,7 +1309,9 @@ function PlanningDashboardContent({
                   </select>
                 </label>
                 <label className="space-y-1.5">
-                  <span className="block text-xs font-medium text-muted-foreground">{t("group")}</span>
+                  <span className="block text-xs font-medium text-muted-foreground">
+                    {t("group")}
+                  </span>
                   <select
                     aria-label={t("group")}
                     className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary/50"
@@ -1293,7 +1330,9 @@ function PlanningDashboardContent({
                   </select>
                 </label>
                 <label className="space-y-1.5">
-                  <span className="block text-xs font-medium text-muted-foreground">Trạng thái RSVP</span>
+                  <span className="block text-xs font-medium text-muted-foreground">
+                    Trạng thái RSVP
+                  </span>
                   <select
                     aria-label="Trạng thái RSVP"
                     className="h-10 w-full rounded-xl border border-border bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary/50"

@@ -802,7 +802,7 @@ test("DemoCheckInPanel calls POST/DELETE /demo-check-in, shows checkedInPlaces &
     const lastPost = [...seenCalls].reverse().find((c) => c.method === "POST");
     assert.ok(lastPost);
     assert.deepEqual(lastPost.body, { delaySeconds: 0.02, arrivalRate: 0.9 });
-    assert.match(view.container.textContent, /152 suất/);
+    assert.match(view.container.textContent, /152 khách/);
     assert.match(view.container.textContent, /4 lời mời/);
 
     // 4. DELETE .../demo-check-in resets cleanly

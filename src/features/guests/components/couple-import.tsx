@@ -178,7 +178,10 @@ export function CoupleImport({
     return overflow
       ? {
           ...row,
-          errors: [...row.errors, "Số người đã chọn vượt giới hạn khách của tiệc. Sửa phân bổ tiệc để tiếp tục."],
+          errors: [
+            ...row.errors,
+            "Số người đã chọn vượt giới hạn khách của tiệc. Sửa phân bổ tiệc để tiếp tục.",
+          ],
         }
       : row;
   });
@@ -373,9 +376,9 @@ export function CoupleImport({
           (Object.keys(issues).length
             ? t("errors.savedNone")
             : e instanceof ApiError && e.status === 409
-              ? "Danh sách hoặc quota đã đổi. Kiểm tra lại ngay bên dưới; file và lựa chọn vẫn được giữ."
+              ? "Danh sách hoặc hạn mức khách đã thay đổi. Kiểm tra lại ngay bên dưới; file và lựa chọn vẫn được giữ."
               : e instanceof ApiError && e.status === 403
-                ? "Bạn không còn đủ quyền hoặc quota để import. Kiểm tra quyền và kiểm tra lại danh sách."
+                ? "Bạn không có quyền nhập danh sách khách cho tiệc này. Hãy liên hệ chủ đám cưới."
                 : t("errors.retry")),
       );
     } finally {
@@ -545,7 +548,13 @@ export function CoupleImport({
         ),
       ),
       ...(completed.noChange ?? []).flatMap((item) =>
-        expandRow(item.rowNumber, "Giữ nguyên", "bg-stone-100 text-stone-600", true, "Không thay đổi"),
+        expandRow(
+          item.rowNumber,
+          "Giữ nguyên",
+          "bg-stone-100 text-stone-600",
+          true,
+          "Không thay đổi",
+        ),
       ),
       ...completed.skipped.flatMap((item) =>
         expandRow(
@@ -564,7 +573,8 @@ export function CoupleImport({
     const totalUpdated = completed.updatedGuestCount ?? 0;
     const totalNoChange = completed.noChangeCount ?? 0;
     const succeededEntries = entries.filter((e) => e.ok).length;
-    const successPct = entries.length > 0 ? Math.round((succeededEntries / entries.length) * 100) : 100;
+    const successPct =
+      entries.length > 0 ? Math.round((succeededEntries / entries.length) * 100) : 100;
     const extraNotes = [
       totalUpdated > 0 ? `${totalUpdated} cập nhật` : "",
       totalNoChange > 0 ? `${totalNoChange} giữ nguyên` : "",
@@ -663,9 +673,7 @@ export function CoupleImport({
                     <p className="mt-0.5 break-words text-xs text-stone-500">
                       {entry.meta}
                       {entry.meta && entry.note && " · "}
-                      {entry.note && (
-                        <span className="text-[#8f2441]">Ghi chú: {entry.note}</span>
-                      )}
+                      {entry.note && <span className="text-[#8f2441]">Ghi chú: {entry.note}</span>}
                     </p>
                   )}
                 </div>
@@ -689,7 +697,10 @@ export function CoupleImport({
               >
                 <strong className="font-semibold text-stone-900">{task.recipientName}</strong>
                 <p className="mt-0.5 text-stone-600">{task.reason}</p>
-                <a className="mt-1 inline-block font-medium text-[#8f2441] hover:underline" href={task.path}>
+                <a
+                  className="mt-1 inline-block font-medium text-[#8f2441] hover:underline"
+                  href={task.path}
+                >
                   Mở{" "}
                   {task.kind === "SEATING"
                     ? "xếp bàn"

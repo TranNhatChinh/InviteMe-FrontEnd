@@ -22,6 +22,7 @@ export function AddSeatingTableDialog({
   onCloseSlot,
   onChange,
   error,
+  quotaError,
   shape = "round",
   draft = false,
 }: {
@@ -31,6 +32,7 @@ export function AddSeatingTableDialog({
   onCloseSlot: () => void;
   onChange: (change: SeatingChange) => Promise<boolean>;
   error?: string;
+  quotaError?: string;
   shape?: TableShape;
   draft?: boolean;
 }) {
@@ -44,6 +46,7 @@ export function AddSeatingTableDialog({
   const [side, setSide] = useState<SeatingSide | "">(draft ? slot.side : "");
   const [capacity, setCapacity] = useState<SeatingCapacity>(10);
   const valid =
+    !quotaError &&
     !!name.trim() &&
     name.trim().length <= 100 &&
     seatingCapacities.includes(capacity) &&
@@ -81,9 +84,9 @@ export function AddSeatingTableDialog({
             onCloseSlot();
         }}
       >
-        {error && (
+        {(quotaError || error) && (
           <p role="alert" className="text-sm text-destructive">
-            {error}
+            {quotaError ?? error}
           </p>
         )}
         <fieldset disabled={disabled} className="space-y-4">

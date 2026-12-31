@@ -1,5 +1,6 @@
 "use client";
 
+import { planErrorMessage } from "@/shared/lib/plan-error";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
@@ -194,8 +195,10 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
       link.download = "SoQuaMung.xlsx";
       link.click();
       URL.revokeObjectURL(url);
-    } catch {
-      setError(t("exportFailed"));
+    } catch (error) {
+      const planError = planErrorMessage(error, language);
+      if (planError) void weddingPlan.refetch();
+      setError(planError ?? t("exportFailed"));
     } finally {
       setExporting(false);
     }
@@ -872,6 +875,7 @@ export function CoupleGiftManager({ weddingId }: { weddingId: string }) {
       {/* TAB 4: ACCOUNTS & QR STUDIO */}
       {activeTab === "accounts" && (
         <GiftAccountsTab
+          qrEnabled={giftQrGate?.locked === false}
           accounts={accounts.data ?? []}
           editable={editable}
           openingHub={openHub.isPending && openHub.variables === null}

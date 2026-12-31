@@ -1,4 +1,5 @@
 "use client";
+import { planErrorMessage } from "@/shared/lib/plan-error";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
 import { invitationStorageScope } from "@/shared/lib/invitation-scope";
 
@@ -119,7 +120,13 @@ function persistBatchId(weddingId: string, id: string) {
   window.dispatchEvent(new Event(batchChangeEvent));
 }
 
-function friendlyError(error: unknown, t: (key: string) => string): string {
+function friendlyError(
+  error: unknown,
+  t: (key: string) => string,
+  language: "vi" | "en" = "vi",
+): string {
+  const planError = planErrorMessage(error, language);
+  if (planError) return planError;
   if (!(error instanceof ApiError)) return t("errors.generic");
   if (error.backendCode === "INVITATION_DRAFT_NOT_FOUND") return t("errors.draftNotFound");
   if (error.backendCode === "GUEST_NOT_FOUND") return t("errors.guestNotFound");
@@ -509,7 +516,7 @@ export function InvitationMessaging({
       });
     },
     onError: async (error) => {
-      setSaveMessage(friendlyError(error, t));
+      setSaveMessage(friendlyError(error, t, language));
       if (error instanceof ApiError && error.status === 409) {
         const latest = await queryClient.fetchQuery({
           queryKey: draftKey(weddingId),
@@ -557,6 +564,7 @@ export function InvitationMessaging({
       });
     },
     onError: async (error, attempt) => {
+      if (planErrorMessage(error)) void plan.refetch();
       const completedIds = attempt.requests.flatMap((req) => (req.batchId ? [req.batchId] : []));
       if (completedIds.length) {
         persistBatchId(storageId, completedIds.join(","));
@@ -565,7 +573,7 @@ export function InvitationMessaging({
         setSaveMessage(t("uncertainSend"));
       } else {
         setUncertainSend(null);
-        setSaveMessage(friendlyError(error, t));
+        setSaveMessage(friendlyError(error, t, language));
         if (
           error.backendCode === "GUEST_NOT_FOUND" ||
           error.backendCode === "NO_INVITATION_RECIPIENTS"
@@ -640,7 +648,7 @@ export function InvitationMessaging({
       ]);
     },
     onError: (error) => {
-      setLinkFeedback({ tone: "error", text: friendlyError(error, t) });
+      setLinkFeedback({ tone: "error", text: friendlyError(error, t, language) });
     },
   });
 
@@ -673,7 +681,7 @@ export function InvitationMessaging({
       ]);
     },
     onError: (error) => {
-      setLinkFeedback({ tone: "error", text: friendlyError(error, t) });
+      setLinkFeedback({ tone: "error", text: friendlyError(error, t, language) });
     },
   });
 
@@ -931,7 +939,7 @@ export function InvitationMessaging({
   if (draftQuery.isError)
     return (
       <section role="alert" className="rounded-xl border p-5">
-        <p>{friendlyError(draftQuery.error, t)}</p>
+        <p>{friendlyError(draftQuery.error, t, language)}</p>
         <Button className="mt-3" variant="outline" onClick={() => void draftQuery.refetch()}>
           {t("reload")}
         </Button>
@@ -1050,7 +1058,7 @@ export function InvitationMessaging({
           smsPreflight={smsPreflightQuery.data}
           smsPreflightPending={smsPreflightQuery.isFetching}
           smsPreflightError={
-            smsPreflightQuery.error ? friendlyError(smsPreflightQuery.error, t) : ""
+            smsPreflightQuery.error ? friendlyError(smsPreflightQuery.error, t, language) : ""
           }
           emailInstructions={emailInstructions}
           setEmailInstructions={setEmailInstructions}
@@ -1065,11 +1073,13 @@ export function InvitationMessaging({
           generatePending={generateMutation.isPending}
           generateSmsPending={generateSmsMutation.isPending}
           testPending={testMutation.isPending}
-          generateError={generateMutation.error ? friendlyError(generateMutation.error, t) : ""}
-          generateSmsError={
-            generateSmsMutation.error ? friendlyError(generateSmsMutation.error, t) : ""
+          generateError={
+            generateMutation.error ? friendlyError(generateMutation.error, t, language) : ""
           }
-          testError={testMutation.error ? friendlyError(testMutation.error, t) : ""}
+          generateSmsError={
+            generateSmsMutation.error ? friendlyError(generateSmsMutation.error, t, language) : ""
+          }
+          testError={testMutation.error ? friendlyError(testMutation.error, t, language) : ""}
           onUpdateField={updateField}
           onGenerateEmail={() => generateMutation.mutate()}
           onGenerateSms={() => {
@@ -1100,7 +1110,7 @@ export function InvitationMessaging({
           recipientsPending={recipientsQuery.isPending}
           recipientsError={recipientsQuery.isError}
           recipientsErrorMessage={
-            recipientsQuery.error ? friendlyError(recipientsQuery.error, t) : ""
+            recipientsQuery.error ? friendlyError(recipientsQuery.error, t, language) : ""
           }
           onReloadRecipients={() => void recipientsQuery.refetch()}
           channels={channels}
@@ -1119,7 +1129,7 @@ export function InvitationMessaging({
           }}
           preview={previewQuery.data}
           previewPending={previewQuery.isFetching}
-          previewError={previewQuery.error ? friendlyError(previewQuery.error, t) : ""}
+          previewError={previewQuery.error ? friendlyError(previewQuery.error, t, language) : ""}
           previewReviewed={
             reviewedPreview?.guestId === previewGuestId && reviewedPreview.version === form.version
           }
@@ -1127,7 +1137,7 @@ export function InvitationMessaging({
           canSend={canSend}
           sendPending={sendMutation.isPending}
           hasUncertainSend={Boolean(uncertainSend)}
-          sendError={sendMutation.error ? friendlyError(sendMutation.error, t) : ""}
+          sendError={sendMutation.error ? friendlyError(sendMutation.error, t, language) : ""}
           sendErrorIsDefinitive={
             sendMutation.error instanceof ApiError && sendMutation.error.code !== "network"
           }
@@ -1139,12 +1149,12 @@ export function InvitationMessaging({
           batch={batchQuery.data}
           batchStatusLabel={(status) => statusLabel(status, t)}
           batchPending={batchQuery.isPending}
-          batchError={batchQuery.error ? friendlyError(batchQuery.error, t) : ""}
+          batchError={batchQuery.error ? friendlyError(batchQuery.error, t, language) : ""}
           batchRefreshing={batchQuery.isFetching}
           onRefreshBatch={() => void batchQuery.refetch()}
           retryPending={retryMutation.isPending}
           retryCount={retryMutation.data?.retried ?? null}
-          retryError={retryMutation.error ? friendlyError(retryMutation.error, t) : ""}
+          retryError={retryMutation.error ? friendlyError(retryMutation.error, t, language) : ""}
           onRetryFailed={() => retryMutation.mutate()}
           onOpenHistory={() => setWorkspaceTab("HISTORY")}
           formatBatchDate={formatBatchDate}
@@ -1444,7 +1454,7 @@ export function InvitationMessaging({
             </p>
           ) : batchQuery.isError ? (
             <div role="alert" className="py-6">
-              <p className="text-sm">{friendlyError(batchQuery.error, t)}</p>
+              <p className="text-sm">{friendlyError(batchQuery.error, t, language)}</p>
               <Button
                 type="button"
                 className="mt-3"
@@ -1520,7 +1530,7 @@ export function InvitationMessaging({
                       className={`mt-3 text-sm ${retryMutation.isError ? "text-destructive" : "text-muted-foreground"}`}
                     >
                       {retryMutation.isError
-                        ? friendlyError(retryMutation.error, t)
+                        ? friendlyError(retryMutation.error, t, language)
                         : t("retriedJobs", { count: retryMutation.data?.retried ?? 0 })}
                     </p>
                   )}
@@ -1617,6 +1627,7 @@ export function InvitationMessaging({
                                 {friendlyError(
                                   new ApiError(422, "business-rule", "", {}, job.errorCode),
                                   t,
+                                  language,
                                 )}
                               </p>
                             )}

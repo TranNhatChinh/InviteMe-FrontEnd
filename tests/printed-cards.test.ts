@@ -1231,7 +1231,7 @@ test("printed card workflow helpers compute progress, primary status, grouping, 
   assert.equal(resolveHandoverDefaultFilter({ exportedNotDelivered: 0, notDelivered: 0 }), "ALL");
 
   const csv = buildHandoverChecklistCsv(sampleTargets, {
-    headers: ["STT", "Khách", "Nhóm", "Suất", "SĐT", "Trạng thái", "Online", "Trao tay"],
+    headers: ["STT", "Khách", "Nhóm", "Số khách", "SĐT", "Trạng thái", "Online", "Trao tay"],
     groupLabel: (g) => g,
     statusLabel: (s) => s,
     yesLabel: "Có",
@@ -1244,7 +1244,7 @@ test("printed card workflow helpers compute progress, primary status, grouping, 
   const dangerousFormula = buildHandoverChecklistCsv(
     [{ ...sampleTargets[2]!, recipientName: "=cmd|' /C calc'!A0" }],
     {
-      headers: ["STT", "Khách", "Nhóm", "Suất", "SĐT", "Trạng thái", "Online", "Trao tay"],
+      headers: ["STT", "Khách", "Nhóm", "Số khách", "SĐT", "Trạng thái", "Online", "Trao tay"],
       groupLabel: (g) => g,
       statusLabel: (s) => s,
       yesLabel: "Có",

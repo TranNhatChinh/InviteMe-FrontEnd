@@ -1,3 +1,4 @@
+import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { ApiError } from "@/core/api/api-error";
 import type { Arrival } from "../api/reception-arrivals.api";
 import type { WalkInFilterTab } from "./check-in-counter";
@@ -20,7 +21,8 @@ const arrivalErrors: Record<string, string> = {
 export function arrivalErrorText(cause: unknown, saved: boolean) {
   const text =
     cause instanceof ApiError
-      ? (arrivalErrors[cause.backendCode ?? ""] ??
+      ? (sharedGuestQuotaError(cause) ??
+        arrivalErrors[cause.backendCode ?? ""] ??
         "Chưa thực hiện được. Kiểm tra quyền và thử lại.")
       : "Chưa kết nối được. Vui lòng thử lại.";
   return saved ? `${text} Nhóm đã có trong danh sách, không cần nhập lại.` : text;
@@ -50,11 +52,9 @@ export function arrivalStatusText(row: Arrival, tables: readonly { id: string; n
   if (row.status === "EXCEPTION_ENTRY") return "Ngoại lệ đã vào";
   if (row.status === "OFFICIAL" && row.officialCheckedIn === 0) return "Đã hủy check-in";
   const inside =
-    row.status === "WALK_IN_ADMITTED"
-      ? "Đã vào, chưa check-in chính thức"
-      : row.officialCheckedIn < row.peopleCount
-        ? `Đã check-in ${row.officialCheckedIn}/${row.peopleCount} người`
-        : "Đã check-in";
+    row.officialCheckedIn < row.peopleCount
+      ? `Đã check-in ${row.officialCheckedIn}/${row.peopleCount} người`
+      : "Đã check-in";
   const table = tables.find((item) => item.id === row.tableId);
   const place = table
     ? `${table.name} · Ghế ${row.seatNumbers?.join(", ")}`

@@ -297,6 +297,7 @@ export function ReceptionForm({
       setImpactConfirmation(null);
       setDirty(false);
       client.setQueryData(receptionKeys.detail(weddingId, saved.id), saved);
+      void client.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
       void client.invalidateQueries({ queryKey: receptionKeys.list(weddingId) });
       void client.invalidateQueries({ queryKey: ["invitation-design"] });
       void client.invalidateQueries({ queryKey: ["invitation-design-overview", weddingId] });

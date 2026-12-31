@@ -548,7 +548,10 @@ const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+class MediaLimitError extends Error {}
+
 const errText = (error: unknown, t: (key: string, options?: Record<string, unknown>) => string) => {
+  if (error instanceof MediaLimitError) return t("builderV4.errors.planLimit");
   if (error instanceof ApiError) {
     const messages: Record<string, string> = {
       STORY_TEMPLATE_UNAVAILABLE: "templateUnavailable",
@@ -2934,6 +2937,7 @@ function V4Studio({
     setMediaDeleteError("");
     try {
       await deleteWeddingMedia(api, weddingId, mediaDeleteTarget.id);
+      void sitePlan.refetch();
       await cache.invalidateQueries({ queryKey: ["wedding-media", weddingId] });
       setMediaDeleteTarget(null);
     } catch (cause) {
@@ -3182,6 +3186,9 @@ function V4Studio({
     setBusy(true);
     setError("");
     try {
+      const limit = sitePlan.data?.limits.mediaImages;
+      if (limit != null && sitePlan.data && sitePlan.data.usage.mediaImages >= limit)
+        throw new MediaLimitError();
       const result = await uploadWeddingMedia(api, weddingId, file);
       void cache.invalidateQueries({ queryKey: ["wedding-media", weddingId] });
       // Persist the canonical media path. `mediaUrl` is only for rendering and may add the API host,
@@ -3192,6 +3199,7 @@ function V4Studio({
       setError(errText(cause, t));
       throw cause;
     } finally {
+      void cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
       setBusy(false);
     }
   }

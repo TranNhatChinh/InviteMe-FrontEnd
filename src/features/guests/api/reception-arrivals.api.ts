@@ -5,7 +5,7 @@ export const arrivalSchema = z.object({
   guestName: z.string(),
   peopleCount: z.number(),
   arrivedAt: z.string(),
-  status: z.enum(["WAITING", "OFFICIAL", "NOT_ADMITTED", "EXCEPTION_ENTRY", "WALK_IN_ADMITTED"]),
+  status: z.enum(["WAITING", "OFFICIAL", "NOT_ADMITTED", "EXCEPTION_ENTRY"]),
   recordedBy: z.string(),
   note: z.string().nullable(),
   linkedGuestId: z.string().nullable(),

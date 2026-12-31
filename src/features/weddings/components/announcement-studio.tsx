@@ -1,5 +1,8 @@
 "use client";
 
+// eslint-disable-next-line architecture/boundaries -- Uploads use the wedding media allowance.
+import { useWeddingPlan } from "@/features/plans";
+import { planErrorMessage, planLimitMessage } from "@/shared/lib/plan-error";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -130,7 +133,15 @@ function ToggleSwitch({
 }
 
 export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
-  const { t } = useTranslation("weddings");
+  const { t, i18n } = useTranslation("weddings");
+  const language = i18n.language.startsWith("vi") ? "vi" : "en";
+  const plan = useWeddingPlan(weddingId);
+  const limit = plan.data?.limits.mediaImages;
+  const used = plan.data?.usage.mediaImages ?? 0;
+  const mediaBlock =
+    limit != null && used >= limit
+      ? planLimitMessage({ feature: "mediaImages", limit, used, requested: 1 }, language)
+      : null;
   const { api } = useRuntime();
   const queryClient = useQueryClient();
   const { isOwner } = usePermission();
@@ -221,7 +232,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       });
     },
     onSuccess: (next) => syncServer(next, t("announcement.feedback.savedDraft")),
-    onError: (err) => setErrorBanner(friendlyAnnouncementError(err, t)),
+    onError: (err) =>
+      setErrorBanner(planErrorMessage(err, language) ?? friendlyAnnouncementError(err, t)),
   });
 
   const publishMutation = useMutation({
@@ -243,7 +255,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       syncServer(next, t("announcement.feedback.published"));
       setActiveTab("share");
     },
-    onError: (err) => setErrorBanner(friendlyAnnouncementError(err, t)),
+    onError: (err) =>
+      setErrorBanner(planErrorMessage(err, language) ?? friendlyAnnouncementError(err, t)),
   });
 
   const unpublishMutation = useMutation({
@@ -252,7 +265,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       return unpublishAnnouncement(api, weddingId, server.version);
     },
     onSuccess: (next) => syncServer(next, t("announcement.feedback.unpublished")),
-    onError: (err) => setErrorBanner(friendlyAnnouncementError(err, t)),
+    onError: (err) =>
+      setErrorBanner(planErrorMessage(err, language) ?? friendlyAnnouncementError(err, t)),
   });
 
   const aiMutation = useMutation({
@@ -280,6 +294,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
 
   const uploadMediaMutation = useMutation({
     mutationFn: (file: File) => uploadWeddingMedia(api, weddingId, file),
+    onSettled: () => void plan.refetch(),
     onSuccess: (uploaded) => {
       void queryClient.invalidateQueries({ queryKey: mediaKey });
       updateDraft((curr) => ({
@@ -291,7 +306,8 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
       }));
       setStatusBanner(t("announcement.feedback.uploadedPhoto"));
     },
-    onError: (err) => setErrorBanner(friendlyAnnouncementError(err, t)),
+    onError: (err) =>
+      setErrorBanner(planErrorMessage(err, language) ?? friendlyAnnouncementError(err, t)),
   });
 
   const handleCopy = async (text: string, key: "link" | "share") => {
@@ -669,7 +685,9 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                               {tpl.badge}
                             </span>
                           </div>
-                          <p className="text-xs text-muted-foreground leading-snug">{tpl.tagline}</p>
+                          <p className="text-xs text-muted-foreground leading-snug">
+                            {tpl.tagline}
+                          </p>
                         </div>
 
                         {selected && (
@@ -1111,7 +1129,7 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={uploadMediaMutation.isPending}
+                        disabled={uploadMediaMutation.isPending || !!mediaBlock}
                         onClick={() => fileInputRef.current?.click()}
                         className="gap-1.5 rounded-full"
                       >
@@ -1125,9 +1143,17 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                     </div>
                   </div>
 
+                  {mediaBlock && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {mediaBlock}
+                    </p>
+                  )}
                   {mediaItems.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-border bg-muted/20 p-8 text-center text-xs text-muted-foreground space-y-2.5">
-                      <ImagePlus className="mx-auto size-7 text-primary-hover/70" aria-hidden="true" />
+                      <ImagePlus
+                        className="mx-auto size-7 text-primary-hover/70"
+                        aria-hidden="true"
+                      />
                       <p className="max-w-xs mx-auto leading-relaxed">
                         {t("announcement.media.emptyPrefix")}
                         <strong>{t("announcement.media.emptyBold")}</strong>
@@ -1394,7 +1420,10 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       </p>
                     </div>
                     {exportingFormat === "post-4-5" ? (
-                      <Loader2 className="size-4 animate-spin text-primary-hover" aria-hidden="true" />
+                      <Loader2
+                        className="size-4 animate-spin text-primary-hover"
+                        aria-hidden="true"
+                      />
                     ) : (
                       <Download className="size-4 text-muted-foreground" aria-hidden="true" />
                     )}
@@ -1418,7 +1447,10 @@ export function AnnouncementStudio({ weddingId }: AnnouncementStudioProps) {
                       </p>
                     </div>
                     {exportingFormat === "story-9-16" ? (
-                      <Loader2 className="size-4 animate-spin text-primary-hover" aria-hidden="true" />
+                      <Loader2
+                        className="size-4 animate-spin text-primary-hover"
+                        aria-hidden="true"
+                      />
                     ) : (
                       <Download className="size-4 text-muted-foreground" aria-hidden="true" />
                     )}

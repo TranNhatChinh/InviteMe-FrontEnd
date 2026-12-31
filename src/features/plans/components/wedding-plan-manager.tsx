@@ -116,29 +116,36 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
     unit: string,
   ) => {
     const { isUnlimited, percentage, status } = quotaProgressState(used, max);
-    const barClass = isUnlimited
-      ? "bg-primary w-full opacity-40"
-      : status === "reached"
-        ? "bg-rose-500"
-        : status === "near"
-          ? "bg-amber-500"
-          : "bg-primary";
+    const barClass =
+      status === "reached" ? "bg-rose-500" : status === "near" ? "bg-amber-500" : "bg-primary";
 
     return (
-      <div className="space-y-1.5 rounded-xl border border-border bg-card p-4">
-        <div className="flex items-center justify-between text-sm">
+      <div className="space-y-2 rounded-xl border border-border bg-card p-4">
+        <div className="flex items-center justify-between gap-2 text-sm">
           <span className="text-muted-foreground">{label}</span>
-          <span className="font-medium">
-            {used} /{" "}
-            {isUnlimited ? t("manager.unlimited") : t(`manager.quotaLimit.${unit}`, { count: max })}
-          </span>
+          {isUnlimited ? (
+            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+              <span className="tabular-nums">{used}</span>
+              <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                ∞ {t("manager.unlimited")}
+              </span>
+            </span>
+          ) : (
+            <span className="font-medium tabular-nums">
+              {used} / {t(`manager.quotaLimit.${unit}`, { count: max })}
+            </span>
+          )}
         </div>
-        <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-          <div
-            className={`h-full transition-all duration-300 ${barClass}`}
-            style={{ width: isUnlimited ? "100%" : `${percentage}%` }}
-          />
-        </div>
+        {isUnlimited ? (
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-emerald-500/15" />
+        ) : (
+          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              className={`h-full transition-all duration-300 ${barClass}`}
+              style={{ width: `${percentage}%` }}
+            />
+          </div>
+        )}
         {status === "near" && (
           <p className="text-xs text-amber-600 font-medium">{t("manager.nearLimit")}</p>
         )}
@@ -159,15 +166,10 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 {t("manager.currentPlan")}
               </span>
-              {currentPlan.legacy && (
-                <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
-                  {t("manager.legacy")}
-                </span>
-              )}
             </div>
             <h2 className="font-serif text-3xl font-normal text-foreground flex items-center gap-2">
               <Crown className="size-6 text-primary" />
-              <span>{currentPlan.planName}</span>
+              <span>{currentPlan.legacy ? t("manager.legacy") : currentPlan.planName}</span>
             </h2>
           </div>
 
@@ -199,6 +201,12 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
               "guests",
             )}
             {renderQuota(
+              t("manager.quota.receptions"),
+              usage.receptions ?? 0,
+              limits.receptions === undefined ? 1 : limits.receptions,
+              "receptions",
+            )}
+            {renderQuota(
               t("manager.quota.mediaImages"),
               usage.mediaImages,
               limits.mediaImages,
@@ -211,6 +219,12 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
               "sends",
             )}
             {renderQuota(t("manager.quota.smsInvites"), usage.smsInvites, limits.smsInvites, "sms")}
+            {renderQuota(
+              t("manager.quota.reminderRounds"),
+              usage.reminderRounds,
+              limits.reminderRounds,
+              "rounds",
+            )}
             {renderQuota(
               t("manager.quota.seatingTables"),
               usage.seatingTables,
@@ -389,7 +403,72 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
                             <Trans
                               t={t}
                               i18nKey="manager.perk.guestPlaces"
-                              values={{ value: plan.limits.guestPlaces }}
+                              values={{
+                                value: plan.limits.guestPlaces ?? t("manager.unlimited"),
+                              }}
+                              components={{ strong: <strong /> }}
+                            />
+                          </span>
+                        </li>
+                        <li className="flex items-center gap-2.5">
+                          <Check className="size-4 text-emerald-600 shrink-0" />
+                          <span>
+                            {plan.limits.receptions == null ? (
+                              <Trans
+                                t={t}
+                                i18nKey="manager.perk.receptionsUnlimited"
+                                components={{ strong: <strong /> }}
+                              />
+                            ) : (
+                              <Trans
+                                t={t}
+                                i18nKey="manager.perk.receptions"
+                                values={{ count: plan.limits.receptions }}
+                                components={{ strong: <strong /> }}
+                              />
+                            )}
+                          </span>
+                        </li>
+                        <li className="flex items-center gap-2.5">
+                          <Check className="size-4 text-emerald-600 shrink-0" />
+                          <span>
+                            <Trans
+                              t={t}
+                              i18nKey="manager.perk.emailSms"
+                              values={{
+                                email: plan.limits.emailInvites ?? t("manager.unlimited"),
+                                sms: plan.limits.smsInvites ?? t("manager.unlimited"),
+                              }}
+                              components={{ strong: <strong /> }}
+                            />
+                          </span>
+                        </li>
+                        <li className="flex items-center gap-2.5">
+                          <Check className="size-4 text-emerald-600 shrink-0" />
+                          <span>
+                            {plan.limits.reminderRounds == null ? (
+                              <Trans
+                                t={t}
+                                i18nKey="manager.perk.remindersUnlimited"
+                                components={{ strong: <strong /> }}
+                              />
+                            ) : (
+                              <Trans
+                                t={t}
+                                i18nKey="manager.perk.reminders"
+                                values={{ value: plan.limits.reminderRounds }}
+                                components={{ strong: <strong /> }}
+                              />
+                            )}
+                          </span>
+                        </li>
+                        <li className="flex items-center gap-2.5">
+                          <Check className="size-4 text-emerald-600 shrink-0" />
+                          <span>
+                            <Trans
+                              t={t}
+                              i18nKey="manager.perk.mediaImages"
+                              values={{ value: plan.limits.mediaImages ?? t("manager.unlimited") }}
                               components={{ strong: <strong /> }}
                             />
                           </span>
@@ -399,8 +478,8 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
                           <span>
                             <Trans
                               t={t}
-                              i18nKey="manager.perk.mediaImages"
-                              values={{ value: plan.limits.mediaImages }}
+                              i18nKey="manager.perk.coHosts"
+                              values={{ value: plan.limits.coHosts ?? t("manager.unlimited") }}
                               components={{ strong: <strong /> }}
                             />
                           </span>

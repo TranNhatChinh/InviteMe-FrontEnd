@@ -27,6 +27,7 @@ export type ApiEntitlement = {
   limit: number | null;
   used: number;
   requested: number;
+  requiredPlan?: string;
   receptionId?: string;
 };
 export type ApiLocalDuplicateCandidate = {
@@ -130,7 +131,7 @@ export function normalizeHttpError(status: number, body: unknown): ApiError {
   }
   let entitlement: ApiEntitlement | undefined;
   if (
-    ((status === 403 && backendCode === "PLAN_LIMIT_REACHED") ||
+    (((status === 403 || status === 422) && backendCode === "PLAN_LIMIT_REACHED") ||
       (status === 422 && backendCode === "RECEPTION_CAPACITY_EXCEEDED")) &&
     body &&
     typeof body === "object" &&
@@ -154,6 +155,11 @@ export function normalizeHttpError(status: number, body: unknown): ApiError {
       limit: body.limit,
       used: body.used,
       requested: body.requested,
+      ...("requiredPlan" in body &&
+      typeof body.requiredPlan === "string" &&
+      /^[A-Z][A-Z0-9_]{0,39}$/.test(body.requiredPlan)
+        ? { requiredPlan: body.requiredPlan }
+        : {}),
       ...("receptionId" in body && typeof body.receptionId === "string"
         ? { receptionId: body.receptionId }
         : {}),

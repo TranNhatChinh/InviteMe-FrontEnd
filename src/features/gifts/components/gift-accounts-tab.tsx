@@ -12,6 +12,7 @@ import { mapAccountsByRole, maskAccountNumber, type GiftAccountRole } from "../l
 export function GiftAccountsTab({
   accounts,
   editable,
+  qrEnabled,
   openingHub,
   syncingHub,
   savingDisplay,
@@ -22,6 +23,7 @@ export function GiftAccountsTab({
 }: {
   accounts: readonly GiftBankAccount[];
   editable: boolean;
+  qrEnabled: boolean;
   openingHub: boolean;
   syncingHub: boolean;
   savingDisplay: boolean;
@@ -36,6 +38,7 @@ export function GiftAccountsTab({
   const roleAccounts = useMemo(() => mapAccountsByRole(accounts), [accounts]);
 
   const previewAccounts = useMemo(() => {
+    if (!qrEnabled) return [];
     const visible = accounts.filter((acc) => acc.showInInvitation);
     const source = visible.length > 0 ? visible : accounts;
     return source.map((acc) => ({
@@ -46,7 +49,7 @@ export function GiftAccountsTab({
       accountName: acc.accountName,
       accountNumber: acc.accountNumber,
     }));
-  }, [accounts]);
+  }, [accounts, qrEnabled]);
 
   async function copyAccountNumber(account: GiftBankAccount) {
     try {
@@ -61,7 +64,11 @@ export function GiftAccountsTab({
   }
 
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div
+      className={
+        qrEnabled ? "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]" : "space-y-4"
+      }
+    >
       {/* LEFT COLUMN: Bride & Groom Account Cards */}
       <div className="space-y-4">
         <div className="rounded-2xl border border-emerald-200/70 bg-emerald-50/40 p-4 text-xs leading-relaxed text-emerald-950">
@@ -140,7 +147,7 @@ export function GiftAccountsTab({
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground">{t("hub.accounts.linkedHint")}</p>
-                    {linked && editable && (
+                    {linked && editable && qrEnabled && (
                       <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-xs text-foreground">
                         <input
                           type="checkbox"
@@ -226,7 +233,7 @@ export function GiftAccountsTab({
                     <p className="text-xs text-muted-foreground">
                       {t("hub.accounts.unlinkedHint")}
                     </p>
-                    {unlinked && editable && (
+                    {unlinked && editable && qrEnabled && (
                       <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-xs text-foreground">
                         <input
                           type="checkbox"
@@ -273,31 +280,33 @@ export function GiftAccountsTab({
       </div>
 
       {/* RIGHT COLUMN: Sticky Live Guest QR Preview */}
-      <aside className="space-y-3 xl:sticky xl:top-6">
-        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          <Eye className="size-3.5 text-primary" aria-hidden="true" />
-          <span>{t("hub.accounts.livePreviewTitle")}</span>
-        </div>
+      {qrEnabled && (
+        <aside className="space-y-3 xl:sticky xl:top-6">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            <Eye className="size-3.5 text-primary" aria-hidden="true" />
+            <span>{t("hub.accounts.livePreviewTitle")}</span>
+          </div>
 
-        {previewAccounts.length > 0 ? (
-          <div className="space-y-3">
-            <WeddingGiftCard accounts={previewAccounts} />
-            <p className="rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-center text-xs text-muted-foreground">
-              {t("hub.accounts.livePreviewHint")}
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-3xl border border-dashed border-border bg-card px-5 py-12 text-center">
-            <Sparkles className="mx-auto size-8 text-muted-foreground/40" aria-hidden="true" />
-            <p className="mt-2.5 text-sm font-semibold text-foreground">
-              {t("hub.accounts.emptyPreviewTitle")}
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {t("hub.accounts.emptyPreviewHint")}
-            </p>
-          </div>
-        )}
-      </aside>
+          {previewAccounts.length > 0 ? (
+            <div className="space-y-3">
+              <WeddingGiftCard accounts={previewAccounts} />
+              <p className="rounded-xl border border-border bg-muted/30 px-3.5 py-2.5 text-center text-xs text-muted-foreground">
+                {t("hub.accounts.livePreviewHint")}
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-3xl border border-dashed border-border bg-card px-5 py-12 text-center">
+              <Sparkles className="mx-auto size-8 text-muted-foreground/40" aria-hidden="true" />
+              <p className="mt-2.5 text-sm font-semibold text-foreground">
+                {t("hub.accounts.emptyPreviewTitle")}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {t("hub.accounts.emptyPreviewHint")}
+              </p>
+            </div>
+          )}
+        </aside>
+      )}
     </div>
   );
 }

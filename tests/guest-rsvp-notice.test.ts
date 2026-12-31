@@ -210,7 +210,7 @@ test("RSVP form disables extra companion button when allowExtraSlotRequests is f
       autoApproveExtraRemaining: 0,
     }),
   );
-  assert.match(html, /không mở xin thêm suất bổ sung/);
+  assert.match(html, /không mở xin thêm người bổ sung/);
   assert.doesNotMatch(html, /sẽ được chuyển tới cô dâu chú rể/);
 
   const extraErr = new ApiError(
@@ -222,7 +222,7 @@ test("RSVP form disables extra companion button when allowExtraSlotRequests is f
   );
   const translated = friendlyGuestRsvpError(extraErr);
   assert.doesNotMatch(translated, /This action cannot be completed/i);
-  assert.match(translated, /không mở xin thêm suất bổ sung/);
+  assert.match(translated, /không mở xin thêm người bổ sung/);
 
   const generic422 = friendlyGuestRsvpError(
     new ApiError(422, "business-rule", "This action cannot be completed with the current information."),
@@ -249,7 +249,7 @@ test("RSVP form and friendlyGuestRsvpError render in English when locale is en",
   );
   assert.match(html, /People in your party/);
   assert.match(html, /does not allow extra seat requests/);
-  assert.doesNotMatch(html, /Thành viên trong nhóm|không mở xin thêm suất bổ sung/);
+  assert.doesNotMatch(html, /Thành viên trong nhóm|không mở xin thêm người bổ sung/);
 
   const enExtra = friendlyGuestRsvpError(
     new ApiError(422, "business-rule", "raw", {}, "RSVP_EXTRA_PEOPLE"),

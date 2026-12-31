@@ -70,15 +70,15 @@ const optionalReceptionHeaders: Record<string, ReceptionAllocationType> = {
   expectedpeople_nhatrai: "GROOM",
   expectedpeople_groom: "GROOM",
   "nhà trai": "GROOM",
-  "số suất nhà trai": "GROOM",
+  "số khách nhà trai": "GROOM",
   expectedpeople_nhagai: "BRIDE",
   expectedpeople_bride: "BRIDE",
   "nhà gái": "BRIDE",
-  "số suất nhà gái": "BRIDE",
+  "số khách nhà gái": "BRIDE",
   expectedpeople_tiecchung: "JOINT",
   expectedpeople_joint: "JOINT",
   "tiệc chung": "JOINT",
-  "số suất tiệc chung": "JOINT",
+  "số khách tiệc chung": "JOINT",
 };
 
 // Strict CSV reader: quoted commas, escaped quotes and multiline cells are preserved.
@@ -159,7 +159,7 @@ function parseCoupleRecords(
   let baseHeaderLength = header?.length ?? 0;
   if (header) {
     while (baseHeaderLength > 0) {
-      const rawName = header[baseHeaderLength - 1] ?? "";
+      const rawName = (header[baseHeaderLength - 1] ?? "").replace(/^số suất /i, "Số khách ");
       const candidate = rawName.toLowerCase();
       const mapped = optionalReceptionHeaders[candidate];
       if (!mapped) break;
@@ -320,7 +320,8 @@ export function groupImportRow(
     });
     const warnings = [...checked.warnings];
     if (groupCode !== undefined && roster.length > 1) {
-      const seenMembers: { line: number; nameKey: string; phoneKey: string; emailKey: string }[] = [];
+      const seenMembers: { line: number; nameKey: string; phoneKey: string; emailKey: string }[] =
+        [];
       for (const member of roster) {
         const nameKey = (member.values[0] ?? "")
           .normalize("NFC")

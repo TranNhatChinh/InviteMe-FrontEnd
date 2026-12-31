@@ -49,8 +49,9 @@ function apiErrorMessage(
   error: unknown,
   action: "lookup" | "check-in" | "search" | "walk-in",
   t: (key: string) => string,
+  language: "vi" | "en",
 ) {
-  const quotaError = sharedGuestQuotaError(error);
+  const quotaError = sharedGuestQuotaError(error, language);
   if (quotaError) return quotaError;
   const actionKey = action.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
   if (!(error instanceof ApiError)) return t(`reception.errors.${actionKey}.network`);
@@ -318,13 +319,14 @@ export function SeatLookupCounter({
             : t("reception.noSearchResults"),
         );
       } catch (cause) {
-        setError(apiErrorMessage(cause, "search", t));
-        if (cause instanceof ApiError && cause.status === 403) setForbidden(true);
+        setError(apiErrorMessage(cause, "search", t, language));
+        if (cause instanceof ApiError && cause.status === 403 && !sharedGuestQuotaError(cause))
+          setForbidden(true);
       } finally {
         setSearchPending(false);
       }
     },
-    [api, checkInPending, t, walkInPending, weddingId],
+    [api, checkInPending, language, t, walkInPending, weddingId],
   );
 
   useEffect(() => {
@@ -365,8 +367,9 @@ export function SeatLookupCounter({
       setCode("");
       window.setTimeout(() => guestHeading.current?.focus(), 0);
     } catch (cause) {
-      setError(apiErrorMessage(cause, "lookup", t));
-      if (cause instanceof ApiError && cause.status === 403) setForbidden(true);
+      setError(apiErrorMessage(cause, "lookup", t, language));
+      if (cause instanceof ApiError && cause.status === 403 && !sharedGuestQuotaError(cause))
+        setForbidden(true);
     } finally {
       lookupBusy.current = false;
       setLookupPending(false);
@@ -439,7 +442,9 @@ export function SeatLookupCounter({
       // Keep the desk on this guest so the failure is not hidden by the automatic return.
       setReturnPaused(true);
       setError(
-        arrived > 0 ? t("reception.absent.releaseFailed") : apiErrorMessage(cause, "check-in", t),
+        arrived > 0
+          ? t("reception.absent.releaseFailed")
+          : apiErrorMessage(cause, "check-in", t, language),
       );
       await reloadCurrentGuestSnapshot();
     } finally {
@@ -513,12 +518,13 @@ export function SeatLookupCounter({
       );
       return true;
     } catch (cause) {
-      setError(apiErrorMessage(cause, "check-in", t));
+      setError(apiErrorMessage(cause, "check-in", t, language));
       if (cause instanceof ApiError && cause.backendCode === "CAPACITY_COMMITTED_EXCEEDED") {
         setCapacityAttempt({ signature: selectionSignature, details: cause.capacity });
         setCapacityReason("");
       }
-      if (cause instanceof ApiError && cause.status === 403) setForbidden(true);
+      if (cause instanceof ApiError && cause.status === 403 && !sharedGuestQuotaError(cause))
+        setForbidden(true);
       if (cause instanceof ApiError && cause.status === 409) {
         await reloadCurrentGuestSnapshot();
       }
@@ -567,8 +573,9 @@ export function SeatLookupCounter({
       setVoidReason("");
       setMessage(t("reception.undoSuccess"));
     } catch (cause) {
-      setError(apiErrorMessage(cause, "check-in", t));
-      if (cause instanceof ApiError && cause.status === 403) setForbidden(true);
+      setError(apiErrorMessage(cause, "check-in", t, language));
+      if (cause instanceof ApiError && cause.status === 403 && !sharedGuestQuotaError(cause))
+        setForbidden(true);
       if (cause instanceof ApiError && cause.status === 409) await reloadCurrentGuestSnapshot();
     } finally {
       setVoidPending(false);
@@ -642,7 +649,7 @@ export function SeatLookupCounter({
           return;
         }
       } catch (cause) {
-        setError(apiErrorMessage(cause, "search", t));
+        setError(apiErrorMessage(cause, "search", t, language));
         return;
       }
     }
@@ -693,8 +700,9 @@ export function SeatLookupCounter({
           : t("reception.companionsAdded", { count: result.places.length }),
       );
     } catch (cause) {
-      setError(apiErrorMessage(cause, "walk-in", t));
-      if (cause instanceof ApiError && cause.status === 403) setForbidden(true);
+      setError(apiErrorMessage(cause, "walk-in", t, language));
+      if (cause instanceof ApiError && cause.status === 403 && !sharedGuestQuotaError(cause))
+        setForbidden(true);
     } finally {
       setWalkInPending(false);
     }

@@ -1,4 +1,6 @@
 "use client";
+import { useLocale } from "@/i18n/language-context";
+import { planErrorMessage, planLimitMessage } from "@/shared/lib/plan-error";
 import { SeatingInsights } from "./seating-insights";
 import { SeatingComparisonView } from "./seating-comparison-view";
 import { SeatingExportDialog } from "./seating-export-dialog";
@@ -317,7 +319,10 @@ export function PlanningSeating({
   const { can, scope, isWeddingWide } = usePermission();
   const editable = can("SEATING_EDIT") && can("SEATING_VIEW");
   const canPublishSeating = isWeddingWide("SEATING_EDIT");
-  const weddingPlan = useWeddingPlan(weddingId, canPublishSeating);
+  const { language } = useLocale();
+  const weddingPlan = useWeddingPlan(weddingId, editable || canPublishSeating);
+  const tableLimit = weddingPlan.data?.limits.seatingTables;
+  const usedTables = weddingPlan.data?.usage.seatingTables ?? 0;
   const publicationLocked = weddingPlan.data
     ? planEntitlementState(weddingPlan.data, "publicSeatLookup").locked
     : false;
@@ -773,6 +778,23 @@ export function PlanningSeating({
         return false;
       }
     }
+    const added =
+      input.action === "CREATE_TABLE"
+        ? 1
+        : input.action === "CREATE_TABLES" || input.action === "ADD_RESERVE_TABLE"
+          ? input.tableCount
+          : 0;
+    if (added > 0 && tableLimit != null && usedTables + added > tableLimit) {
+      setFailure(true);
+      setMessage(
+        planLimitMessage(
+          { feature: "seatingTables", limit: tableLimit, used: usedTables, requested: added },
+          language,
+        ),
+      );
+      void weddingPlan.refetch();
+      return false;
+    }
     if (realtime.getStatus() !== "connected") {
       collaborationError();
       return false;
@@ -814,6 +836,13 @@ export function PlanningSeating({
               undefined,
               receptionId,
             );
+      if (
+        added ||
+        input.action === "DELETE_TABLE" ||
+        input.action === "MERGE_TABLES" ||
+        input.action === "SET_RESERVE_TABLES"
+      )
+        void cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
       onChanged?.(latest);
       cache.setQueryData<SeatingPlan>(key, (current) =>
         current && current.version > latest.version ? current : latest,
@@ -840,6 +869,12 @@ export function PlanningSeating({
       return true;
     } catch (error) {
       setFailure(true);
+      const quotaError = planErrorMessage(error, language);
+      if (quotaError) {
+        setMessage(quotaError);
+        void weddingPlan.refetch();
+        return false;
+      }
       const dragProblem =
         error instanceof Error &&
         /SEATING_(PLACE_LOCKED|DRAG_EXPIRED|DRAG_CANCELLED|REALTIME_DISCONNECTED)/.test(
@@ -920,6 +955,7 @@ export function PlanningSeating({
       );
       setSelection([]);
       closeDetails();
+      void cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
       setMessage(t("seating.saved"));
       return true;
     } catch (error) {
@@ -2031,6 +2067,19 @@ export function PlanningSeating({
                                 [created.id]: tableDrop,
                               }));
                           })
+                        }
+                        quotaError={
+                          !generationDraft && tableLimit != null && usedTables >= tableLimit
+                            ? planLimitMessage(
+                                {
+                                  feature: "seatingTables",
+                                  limit: tableLimit,
+                                  used: usedTables,
+                                  requested: 1,
+                                },
+                                language,
+                              )
+                            : undefined
                         }
                         error={failure ? message : undefined}
                       />

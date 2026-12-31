@@ -1,4 +1,5 @@
 "use client";
+import { planErrorMessage } from "@/shared/lib/plan-error";
 import { useStudioUnsaved, confirmStudioNavigation } from "@/shared/hooks/use-studio-unsaved";
 
 import { Editor, Element, Frame, useEditor } from "@craftjs/core";
@@ -122,7 +123,7 @@ function Workspace({
   const router = useRouter();
   const receptionScope = useReceptionScope();
   const initialWidgetContext = receptionScope ? bindingContext : null;
-  const { t } = useTranslation("templateStudio");
+  const { t, i18n } = useTranslation("templateStudio");
   const { language } = useLanguage();
   const {
     actions,
@@ -235,8 +236,11 @@ function Workspace({
         }
       }
       setMessage(t("status.imageUploaded"));
-    } catch {
-      setMessage(t("status.imageUploadFailed"));
+    } catch (error) {
+      setMessage(
+        planErrorMessage(error, i18n.language.startsWith("vi") ? "vi" : "en") ??
+          t("status.imageUploadFailed"),
+      );
     } finally {
       setUploading(false);
     }

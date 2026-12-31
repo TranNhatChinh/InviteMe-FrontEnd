@@ -1,5 +1,6 @@
 "use client";
 
+import { planErrorMessage } from "@/shared/lib/plan-error";
 import {
   useCallback,
   useEffect,
@@ -147,7 +148,7 @@ const SAMPLE = "sample";
 const LONGEST = "longest";
 
 export function PrintStudio(props: PrintStudioProps) {
-  const { t } = useTranslation("printCard");
+  const { t, i18n } = useTranslation("printCard");
   const { facts, gifts, guests, catalogue } = props;
   const { card, change, undo, redo, canUndo, canRedo } = useCardHistory(props.initialCard);
   const format = findFormat(card.cardType, card.size) as CardFormat;
@@ -625,7 +626,9 @@ export function PrintStudio(props: PrintStudioProps) {
             .catch((error: unknown) =>
               setMessage({
                 tone: "error",
-                text: error instanceof Error ? error.message : t("errors.upload"),
+                text:
+                  planErrorMessage(error, i18n.language.startsWith("vi") ? "vi" : "en") ??
+                  t("errors.upload"),
               }),
             );
         }}

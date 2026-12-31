@@ -37,7 +37,7 @@ const FAQS = [
 ];
 
 const RELATED = [
-  { title: "Import Excel bằng Mã nhóm (không cần cột số suất)", status: "Sắp có" },
+  { title: "Import Excel bằng Mã nhóm (mỗi dòng một người)", status: "Sắp có" },
   { title: "Quy tắc +1: duyệt tay vs tự duyệt theo ngưỡng", status: "Sắp có" },
   { title: "Gửi thiệp Online, thiệp giấy & in mã QR", status: "Sắp có" },
 ];
@@ -93,9 +93,7 @@ export default function DocsPage() {
 
             {/* Section 1 */}
             <section id="nhom-la-gi" className="scroll-mt-8 space-y-3">
-              <h2 className="font-serif text-2xl font-semibold">
-                Nhóm khách mời mang lại gì?
-              </h2>
+              <h2 className="font-serif text-2xl font-semibold">Nhóm khách mời mang lại gì?</h2>
               <ul className="space-y-2.5 text-sm leading-relaxed text-foreground/90">
                 <li>
                   • <strong>Dùng chung 1 link RSVP:</strong> Bất kỳ ai trong nhóm mở link đều có thể
@@ -107,8 +105,8 @@ export default function DocsPage() {
                   cần.
                 </li>
                 <li>
-                  • <strong>Chỉ cần gửi 1 lần là tính xong cho cả nhóm:</strong> Gửi email/SMS cho
-                  ≥ 1 người đại diện hoặc đánh dấu đã trao 1 thiệp giấy là nhóm tự chuyển sang{" "}
+                  • <strong>Chỉ cần gửi 1 lần là tính xong cho cả nhóm:</strong> Gửi email/SMS cho ≥
+                  1 người đại diện hoặc đánh dấu đã trao 1 thiệp giấy là nhóm tự chuyển sang{" "}
                   <em>Đã gửi</em>.
                 </li>
                 <li>
@@ -117,18 +115,16 @@ export default function DocsPage() {
                   chay, dị ứng riêng.
                 </li>
                 <li>
-                  • <strong>Tự kiểm soát sức chứa &amp; khóa riêng:</strong> Bạn có thể chỉnh ngoại
-                  lệ suất thêm (<code>− 0 +</code>) hoặc khóa riêng từng nhóm mà không ảnh hưởng tới
-                  các nhóm khác.
+                  • <strong>Tự kiểm soát sức chứa &amp; khóa riêng:</strong> Bạn có thể điều chỉnh
+                  số người đi cùng (<code>− 0 +</code>) hoặc khóa riêng từng nhóm mà không ảnh hưởng
+                  tới các nhóm khác.
                 </li>
               </ul>
             </section>
 
             {/* Section 2 */}
             <section id="khach-le-tu-dong" className="scroll-mt-8 space-y-3">
-              <h2 className="font-serif text-2xl font-semibold">
-                Khách lẻ &amp; nhóm tự động
-              </h2>
+              <h2 className="font-serif text-2xl font-semibold">Khách lẻ &amp; nhóm tự động</h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 Mỗi <strong>khách lẻ</strong> khi tạo trên InviteMe tự động là một lời mời gồm 1
                 người (1 link RSVP riêng). Bạn <strong>không cần tạo nhóm thủ công</strong> cho từng
@@ -138,9 +134,9 @@ export default function DocsPage() {
               <div className="flex items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50/60 p-4 text-xs leading-relaxed text-sky-950 sm:text-sm">
                 <Info className="mt-0.5 size-4 shrink-0 text-sky-600" aria-hidden="true" />
                 <div>
-                  <strong>Lưu ý về hiển thị tên trên bìa thiệp:</strong> Nếu nhóm chưa đặt tên
-                  riêng và bạn gửi link cho 1 thành viên cụ thể (ví dụ <em>Anh Minh Đức</em>), thiệp
-                  tự động cá nhân hóa lời mời cho đúng người đó kèm <em>“&amp; người thân”</em>.
+                  <strong>Lưu ý về hiển thị tên trên bìa thiệp:</strong> Nếu nhóm chưa đặt tên riêng
+                  và bạn gửi link cho 1 thành viên cụ thể (ví dụ <em>Anh Minh Đức</em>), thiệp tự
+                  động cá nhân hóa lời mời cho đúng người đó kèm <em>“&amp; người thân”</em>.
                 </div>
               </div>
             </section>
@@ -157,8 +153,8 @@ export default function DocsPage() {
                     1. Gom nhóm nhanh khi Import Excel
                   </h3>
                   <p className="text-muted-foreground">
-                    Mỗi dòng trong file Excel là <strong>1 người có tên</strong> (không cần cột số
-                    suất). Điền giống nhau ở cột <strong>Mã nhóm</strong> (ví dụ{" "}
+                    Mỗi dòng trong file Excel là <strong>1 người có tên</strong>. Điền giống nhau ở
+                    cột <strong>Mã nhóm</strong> (ví dụ{" "}
                     <code className="rounded bg-muted px-1.5 py-0.5 text-xs">FAM-01</code>) để tự
                     gom các thành viên gia đình thành 1 lời mời:
                   </p>
@@ -211,8 +207,8 @@ export default function DocsPage() {
                       SĐT của đúng người đó.
                     </li>
                     <li>
-                      • Dùng nút <strong>− 0 +</strong> ngay trên dòng nhóm để cấp suất người đi
-                      cùng riêng (ngoại lệ).
+                      • Dùng nút <strong>− 0 +</strong> ngay trên dòng nhóm để điều chỉnh số người
+                      đi cùng của nhóm.
                     </li>
                     <li>
                       • Bấm biểu tượng <strong>thùng rác</strong> trên dòng hoặc trong ngăn kéo chi
@@ -236,8 +232,9 @@ export default function DocsPage() {
                       (nhóm) hoặc <code>1 / 1</code> (khách lẻ).
                     </li>
                     <li>
-                      • Trên cùng có sẵn thanh chuyển nhanh qua <strong>Gửi thiệp (AI / SMS / Giấy)</strong>,{" "}
-                      <strong>Cần duyệt (+1)</strong> và <strong>Nhắc hẹn RSVP</strong>.
+                      • Trên cùng có sẵn thanh chuyển nhanh qua{" "}
+                      <strong>Gửi thiệp (AI / SMS / Giấy)</strong>, <strong>Cần duyệt (+1)</strong>{" "}
+                      và <strong>Nhắc hẹn RSVP</strong>.
                     </li>
                   </ul>
                 </div>
@@ -300,12 +297,14 @@ export default function DocsPage() {
               <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/60 p-5 text-sm leading-relaxed text-amber-950">
                 <Lightbulb className="mt-0.5 size-5 shrink-0 text-amber-600" aria-hidden="true" />
                 <div className="space-y-1.5">
-                  <p className="font-semibold">Mẹo: Đừng nhầm Nhóm (Party) với Mối quan hệ (Group)</p>
+                  <p className="font-semibold">
+                    Mẹo: Đừng nhầm Nhóm (Party) với Mối quan hệ (Group)
+                  </p>
                   <p className="text-xs sm:text-sm text-amber-950/90">
                     <strong>Mối quan hệ</strong> (Gia đình, Họ hàng, Bạn bè, Đồng nghiệp) chỉ dùng
-                    để lọc và xếp ngồi chung bàn. Còn <strong>Nhóm chung thiệp</strong> chỉ dành
-                    cho những người đi cùng nhau và trả lời RSVP chung 1 link. Với bạn bè độc thân,
-                    hãy để mỗi người 1 khách lẻ và gắn chung Mối quan hệ = <em>Bạn bè</em>.
+                    để lọc và xếp ngồi chung bàn. Còn <strong>Nhóm chung thiệp</strong> chỉ dành cho
+                    những người đi cùng nhau và trả lời RSVP chung 1 link. Với bạn bè độc thân, hãy
+                    để mỗi người 1 khách lẻ và gắn chung Mối quan hệ = <em>Bạn bè</em>.
                   </p>
                 </div>
               </div>

@@ -65,10 +65,7 @@ export function filterArrivalsByTab(items: readonly Arrival[], tab: WalkInFilter
   if (tab === "ALL") return [...items];
   if (tab === "WAITING") return items.filter((row) => row.status === "WAITING");
   return items.filter(
-    (row) =>
-      row.status === "WALK_IN_ADMITTED" ||
-      row.status === "OFFICIAL" ||
-      row.status === "EXCEPTION_ENTRY",
+    (row) => row.status === "OFFICIAL" || row.status === "EXCEPTION_ENTRY",
   );
 }
 

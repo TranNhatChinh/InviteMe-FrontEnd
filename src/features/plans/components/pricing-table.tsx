@@ -31,7 +31,8 @@ const FALLBACK_PLANS: PlanDto[] = [
     currency: "VND",
     limits: {
       guestPlaces: 50,
-      mediaImages: 10,
+      receptions: 1,
+      mediaImages: 15,
       emailInvites: 50,
       smsInvites: 0,
       reminderRounds: 0,
@@ -44,7 +45,7 @@ const FALLBACK_PLANS: PlanDto[] = [
       premiumTemplates: false,
       brandingBadge: true,
       customSlug: false,
-      publicLinkDaysAfterWedding: 7,
+      publicLinkDaysAfterWedding: 14,
       publicSeatLookup: false,
       retentionDaysAfterWedding: 30,
     },
@@ -55,9 +56,10 @@ const FALLBACK_PLANS: PlanDto[] = [
     price: 299000,
     currency: "VND",
     limits: {
-      guestPlaces: 300,
-      mediaImages: 60,
-      emailInvites: 600,
+      guestPlaces: null,
+      receptions: 3,
+      mediaImages: 80,
+      emailInvites: 500,
       smsInvites: 100,
       reminderRounds: 2,
       coHosts: 2,
@@ -69,7 +71,7 @@ const FALLBACK_PLANS: PlanDto[] = [
       premiumTemplates: true,
       brandingBadge: false,
       customSlug: true,
-      publicLinkDaysAfterWedding: 183,
+      publicLinkDaysAfterWedding: 180,
       publicSeatLookup: true,
       retentionDaysAfterWedding: 365,
     },
@@ -80,8 +82,9 @@ const FALLBACK_PLANS: PlanDto[] = [
     price: 699000,
     currency: "VND",
     limits: {
-      guestPlaces: 1000,
-      mediaImages: 200,
+      guestPlaces: null,
+      receptions: null,
+      mediaImages: 250,
       emailInvites: 2000,
       smsInvites: 500,
       reminderRounds: null,
@@ -309,6 +312,25 @@ export function PricingTable({
                     />
                   </span>
                 </li>
+                <li className="flex items-start gap-3 text-foreground font-medium">
+                  <Check className="size-4 shrink-0 text-primary mt-0.5" />
+                  <span>
+                    {plan.limits.receptions === null ? (
+                      <Trans
+                        t={t}
+                        i18nKey="pricing.card.receptionsUnlimited"
+                        components={{ strong: <strong /> }}
+                      />
+                    ) : (
+                      <Trans
+                        t={t}
+                        i18nKey="pricing.card.receptions"
+                        values={{ count: plan.limits.receptions ?? 1 }}
+                        components={{ strong: <strong /> }}
+                      />
+                    )}
+                  </span>
+                </li>
                 <li className="flex items-start gap-3 text-foreground">
                   <Check className="size-4 shrink-0 text-primary mt-0.5" />
                   <span>
@@ -348,6 +370,33 @@ export function PricingTable({
                   <li className="flex items-start gap-3 text-muted-foreground/60 line-through">
                     <Minus className="size-4 shrink-0 text-muted-foreground/40 mt-0.5" />
                     <span>{t("pricing.card.noSms")}</span>
+                  </li>
+                )}
+
+                {plan.limits.reminderRounds !== 0 ? (
+                  <li className="flex items-start gap-3 text-foreground">
+                    <Check className="size-4 shrink-0 text-primary mt-0.5" />
+                    <span>
+                      {plan.limits.reminderRounds === null ? (
+                        <Trans
+                          t={t}
+                          i18nKey="pricing.card.remindersUnlimited"
+                          components={{ strong: <strong /> }}
+                        />
+                      ) : (
+                        <Trans
+                          t={t}
+                          i18nKey="pricing.card.reminders"
+                          values={{ value: plan.limits.reminderRounds }}
+                          components={{ strong: <strong /> }}
+                        />
+                      )}
+                    </span>
+                  </li>
+                ) : (
+                  <li className="flex items-start gap-3 text-muted-foreground/60 line-through">
+                    <Minus className="size-4 shrink-0 text-muted-foreground/40 mt-0.5" />
+                    <span>{t("pricing.card.noReminders")}</span>
                   </li>
                 )}
 

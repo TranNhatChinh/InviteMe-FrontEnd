@@ -21,7 +21,7 @@ test("manual draft reserves shared quota across receptions while showing their o
 
 test("manual draft distinguishes the wedding, plan and reception constraints", () => {
   const draft = { groom: 4, bride: 3 };
-  assert.match(manualGuestAvailability(capacity, draft).error, /quota gói/);
+  assert.match(manualGuestAvailability(capacity, draft).error, /hạn mức gói/);
   assert.match(
     manualGuestAvailability({ ...capacity, weddingRemaining: 6 }, draft).error,
     /toàn đám cưới/,

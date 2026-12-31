@@ -1,5 +1,6 @@
 "use client";
 
+import { planErrorMessage } from "@/shared/lib/plan-error";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -155,7 +156,12 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
     onError: async (error, request) => {
       setNotice("");
       setActionError(
-        friendlyError(error, t(request.resend ? "actions.resendInvite" : "actions.sendInvite"), t),
+        planErrorMessage(error, language) ??
+          friendlyError(
+            error,
+            t(request.resend ? "actions.resendInvite" : "actions.sendInvite"),
+            t,
+          ),
       );
       if (error instanceof ApiError && error.backendCode === "PLAN_LIMIT_REACHED")
         await queryClient.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
@@ -232,7 +238,7 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
         ? t("quotaSummary", {
             used: formatNumber(plan.data.usage.coHosts, language),
             limit: quotaLimitLabel,
-            plan: plan.data.planName,
+            plan: plan.data.legacy ? tPlans("manager.legacy") : plan.data.planName,
           })
         : t("planUnknown");
 
@@ -261,7 +267,9 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
         <div className="rounded-2xl border border-border/80 bg-card px-4 py-3.5 shadow-xs">
           <p className="text-xs font-medium text-muted-foreground">
             {plan.data && !planUnavailable
-              ? t("ui.statQuota", { plan: plan.data.planName })
+              ? t("ui.statQuota", {
+                  plan: plan.data.legacy ? tPlans("manager.legacy") : plan.data.planName,
+                })
               : t("activeMembers")}
           </p>
           <div className="mt-1 flex items-baseline justify-between gap-2">

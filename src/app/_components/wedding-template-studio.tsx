@@ -289,6 +289,7 @@ function StudioSession({
         resolvedMusic={props.initialTemplate ? props.resolvedMusic : snapshot.music}
         onUploadImage={async (file) => {
           const media = await uploadWeddingMedia(api, weddingId, file);
+          void cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
           return { src: mediaUrl(media.url) ?? media.url, name: file.name };
         }}
         loadImages={async () =>

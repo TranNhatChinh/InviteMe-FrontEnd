@@ -52,6 +52,7 @@ import { CoHostReceptionList, CoHostReceptionWorkspace } from "./co-host-workspa
 
 export type ReceptionCapacityPlan = {
   planName: string;
+  usage?: { receptions: number };
   limits: { guestPlaces: number | null; receptions?: number | null };
 };
 
@@ -128,7 +129,10 @@ export function ReceptionManagement({
   }
 
   const receptions = list.data ?? [];
-  const activeReceptionCount = receptions.filter((r) => r.status === "ACTIVE").length;
+  const activeReceptionCount =
+    plan?.usage?.receptions ?? receptions.filter((r) => r.status === "ACTIVE").length;
+  const limit = plan?.limits.receptions;
+  const full = limit != null && activeReceptionCount >= limit;
 
   return (
     <section data-reception-screen className="mx-auto max-w-6xl space-y-6">
@@ -149,6 +153,7 @@ export function ReceptionManagement({
             <Button
               className="rounded-xl gap-2"
               onClick={() => setCreating(true)}
+              disabled={full}
               data-testid="open-create-reception"
             >
               <Plus className="size-4" />
@@ -158,7 +163,20 @@ export function ReceptionManagement({
         </header>
       )}
 
-      {!receptionId && creating && isOwner && (
+      {!receptionId && isOwner && full && (
+        <p role="status" className="rounded-xl border p-4 text-sm">
+          Đã dùng {activeReceptionCount}/{limit} buổi tiệc của gói {plan?.planName}.{" "}
+          <Link className="underline" href={`/weddings/${encodeURIComponent(weddingId)}/plan`}>
+            Xem gói dịch vụ
+          </Link>
+          {creating && (
+            <Button variant="outline" onClick={() => setCreating(false)}>
+              Quay lại
+            </Button>
+          )}
+        </p>
+      )}
+      {!receptionId && creating && isOwner && !full && (
         <ReceptionForm
           weddingId={weddingId}
           plan={plan}
@@ -194,6 +212,7 @@ export function ReceptionManagement({
                   <Button
                     className="rounded-xl gap-2"
                     onClick={() => setCreating(true)}
+                    disabled={full}
                     data-testid="empty-create-reception"
                   >
                     <Plus className="size-4" />

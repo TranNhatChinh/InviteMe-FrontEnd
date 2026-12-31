@@ -1,5 +1,6 @@
 "use client";
 
+import { planErrorMessage } from "@/shared/lib/plan-error";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
@@ -117,12 +118,14 @@ function clearDraftStorage(weddingId: string) {
   }
 }
 
-function mapSubmitError(error: unknown, t: (key: string) => string): string {
+function mapSubmitError(error: unknown, t: (key: string) => string, language: "vi" | "en"): string {
   if (!(error instanceof ApiError)) return t("errors.network");
   if (error.backendCode === "WEDDING_SLUG_ALREADY_EXISTS") return t("errors.slugTaken");
   if (error.backendCode === "WEDDING_CONCURRENCY_CONFLICT") return t("errors.conflict");
-  if (error.backendCode === "PLAN_LIMIT_REACHED")
-    return error.message || t("onboarding.errors.planLimit");
+  if (error.backendCode === "PLAN_LIMIT_REACHED" && !error.entitlement)
+    return t("onboarding.errors.planLimit");
+  const planError = planErrorMessage(error, language);
+  if (planError) return planError;
   if (error.backendCode === "WEDDING_ACCESS_DENIED" || error.status === 403)
     return t("errors.forbidden");
   if (error.status === 401) return t("errors.sessionExpired");
@@ -225,6 +228,7 @@ function WeddingOnboardingWizardBody({
   onRefetchSetup: () => void;
 }) {
   const { t } = useTranslation("weddings");
+  const { t: tPlans } = useTranslation("plans");
   const { language } = useLocale();
   const router = useRouter();
   const { api } = useRuntime();
@@ -388,6 +392,12 @@ function WeddingOnboardingWizardBody({
 
   async function handleSelectCover(file: File | null) {
     if (!file) return;
+    const limit = plan.data?.limits.mediaImages;
+    if (limit != null && plan.data && plan.data.usage.mediaImages >= limit) {
+      setStepError(t("errors.coverQuotaReached"));
+      void plan.refetch();
+      return;
+    }
     const validationErr = validateWeddingCover(file, weddingCoverMessages(t));
     if (validationErr) {
       setStepError(validationErr);
@@ -404,8 +414,9 @@ function WeddingOnboardingWizardBody({
       });
       setFailedCover(null);
     } catch (error) {
-      setStepError(mapSubmitError(error, t));
+      setStepError(mapSubmitError(error, t, language));
     } finally {
+      void plan.refetch();
       setCoverBusy(false);
     }
   }
@@ -421,8 +432,9 @@ function WeddingOnboardingWizardBody({
         version: removed.version,
       });
     } catch (error) {
-      setStepError(mapSubmitError(error, t));
+      setStepError(mapSubmitError(error, t, language));
     } finally {
+      void plan.refetch();
       setCoverBusy(false);
     }
   }
@@ -492,7 +504,7 @@ function WeddingOnboardingWizardBody({
         templateStudio ?? `/weddings/${encodeURIComponent(weddingId)}/overview?welcome=1`,
       );
     } catch (error) {
-      const message = mapSubmitError(error, t);
+      const message = mapSubmitError(error, t, language);
       setStepError(message);
       if (error instanceof ApiError && error.backendCode === "WEDDING_SLUG_ALREADY_EXISTS") {
         setSlugError(message);
@@ -880,7 +892,7 @@ function WeddingOnboardingWizardBody({
                 {plan.data && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-900">
                     <Crown className="size-3.5 text-amber-600" aria-hidden="true" />
-                    {plan.data.planName}
+                    {plan.data.legacy ? tPlans("manager.legacy") : plan.data.planName}
                   </span>
                 )}
               </div>

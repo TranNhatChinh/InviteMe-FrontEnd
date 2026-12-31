@@ -1,5 +1,6 @@
 "use client";
 
+import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronRight, Search, UserPlus } from "lucide-react";
@@ -221,18 +222,15 @@ export function ExistingGroupMemberForm({
         }
       }
     } catch (cause) {
+      const quotaError = sharedGuestQuotaError(cause);
       if (cause instanceof ApiError && cause.backendCode === "PARTY_SIZE_LIMIT") {
         setError(`Mỗi nhóm tối đa ${PARTY_RECEPTION_PLACES_LIMIT} khách tại một tiệc.`);
       } else if (cause instanceof ApiError && cause.backendCode === "PARTY_MEMBER_LIMIT_REACHED") {
         setError("Một nhóm tối đa 50 khách.");
       } else if (cause instanceof ApiError && cause.backendCode === "RECEPTION_CLOSED") {
         setError("Tiệc đã kết thúc. Không thể thêm khách.");
-      } else if (
-        cause instanceof ApiError &&
-        (cause.backendCode === "RECEPTION_CAPACITY_EXCEEDED" ||
-          cause.backendCode === "PLAN_LIMIT_REACHED")
-      ) {
-        setError(cause.message || "Không thể thêm vì vượt sức chứa hoặc hạn mức gói.");
+      } else if (quotaError) {
+        setError(quotaError);
       } else if (cause instanceof ApiError && cause.backendCode === "GUEST_CONTACT_IN_USE") {
         setError("Số điện thoại hoặc email này đã được dùng cho một nhóm khác.");
       } else {

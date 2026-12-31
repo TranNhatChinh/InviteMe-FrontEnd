@@ -753,9 +753,8 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
           <ul className="space-y-2.5">
             {filteredItems.map((row) => {
               const waiting = row.status === "WAITING";
-              const admitted = row.status === "WALK_IN_ADMITTED";
               const companions = companionNames(row);
-              const inside = admitted || (row.status === "OFFICIAL" && row.officialCheckedIn > 0);
+              const inside = row.status === "OFFICIAL" && row.officialCheckedIn > 0;
 
               return (
                 <li
@@ -791,7 +790,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {isReceiving && (waiting || admitted) && canLetIn && (
+                      {isReceiving && waiting && canLetIn && (
                         <Button
                           size="sm"
                           className="rounded-full px-3 text-xs"
@@ -799,7 +798,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                           onClick={() => void run(() => admit(row))}
                         >
                           <UserCheck className="mr-1 size-3.5" aria-hidden="true" />
-                          {waiting ? "Cho vào" : "Check-in chính thức"}
+                          Cho vào
                         </Button>
                       )}
                       {isReceiving && inside && (

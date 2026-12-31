@@ -1,4 +1,6 @@
 "use client";
+import { useLocale } from "@/i18n/language-context";
+import { planErrorMessage } from "@/shared/lib/plan-error";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "next/navigation";
@@ -81,12 +83,15 @@ function formValuesFrom(wedding: WeddingSetup): FormValues {
   };
 }
 
-function errorMessage(error: unknown, t: (key: string) => string) {
+function errorMessage(error: unknown, t: (key: string) => string, language: "vi" | "en") {
   if (!(error instanceof ApiError)) return t("errors.network");
   if (error.status === 413 || error.backendCode === "WEDDING_COVER_TOO_LARGE")
     return t("errors.coverTooLarge");
   if (error.backendCode === "WEDDING_COVER_UNSUPPORTED") return t("errors.coverUnsupported");
-  if (error.backendCode === "PLAN_LIMIT_REACHED") return t("errors.coverQuotaReached");
+  if (error.backendCode === "PLAN_LIMIT_REACHED" && error.entitlement?.feature === "mediaImages")
+    return t("errors.coverQuotaReached");
+  const planError = planErrorMessage(error, language);
+  if (planError) return planError;
   if (error.backendCode === "WEDDING_ALREADY_EXISTS") return t("errors.weddingAlreadyExists");
   if (error.backendCode === "WEDDING_SLUG_ALREADY_EXISTS") return t("errors.slugTaken");
   if (error.backendCode === "WEDDING_CONCURRENCY_CONFLICT") return t("errors.conflict");
@@ -142,6 +147,7 @@ export function WeddingSetupForm({
 }: {
   weddingId?: string;
 } & ChosenTemplate) {
+  const { language } = useLocale();
   const { t } = useTranslation("weddings");
   const isEdit = Boolean(weddingId);
   const router = useRouter();
@@ -196,7 +202,7 @@ export function WeddingSetupForm({
   }, [setup.data, reset]);
 
   function handleError(error: unknown) {
-    const message = errorMessage(error, t);
+    const message = errorMessage(error, t, language);
     setServerError(message);
     if (error instanceof ApiError) {
       if (error.backendCode === "WEDDING_SLUG_ALREADY_EXISTS")
@@ -234,7 +240,7 @@ export function WeddingSetupForm({
     } catch (error) {
       if (error instanceof ApiError && error.backendCode === "WEDDING_CONCURRENCY_CONFLICT")
         setConflict(true);
-      throw new Error(errorMessage(error, t));
+      throw new Error(errorMessage(error, t, language));
     } finally {
       setUploadingCover(false);
       setMutationBusy(false);
@@ -251,7 +257,7 @@ export function WeddingSetupForm({
       void cache.invalidateQueries({ queryKey: ["wedding-plan", setup.data.id] });
     } catch (error) {
       handleError(error);
-      throw new Error(errorMessage(error, t));
+      throw new Error(errorMessage(error, t, language));
     } finally {
       setMutationBusy(false);
     }
@@ -324,13 +330,13 @@ export function WeddingSetupForm({
         setServerError(
           t("errors.createdButCoverFailed", {
             name: createdDuringSubmit.name,
-            error: error instanceof Error ? error.message : errorMessage(error, t),
+            error: error instanceof Error ? error.message : errorMessage(error, t, language),
           }),
         );
       } else if (pendingCover && weddingDetailsSaved) {
         setServerError(
           t("errors.detailsSavedCoverFailed", {
-            error: error instanceof Error ? error.message : errorMessage(error, t),
+            error: error instanceof Error ? error.message : errorMessage(error, t, language),
           }),
         );
       } else handleError(error);
@@ -356,7 +362,7 @@ export function WeddingSetupForm({
       setServerError(
         t("errors.createdButCoverFailed", {
           name: created.name,
-          error: error instanceof Error ? error.message : errorMessage(error, t),
+          error: error instanceof Error ? error.message : errorMessage(error, t, language),
         }),
       );
     }
@@ -386,7 +392,7 @@ export function WeddingSetupForm({
         setConflict(false);
         setServerError("");
       } catch (error) {
-        setServerError(errorMessage(error, t));
+        setServerError(errorMessage(error, t, language));
       }
     }
     return (

@@ -292,7 +292,7 @@ test("the desk lists only companions whose names were really given", () => {
 test("an official group is seated and described by who is still checked in", () => {
   const official = { ...waiting, status: "OFFICIAL" as const, officialCheckedIn: 1 };
   assert.equal(seatedCount(official), 1);
-  assert.equal(seatedCount({ ...waiting, status: "WALK_IN_ADMITTED" }), 2);
+  assert.equal(seatedCount(waiting), 2);
   assert.match(arrivalStatusText(official, []), /Đã check-in 1\/2 người · Chưa có bàn/);
   assert.match(arrivalStatusText({ ...official, officialCheckedIn: 0 }, []), /Đã hủy check-in/);
   const seated = { ...official, officialCheckedIn: 2, tableId: "t1", seatNumbers: [3, 4] };

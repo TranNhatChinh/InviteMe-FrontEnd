@@ -80,7 +80,7 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
   assert.match(html, /Đang nhận RSVP/);
   assert.match(html, /Không mời/);
   assert.match(html, /Người đi cùng/);
-  assert.match(html, /2 suất/);
+  assert.match(html, /2 chưa tên/);
   assert.doesNotMatch(html, /Người đi kèm dự kiến/);
   assert.doesNotMatch(html, /<select/);
 });

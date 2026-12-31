@@ -90,11 +90,12 @@ export function CopyGuestsModal({
   const preview = previewQuery.data ?? null;
   const loadingPreview = previewQuery.isPending;
   const previewError = previewQuery.error
-    ? previewQuery.error instanceof ApiError && previewQuery.error.status === 403
-      ? "Bạn không có quyền đọc danh sách khách của tiệc nguồn này."
-      : previewQuery.error instanceof ApiError && previewQuery.error.status === 404
-        ? "Không tìm thấy tiệc nguồn hoặc phạm vi quyền đã thay đổi."
-        : "Không thể tải bản xem trước sao chép khách. Vui lòng thử lại."
+    ? (sharedGuestQuotaError(previewQuery.error, language) ??
+      (previewQuery.error instanceof ApiError && previewQuery.error.status === 403
+        ? "Bạn không có quyền đọc danh sách khách của tiệc nguồn này."
+        : previewQuery.error instanceof ApiError && previewQuery.error.status === 404
+          ? "Không tìm thấy tiệc nguồn hoặc phạm vi quyền đã thay đổi."
+          : "Không thể tải bản xem trước sao chép khách. Vui lòng thử lại."))
     : "";
 
   const rows = preview?.rows ?? [];
@@ -328,7 +329,7 @@ export function CopyGuestsModal({
                     <>
                       <span>·</span>
                       <span className={cn(overQuota && "font-semibold text-red-700")}>
-                        Quota gói còn: {preview.quotaRemaining}
+                        Hạn mức khách còn lại: {preview.quotaRemaining}
                       </span>
                     </>
                   )}

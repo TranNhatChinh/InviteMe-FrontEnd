@@ -1,5 +1,6 @@
 "use client";
 
+import { planErrorMessage } from "@/shared/lib/plan-error";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -84,7 +85,7 @@ export function ThankYouPermissionFallback() {
   );
 }
 
-function niceError(error: unknown, t: (key: string) => string) {
+function niceError(error: unknown, t: (key: string) => string, language: "vi" | "en") {
   if (error instanceof ApiError && error.backendCode === "AI_NOT_CONFIGURED")
     return t("errors.aiUnavailable");
   if (error instanceof ApiError && error.status === 429) return t("errors.rateLimited");
@@ -93,8 +94,8 @@ function niceError(error: unknown, t: (key: string) => string) {
     return t("errors.contactRequired");
   if (error instanceof ApiError && error.backendCode === "THANK_YOU_CHANNEL_NOT_CONFIGURED")
     return t("errors.channelUnavailable");
-  if (error instanceof ApiError && error.backendCode === "PLAN_LIMIT_REACHED")
-    return t("errors.planLimit");
+  const planError = planErrorMessage(error, language);
+  if (planError) return planError;
   if (error instanceof ApiError && error.backendCode === "AI_SMS_COPY_INVALID")
     return t("smsAiInvalid");
   if (error instanceof ApiError && error.backendCode === "THANK_YOU_SMS_TOO_LONG")
@@ -403,7 +404,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
 
   const refreshTemplates = () => client.invalidateQueries({ queryKey: templateKey });
   function showError(reason: unknown) {
-    setError(niceError(reason, t));
+    setError(niceError(reason, t, language));
     if (reason instanceof ApiError && reason.status === 409) setConflict(true);
   }
 
@@ -554,7 +555,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
         setError(t("uncertainSend"));
       else {
         setUncertainSend(null);
-        setError(`${t("approvedSendFailed")} ${niceError(reason, t)}`);
+        setError(`${t("approvedSendFailed")} ${niceError(reason, t, language)}`);
       }
     },
   });
@@ -1150,7 +1151,7 @@ export function ThankYouManager({ weddingId }: { weddingId: string }) {
           onSelectBatch={setSelectedHistoryBatchId}
           batch={batch.data}
           batchPending={batch.isPending}
-          batchError={batch.isError ? niceError(batch.error, t) : ""}
+          batchError={batch.isError ? niceError(batch.error, t, language) : ""}
           batchRefreshing={batch.isFetching || batchesListQuery.isFetching}
           onRefresh={() => {
             void batchesListQuery.refetch();

@@ -1,5 +1,6 @@
 "use client";
 
+import { planErrorMessage } from "@/shared/lib/plan-error";
 import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -71,9 +72,10 @@ function guestInitials(name: string): string {
   return `${first}${last}`.toUpperCase();
 }
 
-function errorMessage(error: unknown, t: (key: string) => string) {
+function errorMessage(error: unknown, t: (key: string) => string, language: "vi" | "en") {
   if (!(error instanceof ApiError)) return t("reminder.errors.generic");
-  if (error.backendCode === "PLAN_LIMIT_REACHED") return t("reminder.errors.planLimit");
+  if (error.backendCode === "PLAN_LIMIT_REACHED")
+    return planErrorMessage(error, language) ?? t("reminder.errors.planLimit");
   if (error.backendCode === "EMAIL_NOT_CONFIGURED") return t("reminder.errors.emailUnavailable");
   if (error.backendCode === "RSVP_REMINDER_NOT_FAILED")
     return t("reminder.errors.retryUnavailable");
@@ -237,7 +239,7 @@ export function RsvpReminderCenter({
       setNotice(updated.autoEnabled ? t("reminder.enabledNotice") : t("reminder.disabledNotice"));
       await refreshAfterChange();
     } catch (error) {
-      setActionError(errorMessage(error, t));
+      setActionError(errorMessage(error, t, language));
       if (error instanceof ApiError && error.backendCode === "PLAN_LIMIT_REACHED")
         await cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
     } finally {
@@ -256,7 +258,7 @@ export function RsvpReminderCenter({
       setPreviewSearch("");
       setSelectedIds([]);
     } catch (error) {
-      setActionError(errorMessage(error, t));
+      setActionError(errorMessage(error, t, language));
       if (error instanceof ApiError && error.backendCode === "PLAN_LIMIT_REACHED")
         await cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
     } finally {
@@ -296,7 +298,7 @@ export function RsvpReminderCenter({
       setSelectedIds([]);
       await refreshAfterChange();
     } catch (error) {
-      setActionError(errorMessage(error, t));
+      setActionError(errorMessage(error, t, language));
       if (error instanceof ApiError && error.backendCode === "PLAN_LIMIT_REACHED")
         await cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
     } finally {
@@ -324,7 +326,7 @@ export function RsvpReminderCenter({
       );
       await refreshAfterChange();
     } catch (error) {
-      setActionError(errorMessage(error, t));
+      setActionError(errorMessage(error, t, language));
       if (error instanceof ApiError && error.backendCode === "PLAN_LIMIT_REACHED")
         await cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
     } finally {

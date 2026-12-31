@@ -98,7 +98,7 @@ test("shared quota failures explain trusted usage and never echo backend excepti
   });
   const message = sharedGuestQuotaError(error)!;
   assert.match(message, /499\/500/);
-  assert.match(message, /2 suất/);
+  assert.match(message, /2 khách/);
   assert.doesNotMatch(message, /private provider/);
   const malformed = normalizeHttpError(403, {
     code: "PLAN_LIMIT_REACHED",

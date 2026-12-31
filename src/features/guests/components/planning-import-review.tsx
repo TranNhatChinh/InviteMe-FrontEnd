@@ -236,7 +236,7 @@ function ImportRowEditor({
     return errors.some((msg) => {
       if (index === 0) return msg.includes("tên") || msg.includes("Tên");
       if (index === 1) return msg.includes("Danh xưng") || msg.includes("danh xưng");
-      if (index === 2) return msg.includes("người") || msg.includes("suất");
+      if (index === 2) return msg.includes("người") || msg.includes("khách");
       if (index === 3) return msg.includes("Phía") || msg.includes("phía");
       if (index === 5) return msg.includes("SĐT");
       if (index === 7) return msg.includes("Email") || msg.includes("email");
@@ -253,7 +253,10 @@ function ImportRowEditor({
     >
       <div className="space-y-5 font-sans">
         {!!errors.length && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+          >
             {errors.map((error) => (
               <p key={error}>{error}</p>
             ))}
@@ -694,7 +697,10 @@ export function PlanningImportReview({
           role="alert"
           className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
         >
-          Gói hiện tại còn {quota} chỗ. Hãy giảm số người được mời hoặc bỏ qua một số nhóm.
+          {quota == null
+            ? "Số khách cần thêm vượt hạn mức gói."
+            : `Gói hiện tại còn có thể thêm ${quota} khách.`}{" "}
+          Hãy giảm số khách hoặc bỏ qua một số nhóm.
         </p>
       )}
       {(exact > 0 || (nameOnly.length > 0 && onAcceptNameMatches)) && (
@@ -1031,7 +1037,8 @@ export function PlanningImportReview({
                 <div
                   className={cn(
                     "flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:px-5",
-                    isGroupCard && "border-b border-stone-100/80 bg-[#fdf4f6]/80 py-3 sm:items-center",
+                    isGroupCard &&
+                      "border-b border-stone-100/80 bg-[#fdf4f6]/80 py-3 sm:items-center",
                     isGroupCard && skipped && "bg-stone-100/80",
                   )}
                 >

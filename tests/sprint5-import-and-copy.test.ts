@@ -38,7 +38,7 @@ test("single-reception CSV parser rejects legacy multi-reception headcount colum
   ]);
   assert.throws(
     () => parseCoupleCsv(legacyCsv, { singleReceptionOnly: true }),
-    /cột phân bổ nhiều tiệc cũ.*Số suất nhà trai, Số suất nhà gái/i,
+    /cột phân bổ nhiều tiệc cũ.*Số khách nhà trai, Số khách nhà gái/i,
   );
 });
 

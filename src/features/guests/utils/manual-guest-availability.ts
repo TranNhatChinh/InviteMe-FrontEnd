@@ -45,7 +45,7 @@ export function manualGuestAvailability(
               : weddingAfter !== null && weddingAfter <= 0
                 ? "Đã dùng hết sức chứa toàn đám cưới."
                 : planAfter !== null && planAfter <= 0
-                  ? "Đã dùng hết quota gói dùng chung."
+                  ? "Đã dùng hết hạn mức khách của gói."
                   : PARTY_RECEPTION_PLACES_MESSAGE;
       return { localAfter, canAdd, reason };
     },

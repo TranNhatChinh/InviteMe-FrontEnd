@@ -20,7 +20,6 @@ import {
 const labels: Record<Arrival["status"], string> = {
   WAITING: "Chờ tiếp nhận",
   OFFICIAL: "Đã tiếp nhận chính thức",
-  WALK_IN_ADMITTED: "Đã tiếp nhận khách vãng lai",
   NOT_ADMITTED: "Không tiếp nhận / Đã rời đi",
   EXCEPTION_ENTRY: "Đã vào ngoài hạn mức",
 };
@@ -126,8 +125,8 @@ export function ReceptionArrivalLedger({
       <header>
         <h2 className="text-2xl font-semibold">Sổ đến quầy</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Ghi nhận người đã đến, không phải check-in thành công. Số người của bản ghi không tự tiêu
-          thụ quota. Với khách đã check-in, chỉ ghi số người phát sinh để tránh đếm trùng.
+          Ghi nhận khách đến quầy chưa tính là check-in và chưa trừ vào hạn mức khách. Với khách đã
+          check-in, chỉ ghi số người phát sinh để tránh đếm trùng.
         </p>
       </header>
       {data.data && (
@@ -325,8 +324,8 @@ export function ReceptionArrivalLedger({
                 </div>
               )}
               <p className="text-sm">
-                Thêm khách mới cần đủ cả hạn mức gói và sức chứa tiệc. Check-in khách có sẵn không tính
-                quota lần thứ hai.
+                Thêm khách mới cần đủ cả hạn mức gói và sức chứa tiệc. Check-in khách có sẵn không
+                tính hạn mức lần thứ hai.
               </p>
             </>
           ) : (

@@ -238,7 +238,7 @@ test("HostRsvpDashboard defaults to guest responses tab with KPIs, pending banne
     assert.match(html, /80% đã phản hồi/);
     assert.match(html, /Tự duyệt \+2/);
     assert.match(html, /Bác Nguyễn Văn An/);
-    assert.match(html, /Ăn kiêng/);
+    assert.match(html, /Ăn chay/);
     // Rules editor & demo simulator stay neatly tucked inside Tab 2
     assert.doesNotMatch(html, /Ngưỡng tự động duyệt người đi cùng/);
     assert.doesNotMatch(html, /Công cụ mô phỏng RSVP/);
@@ -328,7 +328,7 @@ test("HostRsvpDashboard badge respects allowExtraSlotRequests=false and ignores 
     autoApproveExtraLimit: 3,
     allowExtraSlotRequests: false,
   });
-  assert.match(disabledSwitchHtml, /Tắt xin thêm suất/);
+  assert.match(disabledSwitchHtml, /Tắt xin thêm người/);
   assert.doesNotMatch(disabledSwitchHtml, /Tự duyệt \+3/);
 
   const legacyOnlyHtml = renderWithSettings({
