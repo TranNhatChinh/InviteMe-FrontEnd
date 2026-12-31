@@ -178,7 +178,7 @@ export function CoupleImport({
     return overflow
       ? {
           ...row,
-          errors: [...row.errors, "Số người đã chọn vượt số suất. Sửa phân bổ tiệc để tiếp tục."],
+          errors: [...row.errors, "Số người đã chọn vượt giới hạn khách của tiệc. Sửa phân bổ tiệc để tiếp tục."],
         }
       : row;
   });

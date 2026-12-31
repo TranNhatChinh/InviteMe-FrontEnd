@@ -390,7 +390,7 @@
       "venueName": "Tên nhà hàng / địa điểm",
       "venuePlaceholder": "Ví dụ: White Palace — Sảnh Pearl",
       "capacity": "Số khách dự kiến",
-      "capacityQuota": "Gói hiện tại: tối đa {{limit}} suất",
+      "capacityQuota": "Gói hiện tại: tối đa {{limit}} khách",
       "models": {
         "skip": {
           "title": "Tạo tiệc sau",
@@ -426,7 +426,7 @@
       "groomRequired": "Vui lòng nhập tên chú rể.",
       "brideRequired": "Vui lòng nhập tên cô dâu.",
       "receptionNameRequired": "Vui lòng nhập tên cho các buổi tiệc đã chọn.",
-      "capacityPlanLimit": "Số khách dự kiến không được vượt quá giới hạn {{limit}} suất của gói hiện tại."
+      "capacityPlanLimit": "Số khách dự kiến không được vượt quá giới hạn {{limit}} khách của gói hiện tại."
     },
     "errors": {
       "planLimit": "Số lượng tiệc hoặc sức chứa vượt quá giới hạn của gói hiện tại."
@@ -435,7 +435,7 @@
   "announcement": {
     "badge": "Thiệp báo hỷ điện tử",
     "title": "Thông báo hỷ",
-    "subtitle": "Chia sẻ tin vui trang trọng tới bạn bè ở xa, đồng nghiệp và họ hàng không dự tiệc — thuần túy gửi lời chúc phúc, không RSVP, không tiền mừng, không trừ suất khách.",
+    "subtitle": "Chia sẻ tin vui trang trọng tới bạn bè ở xa, đồng nghiệp và họ hàng không dự tiệc — thuần túy gửi lời chúc phúc, không RSVP, không tiền mừng, không tính vào danh sách khách tiệc.",
     "status": {
       "published": "Đang công khai",
       "adminLocked": "Bị quản trị viên tạm khóa",

@@ -448,7 +448,7 @@ export function RsvpWindowDialog({
                   )}
                 </span>
                 <small className="mt-1 block text-muted-foreground">
-                  Trong thời gian nhận RSVP, khách tự cập nhật phản hồi trong số suất đã cấp.
+                  Trong thời gian nhận RSVP, khách tự cập nhật phản hồi cho các thành viên trong lời mời.
                 </small>
               </span>
             </label>

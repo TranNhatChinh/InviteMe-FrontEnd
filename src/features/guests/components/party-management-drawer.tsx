@@ -62,9 +62,9 @@ const partyActionErrors = new Map<string, string>([
   ["GUEST_ALREADY_CHECKED_IN", "Người này đã check-in. Hãy kiểm tra check-in tại quầy trước."],
   ["RECEPTION_CLOSED", "Tiệc đã kết thúc hoặc đang được xóa nên không thể chỉnh tại tiệc này."],
   ["RECEPTION_FINALIZED", "Tiệc đã được chốt nên không thể chỉnh tại tiệc này."],
-  ["INVITATION_NOT_PUBLISHED", "Tiệc chưa mở RSVP. Bạn chỉ có thể phân bổ người vào suất."],
+  ["INVITATION_NOT_PUBLISHED", "Tiệc chưa mở RSVP. Bạn chỉ có thể quản lý danh sách khách."],
   ["PARTY_SIZE_LIMIT", PARTY_RECEPTION_PLACES_MESSAGE],
-  ["PEOPLE_CONFLICT", "Không thể giảm suất đang gắn người hoặc đã xếp chỗ."],
+  ["PEOPLE_CONFLICT", "Không thể giảm xuống dưới số người đã gắn tên hoặc đã xếp chỗ."],
   ["SEATED_PLACE_LOCKED", "Hãy gỡ các chỗ đã xếp trước khi bỏ mời nhóm khỏi tiệc này."],
   ["SEATED_SIDE_LOCKED", "Hãy gỡ các chỗ đã xếp trước khi đổi phía khách mời."],
   ["GUEST_CONTACT_IN_USE", "Số điện thoại hoặc email này đã được dùng cho một nhóm khách khác."],
@@ -241,7 +241,7 @@ export function PartyManagementDrawer({
     else
       setDialog({
         title: "Bỏ các thay đổi chưa lưu?",
-        description: "Thông tin và số suất đang nhập chưa được lưu.",
+        description: "Thông tin và danh sách khách đang nhập chưa được lưu.",
         actionLabel: "Bỏ thay đổi và đóng",
         action: onClose,
       });
@@ -393,7 +393,7 @@ export function PartyManagementDrawer({
     const current = guest.receptions.find((r) => r.receptionId === id);
     const reason = allocationEditReason(current?.phase ?? "NOT_INVITED", previous, next);
     if (reason) {
-      explain("Không thể thay đổi số suất", reason);
+      explain("Không thể thay đổi số khách", reason);
       return;
     }
     setCounts((prev) => ({ ...prev, [id]: next }));
@@ -901,7 +901,7 @@ export function PartyManagementDrawer({
                               const label = reception ? reception.name : "một tiệc";
                               explain(
                                 "Không thể xóa thành viên",
-                                `${member.fullName} vẫn có suất ở ${label} đã kết thúc hoặc đang được xóa. Phân bổ của tiệc này được giữ lại.`,
+                                `${member.fullName} vẫn thuộc ${label} đã kết thúc hoặc đang được xóa. Dữ liệu tiệc này được giữ lại.`,
                               );
                               return;
                             }
@@ -1050,7 +1050,7 @@ export function PartyManagementDrawer({
               )}
 
               <section className="space-y-3">
-                <h3 className="text-sm font-semibold">Phân bổ suất mời</h3>
+                <h3 className="text-sm font-semibold">Phân bổ tiệc mời</h3>
                 {receptions.map((reception) => {
                   const current = guest.receptions.find((r) => r.receptionId === reception.id);
                   const value = counts[reception.id] ?? 0;
@@ -1081,7 +1081,7 @@ export function PartyManagementDrawer({
                         <Button
                           variant="ghost"
                           disabled={busy || !canEdit}
-                          aria-label={`Giảm suất ${reception.name}`}
+                          aria-label={`Giảm số khách ${reception.name}`}
                           onClick={() => countChanged(reception.id, value - 1)}
                         >
                           <Minus className="size-4" />
@@ -1090,7 +1090,7 @@ export function PartyManagementDrawer({
                           type="number"
                           min={0}
                           max={max}
-                          aria-label={`Số suất ${reception.name}`}
+                          aria-label={`Số khách ${reception.name}`}
                           value={value}
                           readOnly={!canEdit || busy}
                           onChange={(e) => countChanged(reception.id, Number(e.target.value))}
@@ -1099,7 +1099,7 @@ export function PartyManagementDrawer({
                         <Button
                           variant="ghost"
                           disabled={busy || !canEdit || value >= max}
-                          aria-label={`Tăng suất ${reception.name}`}
+                          aria-label={`Tăng số khách ${reception.name}`}
                           onClick={() =>
                             countChanged(
                               reception.id,
@@ -1152,7 +1152,7 @@ export function PartyManagementDrawer({
                       );
                   }}
                 >
-                  Lưu phân bổ suất
+                  Lưu phân bổ tiệc
                 </Button>
               </section>
               <section className="divide-y border-t pt-2">
@@ -1211,7 +1211,7 @@ export function PartyManagementDrawer({
                                     : recInfo.phase === "NOT_OPEN"
                                       ? "Tiệc chưa mở nhận RSVP. Bạn có thể chọn người được mời trước khi mở RSVP."
                                       : recInfo.phase === "NOT_INVITED"
-                                        ? "Nhóm chưa được mời. Cấp suất ở phần trên để bắt đầu."
+                                        ? "Nhóm chưa được mời. Thêm vào tiệc ở phần trên để bắt đầu."
                                         : "Tiệc đã kết thúc; chỉ xem thông tin."}
                               </p>
                               {recInfo.rsvpDeadline && (
@@ -1246,7 +1246,7 @@ export function PartyManagementDrawer({
                           {recAtLimit && (
                             <p className="text-xs text-muted-foreground">
                               {PARTY_RECEPTION_PLACES_MESSAGE} Hãy bỏ chọn một người để dùng lại
-                              suất hiện có.
+                              khách hiện có.
                             </p>
                           )}
                           {recInvited.length === 0 &&
@@ -1322,7 +1322,7 @@ export function PartyManagementDrawer({
                                   if (recInfo?.phase === "NOT_OPEN" && status !== "PENDING") {
                                     explain(
                                       "Chưa mở RSVP",
-                                      "Trước khi mở RSVP, bạn chỉ phân bổ người vào suất. Phản hồi sẽ được ghi nhận khi tiệc mở nhận RSVP.",
+                                      "Trước khi mở RSVP, bạn chỉ quản lý danh sách khách. Phản hồi sẽ được ghi nhận khi tiệc mở nhận RSVP.",
                                     );
                                     return;
                                   }
@@ -1435,7 +1435,7 @@ export function PartyManagementDrawer({
                             {canViewRsvp && recInfo?.receptionInvitationId && (
                               <Button variant="outline" asChild>
                                 <Link href={`/weddings/${weddingId}/receptions/${r.id}/rsvp`}>
-                                  Xem RSVP và duyệt yêu cầu thêm suất
+                                  Xem RSVP và duyệt yêu cầu thêm người
                                 </Link>
                               </Button>
                             )}
@@ -1468,7 +1468,7 @@ export function PartyManagementDrawer({
                   setDialog({
                     title: "Xóa khách?",
                     description:
-                      "Thao tác này sẽ gỡ khách khỏi danh sách và hoàn lại suất mời trong tiệc.",
+                      "Thao tác này sẽ gỡ khách khỏi danh sách và giải phóng chỗ trong tiệc.",
                     actionLabel: "Xóa khách",
                     action: () => onArchive(currentInvitationId, info.version, info.receptionId),
                   })

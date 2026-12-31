@@ -358,7 +358,7 @@ export function WeddingGuestTable({
                         <td key={rec.id} className="p-4 text-center">
                           {info?.receptionInvitationId ? (
                             <>
-                              <p className="font-semibold">{info.expectedPeople} suất</p>
+                              <p className="font-semibold">{info.expectedPeople} khách</p>
                               <p className="mt-1 text-xs text-emerald-700">
                                 {info.confirmedPartySize} xác nhận đi
                               </p>
@@ -477,7 +477,7 @@ export function WeddingGuestTable({
                             {info?.receptionInvitationId ? (
                               info.unnamedSlots ? (
                                 <>
-                                  {info.unnamedSlots} suất
+                                  {info.unnamedSlots} chưa tên
                                   {info.unnamedConfirmed > 0 && (
                                     <p className="mt-1 text-emerald-700">
                                       {info.unnamedConfirmed} xác nhận đi

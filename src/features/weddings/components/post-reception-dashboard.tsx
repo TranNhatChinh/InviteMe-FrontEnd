@@ -428,9 +428,9 @@ function OverviewTab({
           <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <Users className="size-4 text-primary" />
-              Suất khách đã mời
+              Khách đã mời
             </span>
-            <MetricTooltip text="Tổng số người được mời, kể cả suất chưa có tên." />
+            <MetricTooltip text="Tổng số khách được mời trong buổi tiệc." />
           </div>
           <p className="mt-2 text-3xl font-bold">{overview.invitedPlaces}</p>
           <div className="mt-1 flex items-end justify-between gap-2 text-xs text-muted-foreground">
@@ -457,7 +457,7 @@ function OverviewTab({
           </div>
           <p className="mt-2 text-3xl font-bold">{overview.rsvpConfirmedPlaces}</p>
           <div className="mt-1 flex items-end justify-between gap-2 text-xs text-muted-foreground">
-            <span>Chiếm {formatPercent(confirmedRatioOfInvited)} số suất đã mời</span>
+            <span>Chiếm {formatPercent(confirmedRatioOfInvited)} tổng khách đã mời</span>
             <span className="inline-flex shrink-0 items-center gap-1 font-medium text-emerald-700 opacity-0 transition-opacity group-hover:opacity-100">
               Chi tiết <ArrowRight className="size-3.5" />
             </span>
@@ -512,7 +512,7 @@ function OverviewTab({
                 hint: overview.maxCapacity == null ? "Không giới hạn" : undefined,
                 color: "bg-slate-400",
               },
-              { label: "Suất khách đã mời", val: overview.invitedPlaces, color: "bg-rose-400" },
+              { label: "Khách đã mời", val: overview.invitedPlaces, color: "bg-rose-400" },
               { label: "Xác nhận tham dự", val: overview.rsvpConfirmedPlaces, color: "bg-sky-500" },
               {
                 label: "Khách đã vào",
@@ -668,7 +668,7 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
   return (
     <div className="grid gap-6 lg:grid-cols-12">
       <div className="space-y-4 rounded-2xl border bg-card p-5 lg:col-span-5">
-        <h2 className="text-base font-semibold">Phân bố phản hồi (theo suất)</h2>
+        <h2 className="text-base font-semibold">Phân bố phản hồi (theo khách)</h2>
         <div className="flex h-4 w-full overflow-hidden rounded-full bg-muted">
           {totalRsvpPlaces > 0 && (
             <>
@@ -728,7 +728,7 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
                 {item.label}
               </dt>
               <dd className="font-medium">
-                {item.places} suất ({pct(item.places)}) · {item.parties} nhóm
+                {item.places} khách ({pct(item.places)}) · {item.parties} nhóm
               </dd>
             </div>
           ))}
@@ -761,7 +761,7 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">{s.label}</span>
                   <span className="font-medium">
-                    {s.val} suất ({s.parties} nhóm)
+                    {s.val} khách ({s.parties} nhóm)
                   </span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -788,7 +788,7 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
             <thead>
               <tr className="border-b text-xs text-muted-foreground">
                 <th className="py-2 pr-4 font-medium">Trạng thái RSVP</th>
-                <th className="py-2 px-3 text-right font-medium">Số suất</th>
+                <th className="py-2 px-3 text-right font-medium">Số khách</th>
                 <th className="py-2 px-3 text-right font-medium">Đã check-in</th>
                 <th className="py-2 pl-3 text-right font-medium">Chưa check-in</th>
               </tr>
@@ -815,7 +815,7 @@ function RsvpTab({ data }: { data: PostReceptionSummary }) {
           <div className="rounded-xl border border-amber-300 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950">
             Có {rsvpAnalysis.pendingChangeRequests} yêu cầu thay đổi RSVP chưa duyệt
             {rsvpAnalysis.pendingExtraPlaces > 0
-              ? ` (đề nghị thêm ${rsvpAnalysis.pendingExtraPlaces} suất)`
+              ? ` (đề nghị thêm ${rsvpAnalysis.pendingExtraPlaces} người)`
               : ""}
             .
           </div>
@@ -837,7 +837,7 @@ function ArrivalsTab({ data }: { data: PostReceptionSummary }) {
             value: c.officialCheckInsTotal,
             sub: `${c.methodNormal} thường · ${c.methodCounterVerified} xác minh quầy`,
           },
-          { label: "Khách mời chính", value: c.invitedPrimary, sub: "Có suất mời chính" },
+          { label: "Khách mời chính", value: c.invitedPrimary, sub: "Có tên trong lời mời" },
           { label: "Người đi kèm", value: c.invitedCompanion, sub: "Check-in theo nhóm" },
           { label: "Khách vãng lai", value: c.walkIn, sub: "Tiếp nhận trực tiếp tại tiệc" },
         ].map((card) => (
@@ -871,7 +871,7 @@ function ArrivalsTab({ data }: { data: PostReceptionSummary }) {
             </dd>
           </div>
           <div className="flex justify-between py-2.5">
-            <dt className="text-muted-foreground">Check-in trên suất chưa gắn tên cụ thể</dt>
+            <dt className="text-muted-foreground">Check-in trên khách chưa gắn tên cụ thể</dt>
             <dd className="font-semibold">{c.unassignedSlotCheckIns} người</dd>
           </div>
         </dl>

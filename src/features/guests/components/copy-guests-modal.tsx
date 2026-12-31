@@ -198,11 +198,11 @@ export function CopyGuestsModal({
             <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-semibold">
-                Đã sao chép {result.createdPartyCount} nhóm khách ({result.createdPlaceCount} suất)
+                Đã sao chép {result.createdPartyCount} nhóm khách ({result.createdPlaceCount} khách)
                 sang {targetReception.name}
               </p>
               <p className="text-xs text-emerald-900">
-                Đã bỏ qua {result.skippedCount} nhóm. Mỗi nhóm mới có hồ sơ, suất mời và link thiệp
+                Đã bỏ qua {result.skippedCount} nhóm. Mỗi nhóm mới có hồ sơ, lời mời và link thiệp
                 riêng biệt với tiệc nguồn.
               </p>
             </div>
@@ -278,7 +278,7 @@ export function CopyGuestsModal({
                 onChange={(e) => setKeepExpectedPeople(e.target.checked)}
                 className="mt-0.5 size-4 rounded border-stone-300 accent-[#a62b4c]"
               />
-              <span>Giữ nguyên số suất tiệc nguồn</span>
+              <span>Giữ nguyên số khách tiệc nguồn</span>
             </label>
           </div>
 
@@ -308,7 +308,7 @@ export function CopyGuestsModal({
                   <span>·</span>
                   <span>
                     Sẽ tạo: <strong>{willCreateRows.length}</strong> nhóm (
-                    <strong>{totalProposedPlaces}</strong> suất)
+                    <strong>{totalProposedPlaces}</strong> khách)
                   </span>
                   {willSkipCount > 0 && (
                     <>
@@ -402,10 +402,10 @@ export function CopyGuestsModal({
                   className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800"
                 >
                   {overCapacity
-                    ? `Số suất sao chép (${totalProposedPlaces}) vượt quá sức chứa còn lại của ${targetReception.name} (${preview?.targetCapacityRemaining ?? 0} suất).`
+                    ? `Số khách sao chép (${totalProposedPlaces}) vượt quá sức chứa còn lại của ${targetReception.name} (${preview?.targetCapacityRemaining ?? 0} chỗ).`
                     : overWeddingCapacity
-                      ? `Số suất sao chép (${totalProposedPlaces}) vượt quá giới hạn sức chứa toàn đám cưới.`
-                      : `Số suất sao chép (${totalProposedPlaces}) vượt quá hạn mức gói còn lại (${preview?.quotaRemaining ?? 0} suất).`}
+                      ? `Số khách sao chép (${totalProposedPlaces}) vượt quá giới hạn sức chứa toàn đám cưới.`
+                      : `Số khách sao chép (${totalProposedPlaces}) vượt quá hạn mức gói còn lại (${preview?.quotaRemaining ?? 0} khách).`}
                 </p>
               )}
 
@@ -438,7 +438,7 @@ export function CopyGuestsModal({
                             </p>
                             <p className="mt-0.5 text-stone-500">
                               Nhóm {groupLabels[row.effectiveTargetGroup]} ·{" "}
-                              <strong>{row.targetExpectedPeople} suất</strong>
+                              <strong>{row.targetExpectedPeople} khách</strong>
                               {row.copiedMembers.length > 0 && (
                                 <>
                                   {" "}
@@ -529,7 +529,7 @@ export function CopyGuestsModal({
             <span className="text-xs text-stone-500">
               {unresolvedCount > 0
                 ? `Còn ${unresolvedCount} nhóm trùng cần chọn xử lý`
-                : `Sẽ tạo ${willCreateRows.length} nhóm mới (${totalProposedPlaces} suất)`}
+                : `Sẽ tạo ${willCreateRows.length} nhóm mới (${totalProposedPlaces} khách)`}
             </span>
             <div className="flex items-center gap-2">
               <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>

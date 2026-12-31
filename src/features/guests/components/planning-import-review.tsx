@@ -171,7 +171,7 @@ function ReceptionAllocationEditor({
                     type="number"
                     min={1}
                     max={12}
-                    aria-label={`Số suất ${label} dòng ${line}`}
+                    aria-label={`Số khách ${label} dòng ${line}`}
                     value={alloc.expectedPeople}
                     onChange={(e) => {
                       const val = Number(e.target.value);
@@ -1132,7 +1132,7 @@ export function PlanningImportReview({
                                         key={rec.id}
                                         className="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-700"
                                       >
-                                        {label} · {alloc.expectedPeople} suất
+                                        {label} · {alloc.expectedPeople} khách
                                         {alloc.memberRowNumbers
                                           ? ` · ${alloc.memberRowNumbers.length} có tên`
                                           : ""}
@@ -1188,7 +1188,7 @@ export function PlanningImportReview({
                                             <div className="mt-1 inline-flex items-center gap-2">
                                               <button
                                                 type="button"
-                                                aria-label={`Giảm số suất ${reception.name}`}
+                                                aria-label={`Giảm số khách ${reception.name}`}
                                                 disabled={allocation.expectedPeople <= 1}
                                                 onClick={() =>
                                                   onChangeRowAllocation(
@@ -1206,7 +1206,7 @@ export function PlanningImportReview({
                                               </strong>
                                               <button
                                                 type="button"
-                                                aria-label={`Tăng số suất ${reception.name}`}
+                                                aria-label={`Tăng số khách ${reception.name}`}
                                                 disabled={allocation.expectedPeople >= 12}
                                                 onClick={() =>
                                                   onChangeRowAllocation(
@@ -1286,7 +1286,7 @@ export function PlanningImportReview({
                                               overLimit ? "text-red-600" : "text-stone-900",
                                             )}
                                           >
-                                            {selected.length}/{allocation.expectedPeople} suất
+                                            {selected.length}/{allocation.expectedPeople} khách
                                           </strong>
                                         </div>
 
@@ -1300,7 +1300,7 @@ export function PlanningImportReview({
                                               aria-hidden="true"
                                             />
                                             <span>
-                                              Vượt {excess} suất. Tăng tổng số người được mời hoặc
+                                              Vượt {excess} người. Tăng tổng số người được mời hoặc
                                               bỏ chọn thành viên.
                                             </span>
                                           </p>
@@ -1537,7 +1537,7 @@ export function PlanningImportReview({
                           .filter((reception) => (plan.receptionDeltas?.[reception.id] ?? 0) > 0)
                           .map((reception) => (
                             <p key={reception.id}>
-                              {reception.name} · Thêm {plan.receptionDeltas?.[reception.id]} suất
+                              {reception.name} · Thêm {plan.receptionDeltas?.[reception.id]} khách
                             </p>
                           ))}
                         {plan.warnings.map((warning, index) => (

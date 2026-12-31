@@ -81,7 +81,7 @@ export function changeGenerationDraft(source: SeatingPlan, change: SeatingChange
     return { ...source, canvasLayout: change.canvasLayout };
   if (change.action === "MOVE_PLACES") {
     const next = previewSeatMove(source, change.placeIds, change.tableId, change.seatNumber);
-    if (!next) throw new Error("Không thể chuyển các suất đến vị trí đã chọn.");
+    if (!next) throw new Error("Không thể chuyển các khách đến vị trí đã chọn.");
     return next;
   }
   const next = structuredClone(source);
@@ -207,7 +207,7 @@ export function changeGenerationDraft(source: SeatingPlan, change: SeatingChange
     slots.add(slot);
     for (const a of next.assignments.filter((a) => a.tableId === t.id)) {
       if (a.seatNumber > t.capacity)
-        throw new Error("Chuyển các suất đang xếp trước khi giảm số ghế.");
+        throw new Error("Chuyển các khách đang xếp trước khi giảm số ghế.");
     }
   }
   return next;

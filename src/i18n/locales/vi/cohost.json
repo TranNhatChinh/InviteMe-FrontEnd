@@ -8,13 +8,13 @@
   "inviteButton": "Mời người đồng quản lý",
   "planChecking": "Đang kiểm tra quyền lợi gói…",
   "planUnknown": "Chưa xác định được giới hạn người đồng quản lý. Hãy tải lại trang để kiểm tra trước khi gửi lời mời.",
-  "quotaSummary": "Gói {{plan}} · đã dùng {{used}}/{{limit}} suất người đồng quản lý",
+  "quotaSummary": "Gói {{plan}} · đã dùng {{used}}/{{limit}} người đồng quản lý",
   "unlimited": "không giới hạn",
   "gate": {
     "unsupportedTitle": "Gói hiện tại chưa hỗ trợ người đồng quản lý",
     "unsupportedDescription": "Nâng cấp gói để mời thêm người cùng bạn quản lý đám cưới.",
     "limitTitle": "Đã đạt giới hạn người đồng quản lý",
-    "limitDescription": "Gói hiện tại đã đủ số người đồng quản lý. Bạn có thể gửi lại lời mời còn hiệu lực hoặc thu hồi quyền để giải phóng suất."
+    "limitDescription": "Gói hiện tại đã đủ số người đồng quản lý. Bạn có thể gửi lại lời mời còn hiệu lực hoặc thu hồi quyền để thêm người mới."
   },
   "inviteDescription": "Lời mời được gửi qua email và có hiệu lực trong 72 giờ.",
   "coHostEmail": "Địa chỉ email",
@@ -82,7 +82,7 @@
     "ownerOnly": "Chỉ chủ tiệc mới có thể quản lý người đồng quản lý.",
     "planUnavailable": "Chưa kiểm tra được quyền lợi gói. Hãy tải lại trang trước khi gửi lời mời.",
     "forbidden": "Tài khoản này không có quyền quản lý người đồng quản lý.",
-    "planLimit": "Gói hiện tại chưa hỗ trợ thêm người đồng quản lý hoặc đã dùng hết số suất. Hãy xem thông tin gói để biết cách nâng cấp.",
+    "planLimit": "Gói hiện tại chưa hỗ trợ thêm người đồng quản lý hoặc đã dùng hết hạn mức. Hãy xem thông tin gói để biết cách nâng cấp.",
     "conflict": "Thông tin đã thay đổi. Tải lại danh sách rồi thử lại.",
     "invalidScopes": "Một hoặc nhiều quyền hoặc phạm vi áp dụng không hợp lệ.",
     "notFound": "Không tìm thấy thành viên hoặc nhóm khách đã chọn."
@@ -243,7 +243,7 @@
   "ui": {
     "statMembers": "Đang đồng quản lý",
     "statInvites": "Lời mời chờ phản hồi",
-    "statQuota": "Suất gói {{plan}}",
+    "statQuota": "Hạn mức gói {{plan}}",
     "stepEmail": "1. Nhập email người được mời",
     "stepReceptions": "2. Chọn tiệc phụ trách",
     "stepPermissions": "3. Phân quyền cho từng tiệc",

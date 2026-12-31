@@ -350,7 +350,7 @@ function PlanningDashboardContent({
                 : "sức chứa riêng của tiệc";
         const details =
           usage?.limit != null
-            ? ` Hiện còn ${Math.max(0, usage.limit - usage.used)} suất, bản nháp cần ${usage.requested} suất.`
+            ? ` Hiện còn ${Math.max(0, usage.limit - usage.used)} chỗ, bản nháp cần ${usage.requested} khách.`
             : "";
         setCreateError(`Không thể lưu vì vượt ${reason}.${details}`);
         void manualCapacity.refetch();
@@ -566,7 +566,7 @@ function PlanningDashboardContent({
           throw new ApiError(
             422,
             "business-rule",
-            `Không đủ sức chứa để khôi phục: cần ${required} suất, còn ${Math.max(0, latest.remaining)} suất.`,
+            `Không đủ sức chứa để khôi phục: cần ${required} chỗ, còn ${Math.max(0, latest.remaining)} chỗ.`,
             {},
             "RECEPTION_CAPACITY_EXCEEDED",
           );
@@ -962,7 +962,7 @@ function PlanningDashboardContent({
             onCopied={async (copyResult) => {
               setCopyingGuests(false);
               setNotice(
-                `Đã sao chép ${copyResult.createdPartyCount} nhóm khách (${copyResult.createdPlaceCount} suất) sang ${selectedCreateReception.name}.`,
+                `Đã sao chép ${copyResult.createdPartyCount} nhóm khách (${copyResult.createdPlaceCount} khách) sang ${selectedCreateReception.name}.`,
               );
               await Promise.all([
                 cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
@@ -1779,7 +1779,7 @@ function PlanningDashboardContent({
           <div className="space-y-5">
             <p className="text-sm text-muted-foreground">
               Thao tác này sẽ xóa <strong className="text-foreground">{pendingDelete.label}</strong>{" "}
-              khỏi danh sách khách mời và hoàn lại suất mời trong tiệc.
+              khỏi danh sách khách mời và giải phóng chỗ trong tiệc.
             </p>
             <div className="flex justify-end gap-2">
               <Button

@@ -1111,7 +1111,7 @@ export function PlanningImportDuplicate({
                 <div className="grid grid-cols-3 gap-2">
                   <div>
                     <p className="text-base font-bold tabular-nums text-stone-900">{targetSlots}</p>
-                    <p className="text-[11px] text-stone-600">Tổng suất</p>
+                    <p className="text-[11px] text-stone-600">Tổng khách</p>
                   </div>
                   <div>
                     <p
@@ -1146,7 +1146,7 @@ export function PlanningImportDuplicate({
                 <p role="alert" className="flex items-center gap-1.5 font-medium text-red-600">
                   <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    Vượt {totalNamedSelected - targetSlots} suất. Tăng tổng số người được mời hoặc
+                    Vượt {totalNamedSelected - targetSlots} người. Tăng tổng số người được mời hoặc
                     bỏ chọn thành viên.
                   </span>
                 </p>
@@ -1541,7 +1541,7 @@ export function PlanningImportDuplicate({
                         <p className="text-base font-bold tabular-nums text-stone-900">
                           {targetSlots}
                         </p>
-                        <p className="text-[11px] text-stone-600">Tổng suất</p>
+                        <p className="text-[11px] text-stone-600">Tổng khách</p>
                       </div>
                       <div>
                         <p
@@ -1567,7 +1567,7 @@ export function PlanningImportDuplicate({
                     <p role="alert" className="flex items-center gap-1.5 font-medium text-red-600">
                       <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
                       <span>
-                        Vượt {newGroupNamedCount - targetSlots} suất. Tăng tổng số người được mời
+                        Vượt {newGroupNamedCount - targetSlots} người. Tăng tổng số người được mời
                         hoặc bỏ chọn thành viên.
                       </span>
                     </p>

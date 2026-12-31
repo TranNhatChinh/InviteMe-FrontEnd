@@ -95,8 +95,8 @@ function ReceptionMetricsCard({
   const capacityText =
     item.invitedPlaces != null
       ? item.maxCapacity != null
-        ? `${formatNumber(item.invitedPlaces, language)} / ${formatNumber(item.maxCapacity, language)} suất`
-        : `${formatNumber(item.invitedPlaces, language)} suất`
+        ? `${formatNumber(item.invitedPlaces, language)} / ${formatNumber(item.maxCapacity, language)} khách`
+        : `${formatNumber(item.invitedPlaces, language)} khách`
       : "—";
 
   return (
@@ -149,7 +149,7 @@ function ReceptionMetricsCard({
             </dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Suất đã cấp</dt>
+            <dt className="text-muted-foreground">Khách đã mời</dt>
             <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
               {capacityText}
             </dd>
@@ -183,7 +183,7 @@ function ReceptionMetricsCard({
             <dt className="text-muted-foreground">Chưa phản hồi / Từ chối</dt>
             <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
               {item.unrespondedParties != null && item.unrespondedPlaces != null
-                ? `${formatNumber(item.unrespondedParties, language)} nhóm (${formatNumber(item.unrespondedPlaces, language)} suất)`
+                ? `${formatNumber(item.unrespondedParties, language)} nhóm (${formatNumber(item.unrespondedPlaces, language)} khách)`
                 : "—"}
               {item.declinedRegistrations != null
                 ? ` · ${formatNumber(item.declinedRegistrations, language)} từ chối`
@@ -393,8 +393,8 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
               Các buổi tiệc &amp; tiến độ vận hành
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Thống kê độc lập theo từng buổi tiệc (đơn vị theo nhóm mời, suất đã cấp và lượt phản
-              hồi; một khách dự nhiều tiệc tiêu thụ suất riêng ở mỗi tiệc).
+              Thống kê độc lập theo từng buổi tiệc (đơn vị theo nhóm mời, số khách và lượt phản
+              hồi; một khách dự nhiều tiệc được tính riêng ở mỗi tiệc).
             </p>
           </div>
           {canEditSetup && (
@@ -451,10 +451,10 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
           <>
             <div data-overview-totals className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-2xl border bg-card p-4">
-                <p className="text-xs text-muted-foreground">Tổng suất đã cấp qua các tiệc</p>
+                <p className="text-xs text-muted-foreground">Tổng khách đã mời qua các tiệc</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
                   {formatNumber(metricsData?.totalInvitedPlacesAcrossReceptions ?? 0, language)}{" "}
-                  suất
+                  khách
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {formatNumber(metricsData?.totalInvitedPartiesAcrossReceptions ?? 0, language)}{" "}
@@ -478,9 +478,9 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
                 </p>
               </div>
               <div className="rounded-2xl border bg-card p-4">
-                <p className="text-xs text-muted-foreground">Suất thuộc nhóm chưa phản hồi</p>
+                <p className="text-xs text-muted-foreground">Khách thuộc nhóm chưa phản hồi</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums text-sky-700">
-                  {formatNumber(metricsData?.totalUnrespondedPlaces ?? 0, language)} suất
+                  {formatNumber(metricsData?.totalUnrespondedPlaces ?? 0, language)} khách
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Thuộc {formatNumber(metricsData?.totalUnrespondedParties ?? 0, language)} lượt
@@ -568,12 +568,12 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
               <p className="text-sm text-muted-foreground">
                 {planQuery.data ? (
                   <>
-                    Suất khách mời đã cấp:{" "}
+                    Khách mời hiện tại:{" "}
                     <strong className="text-foreground">
                       {formatNumber(planQuery.data.usage.guestPlaces, language)}
                       {planQuery.data.limits.guestPlaces != null
-                        ? ` / ${formatNumber(planQuery.data.limits.guestPlaces, language)} suất`
-                        : " suất"}
+                        ? ` / ${formatNumber(planQuery.data.limits.guestPlaces, language)} khách`
+                        : " khách (Không giới hạn)"}
                     </strong>{" "}
                     · Số buổi tiệc:{" "}
                     <strong className="text-foreground">
@@ -585,7 +585,7 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
                     .
                   </>
                 ) : (
-                  "Theo dõi hạn mức suất mời, lượt gửi Email/SMS và số buổi tiệc của gói hiện tại."
+                  "Theo dõi hạn mức khách mời, lượt gửi Email/SMS và số buổi tiệc của gói hiện tại."
                 )}
               </p>
             </div>

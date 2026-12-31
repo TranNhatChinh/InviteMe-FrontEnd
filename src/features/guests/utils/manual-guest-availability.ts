@@ -11,9 +11,9 @@ export function manualGuestAvailability(
   const planAfter = capacity?.planRemaining == null ? null : capacity.planRemaining - total;
   const error =
     weddingAfter !== null && weddingAfter < 0
-      ? `Vượt sức chứa toàn đám cưới ${-weddingAfter} suất.`
+      ? `Vượt sức chứa toàn đám cưới ${-weddingAfter} khách.`
       : planAfter !== null && planAfter < 0
-        ? `Vượt quota gói dùng chung ${-planAfter} suất.`
+        ? `Vượt hạn mức gói dùng chung ${-planAfter} khách.`
         : "";
   return {
     total,
@@ -37,7 +37,7 @@ export function manualGuestAvailability(
       );
       const reason =
         localAfter !== null && localAfter < 0 && current > 0
-          ? `Vượt sức chứa riêng của tiệc ${-localAfter} suất.`
+          ? `Vượt sức chứa riêng của tiệc ${-localAfter} khách.`
           : canAdd > 0
             ? ""
             : localAfter !== null && localAfter <= 0

@@ -233,7 +233,7 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-foreground">
-                  Phân bổ hạn mức suất khách &amp; bàn tiệc theo từng buổi tiệc
+                  Phân bổ khách mời &amp; bàn tiệc theo từng buổi tiệc
                 </span>
                 <span className="text-muted-foreground">
                   Tổng đám cưới:{" "}
@@ -242,7 +242,7 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
                     {limits.guestPlaces !== null && limits.guestPlaces !== undefined
                       ? ` / ${limits.guestPlaces}`
                       : ""}{" "}
-                    suất
+                    khách
                   </strong>
                 </span>
               </div>
@@ -252,7 +252,7 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
                     <tr>
                       <th className="px-3 py-2 font-medium">Buổi tiệc</th>
                       <th className="px-3 py-2 font-medium">Trạng thái</th>
-                      <th className="px-3 py-2 font-medium text-right">Suất khách đã cấp</th>
+                      <th className="px-3 py-2 font-medium text-right">Khách đã mời</th>
                       <th className="px-3 py-2 font-medium text-right">Bàn tiệc</th>
                     </tr>
                   </thead>

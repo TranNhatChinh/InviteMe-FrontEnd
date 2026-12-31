@@ -28,10 +28,10 @@ const knownErrors: Record<string, string> = {
   ARRIVAL_CONCURRENCY_CONFLICT: "Bản ghi đã thay đổi. Tải lại trước khi xử lý.",
   ARRIVAL_ALREADY_ADMITTED: "Bản ghi đã được tiếp nhận, không tạo thêm khách.",
   ARRIVAL_NOT_ENOUGH_PLACES:
-    "Lời mời không còn đủ suất chưa check-in. Kiểm tra số người hoặc chọn thêm người đi kèm phát sinh.",
+    "Lời mời không còn đủ khách chưa check-in. Kiểm tra số người hoặc chọn thêm người đi kèm phát sinh.",
   ARRIVAL_OWNER_REQUIRED: "Chỉ chủ tiệc được xác nhận, sửa hoặc hủy ngoại lệ ngoài hạn mức.",
   WALK_IN_DUPLICATE_GUEST:
-    "Tên này trùng khách đã có. Tìm lời mời bên dưới và check-in vào suất có sẵn; không tạo khách trùng.",
+    "Tên này trùng khách đã có. Tìm lời mời bên dưới và check-in cho khách có sẵn; không tạo khách trùng.",
   RSVP_CONFIRMATION_REQUIRED: "Khách cần xác nhận RSVP trước khi tiếp nhận theo chính sách tiệc.",
   RSVP_DECLINED: "Khách đã từ chối RSVP. Không thể dùng sổ đến quầy để bỏ qua trạng thái này.",
   WALK_INS_DISABLED: "Tiệc chưa bật tiếp nhận khách vãng lai. Bản ghi vẫn được giữ chờ xử lý.",
@@ -281,7 +281,7 @@ export function ReceptionArrivalLedger({
                   <option value="NEW" disabled={!!action.row.linkedGuestId}>
                     Tạo khách vãng lai chính thức
                   </option>
-                  <option value="EXISTING">Đã có lời mời — dùng suất chưa check-in</option>
+                  <option value="EXISTING">Đã có lời mời — check-in khách chưa đến</option>
                   <option value="EXTRA">Thêm người phát sinh vào khách đã có</option>
                 </select>
               </label>
@@ -325,7 +325,7 @@ export function ReceptionArrivalLedger({
                 </div>
               )}
               <p className="text-sm">
-                Tạo suất mới phải đủ cả quota Wedding và sức chứa tiệc. Dùng suất có sẵn không tính
+                Thêm khách mới cần đủ cả hạn mức gói và sức chứa tiệc. Check-in khách có sẵn không tính
                 quota lần thứ hai.
               </p>
             </>

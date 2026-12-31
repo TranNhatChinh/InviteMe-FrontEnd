@@ -459,7 +459,7 @@ export function validateCoupleRows(
         } else if (/^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) <= 10) {
           receptionPeople[type] = Number(raw);
         } else {
-          errors.push(`Số suất cho tiệc (${type}) phải từ 0 đến 10 (đang là ${raw}).`);
+          errors.push(`Số khách cho tiệc (${type}) phải từ 0 đến 10 (đang là ${raw}).`);
         }
       }
     }

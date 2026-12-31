@@ -691,7 +691,7 @@ export function FinalizeReceptionModal({
           <ul className="divide-y divide-border/40 rounded-2xl bg-muted/35 px-3.5 py-1">
             {[
               { Icon: CalendarHeart, text: "Thông tin và cấu hình tiệc" },
-              { Icon: Users, text: "Danh sách khách mời và suất khách" },
+              { Icon: Users, text: "Danh sách khách mời & nhóm hộ" },
               { Icon: CalendarCheck2, text: "Thiệp mời và xác nhận tham dự" },
               { Icon: Armchair, text: "Sơ đồ bàn và phân bổ chỗ ngồi" },
               { Icon: QrCode, text: "Check-in và xử lý khách phát sinh" },
@@ -725,7 +725,7 @@ export function FinalizeReceptionModal({
                 <li>
                   {preview.data.pendingRsvpChangeRequests} yêu cầu RSVP chờ duyệt
                   {preview.data.pendingRsvpExtraPlaces > 0
-                    ? ` (+${preview.data.pendingRsvpExtraPlaces} suất)`
+                    ? ` (+${preview.data.pendingRsvpExtraPlaces} người)`
                     : ""}
                   .{" "}
                   <Link

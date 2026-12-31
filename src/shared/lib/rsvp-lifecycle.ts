@@ -22,7 +22,7 @@ export function memberEditReason(phase: InvitationPhase): string | null {
   if (phase === "CLOSED")
     return "Tiệc đã kết thúc hoặc đang được xóa. Không thể chỉnh phân bổ tại tiệc này.";
   if (phase === "NOT_INVITED")
-    return "Hãy cấp suất mời cho nhóm ở tiệc này trước khi chọn thành viên.";
+    return "Hãy mời nhóm vào tiệc này trước khi chọn thành viên.";
   return null;
 }
 export function allocationEditReason(

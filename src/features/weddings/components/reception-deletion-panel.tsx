@@ -166,7 +166,7 @@ export function ReceptionDeletionPanel({
       {preview.data && (
         <div className="space-y-4">
           <p>
-            Sẽ xóa {preview.data.guests} nhóm khách ({preview.data.invitedPlaces} suất mời) và{" "}
+            Sẽ xóa {preview.data.guests} nhóm khách ({preview.data.invitedPlaces} khách mời) và{" "}
             {preview.data.tables} bàn của tiệc này, cùng RSVP, check-in, thiệp và lịch sử gửi vận
             hành. Các liên kết mời cũ sẽ mất hiệu lực vĩnh viễn.
           </p>

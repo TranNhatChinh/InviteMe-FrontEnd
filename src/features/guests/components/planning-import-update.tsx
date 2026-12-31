@@ -96,7 +96,7 @@ export function PlanningImportUpdateEditor({
                 {x.recipientName} · {x.guest?.honorific || "—"} ·{" "}
                 {updateValue("side", x.guest?.side)} · {updateValue("group", x.guest?.group)} ·{" "}
                 {x.guest?.phone || x.guest?.email || "Không có contact"} · {x.guest?.expectedPeople}{" "}
-                suất
+                khách
               </option>
             ))}
           </select>
