@@ -647,13 +647,22 @@ export function exportPlanningGuestsCsv(
   api: ApiClient,
   id: string,
   receptionId: string,
-  filters: { search?: string; side?: string; groupId?: string; archivedOnly?: boolean } = {},
+  filters: {
+    search?: string;
+    side?: string;
+    groupId?: string;
+    archivedOnly?: boolean;
+    status?: string;
+    delivery?: string;
+  } = {},
 ) {
   const params = new URLSearchParams();
   if (filters.search?.trim()) params.set("search", filters.search.trim());
   if (filters.side) params.set("side", filters.side);
   if (filters.groupId) params.set("group", filters.groupId);
   if (filters.archivedOnly) params.set("archivedOnly", "true");
+  if (filters.status) params.set("status", filters.status);
+  if (filters.delivery) params.set("delivery", filters.delivery);
   const query = params.toString();
   return api.download(`${path(id, receptionId)}/guests/export${query ? `?${query}` : ""}`);
 }

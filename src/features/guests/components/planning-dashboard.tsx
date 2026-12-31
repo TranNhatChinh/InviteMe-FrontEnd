@@ -34,6 +34,7 @@ import {
   listPlanningGuests,
   listWeddingGuests,
   getParty,
+  removePartyMember,
   type WeddingGuestRow,
   getPlanningCapacity,
   getManualGuestCapacity,
@@ -158,12 +159,27 @@ function PlanningDashboardContent({
   const [statusFilter, setStatusFilter] = useState("");
   const [deliveryFilter, setDeliveryFilter] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<{
-    guestId: string;
-    expectedVersion: number;
-    targetReceptionId: string;
-    label: string;
-  } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<
+    | {
+        mode: "ARCHIVE_PARTY";
+        guestId: string;
+        expectedVersion: number;
+        targetReceptionId: string;
+        label: string;
+        memberCount: number;
+      }
+    | {
+        mode: "REMOVE_MEMBER";
+        partyId: string;
+        memberId: string;
+        expectedVersion: number;
+        targetReceptionId: string;
+        label: string;
+        remainingCount: number;
+      }
+    | null
+  >(null);
+  const [justArchived, setJustArchived] = useState(false);
   const activeFilterCount = [side, groupId, statusFilter, deliveryFilter].filter(Boolean).length;
   const [editingMemberId, setEditingMemberId] = useState<string>();
   const [managing, setManaging] = useState<WeddingGuestRow | null>(null);
@@ -280,7 +296,12 @@ function PlanningDashboardContent({
   const groups = useQuery({
     queryKey: ["guest-planning-groups", weddingId, receptionId ?? "all"],
     queryFn: ({ signal }) => listPlanningGroups(api, weddingId, signal, receptionId),
-    enabled: can("GUEST_EDIT"),
+    enabled: can("GUEST_VIEW"),
+  });
+  const receptionCapacity = useQuery({
+    queryKey: ["guest-planning", weddingId, "capacity", receptionFilter],
+    queryFn: ({ signal }) => getPlanningCapacity(api, weddingId, signal, receptionFilter),
+    enabled: Boolean(receptionFilter) && can("GUEST_VIEW") && !archivedOnly,
   });
   const selectedCreateReception =
     activeReceptions.find((r) => r.id === receptionFilter) ??
@@ -470,6 +491,9 @@ function PlanningDashboardContent({
       );
     },
   });
+  const archivedBadgeCount = archivedOnly
+    ? (list.data?.totalItems ?? weddingList.data?.summary.archivedParties ?? 0)
+    : (weddingList.data?.summary.archivedParties ?? 0);
   const archiveGuest = useMutation({
     mutationFn: ({
       guestId,
@@ -488,10 +512,14 @@ function PlanningDashboardContent({
         targetReceptionId ?? archiveReceptionId,
       ),
     onSuccess: async () => {
+      if (!archivedOnly && page > 1 && (weddingList.data?.items.length ?? 0) <= 1) {
+        setPage((current) => Math.max(1, current - 1));
+      }
       setSelected(null);
       setManaging(null);
       setEditingMemberId(undefined);
       setEditingGuest(false);
+      setJustArchived(true);
       setNotice(t("archivedSuccessfully"));
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
@@ -501,6 +529,7 @@ function PlanningDashboardContent({
       ]);
     },
     onError: async (error) => {
+      setJustArchived(false);
       if (error instanceof ApiError && error.status === 409) {
         setNotice(t("archivedElsewhere"));
         await cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId, selected] });
@@ -514,6 +543,50 @@ function PlanningDashboardContent({
             : error instanceof ApiError && error.status === 404
               ? t("errors.archiveOutOfScope")
               : t("errors.archiveFailed"),
+      );
+    },
+  });
+  const removeMember = useMutation({
+    mutationFn: ({
+      partyId,
+      memberId,
+      expectedVersion,
+      targetReceptionId,
+    }: {
+      partyId: string;
+      memberId: string;
+      expectedVersion: number;
+      targetReceptionId: string;
+      label: string;
+    }) =>
+      removePartyMember(api, weddingId, partyId, memberId, expectedVersion, targetReceptionId),
+    onSuccess: async (_, variables) => {
+      setJustArchived(false);
+      setNotice(`Đã gỡ ${variables.label} khỏi nhóm.`);
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
+        cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] }),
+      ]);
+    },
+    onError: async (error) => {
+      setJustArchived(false);
+      if (error instanceof ApiError && error.status === 409) {
+        setNotice(t("updatedElsewhere"));
+        await cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
+        return;
+      }
+      if (error instanceof ApiError && error.backendCode === "MEMBER_HAS_SLOTS") {
+        setNotice(
+          "Thành viên đang có chỗ ngồi hoặc đã phản hồi RSVP. Hãy mở quản lý nhóm để gỡ chỗ trước khi xóa.",
+        );
+        return;
+      }
+      setNotice(
+        error instanceof ApiError && error.message
+          ? error.message
+          : "Không thể gỡ thành viên. Vui lòng thử lại.",
       );
     },
   });
@@ -662,6 +735,8 @@ function PlanningDashboardContent({
         side,
         groupId,
         archivedOnly,
+        status: statusFilter || undefined,
+        delivery: deliveryFilter || undefined,
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -843,12 +918,12 @@ function PlanningDashboardContent({
             statusFilter={statusFilter}
             quotaUsed={
               receptionFilter
-                ? weddingList.data.summary.namedGuests
+                ? (receptionCapacity.data?.allocated ?? weddingList.data.summary.namedGuests)
                 : (weddingPlan.data?.usage.guestPlaces ?? weddingList.data.summary.namedGuests)
             }
             quotaLimit={
               receptionFilter
-                ? (selectedReception?.maxCapacity ?? null)
+                ? (receptionCapacity.data?.limit ?? selectedReception?.maxCapacity ?? null)
                 : (weddingPlan.data?.limits.guestPlaces ?? null)
             }
             onToggleStatus={(nextStatus) => {
@@ -957,9 +1032,26 @@ function PlanningDashboardContent({
         </Modal>
       )}
       {notice && !selected && (
-        <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900">
-          {notice}
-        </p>
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900"
+        >
+          <span>{notice}</span>
+          {justArchived && !archivedOnly && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setArchivedOnly(true);
+                setJustArchived(false);
+                setPage(1);
+              }}
+            >
+              Mở Đã lưu trữ
+            </Button>
+          )}
+        </div>
       )}
       {creatingGuest && can("GUEST_EDIT") && (
         <Modal
@@ -1161,6 +1253,7 @@ function PlanningDashboardContent({
           onChanged={(row) => {
             setManaging(row);
             void cache.invalidateQueries({ queryKey: ["invitation-messaging", weddingId] });
+            void cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] });
             cache.setQueryData(
               ["guest-planning-party", weddingId, receptionId ?? "all", row.id],
               row,
@@ -1175,6 +1268,55 @@ function PlanningDashboardContent({
       ) : (
         <>
           <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="tablist"
+                aria-label="Chế độ xem danh sách khách"
+                className="inline-flex rounded-full border border-border bg-muted/40 p-1 text-xs font-medium"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!archivedOnly}
+                  onClick={() => {
+                    setArchivedOnly(false);
+                    setSelected(null);
+                    setEditingGuest(false);
+                    setPage(1);
+                  }}
+                  className={`rounded-full px-3.5 py-1.5 transition ${
+                    !archivedOnly
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Đang mời
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={archivedOnly}
+                  onClick={() => {
+                    setArchivedOnly(true);
+                    setSelected(null);
+                    setEditingGuest(false);
+                    setPage(1);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition ${
+                    archivedOnly
+                      ? "bg-card text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span>Đã lưu trữ</span>
+                  {archivedBadgeCount > 0 && (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums text-foreground">
+                      {formatNumber(archivedBadgeCount, language)}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
             <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
               {archivedOnly && activeReceptions.length > 1 && (
                 <select
@@ -1467,13 +1609,27 @@ function PlanningDashboardContent({
                       onCopyLink={(path) => void copyInvitation(path)}
                       onDelete={
                         can("GUEST_EDIT")
-                          ? (_party, info, label) => {
+                          ? (party, info, label, member) => {
                               if (!info.receptionInvitationId) return;
+                              if (member && party.members.length >= 2) {
+                                setPendingDelete({
+                                  mode: "REMOVE_MEMBER",
+                                  partyId: party.id,
+                                  memberId: member.key,
+                                  expectedVersion: info.version,
+                                  targetReceptionId: info.receptionId,
+                                  label: member.fullName,
+                                  remainingCount: party.members.length - 1,
+                                });
+                                return;
+                              }
                               setPendingDelete({
+                                mode: "ARCHIVE_PARTY",
                                 guestId: info.receptionInvitationId,
                                 expectedVersion: info.version,
                                 targetReceptionId: info.receptionId,
                                 label,
+                                memberCount: party.members.length,
                               });
                             }
                           : undefined
@@ -1498,7 +1654,7 @@ function PlanningDashboardContent({
                       }
                     />
                   )}
-                  {weddingList.data.totalItems > weddingList.data.pageSize && (
+                  {(weddingList.data.totalItems > weddingList.data.pageSize || page > 1) && (
                     <div className="flex items-center gap-3 pt-2">
                       <Button
                         variant="outline"
@@ -1649,6 +1805,23 @@ function PlanningDashboardContent({
                                     </span>
                                   )
                                 )}
+                                {can("GUEST_EDIT") && g.archivedAt && (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={restoreGuest.isPending}
+                                    onClick={() =>
+                                      restoreGuest.mutate({
+                                        guestId: g.id,
+                                        expectedVersion: g.version,
+                                        confirmDuplicate: false,
+                                      })
+                                    }
+                                  >
+                                    Khôi phục
+                                  </Button>
+                                )}
                                 {can("GUEST_EDIT") && !g.archivedAt && (
                                   <Button
                                     variant="ghost"
@@ -1767,40 +1940,69 @@ function PlanningDashboardContent({
         <Modal
           open
           size="small"
-          title="Xóa khách?"
+          title={
+            pendingDelete.mode === "REMOVE_MEMBER"
+              ? "Gỡ thành viên khỏi nhóm?"
+              : pendingDelete.memberCount > 1
+                ? `Lưu trữ cả nhóm (${pendingDelete.memberCount} khách)?`
+                : "Lưu trữ khách mời?"
+          }
           onClose={() => {
-            if (!archiveGuest.isPending) setPendingDelete(null);
+            if (!archiveGuest.isPending && !removeMember.isPending) setPendingDelete(null);
           }}
         >
           <div className="space-y-5">
-            <p className="text-sm text-muted-foreground">
-              Thao tác này sẽ xóa <strong className="text-foreground">{pendingDelete.label}</strong>{" "}
-              khỏi danh sách khách mời và giải phóng chỗ trong tiệc.
-            </p>
+            {pendingDelete.mode === "REMOVE_MEMBER" ? (
+              <p className="text-sm text-muted-foreground">
+                Chỉ gỡ <strong className="text-foreground">{pendingDelete.label}</strong> khỏi nhóm
+                này ({pendingDelete.remainingCount} thành viên còn lại vẫn giữ nguyên trong tiệc).
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Thao tác này sẽ chuyển{" "}
+                <strong className="text-foreground">{pendingDelete.label}</strong> sang mục{" "}
+                <strong className="text-foreground">Đã lưu trữ</strong> và giải phóng chỗ trong
+                tiệc. Bạn có thể khôi phục lại bất cứ lúc nào.
+              </p>
+            )}
             <div className="flex justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
-                disabled={archiveGuest.isPending}
+                disabled={archiveGuest.isPending || removeMember.isPending}
                 onClick={() => setPendingDelete(null)}
               >
                 Hủy
               </Button>
               <Button
                 type="button"
-                disabled={archiveGuest.isPending}
+                disabled={archiveGuest.isPending || removeMember.isPending}
                 className="bg-red-600 text-white hover:bg-red-700"
                 onClick={() => {
                   const target = pendingDelete;
                   setPendingDelete(null);
-                  archiveGuest.mutate({
-                    guestId: target.guestId,
-                    expectedVersion: target.expectedVersion,
-                    targetReceptionId: target.targetReceptionId,
-                  });
+                  if (target.mode === "REMOVE_MEMBER") {
+                    removeMember.mutate({
+                      partyId: target.partyId,
+                      memberId: target.memberId,
+                      expectedVersion: target.expectedVersion,
+                      targetReceptionId: target.targetReceptionId,
+                      label: target.label,
+                    });
+                  } else {
+                    archiveGuest.mutate({
+                      guestId: target.guestId,
+                      expectedVersion: target.expectedVersion,
+                      targetReceptionId: target.targetReceptionId,
+                    });
+                  }
                 }}
               >
-                {archiveGuest.isPending ? "Đang xóa…" : "Xóa khách"}
+                {archiveGuest.isPending || removeMember.isPending
+                  ? "Đang xử lý…"
+                  : pendingDelete.mode === "REMOVE_MEMBER"
+                    ? "Gỡ thành viên"
+                    : "Lưu trữ"}
               </Button>
             </div>
           </div>
