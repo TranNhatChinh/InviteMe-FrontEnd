@@ -9,6 +9,7 @@ import {
   type PlanningDetail,
   type PlanningGuestUpdate,
 } from "../api/planning.api";
+import { DIETARY_NOTE_MAX } from "../utils/party-limits";
 import { FormField } from "@/shared/forms/form-field";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -55,6 +56,7 @@ export function PlanningGuestEditForm({
       groupId: guest.group?.id ?? null,
       phone: guest.phone ?? "",
       note: guest.note ?? "",
+      dietaryNote: (guest as { dietaryNote?: string | null }).dietaryNote ?? "",
       email: guest.email ?? "",
     },
   });
@@ -67,6 +69,7 @@ export function PlanningGuestEditForm({
 
   return (
     <form
+      noValidate
       className="space-y-4 rounded-xl border border-primary/20 bg-primary/5 p-4"
       onSubmit={form.handleSubmit(onSave)}
       aria-busy={busy}
@@ -139,6 +142,28 @@ export function PlanningGuestEditForm({
                 className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             )}
+          </FormField>
+        </div>
+        <div className="sm:col-span-2">
+          <FormField control={form.control} name="dietaryNote" label="Ăn uống / dị ứng">
+            {(field) => {
+              const val = String(field.value ?? "");
+              return (
+                <div className="space-y-1">
+                  <Input
+                    {...field}
+                    value={val}
+                    placeholder="Ví dụ: ăn chay, dị ứng hải sản…"
+                    className={val.length > DIETARY_NOTE_MAX ? "border-red-500" : undefined}
+                  />
+                  <div className="text-right text-xs tabular-nums text-muted-foreground">
+                    <span className={val.length > DIETARY_NOTE_MAX ? "font-semibold text-red-600" : undefined}>
+                      {val.length}/{DIETARY_NOTE_MAX}
+                    </span>
+                  </div>
+                </div>
+              );
+            }}
           </FormField>
         </div>
       </fieldset>

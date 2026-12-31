@@ -43,16 +43,19 @@ test("a dietary note fits the 200 characters the server keeps, like on the RSVP 
   }
 });
 
-test("every dietary field stops typing at the limit", () => {
-  for (const [file, fields] of [
+test("every dietary field shows a live character counter and does not silently truncate paste", () => {
+  for (const [file, counters] of [
     ["existing-group-member-form", 1],
     ["party-management-drawer", 1],
+    ["party-member-form", 1],
     ["planning-guest-create-form", 2],
+    ["planning-guest-edit-form", 1],
   ] as const) {
     const source = readFileSync(
       new URL(`../src/features/guests/components/${file}.tsx`, import.meta.url),
       "utf8",
     );
-    assert.equal(source.split("maxLength={DIETARY_NOTE_MAX}").length - 1, fields, file);
+    assert.equal(source.includes("maxLength={DIETARY_NOTE_MAX}"), false, `${file} should not silently truncate`);
+    assert.equal(source.split("/{DIETARY_NOTE_MAX}").length - 1, counters, `${file} live counter count`);
   }
 });

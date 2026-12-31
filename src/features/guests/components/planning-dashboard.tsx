@@ -131,6 +131,9 @@ function PlanningDashboardContent({
     groupId?: string | null;
   }>({});
   const [createError, setCreateError] = useState("");
+  const [createFieldErrors, setCreateFieldErrors] = useState<Record<string, string[]> | undefined>(
+    undefined,
+  );
   const [createDuplicateConflict, setCreateDuplicateConflict] =
     useState<ApiLocalDuplicateConflict | null>(null);
   const [pendingDuplicateAction, setPendingDuplicateAction] = useState<{
@@ -413,6 +416,11 @@ function PlanningDashboardContent({
       ) {
         void receptionsQuery.refetch();
         void manualCapacity.refetch();
+      }
+      if (error instanceof ApiError && error.status === 400 && error.fieldErrors) {
+        setCreateFieldErrors(error.fieldErrors);
+      } else {
+        setCreateFieldErrors(undefined);
       }
       setCreateError(
         error instanceof ApiError &&
@@ -713,6 +721,7 @@ function PlanningDashboardContent({
   });
   function saveManualGuest(draft: ManualGuestDraft, keepOpen = false) {
     setCreateError("");
+    setCreateFieldErrors(undefined);
     const serialized = JSON.stringify(draft);
     if (createAttempt.current?.serialized !== serialized)
       createAttempt.current = { serialized, key: crypto.randomUUID() };
@@ -983,6 +992,7 @@ function PlanningDashboardContent({
                   createAttempt.current = null;
                   setNotice("");
                   setCreateError("");
+                  setCreateFieldErrors(undefined);
                   setCreateDuplicateConflict(null);
                   setCreatingGuest(true);
                 }}
@@ -1144,6 +1154,7 @@ function PlanningDashboardContent({
                   capacityError={manualCapacity.isError}
                   retryCapacity={() => void manualCapacity.refetch()}
                   saveError={createError}
+                  saveFieldErrors={createFieldErrors}
                   duplicateConflict={createDuplicateConflict}
                   onDismissDuplicate={() => setCreateDuplicateConflict(null)}
                   onOpenDuplicateCandidate={({ partyId, guestId }) => {

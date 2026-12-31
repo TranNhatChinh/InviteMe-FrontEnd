@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -26,6 +26,11 @@ import {
   type PlanningGuestCreate,
 } from "../api/planning.api";
 import { manualGuestAvailability } from "../utils/manual-guest-availability";
+import {
+  hasFormulaPrefix,
+  isValidGuestEmail,
+  isValidGuestPhone,
+} from "../utils/couple-import";
 import { DIETARY_NOTE_MAX, PARTY_RECEPTION_PLACES_LIMIT } from "../utils/party-limits";
 
 export type ManualGuestDraft = {
@@ -70,6 +75,7 @@ export function PlanningGuestCreateForm({
   capacityError,
   retryCapacity,
   saveError,
+  saveFieldErrors,
   duplicateConflict,
   onDismissDuplicate,
   onOpenDuplicateCandidate,
@@ -89,6 +95,7 @@ export function PlanningGuestCreateForm({
   capacityError: boolean;
   retryCapacity: () => void;
   saveError: string;
+  saveFieldErrors?: Record<string, string[]>;
   duplicateConflict?: ApiLocalDuplicateConflict | null;
   onDismissDuplicate?: () => void;
   onOpenDuplicateCandidate?: (candidate: { partyId: string; guestId: string | null }) => void;
@@ -103,6 +110,20 @@ export function PlanningGuestCreateForm({
 }) {
   const { t } = useTranslation("guests");
   const honorificOptions = useId();
+  const duplicateBannerRef = useRef<HTMLElement>(null);
+  const [companionErrors, setCompanionErrors] = useState<
+    Record<
+      string,
+      {
+        name?: string;
+        honorific?: string;
+        phone?: string;
+        email?: string;
+        note?: string;
+        dietaryNote?: string;
+      }
+    >
+  >({});
   const schema = useMemo(
     () =>
       createPlanningGuestCreateSchema({
@@ -257,8 +278,84 @@ export function PlanningGuestCreateForm({
     });
   }
 
+  useEffect(() => {
+    if (duplicateConflict) {
+      duplicateBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [duplicateConflict]);
+
+  useEffect(() => {
+    if (!saveFieldErrors) return;
+    const fieldMap: Record<string, keyof PlanningGuestCreate> = {
+      recipientname: "recipientName",
+      honorific: "honorific",
+      phone: "phone",
+      email: "email",
+      side: "side",
+      group: "groupId",
+      groupid: "groupId",
+      note: "note",
+      dietarynote: "dietaryNote",
+      expectedpeople: "expectedPeople",
+    };
+    for (const [rawKey, messages] of Object.entries(saveFieldErrors)) {
+      const target = fieldMap[rawKey.toLowerCase()];
+      const firstMessage = messages.find(Boolean);
+      if (target && firstMessage) {
+        form.setError(target, { type: "server", message: firstMessage });
+      }
+    }
+  }, [saveFieldErrors, form]);
+
+  function validateCompanions(): boolean {
+    const next: typeof companionErrors = {};
+    let firstInvalidId: string | null = null;
+    for (const person of companions) {
+      const entry: (typeof companionErrors)[string] = {};
+      const trimmedName = person.name.trim();
+      if (!trimmedName) {
+        entry.name = "Vui lòng nhập họ và tên khách đi cùng hoặc xóa dòng trống này.";
+      } else if (hasFormulaPrefix(trimmedName)) {
+        entry.name = "Họ và tên không được bắt đầu bằng =, +, @ hoặc -.";
+      }
+      if (person.honorific && hasFormulaPrefix(person.honorific)) {
+        entry.honorific = "Xưng hô không được bắt đầu bằng =, +, @ hoặc -.";
+      }
+      if (person.phone?.trim() && !isValidGuestPhone(person.phone)) {
+        entry.phone =
+          "SĐT cần 7–15 chữ số, có thể có dấu + ở đầu, khoảng trắng, dấu chấm, gạch nối hoặc ngoặc.";
+      }
+      if (person.email?.trim() && !isValidGuestEmail(person.email)) {
+        entry.email = "Email không hợp lệ (không chứa khoảng trắng và cần có tên miền hợp lệ).";
+      }
+      if (person.note && hasFormulaPrefix(person.note)) {
+        entry.note = "Ghi chú không được bắt đầu bằng =, +, @ hoặc -.";
+      }
+      if ((person.dietaryNote?.trim().length ?? 0) > DIETARY_NOTE_MAX) {
+        entry.dietaryNote = `Ghi chú ăn uống / dị ứng tối đa ${DIETARY_NOTE_MAX} ký tự.`;
+      }
+      if (Object.keys(entry).length > 0) {
+        next[person.id] = entry;
+        if (!firstInvalidId) firstInvalidId = person.id;
+      }
+    }
+    setCompanionErrors(next);
+    if (firstInvalidId) {
+      window.setTimeout(() => {
+        const el = document.querySelector<HTMLElement>(
+          `[data-companion-id="${firstInvalidId}"] input`,
+        );
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        el?.focus();
+      }, 20);
+      return false;
+    }
+    return true;
+  }
+
   function submit(values: PlanningGuestCreate, confirmDuplicate = false, keepOpen = false) {
-    if (cannotSave || companions.length !== namedCompanions.length) return;
+    if (cannotSave) return;
+    if (!validateCompanions()) return;
     if (!isWeddingWide && !values.groupId) {
       form.setError("groupId", {
         type: "manual",
@@ -325,11 +422,9 @@ export function PlanningGuestCreateForm({
   }
 
   const autoDisplayName = [
-    recipientName?.trim() || "Khách chính",
+    recipientName?.trim() || "Khách mời",
     ...namedCompanions.map((p) => p.name.trim()),
-  ]
-    .sort((a, b) => a.localeCompare(b))
-    .join(" & ");
+  ].join(" & ");
 
   const singleReception = lockedReception ?? (singleScopedMode ? orderedReceptions[0] : undefined);
   const singleAllocation = singleReception ? allocations[singleReception.id] : undefined;
@@ -341,14 +436,15 @@ export function PlanningGuestCreateForm({
 
   return (
     <form
+      noValidate
       className="flex min-h-full flex-col"
       onSubmit={form.handleSubmit((values) => submit(values, false, false))}
       aria-busy={busy}
     >
       <section className="space-y-3 px-4 py-4 sm:px-[1.65rem]">
         <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <UserRound size={16} className="text-primary-hover" aria-hidden="true" /> Thông tin người
-          nhận chính
+          <UserRound size={16} className="text-primary-hover" aria-hidden="true" /> Thông tin khách
+          mời
         </h3>
         <fieldset disabled={busy} className="space-y-3">
           <div className="grid grid-cols-[minmax(5.75rem,1fr)_minmax(0,3fr)] gap-3">
@@ -488,15 +584,30 @@ export function PlanningGuestCreateForm({
               )}
             </FormField>
             <FormField control={form.control} name="dietaryNote" label="Ăn uống / dị ứng">
-              {(field) => (
-                <Input
-                  {...field}
-                  value={String(field.value ?? "")}
-                  maxLength={DIETARY_NOTE_MAX}
-                  className="h-9 text-foreground shadow-none"
-                  placeholder="Ví dụ ăn chay, dị ứng hải sản…"
-                />
-              )}
+              {(field) => {
+                const val = String(field.value ?? "");
+                return (
+                  <div className="space-y-1">
+                    <Input
+                      {...field}
+                      value={val}
+                      className={`h-9 text-foreground shadow-none ${
+                        val.length > DIETARY_NOTE_MAX ? "border-red-500" : ""
+                      }`}
+                      placeholder="Ví dụ ăn chay, dị ứng hải sản…"
+                    />
+                    <div className="text-right text-[11px] tabular-nums text-muted-foreground">
+                      <span
+                        className={
+                          val.length > DIETARY_NOTE_MAX ? "font-semibold text-red-600" : undefined
+                        }
+                      >
+                        {val.length}/{DIETARY_NOTE_MAX}
+                      </span>
+                    </div>
+                  </div>
+                );
+              }}
             </FormField>
           </div>
         </details>
@@ -527,8 +638,17 @@ export function PlanningGuestCreateForm({
               Tên hiển thị nhóm (tự ghép từ tên khách): {autoDisplayName}
             </p>
           )}
-          {companions.map((person, index) => (
-            <div key={person.id} className="space-y-2 rounded-xl border bg-background p-2.5">
+          {companions.map((person, index) => {
+            const cErr = companionErrors[person.id];
+            const hasDetailErr = Boolean(
+              cErr?.honorific || cErr?.phone || cErr?.email || cErr?.note || cErr?.dietaryNote,
+            );
+            return (
+            <div
+              key={person.id}
+              data-companion-id={person.id}
+              className="space-y-2 rounded-xl border bg-background p-2.5"
+            >
               <div className="flex items-center gap-2">
                 {singleScopedMode && (
                   <Input
@@ -550,16 +670,22 @@ export function PlanningGuestCreateForm({
                 )}
                 <Input
                   aria-label={`Họ và tên khách ${index + 2}`}
+                  aria-invalid={Boolean(cErr?.name) || undefined}
                   placeholder={`Họ và tên khách ${index + 2} *`}
-                  className="h-9 min-w-0 flex-1 shadow-none"
+                  className={`h-9 min-w-0 flex-1 shadow-none ${cErr?.name ? "border-red-500" : ""}`}
                   value={person.name}
                   maxLength={150}
-                  required
                   onChange={(event) => {
                     const name = event.target.value;
                     setCompanions((current) =>
                       current.map((entry) => (entry.id === person.id ? { ...entry, name } : entry)),
                     );
+                    if (cErr?.name) {
+                      setCompanionErrors((prev) => ({
+                        ...prev,
+                        [person.id]: { ...prev[person.id], name: undefined },
+                      }));
+                    }
                   }}
                 />
                 <Button
@@ -569,6 +695,11 @@ export function PlanningGuestCreateForm({
                   className="h-8 shrink-0 text-xs"
                   onClick={() => {
                     setCompanions((current) => current.filter((entry) => entry.id !== person.id));
+                    setCompanionErrors((prev) => {
+                      const next = { ...prev };
+                      delete next[person.id];
+                      return next;
+                    });
                     setAllocations((current) =>
                       Object.fromEntries(
                         Object.entries(current).map(([id, entry]) => [
@@ -587,41 +718,69 @@ export function PlanningGuestCreateForm({
                   Xóa
                 </Button>
               </div>
+              {cErr?.name && (
+                <p role="alert" className="text-xs text-destructive">
+                  {cErr.name}
+                </p>
+              )}
               {singleScopedMode && (
-                <details className="group text-xs text-muted-foreground">
+                <details
+                  open={hasDetailErr || undefined}
+                  className="group text-xs text-muted-foreground"
+                >
                   <summary className="flex cursor-pointer list-none items-center gap-1 py-0.5 [&::-webkit-details-marker]:hidden">
                     <ChevronRight size={13} aria-hidden="true" className="group-open:rotate-90" />
                     Chi tiết liên hệ (mặc định kế thừa phía &amp; mối quan hệ)
                   </summary>
                   <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <Input
-                      className="h-8 text-xs shadow-none"
-                      type="tel"
-                      placeholder="Số điện thoại"
-                      aria-label={`Số điện thoại khách ${index + 2}`}
-                      value={person.phone ?? ""}
-                      maxLength={30}
-                      onChange={(e) => {
-                        const phone = e.target.value;
-                        setCompanions((old) =>
-                          old.map((item) => (item.id === person.id ? { ...item, phone } : item)),
-                        );
-                      }}
-                    />
-                    <Input
-                      className="h-8 text-xs shadow-none"
-                      type="email"
-                      placeholder="Email"
-                      aria-label={`Email khách ${index + 2}`}
-                      value={person.email ?? ""}
-                      maxLength={254}
-                      onChange={(e) => {
-                        const email = e.target.value;
-                        setCompanions((old) =>
-                          old.map((item) => (item.id === person.id ? { ...item, email } : item)),
-                        );
-                      }}
-                    />
+                    <div>
+                      <Input
+                        className={`h-8 text-xs shadow-none ${cErr?.phone ? "border-red-500" : ""}`}
+                        type="tel"
+                        placeholder="Số điện thoại"
+                        aria-label={`Số điện thoại khách ${index + 2}`}
+                        aria-invalid={Boolean(cErr?.phone) || undefined}
+                        value={person.phone ?? ""}
+                        maxLength={30}
+                        onChange={(e) => {
+                          const phone = e.target.value;
+                          setCompanions((old) =>
+                            old.map((item) => (item.id === person.id ? { ...item, phone } : item)),
+                          );
+                          if (cErr?.phone) {
+                            setCompanionErrors((prev) => ({
+                              ...prev,
+                              [person.id]: { ...prev[person.id], phone: undefined },
+                            }));
+                          }
+                        }}
+                      />
+                      {cErr?.phone && <p className="mt-0.5 text-[11px] text-destructive">{cErr.phone}</p>}
+                    </div>
+                    <div>
+                      <Input
+                        className={`h-8 text-xs shadow-none ${cErr?.email ? "border-red-500" : ""}`}
+                        type="email"
+                        placeholder="Email"
+                        aria-label={`Email khách ${index + 2}`}
+                        aria-invalid={Boolean(cErr?.email) || undefined}
+                        value={person.email ?? ""}
+                        maxLength={254}
+                        onChange={(e) => {
+                          const email = e.target.value;
+                          setCompanions((old) =>
+                            old.map((item) => (item.id === person.id ? { ...item, email } : item)),
+                          );
+                          if (cErr?.email) {
+                            setCompanionErrors((prev) => ({
+                              ...prev,
+                              [person.id]: { ...prev[person.id], email: undefined },
+                            }));
+                          }
+                        }}
+                      />
+                      {cErr?.email && <p className="mt-0.5 text-[11px] text-destructive">{cErr.email}</p>}
+                    </div>
                     <select
                       aria-label={`Phía khách ${index + 2}`}
                       className="h-8 rounded-lg border border-input bg-background px-2 text-xs text-foreground"
@@ -656,39 +815,60 @@ export function PlanningGuestCreateForm({
                         </option>
                       ))}
                     </select>
-                    <Input
-                      className="h-8 text-xs shadow-none sm:col-span-2"
-                      aria-label={`Ghi chú khách ${index + 2}`}
-                      placeholder="Ghi chú nội bộ"
-                      maxLength={2000}
-                      value={person.note ?? ""}
-                      onChange={(e) => {
-                        const note = e.target.value;
-                        setCompanions((old) =>
-                          old.map((item) => (item.id === person.id ? { ...item, note } : item)),
-                        );
-                      }}
-                    />
-                    <Input
-                      className="h-8 text-xs shadow-none sm:col-span-2"
-                      aria-label={`Ăn uống khách ${index + 2}`}
-                      placeholder="Ăn uống / dị ứng (VD: ăn chay, dị ứng hải sản…)"
-                      maxLength={DIETARY_NOTE_MAX}
-                      value={person.dietaryNote ?? ""}
-                      onChange={(e) => {
-                        const dietaryNote = e.target.value;
-                        setCompanions((old) =>
-                          old.map((item) =>
-                            item.id === person.id ? { ...item, dietaryNote } : item,
-                          ),
-                        );
-                      }}
-                    />
+                    <div className="sm:col-span-2">
+                      <Input
+                        className={`h-8 text-xs shadow-none ${cErr?.note ? "border-red-500" : ""}`}
+                        aria-label={`Ghi chú khách ${index + 2}`}
+                        placeholder="Ghi chú nội bộ"
+                        maxLength={2000}
+                        value={person.note ?? ""}
+                        onChange={(e) => {
+                          const note = e.target.value;
+                          setCompanions((old) =>
+                            old.map((item) => (item.id === person.id ? { ...item, note } : item)),
+                          );
+                        }}
+                      />
+                      {cErr?.note && <p className="mt-0.5 text-[11px] text-destructive">{cErr.note}</p>}
+                    </div>
+                    <div className="space-y-0.5 sm:col-span-2">
+                      <Input
+                        className={`h-8 text-xs shadow-none ${
+                          (person.dietaryNote?.length ?? 0) > DIETARY_NOTE_MAX || cErr?.dietaryNote
+                            ? "border-red-500"
+                            : ""
+                        }`}
+                        aria-label={`Ăn uống khách ${index + 2}`}
+                        placeholder="Ăn uống / dị ứng (VD: ăn chay, dị ứng hải sản…)"
+                        value={person.dietaryNote ?? ""}
+                        onChange={(e) => {
+                          const dietaryNote = e.target.value;
+                          setCompanions((old) =>
+                            old.map((item) =>
+                              item.id === person.id ? { ...item, dietaryNote } : item,
+                            ),
+                          );
+                        }}
+                      />
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-destructive">{cErr?.dietaryNote ?? ""}</span>
+                        <span
+                          className={`tabular-nums ${
+                            (person.dietaryNote?.length ?? 0) > DIETARY_NOTE_MAX
+                              ? "font-semibold text-red-600"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          {person.dietaryNote?.length ?? 0}/{DIETARY_NOTE_MAX}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </details>
               )}
             </div>
-          ))}
+            );
+          })}
         </fieldset>
       )}
 
@@ -1009,9 +1189,10 @@ export function PlanningGuestCreateForm({
 
       {duplicateConflict && (
         <section
+          ref={duplicateBannerRef}
           role="alert"
           data-duplicate-warning=""
-          className="mx-4 mb-3 space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 sm:mx-[1.65rem]"
+          className="mx-4 mb-16 space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 sm:mx-[1.65rem]"
         >
           <div className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />

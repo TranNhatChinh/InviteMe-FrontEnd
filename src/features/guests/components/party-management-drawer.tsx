@@ -44,6 +44,11 @@ import {
   phaseTone,
   attendanceLabels,
 } from "../utils/party-lifecycle";
+import {
+  hasFormulaPrefix,
+  isValidGuestEmail,
+  isValidGuestPhone,
+} from "../utils/couple-import";
 import { PartyMemberForm } from "./party-member-form";
 import { GuestRuleDialog, type GuestRuleNotice } from "./guest-rule-dialog";
 import {
@@ -160,6 +165,7 @@ export function PartyManagementDrawer({
   const [addingToReceptionId, setAddingToReceptionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState("");
   const [dialog, setDialog] = useState<GuestRuleNotice | null>(null);
   const savedProfile = profileOf(base, memberId);
@@ -170,6 +176,7 @@ export function PartyManagementDrawer({
       return;
     }
     setError("");
+    setFieldErrors({});
     setSaved("");
     setMemberId(id);
     setProfile(profileOf(base, id));
@@ -253,12 +260,20 @@ export function PartyManagementDrawer({
     if (busy) return;
     setBusy(true);
     setError("");
+    setFieldErrors({});
     setSaved("");
     try {
       const row = await action();
       setBase(row);
+      const stillHasMember = row.members.some((m) => m.key === memberId);
+      const nextMemberId = stillHasMember ? memberId : row.members[0]?.key;
+      if (!stillHasMember) {
+        setMemberId(nextMemberId);
+        setProfile(profileOf(row, nextMemberId));
+      } else if (section === "profile") {
+        setProfile(profileOf(row, nextMemberId));
+      }
       if (section === "partyName") setPartyName(row.partyName ?? "");
-      if (section === "profile") setProfile(profileOf(row, memberId));
       if (section === "allocations") setCounts(countsOf(row));
       onChanged(row);
       setSaved("Đã lưu thay đổi.");
@@ -307,6 +322,18 @@ export function PartyManagementDrawer({
         });
         return;
       }
+      if (cause instanceof ApiError && cause.status === 400 && cause.fieldErrors) {
+        const mapped: Record<string, string> = {};
+        for (const [key, messages] of Object.entries(cause.fieldErrors)) {
+          const msg = messages.find(Boolean);
+          if (msg) mapped[key.toLowerCase()] = msg;
+        }
+        if (Object.keys(mapped).length > 0) {
+          setFieldErrors(mapped);
+          setError("Vui lòng kiểm tra lại các trường đang báo đỏ bên dưới.");
+          return;
+        }
+      }
       const versionConflict =
         cause instanceof ApiError &&
         cause.status === 409 &&
@@ -316,16 +343,21 @@ export function PartyManagementDrawer({
           ? memberEditReason("OPEN")
           : partyActionErrors.get(code ?? "");
       const message = versionConflict
-        ? "Dữ liệu đã thay đổi. Hãy tải lại thông tin trước khi lưu."
+        ? "Dữ liệu đã thay đổi ở nơi khác. Hãy tải lại thông tin trước khi lưu."
         : (ruleMessage ??
           sharedGuestQuotaError(cause) ??
-          "Không thể lưu thay đổi. Vui lòng thử lại.");
+          (cause instanceof ApiError && cause.message
+            ? cause.message
+            : "Không thể lưu thay đổi. Vui lòng thử lại."));
       setError(message);
-      explain(
-        versionConflict ? "Dữ liệu đã thay đổi" : "Không thể thực hiện thao tác",
-        message +
-          "\nNội dung đang nhập vẫn được giữ. Bạn có thể tải lại thông tin để kiểm tra trạng thái mới.",
-      );
+      if (versionConflict || ruleMessage) {
+        explain(
+          versionConflict ? "Dữ liệu đã thay đổi" : "Không thể thực hiện thao tác",
+          versionConflict
+            ? message + "\nNội dung đang nhập vẫn được giữ. Bạn có thể bấm Tải lại để lấy bản mới."
+            : message,
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -546,50 +578,85 @@ export function PartyManagementDrawer({
                 </div>
               )}
               <form
+                noValidate
                 className="space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (editable())
-                    void run(
-                      () =>
-                        updateParty(
-                          api,
-                          weddingId,
-                          guest.id,
-                          {
-                            ...profile,
-                            memberId: activeMemberId,
-                            expectedVersion: base.version,
-                          },
-                          scopedReceptionId,
-                        ),
-                      "profile",
-                    );
+                  if (!editable()) return;
+                  const nextErrors: Record<string, string> = {};
+                  const trimmedName = profile.recipientName.trim();
+                  if (!trimmedName) nextErrors.recipientname = "Vui lòng nhập họ và tên.";
+                  else if (hasFormulaPrefix(trimmedName))
+                    nextErrors.recipientname = "Họ và tên không được bắt đầu bằng =, +, @ hoặc -.";
+                  if (profile.honorific && hasFormulaPrefix(profile.honorific))
+                    nextErrors.honorific = "Xưng hô không được bắt đầu bằng =, +, @ hoặc -.";
+                  if (profile.phone && !isValidGuestPhone(profile.phone))
+                    nextErrors.phone =
+                      "SĐT cần 7–15 chữ số, có thể có dấu + ở đầu, khoảng trắng, dấu chấm, gạch nối hoặc ngoặc.";
+                  if (profile.email && !isValidGuestEmail(profile.email))
+                    nextErrors.email =
+                      "Email không hợp lệ (không chứa khoảng trắng và cần có tên miền hợp lệ).";
+                  if (profile.note && hasFormulaPrefix(profile.note))
+                    nextErrors.note = "Ghi chú không được bắt đầu bằng =, +, @ hoặc -.";
+                  if ((profile.dietaryNote?.trim().length ?? 0) > DIETARY_NOTE_MAX)
+                    nextErrors.dietarynote = `Ghi chú ăn uống / dị ứng tối đa ${DIETARY_NOTE_MAX} ký tự.`;
+                  if (Object.keys(nextErrors).length > 0) {
+                    setFieldErrors(nextErrors);
+                    setError("Vui lòng kiểm tra lại các trường đang báo đỏ bên dưới.");
+                    return;
+                  }
+                  setFieldErrors({});
+                  void run(
+                    () =>
+                      updateParty(
+                        api,
+                        weddingId,
+                        guest.id,
+                        {
+                          ...profile,
+                          memberId: activeMemberId,
+                          expectedVersion: base.version,
+                        },
+                        scopedReceptionId,
+                      ),
+                    "profile",
+                  );
                 }}
               >
                 <div className="grid grid-cols-[minmax(0,1fr)_110px] gap-3">
                   <label className="grid gap-1 text-xs text-muted-foreground">
                     Họ và tên
                     <input
-                      required
                       maxLength={150}
+                      aria-invalid={Boolean(fieldErrors.recipientname) || undefined}
                       value={profile.recipientName}
                       readOnly={nameReadOnly}
-                      onChange={(e) => setProfile((p) => ({ ...p, recipientName: e.target.value }))}
-                      className={`${fieldClass} text-foreground`}
+                      onChange={(e) => {
+                        setProfile((p) => ({ ...p, recipientName: e.target.value }));
+                        setFieldErrors((prev) => ({ ...prev, recipientname: "" }));
+                      }}
+                      className={`${fieldClass} text-foreground ${fieldErrors.recipientname ? "border-red-500" : ""}`}
                     />
+                    {fieldErrors.recipientname && (
+                      <span className="text-[11px] text-red-600">{fieldErrors.recipientname}</span>
+                    )}
                   </label>
                   <label className="grid gap-1 text-xs text-muted-foreground">
                     Xưng hô
                     <input
                       maxLength={50}
+                      aria-invalid={Boolean(fieldErrors.honorific) || undefined}
                       value={profile.honorific ?? ""}
                       readOnly={nameReadOnly}
-                      onChange={(e) =>
-                        setProfile((p) => ({ ...p, honorific: e.target.value || null }))
-                      }
-                      className={`${fieldClass} text-foreground`}
+                      onChange={(e) => {
+                        setProfile((p) => ({ ...p, honorific: e.target.value || null }));
+                        setFieldErrors((prev) => ({ ...prev, honorific: "" }));
+                      }}
+                      className={`${fieldClass} text-foreground ${fieldErrors.honorific ? "border-red-500" : ""}`}
                     />
+                    {fieldErrors.honorific && (
+                      <span className="text-[11px] text-red-600">{fieldErrors.honorific}</span>
+                    )}
                   </label>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -597,22 +664,36 @@ export function PartyManagementDrawer({
                     Số điện thoại
                     <input
                       maxLength={30}
+                      aria-invalid={Boolean(fieldErrors.phone) || undefined}
                       readOnly={!canEdit}
                       value={profile.phone ?? ""}
-                      onChange={(e) => setProfile((p) => ({ ...p, phone: e.target.value || null }))}
-                      className={`${fieldClass} text-foreground`}
+                      onChange={(e) => {
+                        setProfile((p) => ({ ...p, phone: e.target.value || null }));
+                        setFieldErrors((prev) => ({ ...prev, phone: "" }));
+                      }}
+                      className={`${fieldClass} text-foreground ${fieldErrors.phone ? "border-red-500" : ""}`}
                     />
+                    {fieldErrors.phone && (
+                      <span className="text-[11px] text-red-600">{fieldErrors.phone}</span>
+                    )}
                   </label>
                   <label className="grid gap-1 text-xs text-muted-foreground">
                     Email
                     <input
                       type="email"
                       maxLength={254}
+                      aria-invalid={Boolean(fieldErrors.email) || undefined}
                       readOnly={!canEdit}
                       value={profile.email ?? ""}
-                      onChange={(e) => setProfile((p) => ({ ...p, email: e.target.value || null }))}
-                      className={`${fieldClass} text-foreground`}
+                      onChange={(e) => {
+                        setProfile((p) => ({ ...p, email: e.target.value || null }));
+                        setFieldErrors((prev) => ({ ...prev, email: "" }));
+                      }}
+                      className={`${fieldClass} text-foreground ${fieldErrors.email ? "border-red-500" : ""}`}
                     />
+                    {fieldErrors.email && (
+                      <span className="text-[11px] text-red-600">{fieldErrors.email}</span>
+                    )}
                   </label>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -672,18 +753,41 @@ export function PartyManagementDrawer({
                   />
                 </label>
                 <label className="grid gap-1 text-xs text-muted-foreground">
-                  Ăn uống / dị ứng
+                  <span className="flex items-center justify-between gap-2">
+                    <span>Ăn uống / dị ứng</span>
+                    <span
+                      className={`tabular-nums ${
+                        (profile.dietaryNote?.length ?? 0) > DIETARY_NOTE_MAX
+                          ? "font-semibold text-red-600"
+                          : "text-muted-foreground"
+                      }`}
+                    >
+                      {profile.dietaryNote?.length ?? 0}/{DIETARY_NOTE_MAX}
+                    </span>
+                  </span>
                   <input
                     type="text"
-                    maxLength={DIETARY_NOTE_MAX}
+                    aria-invalid={
+                      Boolean(fieldErrors.dietarynote) ||
+                      (profile.dietaryNote?.length ?? 0) > DIETARY_NOTE_MAX ||
+                      undefined
+                    }
                     readOnly={!canEdit}
                     placeholder="Ví dụ: ăn chay, dị ứng hải sản…"
                     value={profile.dietaryNote ?? ""}
-                    onChange={(e) =>
-                      setProfile((p) => ({ ...p, dietaryNote: e.target.value || null }))
-                    }
-                    className={`${fieldClass} text-foreground`}
+                    onChange={(e) => {
+                      setProfile((p) => ({ ...p, dietaryNote: e.target.value || null }));
+                      setFieldErrors((prev) => ({ ...prev, dietarynote: "" }));
+                    }}
+                    className={`${fieldClass} text-foreground ${
+                      fieldErrors.dietarynote || (profile.dietaryNote?.length ?? 0) > DIETARY_NOTE_MAX
+                        ? "border-red-500"
+                        : ""
+                    }`}
                   />
+                  {fieldErrors.dietarynote && (
+                    <span className="text-[11px] text-red-600">{fieldErrors.dietarynote}</span>
+                  )}
                 </label>
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-background px-3.5 py-2.5 text-xs">
                   <div className="min-w-0">
@@ -732,10 +836,15 @@ export function PartyManagementDrawer({
               </div>
 
               <form
+                noValidate
                 className="flex items-end gap-2"
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (!canEdit || !nameChanged || busy) return;
+                  if (hasFormulaPrefix(partyName)) {
+                    setError("Tên nhóm không được bắt đầu bằng =, +, @ hoặc -.");
+                    return;
+                  }
                   void run(
                     () =>
                       renameParty(
@@ -759,14 +868,12 @@ export function PartyManagementDrawer({
                     readOnly={!canEdit || busy}
                     placeholder={"Mặc định: " + defaultPartyName(base, selectedReception)}
                     maxLength={150}
-                    pattern="(?!\s*[=+@\-]).*"
-                    title="Tên nhóm không bắt đầu bằng =, +, @ hoặc -."
                   />
                   <span className="text-[11px] leading-relaxed text-muted-foreground">
                     Chỉ dùng để quản lý nội bộ (không in lên thiệp). Bìa thiệp luôn ghi{" "}
                     <strong className="font-medium text-foreground">
                       “{base.members[0]?.honorific ? `${base.members[0].honorific} ` : ""}
-                      {base.members[0]?.fullName ?? "Người đại diện"}
+                      {base.members[0]?.fullName ?? "Thành viên"}
                       {base.members.length >= 2 ? " cùng người thân" : ""}”
                     </strong>
                     .
@@ -949,9 +1056,12 @@ export function PartyManagementDrawer({
               {info?.receptionInvitationId && (
                 <div className="flex items-center justify-between gap-3 rounded-xl border bg-background px-3.5 py-2.5">
                   <div>
-                    <p className="text-xs font-semibold">Giới hạn người đi cùng</p>
+                    <p className="text-xs font-semibold">
+                      Hạn mức người đi cùng chưa đặt tên (+{unnamedCount})
+                    </p>
                     <p className="text-xs text-muted-foreground">
-                      Chỉ tính vào sức chứa khi có người được thêm
+                      Tổng chỗ tối đa của nhóm: {base.members.length + unnamedCount} (chỉ trừ sức
+                      chứa khi đã gắn tên)
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1065,6 +1175,9 @@ export function PartyManagementDrawer({
                     >
                       <div>
                         <p className="text-sm font-medium">{reception.name}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          Tổng chỗ tối đa của nhóm (có tên + hạn mức đi cùng)
+                        </p>
                         <p
                           className={`mt-1 text-xs ${current?.phase === "OPEN" ? "text-emerald-700" : "text-muted-foreground"}`}
                         >

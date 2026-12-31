@@ -2,6 +2,12 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError } from "@/core/api/api-error";
+import {
+  hasFormulaPrefix,
+  isValidGuestEmail,
+  isValidGuestPhone,
+} from "../utils/couple-import";
+import { DIETARY_NOTE_MAX } from "../utils/party-limits";
 
 export function PartyMemberForm({
   onAdd,
@@ -15,6 +21,7 @@ export function PartyMemberForm({
       side?: string;
       group?: string;
       note?: string;
+      dietaryNote?: string;
       honorific?: string;
       phone?: string;
       email?: string;
@@ -22,6 +29,7 @@ export function PartyMemberForm({
   ) => Promise<void>;
 }) {
   const [name, setName] = useState("");
+  const [dietaryNote, setDietaryNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<{ name: string; id: string } | null>(null);
@@ -36,12 +44,43 @@ export function PartyMemberForm({
       side: value("side"),
       group: value("group"),
       note: value("note"),
+      dietaryNote: dietaryNote.trim() || undefined,
       honorific: value("honorific"),
       phone: value("phone"),
       email: value("email"),
     };
+    if (!fullName) {
+      setError("Vui lòng nhập họ và tên thành viên.");
+      return;
+    }
+    if (hasFormulaPrefix(fullName)) {
+      setError("Họ và tên không được bắt đầu bằng =, +, @ hoặc -.");
+      return;
+    }
+    if (details.honorific && hasFormulaPrefix(details.honorific)) {
+      setError("Xưng hô không được bắt đầu bằng =, +, @ hoặc -.");
+      return;
+    }
+    if (details.phone && !isValidGuestPhone(details.phone)) {
+      setError(
+        "SĐT cần 7–15 chữ số, có thể có dấu + ở đầu, khoảng trắng, dấu chấm, gạch nối hoặc ngoặc.",
+      );
+      return;
+    }
+    if (details.email && !isValidGuestEmail(details.email)) {
+      setError("Email không hợp lệ (không chứa khoảng trắng và cần có tên miền hợp lệ).");
+      return;
+    }
+    if (details.note && hasFormulaPrefix(details.note)) {
+      setError("Ghi chú không được bắt đầu bằng =, +, @ hoặc -.");
+      return;
+    }
+    if (dietaryNote.trim().length > DIETARY_NOTE_MAX) {
+      setError(`Ghi chú ăn uống / dị ứng tối đa ${DIETARY_NOTE_MAX} ký tự.`);
+      return;
+    }
     const key = JSON.stringify([fullName, details]);
-    if (!fullName || saving) return;
+    if (saving) return;
     if (request.current?.name !== key) request.current = { name: key, id: crypto.randomUUID() };
     setSaving(true);
     setError("");
@@ -49,10 +88,14 @@ export function PartyMemberForm({
       await onAdd(fullName, request.current.id, details);
       form.reset();
       setName("");
+      setDietaryNote("");
       request.current = null;
     } catch (cause) {
       if (cause instanceof ApiError && cause.backendCode === "PARTY_MEMBER_LIMIT_REACHED") {
         setError("Một nhóm khách tối đa 50 thành viên.");
+      } else if (cause instanceof ApiError && cause.fieldErrors) {
+        const firstMsg = Object.values(cause.fieldErrors).flat().find(Boolean);
+        setError(firstMsg ?? cause.message);
       } else {
         setError(cause instanceof Error ? cause.message : "Chưa thêm được thành viên. Thử lại.");
       }
@@ -61,8 +104,10 @@ export function PartyMemberForm({
     }
   }
 
+  const dietaryLen = dietaryNote.length;
+
   return (
-    <form onSubmit={submit} className="mb-3 space-y-2">
+    <form noValidate onSubmit={submit} className="mb-3 space-y-2">
       <div className="flex flex-wrap gap-2">
         <input
           aria-label="Tên thành viên mới"
@@ -100,6 +145,29 @@ export function PartyMemberForm({
               />
             </label>
           ))}
+          <label className="text-xs sm:col-span-2">
+            <span className="flex items-center justify-between gap-2">
+              <span>Ăn uống / dị ứng</span>
+              <span
+                className={`tabular-nums ${
+                  dietaryLen > DIETARY_NOTE_MAX ? "font-semibold text-red-600" : "text-stone-400"
+                }`}
+              >
+                {dietaryLen}/{DIETARY_NOTE_MAX}
+              </span>
+            </span>
+            <input
+              type="text"
+              name="dietaryNote"
+              value={dietaryNote}
+              onChange={(event) => setDietaryNote(event.target.value)}
+              disabled={saving}
+              placeholder="Ví dụ: ăn chay, dị ứng hải sản…"
+              className={`mt-1 block w-full rounded-lg border px-3 py-2 ${
+                dietaryLen > DIETARY_NOTE_MAX ? "border-red-500" : ""
+              }`}
+            />
+          </label>
           <label className="text-xs">
             Phía khách mời
             <select name="side" className="mt-1 block w-full rounded-lg border px-3 py-2">

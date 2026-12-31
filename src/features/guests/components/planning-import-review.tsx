@@ -399,6 +399,7 @@ export function PlanningImportReview({
   onRepairGroupCode,
   singleReceptionMode = false,
   targetReceptionName,
+  upgradeHref,
 }: {
   rows: CoupleRow[];
   filename: string;

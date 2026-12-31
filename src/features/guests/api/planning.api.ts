@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
-import type { CoupleRow } from "../utils/couple-import";
+import {
+  hasFormulaPrefix,
+  isValidGuestEmail,
+  type CoupleRow,
+} from "../utils/couple-import";
 import { groupKind, groupLabels } from "@/shared/lib/planning-groups";
 import {
   DIETARY_NOTE_MAX,
@@ -280,26 +284,62 @@ function createPhoneSchema(messages: PlanningGuestValidationMessages) {
 }
 
 export function createPlanningGuestUpdateSchema(messages: PlanningGuestValidationMessages) {
+  const noFormula = (value: string | null | undefined) => !hasFormulaPrefix(value);
   return z.object({
     expectedVersion: z.number().int().positive(messages.versionInvalid),
-    recipientName: z.string().trim().min(1, messages.nameRequired).max(150, messages.nameMax),
-    honorific: z.string().trim().max(50, messages.honorificMax).nullable(),
+    recipientName: z
+      .string()
+      .trim()
+      .min(1, messages.nameRequired)
+      .max(150, messages.nameMax)
+      .refine(noFormula, "Họ và tên không được bắt đầu bằng =, +, @ hoặc -."),
+    honorific: z
+      .string()
+      .trim()
+      .max(50, messages.honorificMax)
+      .refine(noFormula, "Xưng hô không được bắt đầu bằng =, +, @ hoặc -.")
+      .nullable(),
     side: z.enum(["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"]),
     groupId: z
       .string()
       .refine((value) => groupKind.safeParse(value).success)
       .nullable(),
     phone: createPhoneSchema(messages),
-    note: z.string().trim().max(2000, messages.noteMax).nullable(),
-    dietaryNote: z.string().trim().max(DIETARY_NOTE_MAX).nullable().optional(),
-    email: z.union([z.email({ error: messages.emailInvalid }), z.literal("")]).nullable(),
+    note: z
+      .string()
+      .trim()
+      .max(2000, messages.noteMax)
+      .refine(noFormula, "Ghi chú không được bắt đầu bằng =, +, @ hoặc -.")
+      .nullable(),
+    dietaryNote: z
+      .string()
+      .trim()
+      .max(DIETARY_NOTE_MAX, `Ghi chú ăn uống / dị ứng tối đa ${DIETARY_NOTE_MAX} ký tự.`)
+      .nullable()
+      .optional(),
+    email: z
+      .string()
+      .trim()
+      .refine((v) => !v || isValidGuestEmail(v), messages.emailInvalid)
+      .nullable(),
   });
 }
 
 export function createPlanningGuestCreateSchema(messages: PlanningGuestValidationMessages) {
+  const noFormula = (value: string | null | undefined) => !hasFormulaPrefix(value);
   return z.object({
-    recipientName: z.string().trim().min(1, messages.nameRequired).max(150, messages.nameMax),
-    honorific: z.string().trim().max(50, messages.honorificMax).nullable(),
+    recipientName: z
+      .string()
+      .trim()
+      .min(1, messages.nameRequired)
+      .max(150, messages.nameMax)
+      .refine(noFormula, "Họ và tên không được bắt đầu bằng =, +, @ hoặc -."),
+    honorific: z
+      .string()
+      .trim()
+      .max(50, messages.honorificMax)
+      .refine(noFormula, "Xưng hô không được bắt đầu bằng =, +, @ hoặc -.")
+      .nullable(),
     expectedPeople: z
       .number()
       .int()
@@ -311,9 +351,23 @@ export function createPlanningGuestCreateSchema(messages: PlanningGuestValidatio
       .refine((value) => groupKind.safeParse(value).success)
       .nullable(),
     phone: createPhoneSchema(messages),
-    note: z.string().trim().max(2000, messages.noteMax).nullable(),
-    dietaryNote: z.string().trim().max(DIETARY_NOTE_MAX).nullable().optional(),
-    email: z.union([z.email({ error: messages.emailInvalid }), z.literal("")]).nullable(),
+    note: z
+      .string()
+      .trim()
+      .max(2000, messages.noteMax)
+      .refine(noFormula, "Ghi chú không được bắt đầu bằng =, +, @ hoặc -.")
+      .nullable(),
+    dietaryNote: z
+      .string()
+      .trim()
+      .max(DIETARY_NOTE_MAX, `Ghi chú ăn uống / dị ứng tối đa ${DIETARY_NOTE_MAX} ký tự.`)
+      .nullable()
+      .optional(),
+    email: z
+      .string()
+      .trim()
+      .refine((v) => !v || isValidGuestEmail(v), messages.emailInvalid)
+      .nullable(),
   });
 }
 
