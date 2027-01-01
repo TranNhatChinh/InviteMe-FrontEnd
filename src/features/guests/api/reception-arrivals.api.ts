@@ -8,7 +8,7 @@ export const arrivalSchema = z.object({
   status: z.enum(["WAITING", "OFFICIAL", "NOT_ADMITTED", "EXCEPTION_ENTRY"]),
   recordedBy: z.string(),
   note: z.string().nullable(),
-  linkedGuestId: z.string().nullable(),
+  linkedReceptionInvitationId: z.string().nullable(),
   officialCheckedIn: z.number(),
   version: z.number(),
   decidedBy: z.string().nullable(),
@@ -77,7 +77,7 @@ export const recordArrival = (
     peopleCount: number;
     memberNames?: string[];
     note?: string;
-    linkedGuestId?: string | null;
+    linkedReceptionInvitationId?: string | null;
   },
 ) => api.request(path(wedding), { method: "POST", body: input, schema: arrivalSchema });
 export const changeArrival = (
