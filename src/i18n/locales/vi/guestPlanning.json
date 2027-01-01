@@ -383,7 +383,7 @@
     "fields": {
       "recipientName": "Tên người nhận",
       "honorific": "Danh xưng",
-      "expectedPeople": "Tổng số người được mời (1–12)",
+      "guestCount": "Tổng số người được mời (1–12)",
       "side": "Phía khách mời",
       "group": "Mối quan hệ",
       "phone": "SĐT",
@@ -594,7 +594,7 @@
   "restoring": "Đang khôi phục…",
   "groupsLoadFailed": "Không tải được nhóm trong phạm vi của bạn. Hãy thử đóng rồi mở lại chi tiết.",
   "noPhone": "Chưa có SĐT",
-  "expectedPeople": "khách trong danh sách",
+  "guestCount": "khách trong danh sách",
   "unnamedPlace": "Khách chưa có tên",
   "copied": "Đã sao chép link thiệp cá nhân.",
   "copyFailed": "Không sao chép được link. Hãy cấp quyền clipboard và thử lại.",

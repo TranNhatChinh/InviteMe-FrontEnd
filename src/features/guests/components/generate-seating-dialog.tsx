@@ -258,7 +258,7 @@ export function GenerateSeatingDialog({
               <ul className="mt-2 list-inside list-disc">
                 {issues.oversized.map((g) => (
                   <li key={g.id}>
-                    {g.recipientName} · {plan.places.filter((p) => p.guestId === g.id).length}
+                    {g.recipientName} · {plan.places.filter((p) => p.receptionInvitationId === g.id).length}
                   </li>
                 ))}
               </ul>

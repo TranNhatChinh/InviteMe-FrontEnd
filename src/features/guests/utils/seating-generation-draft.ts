@@ -40,7 +40,7 @@ export function generationDraftPlan(
       ...(t.group ? { groupId: t.group } : {}),
     })),
     assignments: proposal.assignments.map((a) => ({
-      placeId: a.placeId,
+      guestId: a.guestId,
       tableId: "draft:" + a.tableCode,
       seatNumber: a.seatNumber,
     })),
@@ -68,7 +68,7 @@ export function generationDraftInput(
         };
       }),
       assignments: plan.assignments.map((a) => ({
-        placeId: a.placeId,
+        guestId: a.guestId,
         tableCode: a.tableId,
         seatNumber: a.seatNumber,
       })),
@@ -80,7 +80,7 @@ export function changeGenerationDraft(source: SeatingPlan, change: SeatingChange
   if (change.action === "UPDATE_CANVAS_LAYOUT")
     return { ...source, canvasLayout: change.canvasLayout };
   if (change.action === "MOVE_PLACES") {
-    const next = previewSeatMove(source, change.placeIds, change.tableId, change.seatNumber);
+    const next = previewSeatMove(source, change.guestIds, change.tableId, change.seatNumber);
     if (!next) throw new Error("Không thể chuyển các khách đến vị trí đã chọn.");
     return next;
   }

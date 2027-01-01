@@ -8,7 +8,7 @@ export const SeatingDragPresenceContext = createContext<SeatingDragPresence[]>([
 
 export function useSeatingDragLock(ids: string[]) {
   return useContext(SeatingDragPresenceContext).find((lease) =>
-    ids.some((id) => lease.placeIds.includes(id)),
+    ids.some((id) => lease.guestIds.includes(id)),
   );
 }
 

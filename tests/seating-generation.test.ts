@@ -47,7 +47,7 @@ function plan(): SeatingPlan {
     ],
     places: [1, 2, 3, 4].map((position) => ({
       id: `p${position}`,
-      guestId: "g",
+      receptionInvitationId: "g",
       position,
       person: null,
     })),
@@ -73,8 +73,8 @@ test("single reception stays in the draft and apply contract and shares slots ac
       warnings: [],
       assignments: [],
       tables: [
-        { code: "G01", side: "BRIDE", row: 1, column: 1, capacity: 10, group: null, guestIds: [] },
-        { code: "T01", side: "GROOM", row: 1, column: 2, capacity: 10, group: null, guestIds: [] },
+        { code: "G01", side: "BRIDE", row: 1, column: 1, capacity: 10, group: null, receptionInvitationIds: [] },
+        { code: "T01", side: "GROOM", row: 1, column: 2, capacity: 10, group: null, receptionInvitationIds: [] },
       ],
     });
     const draft = generationDraftPlan(source, proposal, config);
@@ -131,10 +131,10 @@ test("generated draft edits remain local and serialize the edited tables and sea
     optimizationStatus: "PROVEN_OPTIMAL",
     summary: { guests: 1, places: 4, tables: 1, emptySeats: 6 },
     tables: [
-      { code: "T01", side: "GROOM", row: 1, column: 1, capacity: 10, group: null, guestIds: ["g"] },
+      { code: "T01", side: "GROOM", row: 1, column: 1, capacity: 10, group: null, receptionInvitationIds: ["g"] },
     ],
     assignments: source.places.map((p, i) => ({
-      placeId: p.id,
+      guestId: p.id,
       tableCode: "T01",
       seatNumber: i + 1,
     })),
@@ -155,7 +155,7 @@ test("generated draft edits remain local and serialize the edited tables and sea
       capacity: 3,
     }),
   );
-  draft = changeGenerationDraft(draft, { action: "MOVE_PLACES", placeIds: ["p4"], tableId: null });
+  draft = changeGenerationDraft(draft, { action: "MOVE_PLACES", guestIds: ["p4"], tableId: null });
   draft = changeGenerationDraft(draft, {
     action: "MOVE_TABLE_SLOT",
     tableId: "draft:T01",
@@ -228,7 +228,7 @@ test("manual move preview allows opposite sides and identifies splitting a whole
     { id: "c", name: "C", capacity: 10, side: "BRIDE", row: 1, column: 1 },
   ];
   source.assignments = source.places.map((p, i) => ({
-    placeId: p.id,
+    guestId: p.id,
     tableId: "a",
     seatNumber: i + 1,
   }));
@@ -248,10 +248,10 @@ test("preview and apply use the same config and forward the snapshot token and a
     optimizationStatus: "PROVEN_OPTIMAL",
     summary: { guests: 1, places: 4, tables: 1, emptySeats: 6 },
     tables: [
-      { code: "T01", side: "GROOM", row: 1, column: 1, capacity: 10, group: null, guestIds: ["g"] },
+      { code: "T01", side: "GROOM", row: 1, column: 1, capacity: 10, group: null, receptionInvitationIds: ["g"] },
     ],
     assignments: plan().places.map((p, i) => ({
-      placeId: p.id,
+      guestId: p.id,
       tableCode: "T01",
       seatNumber: i + 1,
     })),
@@ -324,8 +324,8 @@ test("seatingPlanSchema parses optional maxCapacity and generationIssues counts 
     ...plan(),
     maxCapacity: 100,
     places: [
-      { id: "p1", guestId: "g", position: 1, isDeclined: false, person: null },
-      { id: "p2", guestId: "g", position: 2, isDeclined: true, person: null },
+      { id: "p1", receptionInvitationId: "g", position: 1, isDeclined: false, person: null },
+      { id: "p2", receptionInvitationId: "g", position: 2, isDeclined: true, person: null },
     ],
   });
   assert.equal(parsed.maxCapacity, 100);

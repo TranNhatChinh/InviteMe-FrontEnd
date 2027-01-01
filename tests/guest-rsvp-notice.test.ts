@@ -52,7 +52,7 @@ function answer(changes: Partial<Rsvp>): Rsvp {
       decision: "ATTENDING",
       attendees: [
         {
-          participantId: "55555555-5555-4555-8555-555555555555",
+          namedGuestId: "55555555-5555-4555-8555-555555555555",
           guestId: "55555555-5555-4555-8555-555555555555",
           fullName: "Chị Bảy",
           decision: "ATTENDING",
@@ -154,7 +154,8 @@ test("an extra-people pending response renders the polite backend receipt notice
     "Cảm ơn chị đã chia sẻ thông tin 3 người đi cùng bổ sung. Vì số lượng khách đi cùng tăng thêm so với dự kiến ban đầu của thiệp, thông tin đã được chuyển tới cô dâu chú rể để sắp xếp bàn tiệc chu đáo nhất. Gia đình sẽ liên hệ để thống nhất việc đón tiếp.";
   const html = render(
     answer({
-      thankYouMessage: "Cảm ơn chị đã xác nhận! Cô dâu chú rể rất mong được gặp chị trong ngày vui.",
+      thankYouMessage:
+        "Cảm ơn chị đã xác nhận! Cô dâu chú rể rất mong được gặp chị trong ngày vui.",
       receiptNotice: politeNotice,
       pendingRequest: {
         id: "66666666-6666-4666-8666-666666666666",
@@ -166,16 +167,20 @@ test("an extra-people pending response renders the polite backend receipt notice
           expectedVersion: 1,
           decision: "ATTENDING",
           attendees: [
-            { participantId: "55555555-5555-4555-8555-555555555555", fullName: "Chị Bảy", decision: "ATTENDING" },
-            { participantId: null, fullName: "Người đi cùng 1", decision: "ATTENDING" },
-            { participantId: null, fullName: "Người đi cùng 2", decision: "ATTENDING" },
-            { participantId: null, fullName: "Người đi cùng 3", decision: "ATTENDING" },
+            {
+              namedGuestId: "55555555-5555-4555-8555-555555555555",
+              fullName: "Chị Bảy",
+              decision: "ATTENDING",
+            },
+            { namedGuestId: null, fullName: "Người đi cùng 1", decision: "ATTENDING" },
+            { namedGuestId: null, fullName: "Người đi cùng 2", decision: "ATTENDING" },
+            { namedGuestId: null, fullName: "Người đi cùng 3", decision: "ATTENDING" },
           ],
         },
         extraAttendees: [
-          { participantId: null, fullName: "Người đi cùng 1", decision: "ATTENDING" },
-          { participantId: null, fullName: "Người đi cùng 2", decision: "ATTENDING" },
-          { participantId: null, fullName: "Người đi cùng 3", decision: "ATTENDING" },
+          { namedGuestId: null, fullName: "Người đi cùng 1", decision: "ATTENDING" },
+          { namedGuestId: null, fullName: "Người đi cùng 2", decision: "ATTENDING" },
+          { namedGuestId: null, fullName: "Người đi cùng 3", decision: "ATTENDING" },
         ],
         requestedAt: "2026-12-26T10:00:00Z",
         resolvedAt: null,
@@ -225,7 +230,11 @@ test("RSVP form disables extra companion button when allowAdditionalGuestRequest
   assert.match(translated, /không mở xin thêm người bổ sung/);
 
   const generic422 = friendlyGuestRsvpError(
-    new ApiError(422, "business-rule", "This action cannot be completed with the current information."),
+    new ApiError(
+      422,
+      "business-rule",
+      "This action cannot be completed with the current information.",
+    ),
   );
   assert.doesNotMatch(generic422, /This action cannot be completed/i);
 });

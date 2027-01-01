@@ -8,7 +8,7 @@ export const RSVP_DIETARY_NOTE_MAX = 200;
 
 const decisionSchema = z.enum(["ATTENDING", "MAYBE", "DECLINED"]);
 const attendeeSchema = z.object({
-  participantId: z.string().uuid().nullable(),
+  namedGuestId: z.string().uuid().nullable(),
   fullName: z.string().trim().max(150).nullable(),
   decision: decisionSchema,
   guestId: z.string().uuid().nullable().optional(),
@@ -30,7 +30,7 @@ const submitRsvpSchema = z.object({
   people: z
     .array(
       z.object({
-        participantId: z.string().uuid().nullable(),
+        namedGuestId: z.string().uuid().nullable(),
         fullName: z.string().trim().min(1).max(150),
       }),
     )
@@ -80,7 +80,6 @@ export const rsvpSchema = z.object({
       id: z.string(),
       position: z.number().int().positive(),
       status: placeStatusSchema,
-      participantId: z.string().nullable(),
     }),
   ),
   participants: z.array(

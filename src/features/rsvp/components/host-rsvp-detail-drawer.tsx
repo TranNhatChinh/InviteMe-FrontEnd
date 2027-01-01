@@ -179,9 +179,7 @@ export function HostRsvpDetailDrawer({
     } catch (cause) {
       setError(
         sharedGuestQuotaError(cause, language) ??
-          (cause instanceof ApiError
-            ? cause.message
-            : t("hostRsvp.extraApproval.resolveError")),
+          (cause instanceof ApiError ? cause.message : t("hostRsvp.extraApproval.resolveError")),
       );
     } finally {
       setSaving(false);
@@ -386,7 +384,7 @@ export function HostRsvpDetailDrawer({
                 {extraAttendees.length > 0 && (
                   <ul className="mt-3 space-y-1 text-sm">
                     {extraAttendees.map((person, index) => (
-                      <li key={person.guestId ?? person.participantId ?? index}>
+                      <li key={person.guestId ?? person.namedGuestId ?? index}>
                         {person.fullName ||
                           t("hostRsvp.extraApproval.personFallback", { number: index + 1 })}{" "}
                         · {t(`rsvp.ux.choice.${person.decision}`)}

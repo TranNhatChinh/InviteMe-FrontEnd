@@ -9,9 +9,9 @@ import {
 import { seatingArrangementChanges } from "../src/features/guests/utils/seating-arrangement-changes";
 
 test("a released and reassigned chair is one change marker, while fixed chairs stay unmarked", () => {
-  const declined = { tableId: "t", seatNumber: 7, placeId: "declined" };
-  const preserved = { tableId: "t", seatNumber: 8, placeId: "preserved" };
-  const releaseOnly = { tableId: "t", seatNumber: 10, placeId: "release-only" };
+  const declined = { tableId: "t", seatNumber: 7, guestId: "declined" };
+  const preserved = { tableId: "t", seatNumber: 8, guestId: "preserved" };
+  const releaseOnly = { tableId: "t", seatNumber: 10, guestId: "release-only" };
   const plan: SeatingPlan = {
     weddingId: "w",
     version: 1,
@@ -30,9 +30,9 @@ test("a released and reassigned chair is one change marker, while fixed chairs s
     preservedCount: 1,
     releasedAssignments: [declined, releaseOnly],
     assignments: [
-      { tableId: "t", seatNumber: 7, placeId: "incoming" },
+      { tableId: "t", seatNumber: 7, guestId: "incoming" },
       preserved,
-      { tableId: "other", seatNumber: 1, placeId: "new-only" },
+      { tableId: "other", seatNumber: 1, guestId: "new-only" },
     ],
   });
   assert.deepEqual(
@@ -40,10 +40,10 @@ test("a released and reassigned chair is one change marker, while fixed chairs s
     [
       [
         "t:7",
-        { tableId: "t", seatNumber: 7, releasedPlaceId: "declined", addedPlaceId: "incoming" },
+        { tableId: "t", seatNumber: 7, releasedGuestId: "declined", addedGuestId: "incoming" },
       ],
-      ["t:10", { tableId: "t", seatNumber: 10, releasedPlaceId: "release-only" }],
-      ["other:1", { tableId: "other", seatNumber: 1, addedPlaceId: "new-only" }],
+      ["t:10", { tableId: "t", seatNumber: 10, releasedGuestId: "release-only" }],
+      ["other:1", { tableId: "other", seatNumber: 1, addedGuestId: "new-only" }],
     ],
   );
 });
@@ -58,11 +58,11 @@ test("existing-table suggestions use one policy and apply only the validated sna
     sourceVersion: 2,
     sourceFingerprint: "snapshot",
     algorithmVersion: "existing-party-pack-v3",
-    assignments: [{ placeId: "p", tableId: "t", seatNumber: 1 }],
+    assignments: [{ guestId: "p", tableId: "t", seatNumber: 1 }],
     newlyAssignedCount: 1,
     preservedCount: 0,
     unassigned: [],
-    releasedAssignments: [{ placeId: "declined", tableId: "t", seatNumber: 1 }],
+    releasedAssignments: [{ guestId: "declined", tableId: "t", seatNumber: 1 }],
     warnings: [],
   };
   globalThis.fetch = async (url, init) => {

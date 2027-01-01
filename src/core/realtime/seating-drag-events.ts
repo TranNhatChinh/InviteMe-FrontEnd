@@ -5,7 +5,7 @@ const presenceFields = {
   connectionId: z.string(),
   dragId: z.string(),
   displayName: z.string(),
-  placeIds: z.array(z.string()),
+  guestIds: z.array(z.string()),
   expiresAt: z.string().datetime({ offset: true }),
   tableId: z.string().nullable(),
   seatNumber: z.number().int().nullable(),

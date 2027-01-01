@@ -38,10 +38,8 @@ import { Modal } from "@/shared/ui/modal";
 
 const fields: Record<string, string> = {
   recipientName: "Tên",
-  receptions: "Phân bổ tiệc",
   honorific: "Danh xưng",
   guestCount: "Số khách có tên",
-  expectedPeople: "Tổng số người được mời",
   side: "Phía",
   group: "Mối quan hệ",
   phone: "SĐT",
@@ -75,11 +73,6 @@ const presentation: Record<ImportRowStatus, { label: string; badge: string; dot:
     badge: "bg-stone-100 text-stone-600",
     dot: "bg-stone-400",
   },
-  UPDATE: {
-    label: "Cập nhật",
-    badge: "bg-sky-100 text-sky-800",
-    dot: "bg-sky-600",
-  },
   PENDING: {
     label: "Đang kiểm tra",
     badge: "bg-stone-100 text-stone-500",
@@ -95,7 +88,6 @@ const filterLabels: Record<ImportReviewFilter, string> = {
   WARNING: "Cần lưu ý",
   ERROR: "Lỗi cần sửa",
   SKIPPED: "Đã bỏ qua",
-  UPDATE: "Chọn cập nhật",
   PENDING: "Đang kiểm tra",
 };
 
@@ -269,8 +261,8 @@ export function PlanningImportReview({
   filename,
   preview,
   actions,
-  updates,
-  onUpdate,
+  rowDecisions,
+  onDecision,
   excluded,
   serverErrors,
   checking,
@@ -299,8 +291,8 @@ export function PlanningImportReview({
   filename: string;
   preview: PlanningImportPreview | null;
   actions: ImportActions;
-  updates: Record<number, PlanningImportDecision>;
-  onUpdate: (decision: PlanningImportDecision) => Promise<string[]>;
+  rowDecisions: Record<number, PlanningImportDecision>;
+  onDecision: (decision: PlanningImportDecision) => Promise<string[]>;
   excluded: ReadonlySet<number>;
   serverErrors: Record<number, string[]>;
   checking: boolean;
@@ -327,19 +319,17 @@ export function PlanningImportReview({
 }) {
   const [filter, setFilter] = useState<ImportReviewFilter>("ALL");
   const [resolving, setResolving] = useState<number | null>(null);
-  const [allocationError, setAllocationError] = useState<{ row: number; message: string } | null>(
-    null,
-  );
+  const [decisionError, setDecisionError] = useState<{ row: number; message: string } | null>(null);
   const [resolvingDecision, setResolvingDecision] = useState(false);
   async function resolveDecision(decision: PlanningImportDecision) {
     setResolvingDecision(true);
-    setAllocationError(null);
+    setDecisionError(null);
     try {
-      const errors = await onUpdate(decision);
-      if (errors.length) setAllocationError({ row: decision.rowNumber, message: errors.join(" ") });
+      const errors = await onDecision(decision);
+      if (errors.length) setDecisionError({ row: decision.rowNumber, message: errors.join(" ") });
       else setResolving((line) => (line === decision.rowNumber ? null : line));
     } catch (error) {
-      setAllocationError({
+      setDecisionError({
         row: decision.rowNumber,
         message: error instanceof Error ? error.message : "Không thể kiểm tra lựa chọn của nhóm.",
       });
@@ -422,7 +412,7 @@ export function PlanningImportReview({
   const matches = (key: ImportReviewFilter, row: CoupleRow) => {
     const status = states.get(row.line);
     if (key === "ALL") return true;
-    if (key === "READY") return status === "VALID" || status === "UPDATE";
+    if (key === "READY") return status === "VALID";
     return status === key;
   };
   const filters = (["ALL", "ERROR", "DECISION", "WARNING", "READY", "SKIPPED"] as const)
@@ -677,7 +667,7 @@ export function PlanningImportReview({
               check.reasons.includes("EXACT_DUPLICATE_IN_WEDDING")
             )
               continue;
-            const ctx = importDuplicateContext(check, row, [receptionId], true);
+            const ctx = importDuplicateContext(check, row);
             const singleCandidate =
               ctx.candidates.length === 1 ? ctx.candidates[0]?.match : undefined;
             const isConfident =
@@ -685,9 +675,7 @@ export function PlanningImportReview({
               !check.reasons.includes("CONFLICTING_IMPORT_CONTACTS") &&
               Boolean(singleCandidate?.guestId) &&
               !ctx.ambiguous &&
-              (check.reasons.includes("EXACT_DUPLICATE_IN_WEDDING") ||
-                check.reasons.includes("SAME_NAME_AND_CONTACT_CHANGED") ||
-                (ctx.isCrossReceptionInvite && ctx.contactConflict));
+              check.reasons.includes("SAME_NAME_AND_CONTACT_CHANGED");
 
             if (isConfident && singleCandidate?.guestId) {
               alreadyInvitedRows.push(row);
@@ -791,9 +779,7 @@ export function PlanningImportReview({
             duplicate &&
             !!checked.matches.length &&
             checked.matches.every((m) => !m.guestId && m.sourceRowNumber != null);
-          const context = checked
-            ? importDuplicateContext(checked, row, [receptionId], true)
-            : null;
+          const context = checked ? importDuplicateContext(checked, row) : null;
 
           const errors = [
             ...row.errors,
@@ -1162,16 +1148,15 @@ export function PlanningImportReview({
                   checked &&
                   (resolving === row.line ? (
                     <PlanningImportDuplicate
-                      key={`${row.line}-${actions[row.line] ?? ""}-${JSON.stringify(updates[row.line] ?? null)}`}
+                      key={`${row.line}-${actions[row.line] ?? ""}-${JSON.stringify(rowDecisions[row.line] ?? null)}`}
                       row={row}
                       check={checked}
                       currentAction={skipped ? "SKIP" : actions[row.line]}
-                      receptionId={receptionId}
                       targetReceptionName={targetReceptionName}
                       onEdit={onEdit}
                       onEditGroup={onEditGroup}
-                      allocationError={
-                        allocationError?.row === row.line ? allocationError.message : undefined
+                      decisionError={
+                        decisionError?.row === row.line ? decisionError.message : undefined
                       }
                       busy={resolvingDecision}
                       onCreate={() =>

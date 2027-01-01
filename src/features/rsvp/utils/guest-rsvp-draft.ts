@@ -2,7 +2,7 @@ import type { Rsvp, RsvpDecision, GuestRsvpInput } from "../api/rsvp.api";
 import { RSVP_MAX_PARTY_SIZE } from "../api/rsvp.api";
 
 export type DraftPerson = {
-  participantId: string | null;
+  namedGuestId: string | null;
   fullName: string;
   decision: RsvpDecision;
   guestId?: string | null;
@@ -15,7 +15,7 @@ export function responsePeople(rsvp: Rsvp): DraftPerson[] {
       fullName: p.fullName ?? "",
       guestId:
         p.guestId ??
-        rsvp.participants?.find((person) => person.id === p.participantId)?.guestId ??
+        rsvp.participants?.find((person) => person.id === p.namedGuestId)?.guestId ??
         null,
     }));
   const source = rsvp.response;
@@ -25,12 +25,12 @@ export function responsePeople(rsvp: Rsvp): DraftPerson[] {
   );
   return Array.from({ length: count }, (_, index) => {
     const named = source?.people?.[index];
-    const person = named?.participantId
-      ? rsvp.participants?.find((p) => p.id === named.participantId)
+    const person = named?.namedGuestId
+      ? rsvp.participants?.find((p) => p.id === named.namedGuestId)
       : rsvp.participants?.[index];
     const rawName = named?.fullName ?? person?.fullName ?? (index === 0 ? rsvp.recipientName : "");
     return {
-      participantId: named?.participantId ?? person?.id ?? null,
+      namedGuestId: named?.namedGuestId ?? person?.id ?? null,
       guestId: person?.guestId ?? null,
       fullName: rawName.startsWith("Khách đi kèm ") ? "" : rawName,
       decision:
@@ -70,7 +70,7 @@ export function draftInput(
     decision: count.attending > 0 ? "ATTENDING" : count.maybe > 0 ? "MAYBE" : "DECLINED",
     partySize: count.attending || count.maybe || null,
     attendees: people.map((p) => ({
-      participantId: p.participantId,
+      namedGuestId: p.namedGuestId,
       fullName: p.fullName.trim() || null,
       decision: p.decision,
       guestId: p.guestId ?? null,

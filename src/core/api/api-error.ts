@@ -92,7 +92,7 @@ export function normalizeHttpError(status: number, body: unknown): ApiError {
       const allowed = [
         "recipientName",
         "honorific",
-        "expectedPeople",
+        "guestCount",
         "side",
         "group",
         "groupId",
@@ -102,8 +102,8 @@ export function normalizeHttpError(status: number, body: unknown): ApiError {
         "rowNumber",
         "rows",
         "row",
-        "targetGuestId",
-        "selectedFields",
+        "members",
+        "action",
       ];
       const rowIssues: ApiRowIssue[] = [];
       for (const issue of body.errors) {

@@ -338,7 +338,7 @@
     "honorificPlaceholder": "Mr., Ms., Dr.…",
     "email": "Email",
     "phone": "Phone number",
-    "expectedPeople": "Guests on list",
+    "guestCount": "Guests on list",
     "side": "Guest side",
     "group": "Guest group",
     "noGroup": "No group",

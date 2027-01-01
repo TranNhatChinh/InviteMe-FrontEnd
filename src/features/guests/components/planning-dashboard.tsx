@@ -486,8 +486,7 @@ function PlanningDashboardContent({
       expectedVersion: number;
       targetReceptionId: string;
       label: string;
-    }) =>
-      removePartyMember(api, weddingId, partyId, memberId, expectedVersion, targetReceptionId),
+    }) => removePartyMember(api, weddingId, partyId, memberId, expectedVersion, targetReceptionId),
     onSuccess: async (_, variables) => {
       setJustArchived(false);
       setNotice(`Đã gỡ ${variables.label} khỏi nhóm.`);
@@ -505,9 +504,7 @@ function PlanningDashboardContent({
         return;
       }
       if (error instanceof ApiError && error.backendCode === "MEMBER_ALREADY_RESPONDED") {
-        setNotice(
-          "Thành viên đã phản hồi RSVP. Hãy mở quản lý nhóm để bỏ mời trước khi xóa.",
-        );
+        setNotice("Thành viên đã phản hồi RSVP. Hãy mở quản lý nhóm để bỏ mời trước khi xóa.");
         return;
       }
       if (error instanceof ApiError && error.backendCode === "SEATED_PLACE_LOCKED") {
@@ -701,7 +698,7 @@ function PlanningDashboardContent({
     setNotice(
       receptionId
         ? `${t("imported", { guests: formatNumber(result.createdGroupCount, language), people: formatNumber(result.createdGuestCount, language) })}${result.skippedCount ? ` Bỏ qua ${result.skippedCount} nhóm.` : ""}`
-        : `${t("imported", { guests: formatNumber(result.createdGroupCount, language), people: formatNumber(result.createdGuestCount, language) })} · Cập nhật ${result.updatedGuestCount} khách · Không thay đổi ${result.noChangeCount} dòng · Bỏ qua ${result.skippedCount} dòng · ${result.tasks.length} việc cần xử lý.`,
+        : `${t("imported", { guests: formatNumber(result.createdGroupCount, language), people: formatNumber(result.createdGuestCount, language) })} · Bỏ qua ${result.skippedCount} dòng · ${result.tasks.length} việc cần xử lý.`,
     );
     setPage(1);
     setSearch("");
@@ -774,7 +771,7 @@ function PlanningDashboardContent({
         onClose={() => setImporting(false)}
         onImport={save}
         onCheck={(rows, decisions) =>
-          checkImportGuests(api, weddingId, rows, decisions, undefined, undefined, receptionId)
+          checkImportGuests(api, weddingId, rows, decisions, receptionId)
         }
       />
     );
@@ -1655,7 +1652,8 @@ function PlanningDashboardContent({
                               className={`${badgeStyle} ${sideBadgeStyles[g.side] ?? neutralBadgeStyle}`}
                             >
                               {t(`sideValues.${g.side}`, {
-                                defaultValue: sideLabels[g.side as keyof typeof sideLabels] ?? g.side,
+                                defaultValue:
+                                  sideLabels[g.side as keyof typeof sideLabels] ?? g.side,
                               })}
                             </span>
                           </td>

@@ -76,8 +76,8 @@ export const seatingBaselineTableSchema = z.object({
 });
 
 export const seatingBaselineAssignmentSchema = z.object({
-  placeId: z.string(),
   guestId: z.string(),
+  receptionInvitationId: z.string(),
   displayName: z.string(),
   invitationName: z.string(),
   side: z.string().nullish(),
@@ -140,9 +140,9 @@ export const seatingTableComparisonSchema = z.object({
 export type SeatingTableComparison = z.infer<typeof seatingTableComparisonSchema>;
 
 export const seatingGuestComparisonSchema = z.object({
-  placeId: z.string().nullish(),
-  arrivalId: z.string().nullish(),
   guestId: z.string().nullish(),
+  arrivalId: z.string().nullish(),
+  receptionInvitationId: z.string().nullish(),
   displayName: z.string(),
   invitationName: z.string(),
   side: z.string().nullish(),
@@ -197,7 +197,7 @@ export const seatingPlanSchema = z.object({
   places: z.array(
     z.object({
       id: z.string(),
-      guestId: z.string(),
+      receptionInvitationId: z.string(),
       position: z.number(),
       isDeclined: z.boolean().optional(),
       isCheckedIn: z.boolean().optional(),
@@ -223,7 +223,7 @@ export const seatingPlanSchema = z.object({
     .nullish(),
   maxCapacity: z.number().int().positive().nullish(),
   assignments: z.array(
-    z.object({ placeId: z.string(), tableId: z.string(), seatNumber: z.number().int() }),
+    z.object({ guestId: z.string(), tableId: z.string(), seatNumber: z.number().int() }),
   ),
 });
 export type SeatingPlan = z.infer<typeof seatingPlanSchema>;
@@ -270,12 +270,12 @@ export type SeatingChange =
   | { action: "DELETE_TABLE"; tableId: string }
   | {
       action: "MOVE_PLACES";
-      placeIds: string[];
+      guestIds: string[];
       tableId: string | null;
       seatNumber?: number;
-      releasePlaceIds?: string[];
+      releaseGuestIds?: string[];
     }
-  | { action: "SWAP_PLACES"; placeIds: [string, string] }
+  | { action: "SWAP_PLACES"; guestIds: [string, string] }
   | { action: "MERGE_TABLES"; tableId: string; targetTableId: string; arrivedOnly?: boolean };
 
 export const seatingKey = (id: string, receptionId?: string) =>
@@ -431,11 +431,11 @@ export const seatingGenerationSchema = z.object({
       column: z.number().int(),
       capacity: z.number().int(),
       group: groupKind.nullable(),
-      guestIds: z.array(z.string()),
+      receptionInvitationIds: z.array(z.string()),
     }),
   ),
   assignments: z.array(
-    z.object({ placeId: z.string(), tableCode: z.string(), seatNumber: z.number().int() }),
+    z.object({ guestId: z.string(), tableCode: z.string(), seatNumber: z.number().int() }),
   ),
   warnings: z.array(z.string()),
 });
@@ -498,7 +498,7 @@ export const seatingArrangementSchema = z.object({
   newlyAssignedCount: z.number().int(),
   preservedCount: z.number().int(),
   unassigned: z.array(
-    z.object({ guestId: z.string(), placeIds: z.array(z.string()), code: z.string() }),
+    z.object({ receptionInvitationId: z.string(), guestIds: z.array(z.string()), code: z.string() }),
   ),
   warnings: z.array(z.string()),
 });

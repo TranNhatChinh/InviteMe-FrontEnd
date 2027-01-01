@@ -51,7 +51,7 @@ function makePlan(): SeatingPlan {
     places: [
       {
         id: "p1",
-        guestId: "g1",
+        receptionInvitationId: "g1",
         position: 1,
         isCheckedIn: true,
         isDeclined: false,
@@ -64,7 +64,7 @@ function makePlan(): SeatingPlan {
       },
       {
         id: "p2",
-        guestId: "g1",
+        receptionInvitationId: "g1",
         position: 2,
         isCheckedIn: false,
         isDeclined: true,
@@ -77,7 +77,7 @@ function makePlan(): SeatingPlan {
       },
       {
         id: "p3",
-        guestId: "g2",
+        receptionInvitationId: "g2",
         position: 1,
         isCheckedIn: false,
         isDeclined: false,
@@ -90,9 +90,9 @@ function makePlan(): SeatingPlan {
       },
     ],
     assignments: [
-      { placeId: "p1", tableId: "t-main", seatNumber: 1 },
-      { placeId: "p2", tableId: "t-main", seatNumber: 2 },
-      { placeId: "p3", tableId: "t-main", seatNumber: 3 },
+      { guestId: "p1", tableId: "t-main", seatNumber: 1 },
+      { guestId: "p2", tableId: "t-main", seatNumber: 2 },
+      { guestId: "p3", tableId: "t-main", seatNumber: 3 },
     ],
     arrivalSeats: [
       { arrivalId: "a1", tableId: "t-reserve", seatNumber: 1, guestName: "An Vãng Lai" },

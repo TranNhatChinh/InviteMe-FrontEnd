@@ -50,12 +50,6 @@ export const importTaskSchema = z.object({
   resolvedAt: z.string().nullable(),
 });
 export type PlanningImportTask = z.infer<typeof importTaskSchema>;
-const updatedRow = z.object({
-  rowNumber: z.number(),
-  guestId: z.string(),
-  guestCount: z.number(),
-  action: z.enum(["UPDATE", "NO_CHANGE"]),
-});
 export const importResultSchema = z.object({
   importId: z.string(),
   createdGroupCount: z.number(),
@@ -69,16 +63,6 @@ export const importResultSchema = z.object({
     }),
   ),
   warnings: z.array(issue),
-  updatedGuestCount: z.number().default(0),
-  noChangeCount: z.number().default(0),
-  updated: z
-    .array(updatedRow)
-    .nullish()
-    .transform((x) => x ?? []),
-  noChange: z
-    .array(updatedRow)
-    .nullish()
-    .transform((x) => x ?? []),
   tasks: z
     .array(importTaskSchema)
     .nullish()
@@ -87,7 +71,7 @@ export const importResultSchema = z.object({
   skipped: z.array(z.object({ rowNumber: z.number(), action: z.literal("SKIP") })),
 });
 export type PlanningImportResult = z.infer<typeof importResultSchema>;
-const updateGuestSnapshot = z.object({
+const importGuestSnapshot = z.object({
   id: z.string().nullable(),
   version: z.number(),
   recipientName: z.string(),
@@ -128,21 +112,6 @@ const updateGuestSnapshot = z.object({
     .nullish(),
 });
 export const importPreviewSchema = z.object({
-  updates: z
-    .array(
-      z.object({
-        rowNumber: z.number(),
-        guestId: z.string(),
-        fields: z.array(z.string()),
-        noChange: z.boolean(),
-        guestCountDelta: z.number(),
-        receptionDeltas: z.record(z.string(), z.number()).nullable().optional(),
-        errors: z.array(issue),
-        warnings: z.array(issue),
-      }),
-    )
-    .nullish()
-    .transform((x) => x ?? []),
   previewToken: z.string().nullable(),
   expiresAt: z.string().nullable(),
   quotaRemaining: z.number().nullable(),
@@ -162,7 +131,7 @@ export const importPreviewSchema = z.object({
           sourceRowNumber: z.number().nullable(),
           recipientName: z.string(),
           matchedMemberId: z.string().nullish(),
-          guest: updateGuestSnapshot.nullish(),
+          guest: importGuestSnapshot.nullish(),
           differences: z.array(
             z.object({
               field: z.string(),
@@ -199,33 +168,11 @@ export const importPreviewSchema = z.object({
     }),
   ),
 });
-export type PlanningImportPreview = Omit<z.infer<typeof importPreviewSchema>, "updates"> & {
-  updates?: z.infer<typeof importPreviewSchema>["updates"];
-};
+export type PlanningImportPreview = z.infer<typeof importPreviewSchema>;
 export type PlanningImportDecision = {
   rowNumber: number;
-  action: "SKIP" | "CREATE_SEPARATE" | "UPDATE" | "ALLOCATE_EXISTING";
-  targetGuestId?: string;
-  targetMemberId?: string;
-  expectedVersion?: number;
-  selectedFields?: string[];
+  action: "SKIP" | "CREATE_SEPARATE";
   allowSharedContact?: boolean;
-  addMissingMembers?: boolean;
-  addMissingMemberRowNumbers?: number[];
-  includeExistingMemberIds?: string[];
-  memberUpdates?: {
-    guestId: string;
-    selectedFields: string[];
-    fullName?: string | null;
-    phone?: string | null;
-    email?: string | null;
-  }[];
-  updateValues?: ReturnType<typeof importBody>["rows"][number];
-};
-export type PlanningImportReceptionAllocation = {
-  receptionId: string;
-  expectedPeople: number;
-  memberRowNumbers?: number[];
 };
 export type PlanningImportCommit = ReturnType<typeof importBody> & {
   previewToken: string;
@@ -322,26 +269,18 @@ export const sideLabels = {
   MUTUAL: "Chung",
   UNSPECIFIED: "Chưa xác định",
 };
-export function importBody(
-  rows: CoupleRow[],
-  rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
-  defaultReceptionIds?: string[],
-  singleReceptionMode = false,
-) {
+export function importBody(rows: CoupleRow[]) {
   if (rows.some((row) => row.errors.length))
     throw new Error("Sửa hoặc loại các dòng lỗi trước khi kiểm tra.");
   return {
-    ...(!singleReceptionMode && defaultReceptionIds ? { defaultReceptionIds } : {}),
     rows: rows.map((r) => {
       const firstLine = r.people?.[0]?.line ?? r.line;
       const payloadLine = (line: number) =>
         line === firstLine ? r.line : line === r.line ? firstLine : line;
-      const allocations = singleReceptionMode ? undefined : rowAllocations?.[r.line];
       return {
         rowNumber: r.line,
         recipientName: r.values[0],
         honorific: r.values[1] || null,
-        ...(singleReceptionMode ? {} : { expectedPeople: r.defaulted ? null : r.expected }),
         side:
           ({ "Nhà gái": "BRIDE", "Nhà trai": "GROOM", Chung: "MUTUAL" } as Record<string, string>)[
             r.values[3] ?? ""
@@ -385,16 +324,6 @@ export function importBody(
                 })),
             }
           : {}),
-        ...(allocations
-          ? {
-              receptionAllocations: allocations.map((allocation) => ({
-                ...allocation,
-                ...(allocation.memberRowNumbers
-                  ? { memberRowNumbers: allocation.memberRowNumbers.map(payloadLine) }
-                  : {}),
-              })),
-            }
-          : {}),
       };
     }),
   };
@@ -420,14 +349,12 @@ export function checkImportGuests(
   id: string,
   rows: CoupleRow[],
   decisions?: PlanningImportDecision[],
-  rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
-  defaultReceptionIds?: string[],
   receptionId?: string,
 ) {
   return api.request(`${path(id, receptionId)}/imports/check`, {
     method: "POST",
     body: {
-      ...importBody(rows, rowAllocations, defaultReceptionIds, Boolean(receptionId)),
+      ...importBody(rows),
       decisions,
     },
     schema: importPreviewSchema,

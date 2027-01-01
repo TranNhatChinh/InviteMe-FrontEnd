@@ -14,7 +14,7 @@ function plan(capacities: number[], assigned = 0) {
       capacity,
     })),
     assignments: Array.from({ length: assigned }, (_, index) => ({
-      placeId: String(index),
+      guestId: String(index),
       tableId: String(Math.floor(index / 10)),
       seatNumber: (index % 10) + 1,
     })),
@@ -68,7 +68,7 @@ test("ignores assignments on reserve tables so main empty seats never go negativ
     tables: mainOnly.tables,
     assignments: [
       ...mainOnly.assignments,
-      { placeId: "extra-1", tableId: "reserve-1", seatNumber: 1 },
+      { guestId: "extra-1", tableId: "reserve-1", seatNumber: 1 },
     ],
   };
   const estimate = seatingReservePlan(withReserveGuest, null, 10, 2);
@@ -90,11 +90,11 @@ test("seatingActiveCapacity counts opened reserve tables and walk-ins without ne
   ];
   const assignments = [
     ...Array.from({ length: 100 }, (_, i) => ({
-      placeId: `p-${i}`,
+      guestId: `p-${i}`,
       tableId: `m-${Math.floor(i / 10)}`,
       seatNumber: (i % 10) + 1,
     })),
-    { placeId: "p-100", tableId: "r-1", seatNumber: 1 },
+    { guestId: "p-100", tableId: "r-1", seatNumber: 1 },
   ];
   const active = seatingActiveCapacity({
     tables: [...baseTables, ...reserveTables],

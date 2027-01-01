@@ -29,7 +29,12 @@ test("check-in sends selected guest IDs with either a reception invitation ID or
   const api = {
     request: async (path: string, options: Record<string, unknown>) => {
       requests.push({ path, options });
-      return { guestId: "guest-1", recipientName: "Khách", honorific: null, places: [] };
+      return {
+        receptionInvitationId: "guest-1",
+        recipientName: "Khách",
+        honorific: null,
+        places: [],
+      };
     },
   } as unknown as ApiClient;
 
@@ -57,7 +62,7 @@ test("walk-ins send the server-required idempotency key with the new guest body"
     request: async (path: string, options: Record<string, unknown>) => {
       requests.push({ path, options });
       return {
-        guestId: "guest-2",
+        receptionInvitationId: "guest-2",
         recipientName: "Khách vãng lai",
         honorific: null,
         newGuest: true,
@@ -72,7 +77,7 @@ test("walk-ins send the server-required idempotency key with the new guest body"
     api,
     "wedding-1",
     {
-      guestId: null,
+      receptionInvitationId: null,
       recipientName: "Khách vãng lai",
       people: 1,
       side: "UNSPECIFIED",
@@ -83,7 +88,7 @@ test("walk-ins send the server-required idempotency key with the new guest body"
   assert.equal(requests[0]?.path, "/weddings/wedding-1/guest-planning/walk-ins");
   assert.deepEqual(requests[0]?.options.headers, { "Idempotency-Key": key });
   assert.deepEqual(requests[0]?.options.body, {
-    guestId: null,
+    receptionInvitationId: null,
     recipientName: "Khách vãng lai",
     people: 1,
     side: "UNSPECIFIED",

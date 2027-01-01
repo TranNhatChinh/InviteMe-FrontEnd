@@ -20,10 +20,10 @@ import { useLocale } from "@/i18n/language-context";
 import type { CheckInResult, ReceptionGuest, SeatLookup } from "../api/seat-lookup.api";
 import {
   declinedPeople,
-  eligibleUncheckedPlaceIds,
+  eligibleUncheckedGuestIds,
   requiresExtraConfirmation,
   tableText,
-  undecidedPlaceIds,
+  undecidedGuestIds,
 } from "../utils/check-in-counter";
 
 type CheckInOutcome = CheckInResult["places"][number]["result"];
@@ -77,7 +77,7 @@ export function CheckInGuestCard({
   capacityReview,
   capacityReason,
   checkInPending,
-  voidingPlaceId,
+  voidingGuestId,
   voidReason,
   voidPending,
   onReturnToResults,
@@ -102,31 +102,31 @@ export function CheckInGuestCard({
   capacityReview?: ApiError["capacity"];
   capacityReason: string;
   checkInPending: boolean;
-  voidingPlaceId: string | null;
+  voidingGuestId: string | null;
   voidReason: string;
   voidPending: boolean;
   onReturnToResults: () => void;
   onCapacityReasonChange: (value: string) => void;
-  onTogglePlace: (placeId: string, checked: boolean) => void;
-  onMarkAbsent: (placeId: string, absent: boolean) => void;
+  onTogglePlace: (guestId: string, checked: boolean) => void;
+  onMarkAbsent: (guestId: string, absent: boolean) => void;
   onSelectAllEligible: (ids: string[]) => void;
   onClearSelection: () => void;
   onConfirmCheckIn: () => void;
-  onStartVoid: (placeId: string) => void;
+  onStartVoid: (guestId: string) => void;
   onCancelVoid: () => void;
   onVoidReasonChange: (value: string) => void;
-  onConfirmVoid: (placeId: string) => void;
+  onConfirmVoid: (guestId: string) => void;
 }) {
   const { t } = useTranslation("guests");
   const { language } = useLocale();
 
-  const eligibleIds = eligibleUncheckedPlaceIds(guest);
+  const eligibleIds = eligibleUncheckedGuestIds(guest);
   const allEligibleSelected =
     eligibleIds.length > 0 && eligibleIds.every((id) => selectedIds.includes(id));
 
   const checkedInCount = guest.seats.filter((seat) => Boolean(seat.checkedInAt)).length;
   const selectedPending = guest.seats.some(
-    (seat) => selectedIds.includes(seat.placeId) && seat.status === "PENDING",
+    (seat) => selectedIds.includes(seat.guestId) && seat.status === "PENDING",
   );
   const needsDialogConfirm =
     absentIds.length > 0 ||
@@ -135,14 +135,14 @@ export function CheckInGuestCard({
       capacityOverride: Boolean(capacityReview?.canOverride),
     });
   const declined = declinedPeople(guest.seats);
-  const undecidedIds = undecidedPlaceIds(guest, selectedIds, receiving);
+  const undecidedIds = undecidedGuestIds(guest, selectedIds, receiving);
   const absentNames = guest.seats
-    .filter((seat) => absentIds.includes(seat.placeId))
+    .filter((seat) => absentIds.includes(seat.guestId))
     .map((seat) => seat.personName ?? t("guestNumber", { number: seat.position }))
     .join(", ");
 
   const selectedPeople = guest.seats
-    .filter((seat) => selectedIds.includes(seat.placeId))
+    .filter((seat) => selectedIds.includes(seat.guestId))
     .map((seat) => seat.personName ?? t("guestNumber", { number: seat.position }));
   const selectedNames =
     selectedPeople.length > 3
@@ -354,9 +354,9 @@ export function CheckInGuestCard({
           ) : (
             <ul className="space-y-2.5" aria-labelledby="checkin-people-heading">
               {guest.seats.map((seat) => {
-                const outcome = outcomes[seat.placeId];
+                const outcome = outcomes[seat.guestId];
                 const checkedIn = Boolean(seat.checkedInAt) || outcome !== undefined;
-                const selected = selectedIds.includes(seat.placeId);
+                const selected = selectedIds.includes(seat.guestId);
                 const disabled =
                   checkedIn ||
                   checkInPending ||
@@ -366,7 +366,7 @@ export function CheckInGuestCard({
 
                 return (
                   <li
-                    key={seat.placeId}
+                    key={seat.guestId}
                     className={`rounded-2xl border p-3.5 transition ${
                       checkedIn
                         ? "border-emerald-200 bg-emerald-50/40"
@@ -384,7 +384,7 @@ export function CheckInGuestCard({
                         type="checkbox"
                         className="mt-1 size-5 shrink-0 accent-primary"
                         checked={selected}
-                        onChange={(event) => onTogglePlace(seat.placeId, event.target.checked)}
+                        onChange={(event) => onTogglePlace(seat.guestId, event.target.checked)}
                         disabled={disabled}
                         aria-label={t("reception.selectPersonForCheckIn", {
                           name: seat.personName ?? t("guestNumber", { number: seat.position }),
@@ -456,7 +456,7 @@ export function CheckInGuestCard({
                         {t("reception.absent.released")}
                       </p>
                     )}
-                    {undecidedIds.includes(seat.placeId) && (
+                    {undecidedIds.includes(seat.guestId) && (
                       <div
                         role="group"
                         aria-label={t("reception.absent.choiceLabel", {
@@ -465,7 +465,7 @@ export function CheckInGuestCard({
                         className="mt-2.5 flex flex-wrap gap-2 border-t border-border/60 pt-2.5"
                       >
                         {([false, true] as const).map((absent) => {
-                          const active = absentIds.includes(seat.placeId) === absent;
+                          const active = absentIds.includes(seat.guestId) === absent;
                           return (
                             <Button
                               key={String(absent)}
@@ -474,7 +474,7 @@ export function CheckInGuestCard({
                               variant={active ? "outline" : "ghost"}
                               aria-pressed={active}
                               disabled={checkInPending}
-                              onClick={() => onMarkAbsent(seat.placeId, absent)}
+                              onClick={() => onMarkAbsent(seat.guestId, absent)}
                             >
                               {active && <Check className="mr-1 size-3.5" aria-hidden="true" />}
                               {t(absent ? "reception.absent.notComing" : "reception.absent.late")}
@@ -487,7 +487,7 @@ export function CheckInGuestCard({
                     {/* Undo Check-in (Compact inline expansion) */}
                     {seat.checkedInAt && (
                       <div className="mt-2.5 border-t border-emerald-200/70 pt-2.5">
-                        {voidingPlaceId === seat.placeId ? (
+                        {voidingGuestId === seat.guestId ? (
                           <div className="space-y-2">
                             <label className="grid gap-1 text-xs font-medium text-foreground">
                               <span>{t("reception.undoReason")}</span>
@@ -526,7 +526,7 @@ export function CheckInGuestCard({
                                 notice={<p className="text-xs">{voidReason.trim()}</p>}
                                 cancelLabel={t("reception.goBack")}
                                 confirmLabel={t("reception.undoConfirm")}
-                                onConfirm={() => onConfirmVoid(seat.placeId)}
+                                onConfirm={() => onConfirmVoid(seat.guestId)}
                               />
                             </div>
                           </div>
@@ -534,7 +534,7 @@ export function CheckInGuestCard({
                           <button
                             type="button"
                             disabled={voidPending}
-                            onClick={() => onStartVoid(seat.placeId)}
+                            onClick={() => onStartVoid(seat.guestId)}
                             className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-destructive disabled:opacity-40"
                           >
                             <RotateCcw className="size-3" aria-hidden="true" />
@@ -571,7 +571,7 @@ export function CheckInGuestCard({
                     })}
               </p>
             )}
-            {guest.seats.some((seat) => selectedIds.includes(seat.placeId) && !seat.table) && (
+            {guest.seats.some((seat) => selectedIds.includes(seat.guestId) && !seat.table) && (
               <p className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2 text-xs text-amber-950">
                 {t("reception.unassignedSeatWarning")}
               </p>

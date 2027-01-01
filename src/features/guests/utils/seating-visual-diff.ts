@@ -20,7 +20,7 @@ export type SeatVisualKind =
 
 export type SeatVisualItem = {
   seatNumber: number;
-  placeId: string | null;
+  guestId: string | null;
   displayName: string;
   invitationName: string;
   kind: SeatVisualKind;
@@ -204,15 +204,15 @@ function buildOfficialPlanSeatIndex(plan: SeatingPlan): Record<string, SeatVisua
   const result: Record<string, SeatVisualItem[]> = {};
 
   for (const a of plan.assignments) {
-    const place = placesById.get(a.placeId);
-    const guest = place ? guestsById.get(place.guestId) : undefined;
+    const place = placesById.get(a.guestId);
+    const guest = place ? guestsById.get(place.receptionInvitationId) : undefined;
     const displayName =
       place?.person?.fullName?.trim() || guest?.recipientName?.trim() || `Khách #${a.seatNumber}`;
     const invitationName = guest?.recipientName?.trim() || displayName;
     const list = result[a.tableId] ?? [];
     list.push({
       seatNumber: a.seatNumber,
-      placeId: a.placeId,
+      guestId: a.guestId,
       displayName,
       invitationName,
       kind: "UNCHANGED",
@@ -253,14 +253,14 @@ export function buildComparisonVisualModel(
   };
 
   // Baseline seats (from baseline snapshot, annotated with comparison changeKind when available)
-  const guestByPlaceId = new Map<string, SeatingGuestComparison>();
+  const guestByGuestId = new Map<string, SeatingGuestComparison>();
   for (const g of comparison?.guests ?? []) {
-    if (g.placeId) guestByPlaceId.set(g.placeId, g);
+    if (g.guestId) guestByGuestId.set(g.guestId, g);
   }
 
   const baselineSeatsByTable: Record<string, SeatVisualItem[]> = {};
   for (const a of baseline?.snapshot.assignments ?? []) {
-    const compGuest = guestByPlaceId.get(a.placeId);
+    const compGuest = guestByGuestId.get(a.guestId);
     let kind: SeatVisualKind = "BASELINE_ONLY";
     if (compGuest) {
       if (compGuest.changeKind === "UNCHANGED") kind = "UNCHANGED";
@@ -270,7 +270,7 @@ export function buildComparisonVisualModel(
     const list = baselineSeatsByTable[a.tableId] ?? [];
     list.push({
       seatNumber: a.seatNumber,
-      placeId: a.placeId,
+      guestId: a.guestId,
       displayName: a.displayName,
       invitationName: a.invitationName,
       kind,
@@ -298,7 +298,7 @@ export function buildComparisonVisualModel(
       const list = officialSeatsByTable[g.officialTableId] ?? [];
       list.push({
         seatNumber: g.officialSeatNumber,
-        placeId: g.placeId ?? null,
+        guestId: g.guestId ?? null,
         displayName: g.displayName,
         invitationName: g.invitationName,
         kind,
