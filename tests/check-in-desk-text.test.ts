@@ -416,7 +416,6 @@ function checkInDesk(child: ReactNode, receptionStartedAt: string | null = "2026
         ["host-rsvp", weddingId, "settings"],
         {
           weddingId,
-          plusOneLimit: 2,
           version: 1,
           rsvpDeadline: null,
           rsvpCheckInPolicy: "OPTIONAL",

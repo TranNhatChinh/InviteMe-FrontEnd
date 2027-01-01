@@ -162,7 +162,7 @@ export function CoupleImport({
         } else if (defaults.includes(rec.id)) {
           list.push({
             receptionId: rec.id,
-            expectedPeople: importPeopleCount(row, rec.defaultPartySlots ?? 1),
+            expectedPeople: importPeopleCount(row, 1),
             ...(row.people ? { memberRowNumbers: row.people.map((person) => person.line) } : {}),
           });
         }

@@ -57,7 +57,6 @@ export const receptionSchema = z.object({
   rsvpLocked: z.boolean().optional(),
   rsvpPhase: z.enum(["NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"]).optional(),
   maxCapacity: z.number().int().positive().nullable(),
-  defaultPartySlots: z.number().int().min(1).max(10).optional(),
   allowExtraSlotRequests: z.boolean().optional(),
   notifyOnReceptionStart: z.boolean().optional(),
   notifyOnVipArrival: z.boolean().optional(),
@@ -81,7 +80,6 @@ export type CreateReceptionInput = {
   mapUrl?: string | null;
   rsvpDeadline?: string | null;
   maxCapacity?: number | null;
-  defaultPartySlots?: number;
   allowExtraSlotRequests?: boolean;
   notifyOnReceptionStart?: boolean;
   notifyOnVipArrival?: boolean;
@@ -102,7 +100,6 @@ export type ReceptionInformation = Pick<
   invitationTitle?: string | null;
   welcomeAt?: string | null;
   mapUrl?: string | null;
-  defaultPartySlots?: number;
   allowExtraSlotRequests?: boolean;
   notifyOnReceptionStart?: boolean;
   notifyOnVipArrival?: boolean;

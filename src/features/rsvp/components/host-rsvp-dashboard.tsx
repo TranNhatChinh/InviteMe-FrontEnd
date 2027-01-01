@@ -1033,7 +1033,6 @@ function SettingsEditor({
             api,
             weddingId,
             settings.version,
-            settings.plusOneLimit,
             checkInPolicy,
             allowWalkIns,
             limit,

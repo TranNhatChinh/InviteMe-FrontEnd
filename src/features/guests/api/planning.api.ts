@@ -629,6 +629,7 @@ export function createPlanningGuest(
       honorific?: string;
     }[];
     confirmDuplicate?: boolean;
+    additionalGuestAllowance?: number;
   },
 ) {
   return api.request(
@@ -644,6 +645,9 @@ export function createPlanningGuest(
         ...(options?.memberDetails?.length ? { memberDetails: options.memberDetails } : {}),
         ...(options?.companions && options.companions.length > 0
           ? { companions: options.companions }
+          : {}),
+        ...(options?.additionalGuestAllowance !== undefined
+          ? { additionalGuestAllowance: options.additionalGuestAllowance }
           : {}),
         ...(options?.confirmDuplicate ? { confirmDuplicate: true } : {}),
       }))(planningGuestCreateSchema.parse(input)),
@@ -846,16 +850,22 @@ export function setWeddingGuestReceptions(
   api: ApiClient,
   id: string,
   weddingGuestId: string,
-  allocations: PlanningImportReceptionAllocation[],
+  allocations?: PlanningImportReceptionAllocation[],
   expectedVersion?: number,
   receptionVersions?: Record<string, number>,
   scopedReceptionId?: string,
+  additionalGuestAllowance?: number,
 ) {
   return api.request(
     `${path(id, scopedReceptionId)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/receptions`,
     {
       method: "PUT",
-      body: { allocations, expectedVersion, receptionVersions },
+      body: {
+        ...(allocations ? { allocations } : {}),
+        expectedVersion,
+        receptionVersions,
+        ...(additionalGuestAllowance !== undefined ? { additionalGuestAllowance } : {}),
+      },
       schema: weddingGuestRowSchema,
     },
   );

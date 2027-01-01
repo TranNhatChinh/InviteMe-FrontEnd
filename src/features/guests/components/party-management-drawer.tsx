@@ -202,10 +202,9 @@ export function PartyManagementDrawer({
   const unnamedCount = info?.additionalGuestAllowance ?? 0;
   function changeCompanionAllowance(delta: number) {
     if (!editable() || !info?.receptionInvitationId || !selectedReception) return;
-    const previous = info.expectedPeople;
-    const next = previous + delta;
-    if (next < 1) return;
-    if (next > Math.max(PARTY_RECEPTION_PLACES_LIMIT, previous)) {
+    const nextAllowance = unnamedCount + delta;
+    if (nextAllowance < 0) return;
+    if (base.members.length + nextAllowance > PARTY_RECEPTION_PLACES_LIMIT) {
       setError(PARTY_RECEPTION_PLACES_MESSAGE);
       return;
     }
@@ -215,10 +214,11 @@ export function PartyManagementDrawer({
           api,
           weddingId,
           guest.id,
-          [{ receptionId: selectedReception, expectedPeople: next }],
+          undefined,
           base.version,
           Object.fromEntries(base.receptions.map((r) => [r.receptionId, r.version])),
           scopedReceptionId,
+          nextAllowance,
         ),
       "allocations",
     );
@@ -1217,7 +1217,7 @@ export function PartyManagementDrawer({
                           onClick={() =>
                             countChanged(
                               reception.id,
-                              value === 0 ? (reception.defaultPartySlots ?? 1) : value + 1,
+                              value === 0 ? 1 : value + 1,
                             )
                           }
                         >

@@ -48,6 +48,7 @@ export type ManualGuestDraft = {
     email?: string;
     honorific?: string;
   }[];
+  additionalGuestAllowance?: number;
   confirmDuplicate?: boolean;
 };
 
@@ -184,7 +185,7 @@ export function PlanningGuestCreateForm({
       ? {
           [reception.id]: {
             companionIds: [],
-            unnamedPlaces: Math.max(0, (reception.defaultPartySlots ?? 1) - 1),
+            unnamedPlaces: 0,
           },
         }
       : {};
@@ -265,7 +266,7 @@ export function PlanningGuestCreateForm({
         ...(allowMultiple ? current : {}),
         [reception.id]: {
           companionIds: [],
-          unnamedPlaces: Math.min(reception.defaultPartySlots ?? 1, canAdd) - 1,
+          unnamedPlaces: 0,
         },
       }));
     }
@@ -373,14 +374,16 @@ export function PlanningGuestCreateForm({
       email: values.email?.trim() || null,
     };
     const receptionId = Object.keys(allocations)[0];
-    const expectedPeople = receptionId ? totalWithAllowance[receptionId] : undefined;
-    if (!receptionId || !expectedPeople) return;
+    const namedCount = receptionId ? actualPlaces[receptionId] : undefined;
+    const allowance = receptionId ? (allocations[receptionId]?.unnamedPlaces ?? 0) : 0;
+    if (!receptionId || !namedCount) return;
     if (!allowMultiple) {
       const cleanedCompanions = namedCompanions.map((person) => person.name.trim());
       onSave(
         {
-          profile: { ...profile, expectedPeople },
+          profile: { ...profile, expectedPeople: namedCount },
           receptionId,
+          additionalGuestAllowance: allowance,
           ...(cleanedCompanions.length
             ? {
                 companions: cleanedCompanions,

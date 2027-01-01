@@ -272,8 +272,7 @@ export function ReceptionGuestList({
       r.available &&
       !!r.info &&
       count >= 0 &&
-      r.info.expectedPeople + count - r.extra >= 1 &&
-      r.info.expectedPeople + count - r.extra <= PARTY_RECEPTION_PLACES_LIMIT
+      r.party.members.length + count <= PARTY_RECEPTION_PLACES_LIMIT
     );
   }
   async function update(targets: Row[], extra: number) {
@@ -294,7 +293,7 @@ export function ReceptionGuestList({
           continue;
         }
         try {
-          await onSave(row.party, row.info.expectedPeople + extra - row.extra);
+          await onSave(row.party, extra);
           done++;
         } catch (error) {
           const message =

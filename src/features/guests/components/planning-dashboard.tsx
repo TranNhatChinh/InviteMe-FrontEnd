@@ -45,7 +45,6 @@ import {
   type PlanningGuestUpdate,
   type PlanningImportCommit,
 } from "../api/planning.api";
-import { ReceptionPreference } from "@/shared/components/reception-preference";
 import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control";
 import { PartyManagementDrawer } from "./party-management-drawer";
 import { WeddingGuestTable, rsvpGuestsOnPage } from "./wedding-guest-table";
@@ -221,7 +220,6 @@ function PlanningDashboardContent({
     (r) => r.status !== "DELETING" && (!receptionId || r.id === receptionId),
   );
   const activeReceptions = viewableReceptions.filter((r) => r.status === "ACTIVE");
-  const singleActiveReception = activeReceptions.length === 1 ? activeReceptions[0] : undefined;
   const selectedReception = receptionFilter
     ? viewableReceptions.find((r) => r.id === receptionFilter)
     : undefined;
@@ -323,11 +321,13 @@ function PlanningDashboardContent({
       invitations,
       companions,
       memberDetails,
+      additionalGuestAllowance,
       confirmDuplicate,
     }: ManualGuestDraft & { key: string; keepOpen?: boolean }) =>
       createPlanningGuest(api, weddingId, profile, key, draftRecId, invitations, {
         companions,
         memberDetails,
+        additionalGuestAllowance,
         confirmDuplicate,
       }),
     onSuccess: async (guest, variables) => {
@@ -891,13 +891,6 @@ function PlanningDashboardContent({
   )?.length;
   const guestControls = (
     <>
-      {!archivedOnly && !receptionId && isOwner && singleActiveReception && (
-        <ReceptionPreference
-          key={singleActiveReception.id + ":" + singleActiveReception.version}
-          row={singleActiveReception}
-          field="defaultPartySlots"
-        />
-      )}
       {!archivedOnly && activeReceptions.length > 0 && (
         <ReceptionRsvpControl
           weddingId={weddingId}
@@ -1561,17 +1554,18 @@ function PlanningDashboardContent({
                       scopedReceptionId={receptionId}
                       savePlaces={
                         canManageLocalParty && receptionId
-                          ? (party, total) =>
+                          ? (party, allowance) =>
                               setWeddingGuestReceptions(
                                 api,
                                 weddingId,
                                 party.id,
-                                [{ receptionId, expectedPeople: total }],
+                                undefined,
                                 party.version,
                                 Object.fromEntries(
                                   party.receptions.map((r) => [r.receptionId, r.version]),
                                 ),
                                 receptionId,
+                                allowance,
                               )
                           : undefined
                       }
