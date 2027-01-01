@@ -13,7 +13,7 @@ import type { CoupleRow } from "@/features/guests";
 
 import type { Reception } from "@/shared/api/receptions";
 
-const mockReceptions: Reception[] = [
+const mockReceptions: [Reception, ...Reception[]] = [
   {
     id: "11111111-1111-1111-1111-111111111111",
     weddingId: "00000000-0000-0000-0000-000000000000",
@@ -225,6 +225,7 @@ export function ImportPreview() {
     <main id="main-content" className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
       <CoupleImport
         receptions={mockReceptions}
+        fixedReceptionId={mockReceptions[0].id}
         onClose={() => router.push("/")}
         onCheck={handleCheck}
         onImport={handleImport}
