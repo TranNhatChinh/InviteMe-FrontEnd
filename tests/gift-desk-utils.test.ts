@@ -16,8 +16,8 @@ import {
 
 function makeGift(overrides: Partial<ReceptionGift> & { id: string }): ReceptionGift {
   return {
-    guestId: null,
-    participantId: null,
+    receptionInvitationId: null,
+    giverGuestId: null,
     giverName: "Nguyễn Văn A",
     method: "CASH",
     status: "PENDING",
@@ -99,8 +99,16 @@ test("a retry keeps its key, the next guest's envelope gets a new one", () => {
   const bay = attemptKeyFor(retry, { method: "CASH", giverName: "Chú Bảy" }, newKey);
   assert.notEqual(bay.key, lan.key);
 
-  const an = attemptKeyFor(bay, { method: "CASH", guestId: "g1", participantId: "p1" }, newKey);
-  const hoa = attemptKeyFor(an, { method: "CASH", guestId: "g1", participantId: "p2" }, newKey);
+  const an = attemptKeyFor(
+    bay,
+    { method: "CASH", receptionInvitationId: "g1", giverGuestId: "p1" },
+    newKey,
+  );
+  const hoa = attemptKeyFor(
+    an,
+    { method: "CASH", receptionInvitationId: "g1", giverGuestId: "p2" },
+    newKey,
+  );
   assert.notEqual(hoa.key, an.key);
 });
 
@@ -120,22 +128,27 @@ test("canCancelDeskGift allows envelopes and presents but not counted money", ()
   );
 });
 
-test("findDuplicateDeskGifts and countActiveGiftsByGuest detect duplicates by guestId or normalized name", () => {
+test("findDuplicateDeskGifts and countActiveGiftsByGuest detect duplicates by receptionInvitationId or normalized name", () => {
   const gifts: ReceptionGift[] = [
-    makeGift({ id: "g1", guestId: "guest-1", giverName: "Anh Minh", method: "CASH" }),
+    makeGift({ id: "g1", receptionInvitationId: "guest-1", giverName: "Anh Minh", method: "CASH" }),
     makeGift({
       id: "g2",
-      guestId: "guest-2",
+      receptionInvitationId: "guest-2",
       giverName: "Chị Lan",
       method: "CASH",
       status: "CANCELLED",
     }),
-    makeGift({ id: "g3", guestId: null, giverName: "  Trần   Hùng ", method: "ITEM" }),
+    makeGift({
+      id: "g3",
+      receptionInvitationId: null,
+      giverName: "  Trần   Hùng ",
+      method: "ITEM",
+    }),
   ];
 
-  assert.equal(findDuplicateDeskGifts(gifts, { guestId: "guest-1" }).length, 1);
+  assert.equal(findDuplicateDeskGifts(gifts, { receptionInvitationId: "guest-1" }).length, 1);
   assert.equal(findDuplicateDeskGifts(gifts, { giverName: "trần hùng" }).length, 1);
-  assert.equal(findDuplicateDeskGifts(gifts, { guestId: "guest-2" }).length, 0);
+  assert.equal(findDuplicateDeskGifts(gifts, { receptionInvitationId: "guest-2" }).length, 0);
   assert.equal(findDuplicateDeskGifts(gifts, { giverName: "A" }).length, 0);
 
   const counts = countActiveGiftsByGuest(gifts);

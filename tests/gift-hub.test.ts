@@ -124,7 +124,7 @@ test("mergeWeddingWishes merges gift wishes and website wishes sorted newest fir
   const gifts: GiftLedgerItem[] = [
     {
       id: "g1",
-      guestId: null,
+      receptionInvitationId: null,
       giverName: "Anh Tuấn",
       method: "QR",
       status: "PAID",
@@ -143,7 +143,7 @@ test("mergeWeddingWishes merges gift wishes and website wishes sorted newest fir
     },
     {
       id: "g2",
-      guestId: null,
+      receptionInvitationId: null,
       giverName: "Demo Guest",
       method: "CASH",
       status: "PAID",
@@ -185,7 +185,7 @@ test("filterLedgerByStatus and mapAccountsByRole and senderInitials handle edge 
   const sample: GiftLedgerItem[] = [
     {
       id: "1",
-      guestId: null,
+      receptionInvitationId: null,
       giverName: "Nguyễn Minh Khôi",
       method: "CASH",
       status: "PENDING",
@@ -203,7 +203,7 @@ test("filterLedgerByStatus and mapAccountsByRole and senderInitials handle edge 
     },
     {
       id: "2",
-      guestId: null,
+      receptionInvitationId: null,
       giverName: "Lê Bảo Ngọc",
       method: "QR",
       status: "PAID",

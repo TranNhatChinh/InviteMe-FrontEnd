@@ -157,7 +157,7 @@ export function GiftDeskView({
   const duplicateMatches = useMemo(
     () =>
       findDuplicateDeskGifts(giftList, {
-        guestId: giver?.guestId ?? null,
+        receptionInvitationId: giver?.receptionInvitationId ?? null,
         giverName: giver ? giver.name : giverName,
       }),
     [giftList, giver, giverName],
@@ -252,7 +252,7 @@ export function GiftDeskView({
     setNotice(null);
     const next: Record<string, string> = {};
     const who = giver
-      ? { guestId: giver.guestId, participantId: giver.participantId }
+      ? { receptionInvitationId: giver.receptionInvitationId, giverGuestId: giver.giverGuestId }
       : { giverName: giverName.trim() };
     if (!giver && !giverName.trim()) next.giver = t("errors.giver");
 
@@ -371,8 +371,8 @@ export function GiftDeskView({
             }}
             onSelectGiver={(guest, fullName) => {
               setGiver({
-                guestId: guest.guestId,
-                participantId: guest.participantId ?? undefined,
+                receptionInvitationId: guest.receptionInvitationId,
+                giverGuestId: guest.giverGuestId ?? undefined,
                 name: fullName,
                 side: guest.side,
               });

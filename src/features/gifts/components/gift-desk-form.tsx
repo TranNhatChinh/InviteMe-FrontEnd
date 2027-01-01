@@ -26,8 +26,8 @@ import { senderInitials } from "../lib/gift-hub-utils";
 
 export type DeskMethod = "CASH" | "ITEM";
 export type DeskGiver = {
-  guestId: string;
-  participantId?: string;
+  receptionInvitationId: string;
+  giverGuestId?: string;
   name: string;
   side?: string;
 } | null;
@@ -219,10 +219,10 @@ export function GiftDeskForm({
               >
                 {guestSuggestions.slice(0, 6).map((guest) => {
                   const fullName = [guest.honorific, guest.recipientName].filter(Boolean).join(" ");
-                  const recordedCount = guestGiftCounts.get(guest.guestId) ?? 0;
+                  const recordedCount = guestGiftCounts.get(guest.receptionInvitationId) ?? 0;
                   const sideLabel = t(`sides.${guest.side}`, { defaultValue: "" });
                   return (
-                    <li key={guest.participantId ?? guest.guestId}>
+                    <li key={guest.giverGuestId ?? guest.receptionInvitationId}>
                       <button
                         type="button"
                         className="flex min-h-11 w-full items-center justify-between gap-2.5 px-3.5 py-2 text-left text-sm transition hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
