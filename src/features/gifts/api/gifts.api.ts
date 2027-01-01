@@ -85,7 +85,7 @@ export const giftLedgerSchema = z.object({
   items: z.array(
     z.object({
       id: z.string(),
-      guestId: z.string().nullable(),
+      receptionInvitationId: z.string().nullable(),
       giverName: z.string(),
       method: z.string(),
       status: z.string(),
@@ -224,8 +224,8 @@ export function getGuestGiftPage(api: ApiClient, token: string, signal?: AbortSi
 
 export const receptionGiftSchema = z.object({
   id: z.string(),
-  guestId: z.string().nullable(),
-  participantId: z.string().nullish(),
+  receptionInvitationId: z.string().nullable(),
+  giverGuestId: z.string().nullish(),
   giverName: z.string(),
   method: z.string(),
   status: z.string(),
@@ -247,18 +247,24 @@ export type RecordGiftInput =
   | {
       method: "CASH";
       amount?: number;
-      guestId?: string;
-      participantId?: string;
+      receptionInvitationId?: string;
+      giverGuestId?: string;
       giverName?: string;
     }
-  | { method: "TRANSFER"; amount: number; proofId?: string; guestId?: string; giverName?: string }
+  | {
+      method: "TRANSFER";
+      amount: number;
+      proofId?: string;
+      receptionInvitationId?: string;
+      giverName?: string;
+    }
   | {
       method: "ITEM";
       itemName: string;
       quantity?: number;
       estimatedValue?: number;
-      guestId?: string;
-      participantId?: string;
+      receptionInvitationId?: string;
+      giverGuestId?: string;
       giverName?: string;
     };
 
@@ -328,8 +334,8 @@ export function receiveDeclaredGift(
 }
 
 export const deskGuestSearchSchema = z.object({
-  guestId: z.string(),
-  participantId: z.string().nullish(),
+  receptionInvitationId: z.string(),
+  giverGuestId: z.string().nullish(),
   recipientName: z.string(),
   honorific: z.string().nullable(),
   side: z.string(),
@@ -360,7 +366,7 @@ export function exportGiftsExcel(
     status?: string;
     method?: string;
     search?: string;
-    guestId?: string;
+    receptionInvitationId?: string;
     receptionId?: string;
     unassignedOnly?: boolean;
   },
@@ -369,7 +375,8 @@ export function exportGiftsExcel(
   if (filter?.status) query.set("status", filter.status);
   if (filter?.method) query.set("method", filter.method);
   if (filter?.search?.trim()) query.set("search", filter.search.trim());
-  if (filter?.guestId) query.set("guestId", filter.guestId);
+  if (filter?.receptionInvitationId)
+    query.set("receptionInvitationId", filter.receptionInvitationId);
   if (filter?.receptionId) query.set("receptionId", filter.receptionId);
   if (filter?.unassignedOnly) query.set("unassignedOnly", "true");
   const qs = query.toString();
