@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { RuntimeContext, useRuntime } from "@/core/config/runtime";
-import { env } from "@/core/config/env";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { CalendarHeart } from "lucide-react";
 import { ReceptionScopeContext } from "@/shared/layout/reception-scope-context";
@@ -58,7 +57,6 @@ export function ReceptionWorkspaceProvider({
   const reception = useQuery({
     queryKey: receptionKeys.detail(weddingId, receptionId),
     queryFn: ({ signal }) => getReception(parent.api, weddingId, receptionId, signal),
-    enabled: env.multiReception,
   });
   useEffect(() => {
     // The parent owns the Wedding connection. Refresh only this namespace; never activate/stop it here.
@@ -74,7 +72,6 @@ export function ReceptionWorkspaceProvider({
       // scope; do not clear it here: Strict Mode can reattach observers before cleanup finishes.
     };
   }, [parent.realtime, workspace]);
-  if (!env.multiReception) return <p>{t("workspace.multiReceptionUnavailable")}</p>;
   if (reception.isPending) return <p role="status">{t("workspace.loadingReception")}</p>;
   const isManagement = pathname === receptionPath(weddingId, receptionId);
   const isFullScreen = pathname.endsWith("/seating") || pathname.endsWith("/studio");

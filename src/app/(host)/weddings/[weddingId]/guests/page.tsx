@@ -1,9 +1,4 @@
-import {
-  ReceptionToolAccessNotice,
-  ReceptionToolOverview,
-} from "@/app/_components/reception-tool-workspace";
-import { GuestDashboard } from "@/features/guests";
-import { PermissionGuard } from "@/shared/components/permission-guard";
+import { ReceptionToolOverview } from "@/app/_components/reception-tool-workspace";
 export default async function Page({
   params,
   searchParams,
@@ -22,15 +17,6 @@ export default async function Page({
       weddingId={weddingId}
       tool="guests"
       preferredReceptionId={initialReceptionId}
-      legacy={
-        <PermissionGuard permission="GUEST_VIEW" fallback={<ReceptionToolAccessNotice />}>
-          <GuestDashboard
-            key={`${weddingId}:${initialReceptionId ?? ""}`}
-            weddingId={weddingId}
-            initialReceptionId={initialReceptionId}
-          />
-        </PermissionGuard>
-      }
     />
   );
 }

@@ -11,7 +11,6 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { ApiError, type ApiLocalDuplicateConflict } from "@/core/api/api-error";
 import { sharedGuestQuotaError } from "@/shared/lib/guest-quota-error";
 import { useRuntime } from "@/core/config/runtime";
-import { env } from "@/core/config/env";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
 import { Modal } from "@/shared/ui/modal";
@@ -101,9 +100,8 @@ function PlanningDashboardContent({
   const receptionId = receptionScope?.receptionId;
   const { access, can, isOwner, isWeddingWide } = usePermission();
   const canEditParty =
-    (!receptionId || env.multiReception) &&
-    (isOwner ||
-      (access?.receptionIds == null && isWeddingWide("GUEST_EDIT") && isWeddingWide("GUEST_VIEW")));
+    isOwner ||
+    (access?.receptionIds == null && isWeddingWide("GUEST_EDIT") && isWeddingWide("GUEST_VIEW"));
   const canManageLocalParty = receptionId ? can("GUEST_EDIT") : canEditParty;
   const canEditReception = receptionId ? can("GUEST_EDIT") : isWeddingWide("GUEST_EDIT");
   async function refreshGuestRows() {
@@ -306,13 +304,12 @@ function PlanningDashboardContent({
       profile,
       key,
       receptionId: draftRecId,
-      invitations,
       companions,
       memberDetails,
       additionalGuestAllowance,
       confirmDuplicate,
     }: ManualGuestDraft & { key: string; keepOpen?: boolean }) =>
-      createPlanningGuest(api, weddingId, profile, key, draftRecId, invitations, {
+      createPlanningGuest(api, weddingId, profile, key, draftRecId, {
         companions,
         memberDetails,
         additionalGuestAllowance,
@@ -921,7 +918,7 @@ function PlanningDashboardContent({
                 <Button
                   disabled={receptionsQuery.isPending || receptionsQuery.isError}
                   onClick={() => {
-                    if (env.multiReception && activeReceptions.length === 0) {
+                    if (activeReceptions.length === 0) {
                       setShowReceptionRequired(true);
                       return;
                     }
@@ -1088,7 +1085,6 @@ function PlanningDashboardContent({
                   receptions={activeReceptions}
                   defaultReceptionId={selectedCreateReception?.id}
                   fixedReceptionId={receptionId}
-                  allowMultiple={!env.multiReception && !receptionId && canEditParty}
                   initialSide={lastCreatedDefaults.side}
                   initialGroupId={lastCreatedDefaults.groupId}
                   onCancel={closeCreateGuest}

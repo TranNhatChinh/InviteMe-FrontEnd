@@ -36,7 +36,6 @@ import {
 import { ReceptionScopeEditor, type ReceptionOption } from "./reception-scope-editor";
 // eslint-disable-next-line architecture/boundaries -- Use the wedding reception catalog for co-host grants.
 import { listReceptions } from "@/features/weddings";
-import { env } from "@/core/config/env";
 import { PERMISSION_LABELS } from "../utils/scopes";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate, formatNumber } from "@/i18n/format";
@@ -120,7 +119,7 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
   const receptionsQuery = useQuery({
     queryKey: ["weddings", weddingId, "cohost-receptions"],
     queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
-    enabled: isOwner && env.multiReception,
+    enabled: isOwner,
   });
 
   async function refresh() {
@@ -210,8 +209,7 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
     .map((row) => ({ id: row.id, label: row.name }));
   const receptionNames = new Map(receptionOptions.map((row) => [row.id, row.label]));
   const receptionBackendMismatch = receptionOptions.length > 0 && !access?.supportsReceptionGrants;
-  const receptionCatalogReady =
-    !env.multiReception || (receptionsQuery.isSuccess && !receptionBackendMismatch);
+  const receptionCatalogReady = receptionsQuery.isSuccess && !receptionBackendMismatch;
   const groupNames = new Map(groups.data.map((group) => [group.id, group.name]));
   const activeMembers = members.data.filter((member) => member.status === "ACTIVE");
   const openInvitations = invitations.data.filter((invitation) =>
@@ -516,7 +514,7 @@ export function CoHostManagement({ weddingId }: { weddingId: string }) {
                   />
                 )}
               </FormField>
-              {receptionsQuery.isError && env.multiReception && (
+              {receptionsQuery.isError && (
                 <ErrorState
                   error={receptionsQuery.error}
                   retry={() => void receptionsQuery.refetch()}

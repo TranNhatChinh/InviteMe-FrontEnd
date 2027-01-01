@@ -467,10 +467,6 @@ const manualGuestCapacitySchema = z.object({
 });
 
 export type ManualGuestCapacity = z.infer<typeof manualGuestCapacitySchema>;
-export type ManualGuestInvitations = {
-  companions: string[];
-  receptions: { receptionId: string; companionIndexes: number[]; unnamedPlaces: number }[];
-};
 
 export function getManualGuestCapacity(
   api: ApiClient,
@@ -490,7 +486,6 @@ export function createPlanningGuest(
   input: PlanningGuestCreate,
   key: string,
   receptionId?: string,
-  invitations?: ManualGuestInvitations,
   options?: {
     companions?: string[];
     memberDetails?: {
@@ -516,7 +511,6 @@ export function createPlanningGuest(
       body: (({ groupId, ...rest }) => ({
         ...rest,
         group: groupId ?? "OTHER",
-        ...(invitations ? { invitations } : {}),
         ...(options?.memberDetails?.length ? { memberDetails: options.memberDetails } : {}),
         ...(options?.companions && options.companions.length > 0
           ? { companions: options.companions }

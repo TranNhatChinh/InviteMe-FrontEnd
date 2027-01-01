@@ -112,7 +112,6 @@ test("createPlanningGuest sends single-reception companions and confirmDuplicate
       },
       "00000000-0000-0000-0000-000000000001",
       "rec-a",
-      undefined,
       { companions: ["Trần Thị Lan"], confirmDuplicate: true },
     );
 

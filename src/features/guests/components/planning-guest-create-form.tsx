@@ -22,7 +22,6 @@ import {
   createPlanningGuestCreateSchema,
   groupLabels,
   type ManualGuestCapacity,
-  type ManualGuestInvitations,
   type PlanningGuestCreate,
 } from "../api/planning.api";
 import { manualGuestAvailability } from "../utils/manual-guest-availability";
@@ -36,7 +35,6 @@ import { DIETARY_NOTE_MAX, PARTY_RECEPTION_PLACES_LIMIT } from "../utils/party-l
 export type ManualGuestDraft = {
   profile: PlanningGuestCreate;
   receptionId?: string;
-  invitations?: ManualGuestInvitations;
   companions?: string[];
   memberDetails?: {
     fullName: string;
@@ -52,7 +50,7 @@ export type ManualGuestDraft = {
   confirmDuplicate?: boolean;
 };
 
-type ReceptionDraft = { companionIds: string[]; unnamedPlaces: number };
+type ReceptionDraft = { unnamedPlaces: number };
 
 const HONORIFIC_SUGGESTIONS = ["Anh", "Chị", "Cô", "Chú", "Bác", "Vợ chồng"] as const;
 const HONORIFIC_DATALIST = [
@@ -83,7 +81,6 @@ export function PlanningGuestCreateForm({
   receptions,
   defaultReceptionId,
   fixedReceptionId,
-  allowMultiple,
   initialSide = "UNSPECIFIED",
   initialGroupId,
   onCancel,
@@ -103,7 +100,6 @@ export function PlanningGuestCreateForm({
   receptions: Reception[];
   defaultReceptionId?: string;
   fixedReceptionId?: string;
-  allowMultiple: boolean;
   initialSide?: PlanningGuestCreate["side"];
   initialGroupId?: string | null;
   onCancel: () => void;
@@ -184,7 +180,6 @@ export function PlanningGuestCreateForm({
     return reception && isOpen(reception)
       ? {
           [reception.id]: {
-            companionIds: [],
             unnamedPlaces: 0,
           },
         }
@@ -197,7 +192,6 @@ export function PlanningGuestCreateForm({
   const watchedEmail = useWatch({ control: form.control, name: "email" });
   const watchedSide = useWatch({ control: form.control, name: "side" });
   const watchedGroupId = useWatch({ control: form.control, name: "groupId" });
-  const singleScopedMode = !allowMultiple;
   const lockedReception = fixedReceptionId
     ? receptions.find((item) => item.id === fixedReceptionId)
     : undefined;
@@ -214,13 +208,7 @@ export function PlanningGuestCreateForm({
 
   // Backend capacity & quota only count actual Guest rows (never AdditionalGuestAllowance).
   const actualPlaces = Object.fromEntries(
-    Object.entries(allocations).map(([id, allocation]) => [
-      id,
-      1 +
-        namedCompanions.filter((person) =>
-          singleScopedMode ? true : allocation.companionIds.includes(person.id),
-        ).length,
-    ]),
+    Object.keys(allocations).map((id) => [id, 1 + namedCompanions.length]),
   );
   // Total party size including RSVP allowance is still capped at 12 per reception.
   const totalWithAllowance = Object.fromEntries(
@@ -262,13 +250,11 @@ export function PlanningGuestCreateForm({
     if (allocations[reception.id]) {
       removeReception(reception.id);
     } else if (canAdd > 0) {
-      setAllocations((current) => ({
-        ...(allowMultiple ? current : {}),
+      setAllocations({
         [reception.id]: {
-          companionIds: [],
           unnamedPlaces: 0,
         },
-      }));
+      });
     }
   }
 
@@ -377,47 +363,27 @@ export function PlanningGuestCreateForm({
     const namedCount = receptionId ? actualPlaces[receptionId] : undefined;
     const allowance = receptionId ? (allocations[receptionId]?.unnamedPlaces ?? 0) : 0;
     if (!receptionId || !namedCount) return;
-    if (!allowMultiple) {
-      const cleanedCompanions = namedCompanions.map((person) => person.name.trim());
-      onSave(
-        {
-          profile: { ...profile, expectedPeople: namedCount },
-          receptionId,
-          additionalGuestAllowance: allowance,
-          ...(cleanedCompanions.length
-            ? {
-                companions: cleanedCompanions,
-                memberDetails: namedCompanions.map((p) => ({
-                  fullName: p.name.trim(),
-                  phone: p.phone?.trim(),
-                  email: p.email?.trim(),
-                  honorific: p.honorific?.trim(),
-                  side: p.side ?? values.side ?? "UNSPECIFIED",
-                  group: p.group || values.groupId || (!isWeddingWide ? groups[0]?.id : "OTHER"),
-                  note: p.note?.trim(),
-                  dietaryNote: p.dietaryNote?.trim(),
-                })),
-              }
-            : {}),
-          ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
-        },
-        keepOpen,
-      );
-      return;
-    }
+    const cleanedCompanions = namedCompanions.map((person) => person.name.trim());
     onSave(
       {
-        profile,
-        invitations: {
-          companions: namedCompanions.map((person) => person.name.trim()),
-          receptions: Object.entries(allocations).map(([id, allocation]) => ({
-            receptionId: id,
-            unnamedPlaces: allocation.unnamedPlaces,
-            companionIndexes: namedCompanions.flatMap((person, index) =>
-              allocation.companionIds.includes(person.id) ? [index] : [],
-            ),
-          })),
-        },
+        profile: { ...profile, expectedPeople: namedCount },
+        receptionId,
+        additionalGuestAllowance: allowance,
+        ...(cleanedCompanions.length
+          ? {
+              companions: cleanedCompanions,
+              memberDetails: namedCompanions.map((p) => ({
+                fullName: p.name.trim(),
+                phone: p.phone?.trim(),
+                email: p.email?.trim(),
+                honorific: p.honorific?.trim(),
+                side: p.side ?? values.side ?? "UNSPECIFIED",
+                group: p.group || values.groupId || (!isWeddingWide ? groups[0]?.id : "OTHER"),
+                note: p.note?.trim(),
+                dietaryNote: p.dietaryNote?.trim(),
+              })),
+            }
+          : {}),
         ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
       },
       keepOpen,
@@ -429,7 +395,7 @@ export function PlanningGuestCreateForm({
     ...namedCompanions.map((p) => p.name.trim()),
   ].join(" & ");
 
-  const singleReception = lockedReception ?? (singleScopedMode ? orderedReceptions[0] : undefined);
+  const singleReception = lockedReception ?? orderedReceptions[0];
   const singleAllocation = singleReception ? allocations[singleReception.id] : undefined;
   const singleActual = singleReception ? (actualPlaces[singleReception.id] ?? 1) : 1;
   const singleTotalWithAllowance = singleReception
@@ -616,7 +582,7 @@ export function PlanningGuestCreateForm({
         </details>
       </section>
 
-      {(allowMultiple || Boolean(Object.keys(allocations)[0])) && (
+      {Boolean(Object.keys(allocations)[0]) && (
         <fieldset disabled={busy} className="space-y-3 border-t px-4 py-4 sm:px-[1.65rem]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold">
@@ -628,7 +594,7 @@ export function PlanningGuestCreateForm({
               size="sm"
               variant="outline"
               className="h-8 px-2.5 text-xs"
-              disabled={companions.length >= (singleScopedMode ? 11 : 49)}
+              disabled={companions.length >= 11}
               onClick={() =>
                 setCompanions((current) => [...current, { id: crypto.randomUUID(), name: "" }])
               }
@@ -653,24 +619,22 @@ export function PlanningGuestCreateForm({
               className="space-y-2 rounded-xl border bg-background p-2.5"
             >
               <div className="flex items-center gap-2">
-                {singleScopedMode && (
-                  <Input
-                    aria-label={`Xưng hô khách ${index + 2}`}
-                    placeholder="Xưng hô"
-                    className="h-9 w-20 shrink-0 px-2 text-xs shadow-none"
-                    list={honorificOptions}
-                    value={person.honorific ?? ""}
-                    maxLength={50}
-                    onChange={(event) => {
-                      const honorific = event.target.value;
-                      setCompanions((current) =>
-                        current.map((entry) =>
-                          entry.id === person.id ? { ...entry, honorific } : entry,
-                        ),
-                      );
-                    }}
-                  />
-                )}
+                <Input
+                  aria-label={`Xưng hô khách ${index + 2}`}
+                  placeholder="Xưng hô"
+                  className="h-9 w-20 shrink-0 px-2 text-xs shadow-none"
+                  list={honorificOptions}
+                  value={person.honorific ?? ""}
+                  maxLength={50}
+                  onChange={(event) => {
+                    const honorific = event.target.value;
+                    setCompanions((current) =>
+                      current.map((entry) =>
+                        entry.id === person.id ? { ...entry, honorific } : entry,
+                      ),
+                    );
+                  }}
+                />
                 <Input
                   aria-label={`Họ và tên khách ${index + 2}`}
                   aria-invalid={Boolean(cErr?.name) || undefined}
@@ -703,19 +667,6 @@ export function PlanningGuestCreateForm({
                       delete next[person.id];
                       return next;
                     });
-                    setAllocations((current) =>
-                      Object.fromEntries(
-                        Object.entries(current).map(([id, entry]) => [
-                          id,
-                          {
-                            ...entry,
-                            companionIds: entry.companionIds.filter(
-                              (member) => member !== person.id,
-                            ),
-                          },
-                        ]),
-                      ),
-                    );
                   }}
                 >
                   Xóa
@@ -726,11 +677,10 @@ export function PlanningGuestCreateForm({
                   {cErr.name}
                 </p>
               )}
-              {singleScopedMode && (
-                <details
-                  open={hasDetailErr || undefined}
-                  className="group text-xs text-muted-foreground"
-                >
+              <details
+                open={hasDetailErr || undefined}
+                className="group text-xs text-muted-foreground"
+              >
                   <summary className="flex cursor-pointer list-none items-center gap-1 py-0.5 [&::-webkit-details-marker]:hidden">
                     <ChevronRight size={13} aria-hidden="true" className="group-open:rotate-90" />
                     Chi tiết liên hệ (mặc định kế thừa phía &amp; mối quan hệ)
@@ -868,7 +818,6 @@ export function PlanningGuestCreateForm({
                     </div>
                   </div>
                 </details>
-              )}
             </div>
             );
           })}
@@ -907,7 +856,7 @@ export function PlanningGuestCreateForm({
           <p className="text-sm text-muted-foreground">Hãy tạo tiệc trước khi thêm khách.</p>
         )}
 
-        {singleScopedMode && lockedReception && singleReception && singleAllocation ? (
+        {lockedReception && singleReception && singleAllocation ? (
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3 rounded-xl border bg-background p-3">
               <div className="min-w-0 text-xs">
@@ -1057,10 +1006,9 @@ export function PlanningGuestCreateForm({
               const { localAfter, canAdd, reason } = availability.forReception(reception.id);
               const open = isOpen(reception);
               const enabled = Boolean(capacity) && !capacityError && open;
-              const canSelect =
-                allowMultiple || allocation
-                  ? canAdd
-                  : manualGuestAvailability(capacity, {}).forReception(reception.id).canAdd;
+              const canSelect = allocation
+                ? canAdd
+                : manualGuestAvailability(capacity, {}).forReception(reception.id).canAdd;
               const totalInRec = totalWithAllowance[reception.id] ?? 0;
               return (
                 <section
@@ -1069,8 +1017,8 @@ export function PlanningGuestCreateForm({
                 >
                   <label className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2">
                     <input
-                      type={allowMultiple ? "checkbox" : "radio"}
-                      name={allowMultiple ? undefined : "manual-reception"}
+                      type="radio"
+                      name="manual-reception"
                       className="mt-0.5"
                       checked={Boolean(allocation)}
                       disabled={
@@ -1102,31 +1050,12 @@ export function PlanningGuestCreateForm({
                   </label>
                   {allocation && (
                     <div className="mt-2.5 space-y-1.5 border-t pt-2.5 text-[0.8125rem]">
-                      {namedCompanions.map((person) => {
-                        const checked =
-                          singleScopedMode || allocation.companionIds.includes(person.id);
-                        return (
-                          <label key={person.id} className="flex min-h-6 items-center gap-2">
-                            <input
-                              type="checkbox"
-                              className="accent-primary"
-                              checked={checked}
-                              disabled={
-                                singleScopedMode || (!checked && (!enabled || canAdd === 0))
-                              }
-                              onChange={() => {
-                                if (singleScopedMode) return;
-                                changeAllocation(reception.id, {
-                                  companionIds: checked
-                                    ? allocation.companionIds.filter((id) => id !== person.id)
-                                    : [...allocation.companionIds, person.id],
-                                });
-                              }}
-                            />
-                            {person.name}
-                          </label>
-                        );
-                      })}
+                      {namedCompanions.map((person) => (
+                        <div key={person.id} className="flex min-h-6 items-center gap-2 text-muted-foreground">
+                          <Check size={14} className="text-primary" aria-hidden="true" />
+                          <span>{person.name}</span>
+                        </div>
+                      ))}
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
                         <div className="text-xs">
                           <p className="font-medium">Cho phép thêm khi RSVP</p>

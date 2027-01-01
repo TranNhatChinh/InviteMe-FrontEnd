@@ -36,7 +36,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { env } from "@/core/config/env";
 import { Button } from "@/shared/ui/button";
 import { BrandLogo } from "@/shared/components/brand-logo";
 import { LanguageSwitcher } from "@/shared/components/language-switcher";
@@ -425,9 +424,7 @@ function DashboardShellFrame({
     return <>{children}</>;
   }
 
-  const isSeatingStudio =
-    /^\/weddings\/[^/]+\/receptions\/[^/]+\/seating\/?$/.test(pathname) ||
-    (!env.multiReception && /^\/weddings\/[^/]+\/seating\/?$/.test(pathname));
+  const isSeatingStudio = /^\/weddings\/[^/]+\/receptions\/[^/]+\/seating\/?$/.test(pathname);
   if (isSeatingStudio) {
     return (
       <main id="main-content" className="min-h-dvh bg-background p-3 sm:p-5">
