@@ -593,12 +593,12 @@
       "WAITLISTED": "Waitlisted"
     },
     "role": {
-      "PRIMARY": "Primary recipient",
+      "PRIMARY": "Member",
       "SPOUSE": "Spouse",
       "CHILD": "Child",
-      "OTHER": "Accompanying guest"
+      "OTHER": "Member"
     },
-    "notNamed": "Expected seat without a name",
+    "notNamed": "Unnamed guest",
     "noNameYet": "No name yet",
     "noGroup": "Unassigned group",
     "noSide": "Unspecified side",
@@ -613,7 +613,7 @@
       "guestGroup": "Guest group",
       "guestSide": "Guest side",
       "role": "Role",
-      "contact": "Recipient contact",
+      "contact": "Group contact",
       "unnamedHelp": "This seat is reserved for the group but has no guest record yet. Add a name before updating RSVP; the primary recipient's response doesn't confirm this seat.",
       "declinedHelp": "This person declined but still has a reserved seat. You can move it to the unassigned list.",
       "editRsvp": "Try editing details / RSVP",

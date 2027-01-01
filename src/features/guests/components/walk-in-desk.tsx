@@ -360,7 +360,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
                 {people.map((person, index) => (
                   <div className="flex items-end gap-2" key={person.id}>
                     <label className="grid min-w-0 flex-1 gap-1 text-sm font-medium text-foreground">
-                      {index === 0 ? "Tên khách chính" : `Người đi cùng ${index}`}
+                      {index === 0 ? "Tên khách" : `Người đi cùng ${index}`}
                       <Input
                         id={`${nameInputPrefix}-${person.id}`}
                         maxLength={150}

@@ -12,7 +12,7 @@
         "reception": "Reception & guest welcome"
       },
       "rows": {
-        "guestPlaces": "Guests & seats",
+        "guestPlaces": "Guests",
         "photos": "Wedding album photos",
         "retention": "Website retention",
         "customSlug": "Custom website link (with your names)",
@@ -88,7 +88,7 @@
       "freePrice": "0 ₫",
       "perWedding": "/ whole wedding",
       "unlimited": "Unlimited",
-      "guestPlaces": "<strong>{{value}}</strong> guests & seats",
+      "guestPlaces": "<strong>{{value}}</strong> guests",
       "receptions": "Up to <strong>{{count, number}} receptions</strong>",
       "receptionsUnlimited": "<strong>Unlimited</strong> receptions",
       "mediaImages": "<strong>{{value}}</strong> high-quality album photos",
@@ -144,7 +144,7 @@
     "websiteForever": "Website stays online forever",
     "usageTitle": "Usage",
     "quota": {
-      "guestPlaces": "Guests & seats",
+      "guestPlaces": "Guests",
       "receptions": "Receptions",
       "mediaImages": "Photos uploaded",
       "emailInvites": "Email invitation sends",
@@ -169,7 +169,7 @@
     "popular": "Popular",
     "perWedding": "/ whole wedding",
     "perk": {
-      "guestPlaces": "<strong>{{value}}</strong> guests & seats",
+      "guestPlaces": "<strong>{{value}}</strong> guests",
       "receptions": "Up to <strong>{{count}} receptions</strong>",
       "receptionsUnlimited": "<strong>Unlimited</strong> receptions",
       "emailSms": "<strong>{{email}}</strong> emails & <strong>{{sms}}</strong> SMS invites",
@@ -456,7 +456,7 @@
       "giftExport": "gift ledger export",
       "customSlug": "custom wedding website links",
       "publicSeatLookup": "public seating lookup",
-      "guestPlaces": "guest places",
+      "guestPlaces": "guests",
       "mediaImages": "wedding media images",
       "emailInvites": "Email invitation sends",
       "smsInvites": "SMS invitation sends",

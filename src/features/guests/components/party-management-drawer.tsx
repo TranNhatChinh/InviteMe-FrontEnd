@@ -70,9 +70,9 @@ const partyActionErrors = new Map<string, string>([
   ["RECEPTION_FINALIZED", "Tiệc đã được chốt nên không thể chỉnh tại tiệc này."],
   ["INVITATION_NOT_PUBLISHED", "Tiệc chưa mở RSVP. Bạn chỉ có thể quản lý danh sách khách."],
   ["PARTY_SIZE_LIMIT", PARTY_RECEPTION_PLACES_MESSAGE],
-  ["PEOPLE_CONFLICT", "Không thể giảm xuống dưới số người đã gắn tên hoặc đã xếp chỗ."],
-  ["SEATED_PLACE_LOCKED", "Hãy gỡ các chỗ đã xếp trước khi bỏ mời nhóm khỏi tiệc này."],
-  ["SEATED_SIDE_LOCKED", "Hãy gỡ các chỗ đã xếp trước khi đổi phía khách mời."],
+  ["PEOPLE_CONFLICT", "Không thể giảm xuống dưới số khách đã có tên hoặc đã xếp ghế."],
+  ["SEATED_PLACE_LOCKED", "Hãy gỡ các ghế đã xếp trước khi bỏ mời nhóm khỏi tiệc này."],
+  ["SEATED_SIDE_LOCKED", "Hãy gỡ các ghế đã xếp trước khi đổi phía khách mời."],
   ["GUEST_CONTACT_IN_USE", "Số điện thoại hoặc email này đã được dùng cho một nhóm khách khác."],
 ]);
 
@@ -103,7 +103,9 @@ function profileOf(row: WeddingGuestRow, memberId?: string): Omit<PartyUpdate, "
   };
 }
 function countsOf(row: WeddingGuestRow) {
-  return Object.fromEntries(row.receptions.map((r) => [r.receptionId, r.expectedPeople]));
+  return Object.fromEntries(
+    row.receptions.map((r) => [r.receptionId, r.expectedPeople + (r.additionalGuestAllowance ?? 0)]),
+  );
 }
 export function PartyManagementDrawer({
   weddingId,
@@ -871,13 +873,7 @@ export function PartyManagementDrawer({
                     maxLength={150}
                   />
                   <span className="text-[11px] leading-relaxed text-muted-foreground">
-                    Chỉ dùng để quản lý nội bộ (không in lên thiệp). Bìa thiệp luôn ghi{" "}
-                    <strong className="font-medium text-foreground">
-                      “{base.members[0]?.honorific ? `${base.members[0].honorific} ` : ""}
-                      {base.members[0]?.fullName ?? "Thành viên"}
-                      {base.members.length >= 2 ? " cùng người thân" : ""}”
-                    </strong>
-                    .
+                    Chỉ dùng để quản lý nội bộ trong danh sách khách (không in lên thiệp).
                   </span>
                 </label>
                 {canEdit && nameChanged && (
@@ -1016,7 +1012,7 @@ export function PartyManagementDrawer({
                             if (assignedReceptionIds.length > 0) {
                               explain(
                                 "Thành viên vẫn đang được chọn vào tiệc",
-                                "Gỡ chỗ của khách trong phần quản lý RSVP trước khi xóa khỏi nhóm.",
+                                "Bỏ mời khách trong tab RSVP & Thiệp trước khi xóa khỏi nhóm.",
                               );
                               return;
                             }
@@ -1058,11 +1054,11 @@ export function PartyManagementDrawer({
                 <div className="flex items-center justify-between gap-3 rounded-xl border bg-background px-3.5 py-2.5">
                   <div>
                     <p className="text-xs font-semibold">
-                      Hạn mức người đi cùng chưa đặt tên (+{unnamedCount})
+                      Quyền thêm người khi RSVP (+{unnamedCount})
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Tổng chỗ tối đa của nhóm: {base.members.length + unnamedCount} (chỉ trừ sức
-                      chứa khi đã gắn tên)
+                      Hiện có {base.members.length} khách trong danh sách · còn được thêm{" "}
+                      {unnamedCount} người (chỉ tính sức chứa khi có khách thực tế)
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1072,7 +1068,7 @@ export function PartyManagementDrawer({
                       size="icon"
                       className="size-7"
                       disabled={busy || !canEdit || unnamedCount <= 0 || info.phase === "CLOSED"}
-                      aria-label="Giảm giới hạn đi cùng"
+                      aria-label="Giảm quyền thêm người"
                       onClick={() => changeCompanionAllowance(-1)}
                     >
                       <Minus className="size-3.5" />
@@ -1089,9 +1085,9 @@ export function PartyManagementDrawer({
                         busy ||
                         !canEdit ||
                         info.phase === "CLOSED" ||
-                        info.expectedPeople >= PARTY_RECEPTION_PLACES_LIMIT
+                        base.members.length + unnamedCount >= PARTY_RECEPTION_PLACES_LIMIT
                       }
-                      aria-label="Tăng giới hạn đi cùng"
+                      aria-label="Tăng quyền thêm người"
                       onClick={() => changeCompanionAllowance(1)}
                     >
                       <Plus className="size-3.5" />
@@ -1165,9 +1161,9 @@ export function PartyManagementDrawer({
                 {receptions.map((reception) => {
                   const current = guest.receptions.find((r) => r.receptionId === reception.id);
                   const value = counts[reception.id] ?? 0;
+                  const storedRec = base.receptions.find((r) => r.receptionId === reception.id);
                   const stored =
-                    base.receptions.find((r) => r.receptionId === reception.id)?.expectedPeople ??
-                    0;
+                    (storedRec?.expectedPeople ?? 0) + (storedRec?.additionalGuestAllowance ?? 0);
                   const max = Math.max(PARTY_RECEPTION_PLACES_LIMIT, stored);
                   return (
                     <div
@@ -1177,7 +1173,8 @@ export function PartyManagementDrawer({
                       <div>
                         <p className="text-sm font-medium">{reception.name}</p>
                         <p className="text-[11px] text-muted-foreground">
-                          Tổng chỗ tối đa của nhóm (có tên + hạn mức đi cùng)
+                          Số khách có tên &amp; quyền thêm khi RSVP (tối đa{" "}
+                          {PARTY_RECEPTION_PLACES_LIMIT})
                         </p>
                         <p
                           className={`mt-1 text-xs ${current?.phase === "OPEN" ? "text-emerald-700" : "text-muted-foreground"}`}

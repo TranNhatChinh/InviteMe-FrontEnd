@@ -836,8 +836,12 @@ function ArrivalsTab({ data }: { data: PostReceptionSummary }) {
             value: c.officialCheckInsTotal,
             sub: `${c.methodNormal} thường · ${c.methodCounterVerified} xác minh quầy`,
           },
-          { label: "Khách mời chính", value: c.invitedPrimary, sub: "Có tên trong lời mời" },
-          { label: "Người đi kèm", value: c.invitedCompanion, sub: "Check-in theo nhóm" },
+          { label: "Khách đã mời", value: c.invitedPrimary, sub: "Có tên trong lời mời" },
+          {
+            label: "Khách bổ sung theo nhóm",
+            value: c.invitedCompanion,
+            sub: "Thêm khi đón khách theo thiệp",
+          },
           { label: "Khách vãng lai", value: c.walkIn, sub: "Tiếp nhận trực tiếp tại tiệc" },
         ].map((card) => (
           <div key={card.label} className="rounded-2xl border bg-card p-5">

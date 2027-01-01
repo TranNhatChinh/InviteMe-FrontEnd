@@ -300,13 +300,13 @@ export function ReceptionGuestList({
             error instanceof ApiError && error.status === 409
               ? "Dữ liệu đã thay đổi, hãy kiểm tra lại."
               : error instanceof ApiError && error.backendCode === "PEOPLE_CONFLICT"
-                ? "Chỗ đã đăng ký hoặc xếp bàn."
+                ? "Không thể giảm dưới số khách đã có tên hoặc đã xếp ghế."
                 : error instanceof ApiError && error.backendCode?.includes("CAPACITY")
-                  ? "Không đủ chỗ trong tiệc."
+                  ? "Không đủ sức chứa trong tiệc."
                   : "Chưa lưu được. Kiểm tra sức chứa, quyền sửa và trạng thái RSVP.";
           failures.push(row.party.recipientName + " · " + message);
           setDialog({
-            title: "Không thể cập nhật giới hạn người đi cùng",
+            title: "Không thể cập nhật quyền thêm người",
             description: `${row.party.recipientName}: ${message}`,
           });
         }
@@ -314,7 +314,7 @@ export function ReceptionGuestList({
       await refresh();
       setErrors(failures);
       setNotice(
-        done ? "Đã cập nhật " + done + " nhóm." : failures.length ? "" : "Số chỗ không thay đổi.",
+        done ? "Đã cập nhật " + done + " nhóm." : failures.length ? "" : "Quyền thêm người không thay đổi.",
       );
     } finally {
       setBusy(false);
@@ -354,16 +354,16 @@ export function ReceptionGuestList({
           continue;
         }
         try {
-          await onSave?.(row.party, row.info.expectedPeople + 1);
+          await onSave?.(row.party, nextExtra);
           done++;
         } catch (error) {
           const message =
             error instanceof ApiError && error.status === 409
               ? "Dữ liệu đã thay đổi, hãy kiểm tra lại."
               : error instanceof ApiError && error.backendCode === "PEOPLE_CONFLICT"
-                ? "Chỗ đã đăng ký hoặc xếp bàn."
+                ? "Không thể giảm dưới số khách đã có tên hoặc đã xếp ghế."
                 : error instanceof ApiError && error.backendCode?.includes("CAPACITY")
-                  ? "Không đủ chỗ trong tiệc."
+                  ? "Không đủ sức chứa trong tiệc."
                   : "Chưa lưu được. Kiểm tra sức chứa, quyền sửa và trạng thái RSVP.";
           failures.push(row.party.recipientName + " · " + message);
         }
@@ -509,7 +509,7 @@ export function ReceptionGuestList({
                     <span className="text-muted-foreground tabular-nums">
                       ·{" "}
                       {inv
-                        ? `${visibleMembers.length} người${extra > 0 ? ` · +${extra} đi kèm` : ""}`
+                        ? `${visibleMembers.length} khách${extra > 0 ? ` · còn được thêm ${extra} người` : ""}`
                         : "Chưa mời"}
                     </span>
                     <span aria-hidden="true" className="text-muted-foreground/50">
@@ -526,8 +526,8 @@ export function ReceptionGuestList({
                         <button
                           type="button"
                           className="inline-flex size-6 items-center justify-center rounded-md border border-border bg-card hover:bg-muted disabled:opacity-35"
-                          disabled={busy || extra <= 0 || !info || info.expectedPeople <= 1}
-                          aria-label={"Giảm giới hạn đi cùng của " + label}
+                          disabled={busy || extra <= 0 || !info}
+                          aria-label={"Giảm quyền thêm người của " + label}
                           onClick={() => void update([row], extra - 1)}
                         >
                           <Minus size={12} />
@@ -539,9 +539,11 @@ export function ReceptionGuestList({
                           type="button"
                           className="inline-flex size-6 items-center justify-center rounded-md border border-border bg-card hover:bg-muted disabled:opacity-35"
                           disabled={
-                            busy || !info || info.expectedPeople >= PARTY_RECEPTION_PLACES_LIMIT
+                            busy ||
+                            !info ||
+                            party.members.length + extra >= PARTY_RECEPTION_PLACES_LIMIT
                           }
-                          aria-label={"Tăng giới hạn đi cùng của " + label}
+                          aria-label={"Tăng quyền thêm người của " + label}
                           onClick={() => void update([row], extra + 1)}
                         >
                           <Plus size={12} />
@@ -618,7 +620,7 @@ export function ReceptionGuestList({
                             )}
                             {!showGroupLabel && extra > 0 && (
                               <span className="ml-2 inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-[#932442] dark:bg-rose-950/60 dark:text-rose-200">
-                                +{extra} đi kèm
+                                Còn được thêm {extra} người
                               </span>
                             )}
                           </button>

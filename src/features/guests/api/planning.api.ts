@@ -323,7 +323,7 @@ const defaultGuestValidationMessages: PlanningGuestValidationMessages = {
   noteMax: "Ghi chú không được vượt quá 2.000 ký tự.",
   emailInvalid: "Email không hợp lệ.",
   versionInvalid: "Phiên bản thông tin không hợp lệ.",
-  expectedPeopleMin: "Cần có ít nhất một chỗ mời.",
+  expectedPeopleMin: "Cần có ít nhất một khách mời.",
   expectedPeopleMax: PARTY_RECEPTION_PLACES_MESSAGE,
 };
 

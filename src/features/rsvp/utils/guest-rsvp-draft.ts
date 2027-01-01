@@ -32,10 +32,7 @@ export function responsePeople(rsvp: Rsvp): DraftPerson[] {
     return {
       participantId: named?.participantId ?? person?.id ?? null,
       guestId: person?.guestId ?? null,
-      fullName:
-        rawName.startsWith("KhÃ¡ch Ä‘i kÃ¨m ") || rawName.startsWith("Khách đi kèm ")
-          ? ""
-          : rawName,
+      fullName: rawName.startsWith("Khách đi kèm ") ? "" : rawName,
       decision:
         source?.decision ??
         (!rsvp.rsvpId
