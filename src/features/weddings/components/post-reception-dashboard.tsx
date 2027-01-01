@@ -435,8 +435,7 @@ function OverviewTab({
           <p className="mt-2 text-3xl font-bold">{overview.invitedPlaces}</p>
           <div className="mt-1 flex items-end justify-between gap-2 text-xs text-muted-foreground">
             <span>
-              {overview.invitedParties} nhóm khách · {overview.namedInvitedPlaces} có tên ·{" "}
-              {overview.unnamedInvitedPlaces} chưa có tên
+              {overview.invitedParties} nhóm khách · {overview.namedInvitedPlaces} khách có tên
             </span>
             <span className="inline-flex shrink-0 items-center gap-1 font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
               Chi tiết <ArrowRight className="size-3.5" />
@@ -869,10 +868,6 @@ function ArrivalsTab({ data }: { data: PostReceptionSummary }) {
             <dd className="font-semibold">
               {c.notAdmittedPeople} người ({c.notAdmittedRecords} lượt)
             </dd>
-          </div>
-          <div className="flex justify-between py-2.5">
-            <dt className="text-muted-foreground">Check-in trên khách chưa gắn tên cụ thể</dt>
-            <dd className="font-semibold">{c.unassignedSlotCheckIns} người</dd>
           </div>
         </dl>
       </div>

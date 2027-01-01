@@ -42,21 +42,6 @@ export const planningGuestSchema = z.object({
   printedExportedAt: z.string().nullable().optional(),
   linkSharedAt: z.string().nullable().optional(),
 });
-export const planningDetailSchema = planningGuestSchema.extend({
-  places: z.array(
-    z.object({
-      id: z.string(),
-      person: z
-        .object({
-          id: z.string(),
-          fullName: z.string(),
-          role: z.string(),
-          attendanceStatus: z.string(),
-        })
-        .nullable(),
-    }),
-  ),
-});
 const issue = z.object({
   rowNumber: z.number(),
   field: z.string(),
@@ -253,7 +238,6 @@ export type PlanningImportCommit = ReturnType<typeof importBody> & {
   decisions: PlanningImportDecision[];
 };
 export type PlanningGuest = z.infer<typeof planningGuestSchema>;
-export type PlanningDetail = z.infer<typeof planningDetailSchema>;
 export type PlanningGuestValidationMessages = {
   nameRequired: string;
   nameMax: string;
@@ -281,48 +265,6 @@ function createPhoneSchema(messages: PlanningGuestValidationMessages) {
       messages.phoneInvalid,
     )
     .nullable();
-}
-
-export function createPlanningGuestUpdateSchema(messages: PlanningGuestValidationMessages) {
-  const noFormula = (value: string | null | undefined) => !hasFormulaPrefix(value);
-  return z.object({
-    expectedVersion: z.number().int().positive(messages.versionInvalid),
-    recipientName: z
-      .string()
-      .trim()
-      .min(1, messages.nameRequired)
-      .max(150, messages.nameMax)
-      .refine(noFormula, "Họ và tên không được bắt đầu bằng =, +, @ hoặc -."),
-    honorific: z
-      .string()
-      .trim()
-      .max(50, messages.honorificMax)
-      .refine(noFormula, "Xưng hô không được bắt đầu bằng =, +, @ hoặc -.")
-      .nullable(),
-    side: z.enum(["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"]),
-    groupId: z
-      .string()
-      .refine((value) => groupKind.safeParse(value).success)
-      .nullable(),
-    phone: createPhoneSchema(messages),
-    note: z
-      .string()
-      .trim()
-      .max(2000, messages.noteMax)
-      .refine(noFormula, "Ghi chú không được bắt đầu bằng =, +, @ hoặc -.")
-      .nullable(),
-    dietaryNote: z
-      .string()
-      .trim()
-      .max(DIETARY_NOTE_MAX, `Ghi chú ăn uống / dị ứng tối đa ${DIETARY_NOTE_MAX} ký tự.`)
-      .nullable()
-      .optional(),
-    email: z
-      .string()
-      .trim()
-      .refine((v) => !v || isValidGuestEmail(v), messages.emailInvalid)
-      .nullable(),
-  });
 }
 
 export function createPlanningGuestCreateSchema(messages: PlanningGuestValidationMessages) {
@@ -385,10 +327,6 @@ const defaultGuestValidationMessages: PlanningGuestValidationMessages = {
   expectedPeopleMax: PARTY_RECEPTION_PLACES_MESSAGE,
 };
 
-export const planningGuestUpdateSchema = createPlanningGuestUpdateSchema(
-  defaultGuestValidationMessages,
-);
-export type PlanningGuestUpdate = z.infer<typeof planningGuestUpdateSchema>;
 export const planningGuestCreateSchema = createPlanningGuestCreateSchema(
   defaultGuestValidationMessages,
 );
@@ -546,69 +484,6 @@ export function getManualGuestCapacity(
   });
 }
 
-export function listPlanningGuests(
-  api: ApiClient,
-  id: string,
-  page: number,
-  search: string,
-  signal?: AbortSignal,
-  archivedOnly = false,
-  filters: { side?: string; groupId?: string; receptionId?: string } = {},
-) {
-  const params = new URLSearchParams({
-    page: String(page),
-    pageSize: "20",
-    search,
-    archivedOnly: String(archivedOnly),
-  });
-  if (filters.side) params.set("side", filters.side);
-  if (filters.groupId) params.set("group", filters.groupId);
-  return api.request(`${path(id, filters.receptionId)}/guests?${params}`, {
-    signal,
-    schema: z.object({
-      items: z.array(planningGuestSchema),
-      page: z.number(),
-      pageSize: z.number(),
-      totalItems: z.number(),
-    }),
-  });
-}
-export function getPlanningGuest(
-  api: ApiClient,
-  id: string,
-  guestId: string,
-  signal?: AbortSignal,
-  includeArchived = false,
-  receptionId?: string,
-) {
-  return api.request(
-    `${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}${includeArchived ? "?includeArchived=true" : ""}`,
-    {
-      signal,
-      schema: planningDetailSchema,
-    },
-  );
-}
-
-export function updatePlanningGuest(
-  api: ApiClient,
-  id: string,
-  guestId: string,
-  input: PlanningGuestUpdate & { confirmDuplicate?: boolean },
-  receptionId?: string,
-) {
-  const { confirmDuplicate, ...parsedInput } = input;
-  return api.request(`${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}`, {
-    method: "PUT",
-    body: (({ groupId, ...rest }) => ({
-      ...rest,
-      group: groupId ?? "OTHER",
-      ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
-    }))(planningGuestUpdateSchema.parse(parsedInput)),
-    schema: planningGuestSchema,
-  });
-}
-
 export function createPlanningGuest(
   api: ApiClient,
   id: string,
@@ -742,10 +617,7 @@ export const weddingGuestReceptionStatusSchema = z.object({
     .enum(["NOT_INVITED", "NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"])
     .default("NOT_OPEN"),
   rsvpDeadline: z.string().nullable().optional(),
-  unnamedSlots: z.number().default(0),
   additionalGuestAllowance: z.number().int().nonnegative().optional(),
-  unregisteredSlots: z.number().int().nonnegative().default(0),
-  unnamedConfirmed: z.number().default(0),
   version: z.number().default(0),
   lockedSeparately: z.boolean().default(false),
   declinedPartySize: z.number().default(0),
@@ -828,6 +700,7 @@ export function listWeddingGuests(
     scopedReceptionId?: string;
     status?: string;
     delivery?: string;
+    archivedOnly?: boolean;
   } = {},
 ) {
   const params = new URLSearchParams({
@@ -840,6 +713,7 @@ export function listWeddingGuests(
   if (filters.receptionId) params.set("receptionId", filters.receptionId);
   if (filters.status) params.set("status", filters.status);
   if (filters.delivery) params.set("delivery", filters.delivery);
+  if (filters.archivedOnly) params.set("archivedOnly", "true");
   return api.request(`${path(id, filters.scopedReceptionId)}/wedding-guests?${params}`, {
     signal,
     schema: weddingGuestListPageSchema,

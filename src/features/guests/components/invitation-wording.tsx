@@ -10,7 +10,7 @@ import { Input } from "@/shared/ui/input";
 import { LoadingState } from "@/shared/feedback/loading-state";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
-import { listPlanningGuests, listWeddingGuests } from "../api/planning.api";
+import { listWeddingGuests } from "../api/planning.api";
 import {
   wordingApi,
   wordingPresetsSchema,
@@ -110,11 +110,14 @@ function WordingEditor({
   const guests = useQuery({
     queryKey: ["wording-guests", settings.weddingId, receptionId ?? "wedding", search, page],
     queryFn: async ({ signal }) => {
-      const result = receptionId
-        ? await listPlanningGuests(api, settings.weddingId, page, search, signal, false, {
-            receptionId,
-          })
-        : await listWeddingGuests(api, settings.weddingId, page, search, signal);
+      const result = await listWeddingGuests(
+        api,
+        settings.weddingId,
+        page,
+        search,
+        signal,
+        receptionId ? { scopedReceptionId: receptionId } : {},
+      );
       return {
         ...result,
         items: result.items.map(({ id, recipientName, honorific }) => ({

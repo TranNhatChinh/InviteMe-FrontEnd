@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   importBody,
   planningGuestCreateSchema,
-  planningGuestUpdateSchema,
 } from "../src/features/guests/api/planning.api";
 import { validateCoupleRows } from "../src/features/guests/utils/couple-import";
 import { normalizeHttpError } from "../src/core/api/api-error";
@@ -72,10 +71,6 @@ test("import and manual guest forms accept family and VIP groups", () => {
       planningGuestCreateSchema.safeParse({ ...fields, expectedPeople: 1 }).success,
       true,
     );
-    assert.equal(
-      planningGuestUpdateSchema.safeParse({ ...fields, expectedVersion: 1 }).success,
-      true,
-    );
   }
 });
 test("missing side stays unspecified, group optional, count includes representative", () => {
@@ -108,15 +103,9 @@ test("manual create and edit share the backend phone validation rules", () => {
     note: null,
     email: null,
   };
-  const update = { ...create, expectedVersion: 1 };
   assert.equal(planningGuestCreateSchema.safeParse(create).success, true);
-  assert.equal(planningGuestUpdateSchema.safeParse(update).success, true);
   assert.equal(
     planningGuestCreateSchema.safeParse({ ...create, phone: "0900abc123" }).success,
-    false,
-  );
-  assert.equal(
-    planningGuestUpdateSchema.safeParse({ ...update, phone: "0900abc123" }).success,
     false,
   );
 });

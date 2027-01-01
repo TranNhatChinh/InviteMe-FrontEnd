@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import {
-  createPlanningGuestCreateSchema,
-  createPlanningGuestUpdateSchema,
-} from "../src/features/guests/api/planning.api";
+import { createPlanningGuestCreateSchema } from "../src/features/guests/api/planning.api";
 import { DIETARY_NOTE_MAX } from "../src/features/guests/utils/party-limits";
 import { RSVP_DIETARY_NOTE_MAX } from "../src/features/rsvp/api/rsvp.api";
 
@@ -25,22 +22,17 @@ const guest = {
 test("a dietary note fits the 200 characters the server keeps, like on the RSVP page", () => {
   assert.equal(DIETARY_NOTE_MAX, 200);
   assert.equal(DIETARY_NOTE_MAX, RSVP_DIETARY_NOTE_MAX);
-  for (const [name, schema] of [
-    ["create", createPlanningGuestCreateSchema(messages)],
-    ["update", createPlanningGuestUpdateSchema(messages)],
-  ] as const) {
-    const save = (dietaryNote: string | null) =>
-      schema.safeParse({ ...guest, expectedVersion: 1, dietaryNote });
-    assert.ok(save("a".repeat(200)).success, name);
-    assert.ok(save("  " + "a".repeat(200) + "  ").success, name);
-    assert.ok(save(null).success, name);
-    const refused = save("a".repeat(201));
-    assert.deepEqual(
-      refused.error?.issues.map((issue) => issue.path.join(".")),
-      ["dietaryNote"],
-      name,
-    );
-  }
+  const schema = createPlanningGuestCreateSchema(messages);
+  const save = (dietaryNote: string | null) => schema.safeParse({ ...guest, dietaryNote });
+  assert.ok(save("a".repeat(200)).success, "create");
+  assert.ok(save("  " + "a".repeat(200) + "  ").success, "create");
+  assert.ok(save(null).success, "create");
+  const refused = save("a".repeat(201));
+  assert.deepEqual(
+    refused.error?.issues.map((issue) => issue.path.join(".")),
+    ["dietaryNote"],
+    "create",
+  );
 });
 
 test("every dietary field shows a live character counter and does not silently truncate paste", () => {
@@ -49,7 +41,6 @@ test("every dietary field shows a live character counter and does not silently t
     ["party-management-drawer", 1],
     ["party-member-form", 1],
     ["planning-guest-create-form", 2],
-    ["planning-guest-edit-form", 1],
   ] as const) {
     const source = readFileSync(
       new URL(`../src/features/guests/components/${file}.tsx`, import.meta.url),

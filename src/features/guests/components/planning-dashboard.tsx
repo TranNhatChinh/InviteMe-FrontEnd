@@ -31,18 +31,15 @@ import {
   revokePlanningGuestToken,
   checkImportGuests,
   importGuests,
-  listPlanningGuests,
   listWeddingGuests,
   getParty,
   removePartyMember,
   type WeddingGuestRow,
   getPlanningCapacity,
   getManualGuestCapacity,
-  getPlanningGuest,
   listPlanningGroups,
-  updatePlanningGuest,
+  groupLabels,
   sideLabels,
-  type PlanningGuestUpdate,
   type PlanningImportCommit,
 } from "../api/planning.api";
 import { ReceptionRsvpControl } from "@/shared/components/reception-rsvp-control";
@@ -51,11 +48,9 @@ import { WeddingGuestTable, rsvpGuestsOnPage } from "./wedding-guest-table";
 import { GuestSummaryCards } from "./guest-summary-cards";
 import { useWorkspaceContext } from "@/shared/layout/workspace-context";
 import { useReceptionScope } from "@/shared/layout/reception-scope-context";
-import { Copy, ExternalLink, Pencil } from "lucide-react";
 import { PlanningGuestCreateForm, type ManualGuestDraft } from "./planning-guest-create-form";
 import { ExistingGroupMemberForm } from "./existing-group-member-form";
 import manualGuestStyle from "./planning-guest-drawer.module.css";
-import { GuestDetailDrawer } from "./guest-detail-drawer";
 import { listReceptions, receptionKeys } from "@/shared/api/receptions";
 import { setInvitationHandDelivery } from "@/shared/api/invitation-hand-delivery";
 import { useTranslation } from "react-i18next";
@@ -113,8 +108,8 @@ function PlanningDashboardContent({
   const canEditReception = receptionId ? can("GUEST_EDIT") : isWeddingWide("GUEST_EDIT");
   async function refreshGuestRows() {
     await Promise.all(
-      ["guest-planning", "guest-planning-detail", "guest-planning-party", "wedding-plan"].map(
-        (key) => cache.invalidateQueries({ queryKey: [key, weddingId] }),
+      ["guest-planning", "guest-planning-party", "wedding-plan"].map((key) =>
+        cache.invalidateQueries({ queryKey: [key, weddingId] }),
       ),
     );
   }
@@ -186,8 +181,6 @@ function PlanningDashboardContent({
   const [editingMemberId, setEditingMemberId] = useState<string>();
   const [managing, setManaging] = useState<WeddingGuestRow | null>(null);
   const [managingReceptionId, setManagingReceptionId] = useState<string | undefined>();
-  const [selected, setSelected] = useState<string | null>(null);
-  const [editingGuest, setEditingGuest] = useState(false);
   const [notice, setNotice] = useState("");
   async function copyInvitation(path: string) {
     try {
@@ -228,22 +221,23 @@ function PlanningDashboardContent({
     activeReceptions.find((r) => r.id === receptionFilter)?.id ??
     (activeReceptions.length === 1 ? activeReceptions[0]?.id : undefined);
   const needsArchiveReception = activeReceptions.length > 1 && !archiveReceptionId;
-  const list = useQuery({
+  const archivedList = useQuery({
     queryKey: [
       "guest-planning",
       weddingId,
+      "archived-wedding-guests",
       page,
       debouncedSearch,
-      archivedOnly,
       side,
       groupId,
       archiveReceptionId,
     ],
     queryFn: ({ signal }) =>
-      listPlanningGuests(api, weddingId, page, debouncedSearch, signal, archivedOnly, {
+      listWeddingGuests(api, weddingId, page, debouncedSearch, signal, {
         side,
         groupId,
-        receptionId: archiveReceptionId,
+        scopedReceptionId: archiveReceptionId,
+        archivedOnly: true,
       }),
     placeholderData: keepPreviousData,
     enabled:
@@ -287,12 +281,6 @@ function PlanningDashboardContent({
     queryFn: ({ signal }) => getParty(api, weddingId, managing?.id ?? "", signal, receptionId),
     enabled: Boolean(managing),
     refetchInterval: 10000,
-  });
-  const detail = useQuery({
-    queryKey: ["guest-planning-detail", weddingId, selected, archivedOnly, archiveReceptionId],
-    queryFn: ({ signal }) =>
-      getPlanningGuest(api, weddingId, selected ?? "", signal, archivedOnly, archiveReceptionId),
-    enabled: !!selected && can("GUEST_VIEW"),
   });
   const groups = useQuery({
     queryKey: ["guest-planning-groups", weddingId, receptionId ?? "all"],
@@ -349,12 +337,10 @@ function PlanningDashboardContent({
             .then(setManaging)
             .catch(() => setNotice("Đã tạo nhóm. Tải lại danh sách để mở thông tin nhóm."));
       }
-      setEditingGuest(false);
       setNotice(guest.possibleDuplicate ? t("createdWithDuplicateWarning") : t("created"));
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
-        cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-groups", weddingId] }),
       ]);
     },
@@ -439,68 +425,8 @@ function PlanningDashboardContent({
       );
     },
   });
-  const updateGuest = useMutation({
-    mutationFn: ({
-      guestId,
-      input,
-    }: {
-      guestId: string;
-      input: PlanningGuestUpdate & { confirmDuplicate?: boolean };
-    }) => updatePlanningGuest(api, weddingId, guestId, input, archiveReceptionId),
-    onSuccess: async () => {
-      setPendingDuplicateAction(null);
-      setEditingGuest(false);
-      setNotice(t("updated"));
-      await Promise.all([
-        cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
-        cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
-        cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId, selected] }),
-      ]);
-    },
-    onError: async (error, variables) => {
-      if (
-        error instanceof ApiError &&
-        error.status === 409 &&
-        error.backendCode === "LOCAL_DUPLICATE_CONFIRMATION_REQUIRED" &&
-        error.duplicateConflict
-      ) {
-        setPendingDuplicateAction({
-          conflict: error.duplicateConflict,
-          label: "Vẫn lưu riêng",
-          onConfirm: () => {
-            setPendingDuplicateAction(null);
-            updateGuest.mutate({
-              guestId: variables.guestId,
-              input: { ...variables.input, confirmDuplicate: true },
-            });
-          },
-        });
-        return;
-      }
-      const quota = sharedGuestQuotaError(error, language);
-      if (quota) {
-        setNotice(quota);
-        return;
-      }
-      if (error instanceof ApiError && error.status === 409) {
-        setNotice(t("updatedElsewhere"));
-        await Promise.all([
-          cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId, selected] }),
-          cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
-        ]);
-        return;
-      }
-      setNotice(
-        error instanceof ApiError && error.status === 403
-          ? t("errors.editForbidden")
-          : error instanceof ApiError && error.code === "network"
-            ? t("errors.networkSave")
-            : t("errors.saveFailed"),
-      );
-    },
-  });
   const archivedBadgeCount = archivedOnly
-    ? (list.data?.totalItems ?? weddingList.data?.summary.archivedParties ?? 0)
+    ? (archivedList.data?.totalItems ?? weddingList.data?.summary.archivedParties ?? 0)
     : (weddingList.data?.summary.archivedParties ?? 0);
   const archiveGuest = useMutation({
     mutationFn: ({
@@ -523,16 +449,13 @@ function PlanningDashboardContent({
       if (!archivedOnly && page > 1 && (weddingList.data?.items.length ?? 0) <= 1) {
         setPage((current) => Math.max(1, current - 1));
       }
-      setSelected(null);
       setManaging(null);
       setEditingMemberId(undefined);
-      setEditingGuest(false);
       setJustArchived(true);
       setNotice(t("archivedSuccessfully"));
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
-        cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] }),
       ]);
     },
@@ -540,7 +463,7 @@ function PlanningDashboardContent({
       setJustArchived(false);
       if (error instanceof ApiError && error.status === 409) {
         setNotice(t("archivedElsewhere"));
-        await cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId, selected] });
+        await cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
         return;
       }
       setNotice(
@@ -574,7 +497,6 @@ function PlanningDashboardContent({
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
-        cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] }),
       ]);
     },
@@ -635,7 +557,6 @@ function PlanningDashboardContent({
       );
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
-        cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-party", weddingId] }),
         cache.invalidateQueries({ queryKey: ["printed-card-targets", weddingId] }),
         cache.invalidateQueries({ queryKey: ["invitation-delivery-summary", weddingId] }),
@@ -649,34 +570,26 @@ function PlanningDashboardContent({
     mutationFn: ({
       guestId,
       expectedVersion,
+      requiredGuests,
       confirmDuplicate = false,
     }: {
       guestId: string;
       expectedVersion: number;
+      requiredGuests?: number;
       confirmDuplicate?: boolean;
     }) =>
       (async () => {
-        const latest = await getPlanningCapacity(api, weddingId, undefined, archiveReceptionId);
-        const guest = await getPlanningGuest(
-          api,
-          weddingId,
-          guestId,
-          undefined,
-          true,
-          archiveReceptionId,
-        );
-        const required = Math.max(
-          guest.expectedPeople,
-          guest.places.filter((p) => p.person?.attendanceStatus === "ATTENDING").length,
-        );
-        if (latest.remaining != null && required > latest.remaining)
-          throw new ApiError(
-            422,
-            "business-rule",
-            `Không đủ sức chứa để khôi phục: cần ${required} chỗ, còn ${Math.max(0, latest.remaining)} chỗ.`,
-            {},
-            "RECEPTION_CAPACITY_EXCEEDED",
-          );
+        if (requiredGuests != null) {
+          const latest = await getPlanningCapacity(api, weddingId, undefined, archiveReceptionId);
+          if (latest.remaining != null && requiredGuests > latest.remaining)
+            throw new ApiError(
+              422,
+              "business-rule",
+              `Không đủ sức chứa để khôi phục: cần ${requiredGuests} khách, còn ${Math.max(0, latest.remaining)} chỗ.`,
+              {},
+              "RECEPTION_CAPACITY_EXCEEDED",
+            );
+        }
         return restorePlanningGuest(
           api,
           weddingId,
@@ -689,14 +602,11 @@ function PlanningDashboardContent({
     onSuccess: async (guest) => {
       setPendingDuplicateAction(null);
       setArchivedOnly(false);
-      setSelected(null);
-      setEditingGuest(false);
       setPage(1);
       setNotice(t("restoredSuccessfully"));
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["wedding-plan", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
-        cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
       ]);
       void getParty(api, weddingId, guest.id, undefined, archiveReceptionId)
         .then(setManaging)
@@ -1050,7 +960,7 @@ function PlanningDashboardContent({
           </div>
         </Modal>
       )}
-      {notice && !selected && (
+      {notice && (
         <div
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900"
@@ -1277,7 +1187,6 @@ function PlanningDashboardContent({
               row,
             );
             void cache.invalidateQueries({ queryKey: ["guest-planning"] });
-            void cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] });
           }}
         />
       )}
@@ -1298,8 +1207,6 @@ function PlanningDashboardContent({
                   aria-selected={!archivedOnly}
                   onClick={() => {
                     setArchivedOnly(false);
-                    setSelected(null);
-                    setEditingGuest(false);
                     setPage(1);
                   }}
                   className={`rounded-full px-3.5 py-1.5 transition ${
@@ -1316,8 +1223,6 @@ function PlanningDashboardContent({
                   aria-selected={archivedOnly}
                   onClick={() => {
                     setArchivedOnly(true);
-                    setSelected(null);
-                    setEditingGuest(false);
                     setPage(1);
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 transition ${
@@ -1347,8 +1252,6 @@ function PlanningDashboardContent({
                   value={archiveReceptionId ?? ""}
                   onChange={(event) => {
                     setReceptionFilter(event.target.value);
-                    setSelected(null);
-                    setEditingGuest(false);
                     setPage(1);
                   }}
                 >
@@ -1503,9 +1406,9 @@ function PlanningDashboardContent({
                       </span>
                     </p>
                   )
-                : list.data && (
+                : archivedList.data && (
                     <p>
-                      {formatNumber(list.data.totalItems, language)} {t("archivedCount")}
+                      {formatNumber(archivedList.data.totalItems, language)} {t("archivedCount")}
                     </p>
                   )}
               {!archivedOnly &&
@@ -1706,22 +1609,22 @@ function PlanningDashboardContent({
                     : "Select a reception to see archived guests."}
                 </p>
               ) : (
-                list.isPending && <p role="status">{t("loadingList")}</p>
+                archivedList.isPending && <p role="status">{t("loadingList")}</p>
               )}
-              {list.isError && (
+              {archivedList.isError && (
                 <div role="alert">
                   {t("listLoadFailed")}{" "}
-                  <Button variant="outline" onClick={() => void list.refetch()}>
+                  <Button variant="outline" onClick={() => void archivedList.refetch()}>
                     {t("retry")}
                   </Button>
                 </div>
               )}
             </>
           )}
-          {archivedOnly && list.data && (
+          {archivedOnly && archivedList.data && (
             <>
-              {!list.data.items.length && <p>{t("noMatches")}</p>}
-              {!!list.data.items.length && (
+              {!archivedList.data.items.length && <p>{t("noMatches")}</p>}
+              {!!archivedList.data.items.length && (
                 <div className="overflow-x-auto rounded-2xl border border-border bg-card">
                   <table className="w-full min-w-[600px] text-left text-sm">
                     <thead className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -1730,7 +1633,7 @@ function PlanningDashboardContent({
                           {t("recipient")}
                         </th>
                         <th scope="col" className="px-5 py-4 text-center">
-                          {t("expected")}
+                          Số khách
                         </th>
                         <th scope="col" className="px-5 py-4">
                           {t("sideColumn")}
@@ -1738,123 +1641,71 @@ function PlanningDashboardContent({
                         <th scope="col" className="px-5 py-4">
                           {t("group")}
                         </th>
-                        {can("INVITATION_SEND") && (
+                        {can("GUEST_EDIT") && (
                           <th scope="col" className="px-5 py-4 text-right">
-                            {t("personalInvitation")}
+                            Thao tác
                           </th>
                         )}
                       </tr>
                     </thead>
                     <tbody>
-                      {list.data.items.map((g) => (
+                      {archivedList.data.items.map((g) => (
                         <tr
                           key={g.id}
-                          data-selected={selected === g.id ? "true" : undefined}
-                          className={`border-t border-border transition-colors ${selected === g.id ? "bg-primary/5" : "hover:bg-muted/30"}`}
+                          className="border-t border-border transition-colors hover:bg-muted/30"
                         >
                           <td className="px-5 py-3">
-                            <button
-                              className="text-left font-serif text-lg font-semibold hover:text-primary focus-visible:underline"
-                              onClick={() => {
-                                setEditingGuest(false);
-                                setSelected(g.id);
-                              }}
-                            >
-                              {g.honorific ? `${g.honorific} ` : ""}
-                              {g.recipientName}
-                            </button>
-                            {g.archivedAt && (
-                              <span className="ml-2 text-xs text-muted-foreground">
+                            <div className="font-serif text-lg font-semibold text-foreground">
+                              {g.partyName ||
+                                `${g.honorific ? `${g.honorific} ` : ""}${g.recipientName}`}
+                              <span className="ml-2 font-sans text-xs font-normal text-muted-foreground">
                                 {t("archived")}
                               </span>
+                            </div>
+                            {g.members.length > 1 && (
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                {g.members.map((m) => m.fullName).join(", ")}
+                              </p>
                             )}
                           </td>
                           <td className="px-5 py-3 text-center text-base tabular-nums">
-                            {formatNumber(g.expectedPeople, language)}
+                            {formatNumber(g.members.length || g.totalSlots, language)}
                           </td>
                           <td className="px-5 py-3">
                             <span
                               className={`${badgeStyle} ${sideBadgeStyles[g.side] ?? neutralBadgeStyle}`}
                             >
-                              {t(`sideValues.${g.side}`, { defaultValue: sideLabels[g.side] })}
+                              {t(`sideValues.${g.side}`, {
+                                defaultValue: sideLabels[g.side as keyof typeof sideLabels] ?? g.side,
+                              })}
                             </span>
                           </td>
                           <td className="px-5 py-3">
                             <span
-                              className={`${badgeStyle} ${groupBadgeStyles[g.group?.id ?? ""] ?? neutralBadgeStyle}`}
+                              className={`${badgeStyle} ${groupBadgeStyles[g.group] ?? neutralBadgeStyle}`}
                             >
-                              {g.group?.name ?? t("notGrouped")}
+                              {groupLabels[g.group] ?? t("notGrouped")}
                             </span>
                           </td>
-                          {(can("INVITATION_SEND") || can("GUEST_EDIT")) && (
+                          {can("GUEST_EDIT") && (
                             <td className="px-5 py-3">
                               <div className="flex items-center justify-end gap-2 whitespace-nowrap">
-                                {can("INVITATION_SEND") && g.invitationPath ? (
-                                  <>
-                                    <Button
-                                      variant="ghost"
-                                      className="h-11 rounded-xl bg-primary/10 px-4 text-primary hover:bg-primary/15 hover:text-primary"
-                                      asChild
-                                    >
-                                      <a
-                                        href={g.invitationPath}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                      >
-                                        <ExternalLink className="size-4" aria-hidden="true" />
-                                        {t("openInvitation")}
-                                      </a>
-                                    </Button>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      aria-label={t("copyInvitationFor", { name: g.recipientName })}
-                                      title={t("copyInvitation")}
-                                      onClick={() => {
-                                        if (g.invitationPath) void copyInvitation(g.invitationPath);
-                                      }}
-                                    >
-                                      <Copy className="size-4" aria-hidden="true" />
-                                    </Button>
-                                  </>
-                                ) : (
-                                  can("INVITATION_SEND") && (
-                                    <span className="text-muted-foreground">
-                                      {t("noInvitationLink")}
-                                    </span>
-                                  )
-                                )}
-                                {can("GUEST_EDIT") && g.archivedAt && (
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    disabled={restoreGuest.isPending}
-                                    onClick={() =>
-                                      restoreGuest.mutate({
-                                        guestId: g.id,
-                                        expectedVersion: g.version,
-                                        confirmDuplicate: false,
-                                      })
-                                    }
-                                  >
-                                    Khôi phục
-                                  </Button>
-                                )}
-                                {can("GUEST_EDIT") && !g.archivedAt && (
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label={`${t("edit")} ${g.recipientName}`}
-                                    title={t("edit")}
-                                    onClick={() => {
-                                      setSelected(g.id);
-                                      setEditingGuest(true);
-                                    }}
-                                  >
-                                    <Pencil className="size-4" aria-hidden="true" />
-                                  </Button>
-                                )}
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={restoreGuest.isPending}
+                                  onClick={() =>
+                                    restoreGuest.mutate({
+                                      guestId: g.id,
+                                      expectedVersion: g.version,
+                                      requiredGuests: g.members.length || g.totalSlots,
+                                      confirmDuplicate: false,
+                                    })
+                                  }
+                                >
+                                  Khôi phục
+                                </Button>
                               </div>
                             </td>
                           )}
@@ -1871,7 +1722,7 @@ function PlanningDashboardContent({
                 <span>{t("page", { page: formatNumber(page, language) })}</span>
                 <Button
                   variant="outline"
-                  disabled={page * 20 >= list.data.totalItems}
+                  disabled={page * archivedList.data.pageSize >= archivedList.data.totalItems}
                   onClick={() => setPage(page + 1)}
                 >
                   {t("next")}
@@ -1881,80 +1732,6 @@ function PlanningDashboardContent({
           )}
         </>
       )}
-      <GuestDetailDrawer
-        open={Boolean(selected)}
-        guest={
-          detail.data
-            ? {
-                ...detail.data,
-                invitationPath:
-                  detail.data.invitationPath ??
-                  (can("INVITATION_SEND")
-                    ? (list.data?.items.find((i) => i.id === selected)?.invitationPath ?? null)
-                    : null),
-              }
-            : undefined
-        }
-        loading={detail.isPending && Boolean(selected)}
-        error={detail.error}
-        editing={editingGuest}
-        canEdit={can("GUEST_EDIT")}
-        canSendInvitation={can("INVITATION_SEND")}
-        groups={[
-          ...(detail.data?.group &&
-          !(groups.data?.items ?? []).some((group) => group.id === detail.data?.group?.id)
-            ? [{ id: detail.data.group.id, name: detail.data.group.name }]
-            : []),
-          ...(groups.data?.items ?? []),
-        ]}
-        groupsLoading={groups.isPending}
-        groupsError={groups.isError}
-        busy={updateGuest.isPending}
-        archiving={archiveGuest.isPending}
-        restoring={restoreGuest.isPending}
-        revokingInvitation={revokeGuestToken.isPending}
-        notice={notice}
-        onClose={() => {
-          setSelected(null);
-          setEditingGuest(false);
-        }}
-        onRetry={() => void detail.refetch()}
-        onRetryGroups={() => void groups.refetch()}
-        onStartEdit={() => {
-          setNotice("");
-          setEditingGuest(true);
-        }}
-        onCancelEdit={() => setEditingGuest(false)}
-        onSave={(input) => {
-          if (detail.data) updateGuest.mutate({ guestId: detail.data.id, input });
-        }}
-        onArchive={() => {
-          if (detail.data)
-            archiveGuest.mutate({
-              guestId: detail.data.id,
-              expectedVersion: detail.data.version,
-            });
-        }}
-        onRestore={() => {
-          if (detail.data)
-            restoreGuest.mutate({
-              guestId: detail.data.id,
-              expectedVersion: detail.data.version,
-            });
-        }}
-        onCopyInvitation={(path) => void copyInvitation(path)}
-        onRevokeInvitation={
-          receptionId && can("INVITATION_SEND")
-            ? () => {
-                if (detail.data)
-                  revokeGuestToken.mutate({
-                    guestId: detail.data.id,
-                    expectedVersion: detail.data.version,
-                  });
-              }
-            : undefined
-        }
-      />
       {pendingDelete && (
         <Modal
           open

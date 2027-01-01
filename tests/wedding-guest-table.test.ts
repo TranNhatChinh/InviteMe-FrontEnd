@@ -313,7 +313,6 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
         handDelivered: true,
         handDeliveredAt: "2026-12-08T10:00:00Z",
         phase: "OPEN",
-        unnamedSlots: 0,
       },
     ],
     members: [
