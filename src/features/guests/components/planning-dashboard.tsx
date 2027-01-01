@@ -504,11 +504,7 @@ function PlanningDashboardContent({
         await cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
         return;
       }
-      if (
-        error instanceof ApiError &&
-        (error.backendCode === "MEMBER_ALREADY_RESPONDED" ||
-          error.backendCode === "MEMBER_HAS_SLOTS")
-      ) {
+      if (error instanceof ApiError && error.backendCode === "MEMBER_ALREADY_RESPONDED") {
         setNotice(
           "Thành viên đã phản hồi RSVP. Hãy mở quản lý nhóm để bỏ mời trước khi xóa.",
         );

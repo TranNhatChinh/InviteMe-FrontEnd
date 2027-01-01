@@ -498,7 +498,7 @@ export function HostRsvpDashboard({
               </strong>
               <p className="mt-1 text-[11px] text-muted-foreground">
                 {formatNumber(stats.needsAction.changeRequests, language)} yêu cầu sửa ·{" "}
-                {formatNumber(stats.needsAction.overLimit, language)} vượt chỗ mời
+                {formatNumber(stats.needsAction.overLimit, language)} vượt quyền thêm người
               </p>
             </button>
           </div>

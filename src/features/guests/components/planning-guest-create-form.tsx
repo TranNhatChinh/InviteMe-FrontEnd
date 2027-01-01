@@ -50,7 +50,7 @@ export type ManualGuestDraft = {
   confirmDuplicate?: boolean;
 };
 
-type ReceptionDraft = { unnamedPlaces: number };
+type ReceptionDraft = { additionalGuestAllowance: number };
 
 const HONORIFIC_SUGGESTIONS = ["Anh", "Chị", "Cô", "Chú", "Bác", "Vợ chồng"] as const;
 const HONORIFIC_DATALIST = [
@@ -180,7 +180,7 @@ export function PlanningGuestCreateForm({
     return reception && isOpen(reception)
       ? {
           [reception.id]: {
-            unnamedPlaces: 0,
+            additionalGuestAllowance: 0,
           },
         }
       : {};
@@ -214,7 +214,7 @@ export function PlanningGuestCreateForm({
   const totalWithAllowance = Object.fromEntries(
     Object.entries(allocations).map(([id, allocation]) => [
       id,
-      (actualPlaces[id] ?? 1) + allocation.unnamedPlaces,
+      (actualPlaces[id] ?? 1) + allocation.additionalGuestAllowance,
     ]),
   );
 
@@ -252,7 +252,7 @@ export function PlanningGuestCreateForm({
     } else if (canAdd > 0) {
       setAllocations({
         [reception.id]: {
-          unnamedPlaces: 0,
+          additionalGuestAllowance: 0,
         },
       });
     }
@@ -361,7 +361,7 @@ export function PlanningGuestCreateForm({
     };
     const receptionId = Object.keys(allocations)[0];
     const namedCount = receptionId ? actualPlaces[receptionId] : undefined;
-    const allowance = receptionId ? (allocations[receptionId]?.unnamedPlaces ?? 0) : 0;
+    const allowance = receptionId ? (allocations[receptionId]?.additionalGuestAllowance ?? 0) : 0;
     if (!receptionId || !namedCount) return;
     const cleanedCompanions = namedCompanions.map((person) => person.name.trim());
     onSave(
@@ -872,17 +872,17 @@ export function PlanningGuestCreateForm({
                   variant="outline"
                   className="size-8 rounded-full p-0"
                   aria-label="Bớt quyền thêm khi RSVP"
-                  disabled={singleAllocation.unnamedPlaces === 0}
+                  disabled={singleAllocation.additionalGuestAllowance === 0}
                   onClick={() =>
                     changeAllocation(singleReception.id, {
-                      unnamedPlaces: singleAllocation.unnamedPlaces - 1,
+                      additionalGuestAllowance: singleAllocation.additionalGuestAllowance - 1,
                     })
                   }
                 >
                   −
                 </Button>
                 <span className="min-w-4 text-center text-sm font-semibold tabular-nums">
-                  {singleAllocation.unnamedPlaces}
+                  {singleAllocation.additionalGuestAllowance}
                 </span>
                 <Button
                   type="button"
@@ -898,7 +898,7 @@ export function PlanningGuestCreateForm({
                   }
                   onClick={() =>
                     changeAllocation(singleReception.id, {
-                      unnamedPlaces: singleAllocation.unnamedPlaces + 1,
+                      additionalGuestAllowance: singleAllocation.additionalGuestAllowance + 1,
                     })
                   }
                 >
@@ -943,9 +943,9 @@ export function PlanningGuestCreateForm({
                     {showQuotaDetails ? "Thu gọn" : "Chi tiết"}
                   </button>
                 </div>
-                {singleAllocation.unnamedPlaces > 0 && (
+                {singleAllocation.additionalGuestAllowance > 0 && (
                   <p className="text-xs text-muted-foreground">
-                    Quyền thêm khi RSVP: tối đa +{singleAllocation.unnamedPlaces} (chưa trừ vào sức
+                    Quyền thêm khi RSVP: tối đa +{singleAllocation.additionalGuestAllowance} (chưa trừ vào sức
                     chứa tiệc lúc tạo).
                   </p>
                 )}
@@ -1068,17 +1068,17 @@ export function PlanningGuestCreateForm({
                             variant="outline"
                             className="size-6 rounded-full p-0"
                             aria-label={`Bớt quyền thêm khi RSVP · ${reception.name}`}
-                            disabled={allocation.unnamedPlaces === 0}
+                            disabled={allocation.additionalGuestAllowance === 0}
                             onClick={() =>
                               changeAllocation(reception.id, {
-                                unnamedPlaces: allocation.unnamedPlaces - 1,
+                                additionalGuestAllowance: allocation.additionalGuestAllowance - 1,
                               })
                             }
                           >
                             −
                           </Button>
                           <span className="min-w-2 text-center text-xs tabular-nums">
-                            {allocation.unnamedPlaces}
+                            {allocation.additionalGuestAllowance}
                           </span>
                           <Button
                             type="button"
@@ -1089,7 +1089,7 @@ export function PlanningGuestCreateForm({
                             disabled={!enabled || totalInRec >= PARTY_RECEPTION_PLACES_LIMIT}
                             onClick={() =>
                               changeAllocation(reception.id, {
-                                unnamedPlaces: allocation.unnamedPlaces + 1,
+                                additionalGuestAllowance: allocation.additionalGuestAllowance + 1,
                               })
                             }
                           >

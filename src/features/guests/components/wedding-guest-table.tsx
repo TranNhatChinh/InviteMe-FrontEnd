@@ -291,7 +291,7 @@ export function WeddingGuestTable({
                     Object.hasOwn(member.statusByReception, selectedReceptionId),
                   )
                 : party.members;
-              const hasUnnamedSlots = party.receptions.some(
+              const hasAdditionalAllowance = party.receptions.some(
                 (r) =>
                   (!selectedReceptionId || r.receptionId === selectedReceptionId) &&
                   (r.additionalGuestAllowance ?? 0) > 0,
@@ -459,7 +459,7 @@ export function WeddingGuestTable({
                         <td />
                       </tr>
                     ))}
-                  {open && hasUnnamedSlots && (
+                  {open && hasAdditionalAllowance && (
                     <tr className="border-t border-border/60 bg-muted/10">
                       <td className="py-3 pl-10 text-xs text-muted-foreground">
                         <span className="flex items-center gap-2">

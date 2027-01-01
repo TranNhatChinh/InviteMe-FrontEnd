@@ -25,21 +25,21 @@ export const seatingStrategies: {
     label: "Theo nhóm quen biết",
     description:
       "Ưu tiên cùng nhóm khách và cùng phía ngồi chung bàn. Giữ nguyên từng nhóm đi cùng nếu vừa bàn; không tự ghép nhà gái với nhà trai để lấp chỗ trống.",
-    source: "Dựa trên: Phía khách mời + Nhóm khách + Tổng người dự kiến.",
+    source: "Dựa trên: Phía khách mời + Nhóm khách + Số khách trong danh sách.",
   },
   {
     id: "party",
     label: "Theo nhóm đi cùng",
     description:
       "Giữ các chỗ của mỗi người đại diện và người đi cùng ở chung một bàn. Xếp lần lượt theo danh sách, không ưu tiên các nhóm quen biết.",
-    source: "Dựa trên: từng dòng nhận thiệp + Tổng người dự kiến.",
+    source: "Dựa trên: từng dòng nhận thiệp + Số khách trong danh sách.",
   },
   {
     id: "compact",
     label: "Ưu tiên đầy bàn",
     description:
       "Xếp nhóm đông trước, ưu tiên bàn còn ít chỗ trống vừa đủ. Có thể ghép các nhóm khách khác nhau; giữ nguyên nhóm đi cùng nếu vừa bàn.",
-    source: "Dựa trên: Tổng người dự kiến + sức chứa bàn. Không bảo đảm số bàn ít nhất tuyệt đối.",
+    source: "Dựa trên: Số khách trong danh sách + sức chứa bàn. Không bảo đảm số bàn ít nhất tuyệt đối.",
   },
 ];
 

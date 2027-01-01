@@ -179,7 +179,7 @@ export function SeatingInsights({
             {maybe.length > 0 && (
               <div className="py-3">
                 <p className="font-medium">{maybe.length} khách đang phân vân</p>
-                <p className="text-xs text-muted-foreground">Tiếp tục giữ chỗ dự kiến.</p>
+                <p className="text-xs text-muted-foreground">Giữ nguyên ghế đã xếp.</p>
               </div>
             )}
             {waiting.length > 0 && (
