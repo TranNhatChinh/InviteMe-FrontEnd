@@ -363,8 +363,6 @@
       "noteMax": "The note must be 2,000 characters or fewer.",
       "emailInvalid": "Enter a valid email address.",
       "versionInvalid": "The information version is invalid.",
-      "expectedPeopleMin": "At least one guest is required.",
-      "expectedPeopleMax": "Each group can include at most 12 guests per reception.",
       "groupRequired": "Select a guest group within your assigned scope."
     }
   },

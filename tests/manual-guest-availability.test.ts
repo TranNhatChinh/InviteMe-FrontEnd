@@ -44,7 +44,6 @@ test("manual additions and the availability counter cap each reception at 12 pla
   assert.equal(draft.forReception("bride").canAdd, 1);
   const input = {
     recipientName: "Leader",
-    expectedPeople: 12,
     honorific: null,
     side: "UNSPECIFIED",
     groupId: null,
@@ -53,8 +52,7 @@ test("manual additions and the availability counter cap each reception at 12 pla
     email: null,
   };
   assert.equal(planningGuestCreateSchema.safeParse(input).success, true);
-  assert.equal(
-    planningGuestCreateSchema.safeParse({ ...input, expectedPeople: 13 }).success,
-    false,
-  );
+  const overLimit = manualGuestAvailability(limits, { groom: 13 }).forReception("groom");
+  assert.equal(overLimit.canAdd, 0);
+  assert.match(overLimit.reason, /12/);
 });

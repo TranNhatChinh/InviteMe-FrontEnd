@@ -363,8 +363,6 @@
       "noteMax": "Ghi chú không được vượt quá 2.000 ký tự.",
       "emailInvalid": "Email không hợp lệ.",
       "versionInvalid": "Phiên bản thông tin không hợp lệ.",
-      "expectedPeopleMin": "Cần có ít nhất một khách mời.",
-      "expectedPeopleMax": "Mỗi nhóm tối đa 12 khách tại một tiệc.",
       "groupRequired": "Chọn nhóm khách thuộc phạm vi được giao."
     }
   },
