@@ -61,18 +61,18 @@ export type PlanningImportTask = z.infer<typeof importTaskSchema>;
 const updatedRow = z.object({
   rowNumber: z.number(),
   guestId: z.string(),
-  expectedPeople: z.number(),
+  guestCount: z.number(),
   action: z.enum(["UPDATE", "NO_CHANGE"]),
 });
 export const importResultSchema = z.object({
   importId: z.string(),
+  createdGroupCount: z.number(),
   createdGuestCount: z.number(),
-  createdPlaceCount: z.number(),
   items: z.array(
     z.object({
       rowNumber: z.number(),
       guestId: z.string(),
-      expectedPeople: z.number(),
+      guestCount: z.number(),
       action: z.literal("CREATE_SEPARATE"),
     }),
   ),
@@ -110,14 +110,14 @@ const updateGuestSnapshot = z.object({
   invitationSent: z.boolean(),
   hasRsvp: z.boolean(),
   confirmedPeople: z.number(),
-  protectedPlaces: z.number(),
+  protectedGuestCount: z.number(),
   memberNames: z.array(z.string()).nullish(),
   existingReceptions: z
     .array(
       z.object({
         receptionId: z.string(),
         receptionType: z.string(),
-        expectedPeople: z.number(),
+        guestCount: z.number(),
       }),
     )
     .nullish(),
@@ -141,7 +141,7 @@ export const importPreviewSchema = z.object({
         guestId: z.string(),
         fields: z.array(z.string()),
         noChange: z.boolean(),
-        placeDelta: z.number(),
+        guestCountDelta: z.number(),
         receptionDeltas: z.record(z.string(), z.number()).nullable().optional(),
         errors: z.array(issue),
         warnings: z.array(issue),
@@ -154,7 +154,7 @@ export const importPreviewSchema = z.object({
   quotaRemaining: z.number().nullable(),
   capacityRemaining: z.number().nullable().optional(),
   receptionCapacities: z.record(z.string(), z.number().nullable()).optional(),
-  proposedPlaces: z.number(),
+  proposedGuestCount: z.number(),
   errors: z.array(issue),
   rows: z.array(
     z.object({

@@ -544,7 +544,7 @@ export function CoupleImport({
           "Thành công",
           "bg-[#edf7ee] text-[#1b873f]",
           true,
-          `Mời ${item.expectedPeople} khách`,
+          `Mời ${item.guestCount} khách`,
         ),
       ),
       ...(completed.updated ?? []).flatMap((item) =>
@@ -553,7 +553,7 @@ export function CoupleImport({
           "Đã cập nhật",
           "bg-sky-50 text-sky-700",
           true,
-          `Cập nhật ${item.expectedPeople} khách`,
+          `Cập nhật ${item.guestCount} khách`,
         ),
       ),
       ...(completed.noChange ?? []).flatMap((item) =>
@@ -626,7 +626,7 @@ export function CoupleImport({
               )}
             </div>
             <p className="mt-1 text-sm text-stone-500">
-              Đã tạo {completed.createdGuestCount} nhóm, mời {completed.createdPlaceCount} khách
+              Đã tạo {completed.createdGroupCount} nhóm, mời {completed.createdGuestCount} khách
               {filename && (
                 <>
                   {" "}
@@ -641,13 +641,13 @@ export function CoupleImport({
           <div className="pr-4">
             <p className="text-xs font-medium text-stone-500">Nhóm</p>
             <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-stone-900">
-              {completed.createdGuestCount}
+              {completed.createdGroupCount}
             </p>
           </div>
           <div className="pl-5">
             <p className="text-xs font-medium text-stone-500">Khách mời</p>
             <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-stone-900">
-              {completed.createdPlaceCount}
+              {completed.createdGuestCount}
             </p>
           </div>
         </div>

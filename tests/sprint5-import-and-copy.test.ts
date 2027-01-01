@@ -49,7 +49,7 @@ test("single-reception import defaults intra-file duplicates to SKIP while keepi
     previewToken: "tok",
     expiresAt: "2099-01-01T00:00:00Z",
     quotaRemaining: 50,
-    proposedPlaces: 4,
+    proposedGuestCount: 4,
     errors: [],
     rows: [
       { rowNumber: 2, status: "NEW", reasons: [], matches: [], matchCount: 0 },
@@ -211,7 +211,7 @@ test("importSummary counts named guests rather than legacy expectedPeople so sub
     expiresAt: "2099-01-01T00:00:00Z",
     quotaRemaining: 1,
     capacityRemaining: 1,
-    proposedPlaces: 1,
+    proposedGuestCount: 1,
     rows: [{ rowNumber: 2, status: "NEW", reasons: [], matchCount: 0, matches: [] }],
     errors: [],
   };

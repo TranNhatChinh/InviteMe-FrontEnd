@@ -700,8 +700,8 @@ function PlanningDashboardContent({
     });
     setNotice(
       receptionId
-        ? `${t("imported", { guests: formatNumber(result.createdGuestCount, language), people: formatNumber(result.createdPlaceCount, language) })}${result.skippedCount ? ` Bỏ qua ${result.skippedCount} nhóm.` : ""}`
-        : `${t("imported", { guests: formatNumber(result.createdGuestCount, language), people: formatNumber(result.createdPlaceCount, language) })} · Cập nhật ${result.updatedGuestCount} khách · Không thay đổi ${result.noChangeCount} dòng · Bỏ qua ${result.skippedCount} dòng · ${result.tasks.length} việc cần xử lý.`,
+        ? `${t("imported", { guests: formatNumber(result.createdGroupCount, language), people: formatNumber(result.createdGuestCount, language) })}${result.skippedCount ? ` Bỏ qua ${result.skippedCount} nhóm.` : ""}`
+        : `${t("imported", { guests: formatNumber(result.createdGroupCount, language), people: formatNumber(result.createdGuestCount, language) })} · Cập nhật ${result.updatedGuestCount} khách · Không thay đổi ${result.noChangeCount} dòng · Bỏ qua ${result.skippedCount} dòng · ${result.tasks.length} việc cần xử lý.`,
     );
     setPage(1);
     setSearch("");

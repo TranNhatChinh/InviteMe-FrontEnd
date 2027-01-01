@@ -201,7 +201,7 @@ export function importSummary(
       .filter(
         (x) => actions[x.rowNumber] === "UPDATE" || actions[x.rowNumber] === "ALLOCATE_EXISTING",
       )
-      .reduce((sum, x) => sum + x.placeDelta, 0);
+      .reduce((sum, x) => sum + x.guestCountDelta, 0);
   return {
     created: selected.length,
     updated: reused.filter((row) => !unchanged.has(row.line)).length,

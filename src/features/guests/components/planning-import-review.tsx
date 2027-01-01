@@ -512,7 +512,7 @@ export function PlanningImportReview({
       (preview?.updates?.reduce(
         (sum, u) =>
           actions[u.rowNumber] === "UPDATE" || actions[u.rowNumber] === "ALLOCATE_EXISTING"
-            ? sum + u.placeDelta
+            ? sum + u.guestCountDelta
             : sum,
         0,
       ) ?? 0)
