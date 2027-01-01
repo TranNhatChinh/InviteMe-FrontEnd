@@ -62,7 +62,8 @@ const partyNameEditBlocked = "Khóa RSVP của nhóm trước khi sửa tên ho�
 const partyActionErrors = new Map<string, string>([
   ["PARTY_IDENTITY_LOCKED", "Thao tác này bị chặn vì danh tính chung của nhóm đã được bảo vệ."],
   ["PARTY_NAME_RSVP_OPEN", partyNameEditBlocked],
-  ["MEMBER_HAS_SLOTS", "Gỡ chỗ của khách trong phần quản lý RSVP trước khi xóa khỏi nhóm."],
+  ["MEMBER_ALREADY_RESPONDED", "Thành viên đã phản hồi RSVP. Hãy bỏ mời người này trước khi xóa khỏi nhóm."],
+  ["MEMBER_HAS_SLOTS", "Thành viên đã phản hồi RSVP hoặc đang xếp ghế. Hãy bỏ mời trước khi xóa khỏi nhóm."],
   ["PARTY_LAST_MEMBER", "Muốn bỏ khách cuối cùng, hãy lưu trữ cả nhóm."],
   ["GUEST_ALREADY_CHECKED_IN", "Người này đã check-in. Hãy kiểm tra check-in tại quầy trước."],
   ["RECEPTION_CLOSED", "Tiệc đã kết thúc hoặc đang được xóa nên không thể chỉnh tại tiệc này."],
@@ -1274,8 +1275,8 @@ export function PartyManagementDrawer({
                   const recInfo = guest.receptions.find((item) => item.receptionId === r.id);
                   const recAtLimit =
                     recInfo !== undefined &&
-                    recInfo.expectedPeople >= PARTY_RECEPTION_PLACES_LIMIT &&
-                    recInfo.unregisteredSlots === 0;
+                    base.members.length + (recInfo.additionalGuestAllowance ?? 0) >=
+                      PARTY_RECEPTION_PLACES_LIMIT;
                   const recInvited = guest.members.filter((m) => {
                     const st = m.statusByReception[r.id];
                     return st !== undefined && st !== "NOT_SELECTED";

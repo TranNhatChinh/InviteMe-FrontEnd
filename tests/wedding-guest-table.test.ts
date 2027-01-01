@@ -59,7 +59,7 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
         maybePartySize: 0,
         invitationPath: null,
         phase: "OPEN",
-        unnamedSlots: 2,
+        additionalGuestAllowance: 2,
       },
     ],
     members: [
@@ -80,7 +80,7 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
   assert.match(html, /Đang nhận RSVP/);
   assert.match(html, /Không mời/);
   assert.match(html, /Người đi cùng/);
-  assert.match(html, /2 chưa tên/);
+  assert.match(html, /Còn được thêm 2 người/);
   assert.doesNotMatch(html, /Người đi kèm dự kiến/);
   assert.doesNotMatch(html, /<select/);
 });
@@ -298,7 +298,7 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
         handDelivered: false,
         handDeliveredAt: null,
         phase: "OPEN",
-        unnamedSlots: 1,
+        additionalGuestAllowance: 1,
       },
       {
         receptionId: brideId,

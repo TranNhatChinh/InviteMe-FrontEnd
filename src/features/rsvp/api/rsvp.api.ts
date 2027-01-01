@@ -200,21 +200,7 @@ export function replaceMyRsvp(api: ApiClient, token: string, input: GuestRsvpInp
   return writeMyRsvp(api, token, "PUT", input);
 }
 
-// Creates a real party member once; RequestId makes retries safe across reception submissions.
-export function createMyPartyMember(
-  api: ApiClient,
-  token: string,
-  requestId: string,
-  fullName: string,
-) {
-  return api.request(`${path(token)}/members`, {
-    method: "POST",
-    auth: "none",
-    body: { requestId, fullName },
-    schema: z.object({ id: z.uuid(), fullName: z.string() }),
-  });
-}
-
+// Creates draft companion records in receipt before final RSVP submission; RequestId makes retries safe.
 export function createMyPartyMembers(
   api: ApiClient,
   token: string,

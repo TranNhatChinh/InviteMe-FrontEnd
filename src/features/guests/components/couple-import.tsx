@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "@/i18n/format";
@@ -23,7 +24,10 @@ import {
   type CoupleRow,
   type ImportPerson,
 } from "../utils/couple-import";
-import { CoupleSeatingPreview } from "./couple-seating-preview";
+const CoupleSeatingPreview = dynamic(
+  () => import("./couple-seating-preview").then((mod) => mod.CoupleSeatingPreview),
+  { ssr: false },
+);
 import { defaultGroups, findGroup } from "../utils/group-catalog";
 import { readCoupleFile } from "../utils/read-couple-file";
 import { ApiError } from "@/core/api/api-error";

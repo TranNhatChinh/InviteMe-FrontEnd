@@ -186,16 +186,15 @@ export function importSummary(
   const unchanged = new Set(
     (preview.updates ?? []).filter((plan) => plan.noChange).map((plan) => plan.rowNumber),
   );
+  const namedCount = (row: CoupleRow) => Math.max(1, row.people?.length ?? 1);
   const places =
     selected.reduce(
       (sum, row) =>
         sum +
         (allocations?.[row.line]?.reduce(
-          (total, allocation) => total + allocation.expectedPeople,
+          (total, allocation) => total + (allocation.memberRowNumbers?.length ?? namedCount(row)),
           0,
-        ) ??
-          row.expected ??
-          1),
+        ) ?? namedCount(row)),
       0,
     ) +
     (preview.updates ?? [])

@@ -585,10 +585,22 @@ function PlanningDashboardContent({
         await cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] });
         return;
       }
-      if (error instanceof ApiError && error.backendCode === "MEMBER_HAS_SLOTS") {
+      if (
+        error instanceof ApiError &&
+        (error.backendCode === "MEMBER_ALREADY_RESPONDED" ||
+          error.backendCode === "MEMBER_HAS_SLOTS")
+      ) {
         setNotice(
-          "Thành viên đang có chỗ ngồi hoặc đã phản hồi RSVP. Hãy mở quản lý nhóm để gỡ chỗ trước khi xóa.",
+          "Thành viên đã phản hồi RSVP. Hãy mở quản lý nhóm để bỏ mời trước khi xóa.",
         );
+        return;
+      }
+      if (error instanceof ApiError && error.backendCode === "SEATED_PLACE_LOCKED") {
+        setNotice("Thành viên đang được xếp ghế. Hãy gỡ ghế trên sơ đồ trước khi xóa.");
+        return;
+      }
+      if (error instanceof ApiError && error.backendCode === "RECEPTION_CLOSED") {
+        setNotice("Tiệc đã kết thúc, không thể xóa thành viên khỏi nhóm.");
         return;
       }
       setNotice(
@@ -677,7 +689,7 @@ function PlanningDashboardContent({
     onSuccess: async (guest) => {
       setPendingDuplicateAction(null);
       setArchivedOnly(false);
-      setSelected(guest.id);
+      setSelected(null);
       setEditingGuest(false);
       setPage(1);
       setNotice(t("restoredSuccessfully"));
@@ -686,6 +698,9 @@ function PlanningDashboardContent({
         cache.invalidateQueries({ queryKey: ["guest-planning", weddingId] }),
         cache.invalidateQueries({ queryKey: ["guest-planning-detail", weddingId] }),
       ]);
+      void getParty(api, weddingId, guest.id, undefined, archiveReceptionId)
+        .then(setManaging)
+        .catch(() => {});
     },
     onError: async (error, variables) => {
       if (
@@ -1160,13 +1175,11 @@ function PlanningDashboardContent({
                   onOpenDuplicateCandidate={({ partyId, guestId }) => {
                     setCreatingGuest(false);
                     setCreateDuplicateConflict(null);
-                    if (guestId) {
-                      setEditingGuest(false);
-                      setSelected(guestId);
-                    } else {
-                      void getParty(api, weddingId, partyId, undefined, receptionId).then(
-                        setManaging,
-                      );
+                    const targetId = partyId || guestId;
+                    if (targetId) {
+                      void getParty(api, weddingId, targetId, undefined, receptionId)
+                        .then(setManaging)
+                        .catch(() => {});
                     }
                   }}
                   receptions={activeReceptions}

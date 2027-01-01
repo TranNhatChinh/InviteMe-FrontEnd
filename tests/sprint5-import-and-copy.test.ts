@@ -13,6 +13,7 @@ import { normalizeExcelPhoneCell } from "../src/features/guests/utils/read-coupl
 import {
   importActions,
   importDuplicateContext,
+  importSummary,
 } from "../src/features/guests/utils/planning-import-review";
 import {
   checkImportGuests,
@@ -197,4 +198,27 @@ test("import parser accepts NFD Vietnamese headers, round-trip InviteMe Export C
 
   const restored = normalizeExcelPhoneCell(912345678);
   assert.deepEqual(restored, { text: "0912345678", restoredLeadingZero: true });
+});
+
+test("importSummary counts named guests rather than legacy expectedPeople so submit is never silently blocked", () => {
+  const legacyCsv = coupleCsv([
+    [...coupleHeaders],
+    ["Nguyễn Văn An", "Anh", "3", "Nhà trai", "Bạn bè", "", "", ""],
+  ]);
+  const rows = parseCoupleCsv(legacyCsv, { singleReceptionOnly: true });
+  const preview: PlanningImportPreview = {
+    previewToken: "tok",
+    expiresAt: "2099-01-01T00:00:00Z",
+    quotaRemaining: 1,
+    capacityRemaining: 1,
+    proposedPlaces: 1,
+    rows: [{ rowNumber: 2, status: "NEW", reasons: [], matchCount: 0, matches: [] }],
+    errors: [],
+  };
+  const summary = importSummary(rows, preview, { 2: "CREATE_SEPARATE" }, {
+    2: [{ receptionId: "r1", expectedPeople: 3 }],
+  });
+  assert.equal(summary.places, 1);
+  assert.equal(summary.overQuota, false);
+  assert.equal(summary.overCapacity, false);
 });

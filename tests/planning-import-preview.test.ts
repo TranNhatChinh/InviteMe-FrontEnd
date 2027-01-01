@@ -75,9 +75,9 @@ test("V2 UPDATE status, delta quota and error priority", () => {
   const actions = { 2: "UPDATE", 8: "CREATE_SEPARATE" } as const;
   assert.equal(importRowStatus(rows[0]!, value, actions, new Set()), "UPDATE");
   assert.equal(importSummary(rows, value, actions).updated, 1);
-  assert.equal(importSummary(rows, value, actions).places, 4);
-  assert.equal(importSummary(rows, value, actions).overQuota, true);
-  assert.equal(importSummary(rows, value, { ...actions, 2: "SKIP" }).places, 2);
+  assert.equal(importSummary(rows, value, actions).places, 3);
+  assert.equal(importSummary(rows, { ...value, quotaRemaining: 2 }, actions).overQuota, true);
+  assert.equal(importSummary(rows, value, { ...actions, 2: "SKIP" }).places, 1);
   assert.equal(
     importRowStatus(
       rows[0]!,
@@ -175,11 +175,15 @@ test("BR09 BR14 unresolved rows block confirmation and skip changes only new quo
     unchanged: 0,
     skipped: 1,
     unresolved: 0,
-    places: 2,
+    places: 1,
     overQuota: false,
     overCapacity: false,
   });
-  assert.equal(importSummary(rows, preview, { ...actions, 2: "CREATE_SEPARATE" }).overQuota, true);
+  assert.equal(
+    importSummary(rows, { ...preview, quotaRemaining: 1 }, { ...actions, 2: "CREATE_SEPARATE" })
+      .overQuota,
+    true,
+  );
 });
 test("BR03 exclusion preserves original Excel row numbers and sends only explicitly selected rows", () => {
   const broken = row(17);
@@ -423,6 +427,15 @@ test("detail filters overlap by action and warning without inflating the ready t
 
 test("reception capacity uses the net CREATE/UPDATE/SKIP change", () => {
   const rows = validateCoupleRows([row(2, "4"), row(3, "2"), row(4, "9")]);
+  rows[0] = {
+    ...rows[0]!,
+    people: [
+      { line: 2, values: rows[0]!.values },
+      { line: 5, values: ["B", "", "1", "Nhà trai", "Bạn bè", "", "", ""] },
+      { line: 6, values: ["C", "", "1", "Nhà trai", "Bạn bè", "", "", ""] },
+      { line: 7, values: ["D", "", "1", "Nhà trai", "Bạn bè", "", "", ""] },
+    ],
+  };
   const preview = {
     rows: [],
     errors: [],

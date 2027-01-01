@@ -294,7 +294,7 @@ export function WeddingGuestTable({
               const hasUnnamedSlots = party.receptions.some(
                 (r) =>
                   (!selectedReceptionId || r.receptionId === selectedReceptionId) &&
-                  r.unnamedSlots > 0,
+                  (r.additionalGuestAllowance ?? 0) > 0,
               );
 
               return (
@@ -475,15 +475,8 @@ export function WeddingGuestTable({
                             className="p-3 text-center text-xs text-muted-foreground"
                           >
                             {info?.receptionInvitationId ? (
-                              info.unnamedSlots ? (
-                                <>
-                                  {info.unnamedSlots} chưa tên
-                                  {info.unnamedConfirmed > 0 && (
-                                    <p className="mt-1 text-emerald-700">
-                                      {info.unnamedConfirmed} xác nhận đi
-                                    </p>
-                                  )}
-                                </>
+                              (info.additionalGuestAllowance ?? 0) > 0 ? (
+                                <>Còn được thêm {info.additionalGuestAllowance} người</>
                               ) : (
                                 "—"
                               )

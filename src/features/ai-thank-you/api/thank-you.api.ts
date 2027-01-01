@@ -137,14 +137,6 @@ export function listAllThankYouGuests(
   );
 }
 
-export function linkDuplicateThankYouGuests(api: ApiClient, weddingId: string, guestIds: string[]) {
-  return api.request(`${messageBase(weddingId)}/recipients/link-duplicates`, {
-    method: "POST",
-    body: { guestIds },
-    schema: z.object({ thankYouIdentityId: z.string() }),
-  });
-}
-
 export function listThankYouTemplates(api: ApiClient, weddingId: string, signal?: AbortSignal) {
   return api.request(`${templateBase(weddingId)}?page=1&pageSize=100`, {
     signal,
