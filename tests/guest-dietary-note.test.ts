@@ -11,7 +11,6 @@ const messages = new Proxy({}, { get: (_, key) => String(key) }) as Parameters<
 const guest = {
   recipientName: "Nguyễn Văn An",
   honorific: null,
-  expectedPeople: 1,
   side: "GROOM",
   groupId: null,
   phone: "",

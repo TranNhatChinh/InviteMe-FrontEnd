@@ -103,7 +103,6 @@ test("createPlanningGuest sends single-reception companions and confirmDuplicate
       {
         recipientName: "Nguyễn Văn Minh",
         honorific: "Anh",
-        expectedPeople: 3,
         side: "BRIDE",
         groupId: "FRIENDS",
         phone: "0901234567",
@@ -127,6 +126,7 @@ test("createPlanningGuest sends single-reception companions and confirmDuplicate
     assert.ok((await blob.text()).includes("Anh,Minh"));
 
     assert.equal(calls.length, 3);
+    assert.ok(!("expectedPeople" in (calls[0]?.body as object)));
     assert.equal(
       calls[0]?.url,
       "https://api.example.test/api/weddings/wedding-1/receptions/rec-a/guest-planning/guests",

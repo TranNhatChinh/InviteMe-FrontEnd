@@ -1,16 +1,8 @@
 import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
-import {
-  hasFormulaPrefix,
-  isValidGuestEmail,
-  type CoupleRow,
-} from "../utils/couple-import";
+import { hasFormulaPrefix, isValidGuestEmail, type CoupleRow } from "../utils/couple-import";
 import { groupKind, groupLabels } from "@/shared/lib/planning-groups";
-import {
-  DIETARY_NOTE_MAX,
-  PARTY_RECEPTION_PLACES_LIMIT,
-  PARTY_RECEPTION_PLACES_MESSAGE,
-} from "../utils/party-limits";
+import { DIETARY_NOTE_MAX } from "../utils/party-limits";
 export { groupLabels };
 
 const group = groupKind.transform((id) => ({ id, name: groupLabels[id] }));
@@ -249,8 +241,6 @@ export type PlanningGuestValidationMessages = {
   noteMax: string;
   emailInvalid: string;
   versionInvalid: string;
-  expectedPeopleMin: string;
-  expectedPeopleMax: string;
 };
 
 function createPhoneSchema(messages: PlanningGuestValidationMessages) {
@@ -284,11 +274,6 @@ export function createPlanningGuestCreateSchema(messages: PlanningGuestValidatio
       .max(50, messages.honorificMax)
       .refine(noFormula, "Xưng hô không được bắt đầu bằng =, +, @ hoặc -.")
       .nullable(),
-    expectedPeople: z
-      .number()
-      .int()
-      .min(1, messages.expectedPeopleMin)
-      .max(PARTY_RECEPTION_PLACES_LIMIT, messages.expectedPeopleMax),
     side: z.enum(["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"]),
     groupId: z
       .string()
@@ -325,8 +310,6 @@ const defaultGuestValidationMessages: PlanningGuestValidationMessages = {
   noteMax: "Ghi chú không được vượt quá 2.000 ký tự.",
   emailInvalid: "Email không hợp lệ.",
   versionInvalid: "Phiên bản thông tin không hợp lệ.",
-  expectedPeopleMin: "Cần có ít nhất một khách mời.",
-  expectedPeopleMax: PARTY_RECEPTION_PLACES_MESSAGE,
 };
 
 export const planningGuestCreateSchema = createPlanningGuestCreateSchema(

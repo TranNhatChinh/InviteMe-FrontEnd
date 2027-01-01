@@ -132,8 +132,6 @@ export function PlanningGuestCreateForm({
         noteMax: t("planning.validation.noteMax"),
         emailInvalid: t("planning.validation.emailInvalid"),
         versionInvalid: t("planning.validation.versionInvalid"),
-        expectedPeopleMin: t("planning.validation.expectedPeopleMin"),
-        expectedPeopleMax: t("planning.validation.expectedPeopleMax"),
       }),
     [t],
   );
@@ -151,7 +149,6 @@ export function PlanningGuestCreateForm({
     defaultValues: {
       recipientName: "",
       honorific: "",
-      expectedPeople: 1,
       side: initialSide,
       groupId: defaultGroupId,
       phone: "",
@@ -283,7 +280,6 @@ export function PlanningGuestCreateForm({
       groupid: "groupId",
       note: "note",
       dietarynote: "dietaryNote",
-      expectedpeople: "expectedPeople",
     };
     for (const [rawKey, messages] of Object.entries(saveFieldErrors)) {
       const target = fieldMap[rawKey.toLowerCase()];
@@ -366,7 +362,7 @@ export function PlanningGuestCreateForm({
     const cleanedCompanions = namedCompanions.map((person) => person.name.trim());
     onSave(
       {
-        profile: { ...profile, expectedPeople: namedCount },
+        profile,
         receptionId,
         additionalGuestAllowance: allowance,
         ...(cleanedCompanions.length

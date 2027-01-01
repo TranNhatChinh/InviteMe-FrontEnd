@@ -1,9 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  importBody,
-  planningGuestCreateSchema,
-} from "../src/features/guests/api/planning.api";
+import { importBody, planningGuestCreateSchema } from "../src/features/guests/api/planning.api";
 import { validateCoupleRows } from "../src/features/guests/utils/couple-import";
 import { normalizeHttpError } from "../src/core/api/api-error";
 test("contact columns are mapped to backend and email errors retain spreadsheet row", () => {
@@ -67,10 +64,7 @@ test("import and manual guest forms accept family and VIP groups", () => {
       note: null,
       email: null,
     };
-    assert.equal(
-      planningGuestCreateSchema.safeParse({ ...fields, expectedPeople: 1 }).success,
-      true,
-    );
+    assert.equal(planningGuestCreateSchema.safeParse(fields).success, true);
   }
 });
 test("missing side stays unspecified, group optional, count includes representative", () => {
@@ -96,7 +90,6 @@ test("manual create and edit share the backend phone validation rules", () => {
     recipientName: "Khách",
     honorific: null,
 
-    expectedPeople: 1,
     side: "UNSPECIFIED" as const,
     groupId: null,
     phone: "+84 (900) 123-456",
