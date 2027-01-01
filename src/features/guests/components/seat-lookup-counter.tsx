@@ -469,7 +469,7 @@ export function SeatLookupCounter({
       const result = await checkInGuestPlaces(
         api,
         weddingId,
-        lookupCode ? { code: lookupCode } : { guestId: guest.guestId },
+        lookupCode ? { code: lookupCode } : { receptionInvitationId: guest.guestId },
         selectedIds,
         capacityReview?.canOverride ? capacityReason.trim() : undefined,
       );

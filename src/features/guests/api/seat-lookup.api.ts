@@ -116,16 +116,17 @@ export function lookupGuestSeats(api: ApiClient, weddingId: string, code: string
 export function checkInGuestPlaces(
   api: ApiClient,
   weddingId: string,
-  target: { code: string } | { guestId: string },
-  placeIds: string[],
+  target: { code: string } | { receptionInvitationId: string },
+  guestIds: string[],
   capacityOverrideReason?: string,
 ) {
   return api.request(`/weddings/${encodeURIComponent(weddingId)}/guest-planning/check-ins`, {
     method: "POST",
     body: {
       code: "code" in target ? target.code.trim() : null,
-      guestId: "guestId" in target ? target.guestId : null,
-      placeIds,
+      receptionInvitationId:
+        "receptionInvitationId" in target ? target.receptionInvitationId : null,
+      guestIds,
       ...(capacityOverrideReason ? { capacityOverrideReason } : {}),
     },
     schema: checkInResultSchema,
@@ -152,11 +153,11 @@ export function releaseAbsentSeats(
 export function voidCheckInPlace(
   api: ApiClient,
   weddingId: string,
-  placeId: string,
+  guestId: string,
   reason: string,
 ) {
   return api.request(
-    `/weddings/${encodeURIComponent(weddingId)}/guest-planning/check-ins/${encodeURIComponent(placeId)}/void`,
+    `/weddings/${encodeURIComponent(weddingId)}/guest-planning/check-ins/${encodeURIComponent(guestId)}/void`,
     {
       method: "POST",
       body: { reason },

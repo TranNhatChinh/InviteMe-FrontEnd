@@ -24,7 +24,7 @@ test("reception search encodes the search text and uses the wedding-scoped endpo
   );
 });
 
-test("a found guest is checked in by guest ID and selected place IDs", async () => {
+test("check-in sends selected guest IDs with either a reception invitation ID or QR code", async () => {
   const requests: { path: string; options: Record<string, unknown> }[] = [];
   const api = {
     request: async (path: string, options: Record<string, unknown>) => {
@@ -33,13 +33,21 @@ test("a found guest is checked in by guest ID and selected place IDs", async () 
     },
   } as unknown as ApiClient;
 
-  await checkInGuestPlaces(api, "wedding-1", { guestId: "guest-1" }, ["place-1"]);
+  await checkInGuestPlaces(api, "wedding-1", { receptionInvitationId: "invitation-1" }, [
+    "guest-1",
+  ]);
 
   assert.equal(requests[0]?.path, "/weddings/wedding-1/guest-planning/check-ins");
   assert.deepEqual(requests[0]?.options.body, {
     code: null,
-    guestId: "guest-1",
-    placeIds: ["place-1"],
+    receptionInvitationId: "invitation-1",
+    guestIds: ["guest-1"],
+  });
+  await checkInGuestPlaces(api, "wedding-1", { code: " qr " }, ["guest-2"]);
+  assert.deepEqual(requests[1]?.options.body, {
+    code: "qr",
+    receptionInvitationId: null,
+    guestIds: ["guest-2"],
   });
 });
 
