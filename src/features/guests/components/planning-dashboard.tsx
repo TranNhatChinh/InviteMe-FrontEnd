@@ -111,7 +111,7 @@ function PlanningDashboardContent({
       ),
     );
   }
-  const canImportReception = receptionId ? can("GUEST_EDIT") : canEditParty;
+  const canImportReception = receptionId && can("GUEST_EDIT");
   const cache = useQueryClient();
   const [importing, setImporting] = useState(false);
   const [showReceptionRequired, setShowReceptionRequired] = useState(false);
@@ -768,22 +768,13 @@ function PlanningDashboardContent({
     return (
       <CoupleImport
         receptions={activeReceptions}
-        initialReceptionId={receptionFilter}
         fixedReceptionId={receptionId}
         upgradeHref={`/weddings/${encodeURIComponent(weddingId)}/plan`}
         weddingTitle={wedding?.id === weddingId ? wedding.name : undefined}
         onClose={() => setImporting(false)}
         onImport={save}
-        onCheck={(rows, decisions, rowAllocations, defaultReceptionIds) =>
-          checkImportGuests(
-            api,
-            weddingId,
-            rows,
-            decisions,
-            receptionId ? undefined : rowAllocations,
-            receptionId ? undefined : defaultReceptionIds,
-            receptionId,
-          )
+        onCheck={(rows, decisions) =>
+          checkImportGuests(api, weddingId, rows, decisions, undefined, undefined, receptionId)
         }
       />
     );
