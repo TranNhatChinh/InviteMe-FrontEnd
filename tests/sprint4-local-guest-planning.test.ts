@@ -52,9 +52,9 @@ test("createPlanningGuest sends single-reception companions and confirmDuplicate
         calls.push({ url, method: init?.method ?? "GET" });
         return Response.json({
           summary: {
-            totalGuests: 1,
+            totalParties: 1,
             totalInvitations: 1,
-            totalSlots: 3,
+            totalGuests: 3,
             totalConfirmed: 0,
             attendingCount: 0,
             maybeCount: 0,
@@ -79,7 +79,7 @@ test("createPlanningGuest sends single-reception companions and confirmDuplicate
         version: 1,
         recipientName: "Nguyễn Văn Minh",
         honorific: "Anh",
-        expectedPeople: 3,
+        guestCount: 3,
         side: "BRIDE",
         group: "FRIENDS",
         phone: "0901234567",

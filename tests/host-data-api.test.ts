@@ -32,9 +32,9 @@ test("co-host scope choices come from the complete backend group catalog", async
 test("guest planning list sends side, group, and archivedOnly filters to the server", async () => {
   const { api, requests } = captureApi({
     summary: {
-      totalGuests: 0,
+      totalParties: 0,
       totalInvitations: 0,
-      totalSlots: 0,
+      totalGuests: 0,
       totalConfirmed: 0,
       attendingCount: 0,
       maybeCount: 0,

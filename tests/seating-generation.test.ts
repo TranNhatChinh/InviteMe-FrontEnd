@@ -38,7 +38,7 @@ function plan(): SeatingPlan {
         version: 1,
         recipientName: "An",
         honorific: null,
-        expectedPeople: 4,
+        guestCount: 4,
         side: "GROOM",
         group: null,
         phone: null,
@@ -214,7 +214,7 @@ test("generation counts places including declined guests and allows shared guest
     role: "PRIMARY",
     attendanceStatus: "DECLINED",
   };
-  source.guests[0]!.expectedPeople = 1;
+  source.guests[0]!.guestCount = 1;
   assert.equal(generationIssues(source, 10).lowerBound, 1);
   assert.equal(generationIssues(source, 3).oversized.length, 1);
   source.guests[0]!.side = "MUTUAL";

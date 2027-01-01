@@ -35,7 +35,7 @@ function makePlan(overrides: Partial<SeatingPlan> = {}): SeatingPlan {
         version: 1,
         recipientName: "Nguyễn Văn An",
         honorific: "Anh",
-        expectedPeople: 2,
+        guestCount: 2,
         side: "GROOM",
         group: { id: "FRIENDS", name: "Bạn bè" },
         phone: null,

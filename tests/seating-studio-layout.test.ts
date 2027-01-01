@@ -54,7 +54,7 @@ function samplePlan(withBaseline = true): SeatingPlan {
         honorific: "Bác",
         side: "GROOM",
         group: { id: "FAMILY", name: "Gia đình" },
-        expectedPeople: 2,
+        guestCount: 2,
         phone: null,
         email: null,
         note: null,

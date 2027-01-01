@@ -839,8 +839,8 @@ function PlanningDashboardContent({
             statusFilter={statusFilter}
             quotaUsed={
               receptionFilter
-                ? (receptionCapacity.data?.allocated ?? weddingList.data.summary.namedGuests)
-                : (weddingPlan.data?.usage.guestPlaces ?? weddingList.data.summary.namedGuests)
+                ? (receptionCapacity.data?.allocated ?? weddingList.data.summary.totalGuests)
+                : (weddingPlan.data?.usage.guestPlaces ?? weddingList.data.summary.totalGuests)
             }
             quotaLimit={
               receptionFilter
@@ -1661,7 +1661,7 @@ function PlanningDashboardContent({
                             )}
                           </td>
                           <td className="px-5 py-3 text-center text-base tabular-nums">
-                            {formatNumber(g.members.length || g.totalSlots, language)}
+                            {formatNumber(g.members.length || g.guestCount, language)}
                           </td>
                           <td className="px-5 py-3">
                             <span
@@ -1691,7 +1691,7 @@ function PlanningDashboardContent({
                                     restoreGuest.mutate({
                                       guestId: g.id,
                                       expectedVersion: g.version,
-                                      requiredGuests: g.members.length || g.totalSlots,
+                                      requiredGuests: g.members.length || g.guestCount,
                                       confirmDuplicate: false,
                                     })
                                   }

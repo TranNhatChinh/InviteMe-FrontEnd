@@ -18,7 +18,7 @@ function plan(): SeatingPlan {
         version: 1,
         recipientName: "An",
         honorific: null,
-        expectedPeople: 2,
+        guestCount: 2,
         side: "GROOM",
         group: null,
         phone: null,

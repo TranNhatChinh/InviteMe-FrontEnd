@@ -103,7 +103,7 @@ function profileOf(row: WeddingGuestRow, memberId?: string): Omit<PartyUpdate, "
 }
 function countsOf(row: WeddingGuestRow) {
   return Object.fromEntries(
-    row.receptions.map((r) => [r.receptionId, r.expectedPeople + (r.additionalGuestAllowance ?? 0)]),
+    row.receptions.map((r) => [r.receptionId, r.guestCount + (r.additionalGuestAllowance ?? 0)]),
   );
 }
 export function PartyManagementDrawer({
@@ -418,7 +418,7 @@ export function PartyManagementDrawer({
   }
   function countChanged(id: string, next: number) {
     if (!editable()) return;
-    const previous = base.receptions.find((r) => r.receptionId === id)?.expectedPeople ?? 0;
+    const previous = base.receptions.find((r) => r.receptionId === id)?.guestCount ?? 0;
     if (!Number.isInteger(next) || next < 0) return;
     if (next > Math.max(PARTY_RECEPTION_PLACES_LIMIT, previous)) {
       setError(PARTY_RECEPTION_PLACES_MESSAGE);
@@ -1162,7 +1162,7 @@ export function PartyManagementDrawer({
                   const value = counts[reception.id] ?? 0;
                   const storedRec = base.receptions.find((r) => r.receptionId === reception.id);
                   const stored =
-                    (storedRec?.expectedPeople ?? 0) + (storedRec?.additionalGuestAllowance ?? 0);
+                    (storedRec?.guestCount ?? 0) + (storedRec?.additionalGuestAllowance ?? 0);
                   const max = Math.max(PARTY_RECEPTION_PLACES_LIMIT, stored);
                   return (
                     <div
