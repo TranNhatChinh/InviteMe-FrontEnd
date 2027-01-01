@@ -423,7 +423,7 @@ export function ReceptionGuestList({
                 onClick={() => void bumpSelectedByOne()}
                 className="rounded-lg border border-primary/40 bg-card px-2.5 py-1 font-medium text-foreground transition hover:bg-primary/10 disabled:opacity-50"
               >
-                +1 người đi cùng
+                Tăng +1 người đi cùng cho {selectedRows.length} nhóm
               </button>
               <button
                 type="button"
@@ -448,7 +448,7 @@ export function ReceptionGuestList({
         </div>
       )}
       <div className="space-y-2.5 [font-family:system-ui,sans-serif]">
-        <div className="hidden grid-cols-[minmax(220px,1.5fr)_minmax(180px,1.2fr)_130px_minmax(110px,0.9fr)_40px] items-center gap-3 px-4 text-xs font-medium text-muted-foreground md:grid">
+        <div className="hidden grid-cols-[minmax(200px,1.5fr)_minmax(160px,1.2fr)_130px_minmax(100px,0.9fr)_72px] items-center gap-3 px-4 text-xs font-medium text-muted-foreground lg:grid">
           <span>Khách mời</span>
           <span>Liên hệ</span>
           <span>RSVP</span>
@@ -583,7 +583,7 @@ export function ReceptionGuestList({
                     <div
                       key={member.key}
                       onClick={() => onManage(party, receptionId, member.key)}
-                      className="grid cursor-pointer grid-cols-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-[#fff0f4]/60 md:grid-cols-[minmax(220px,1.5fr)_minmax(180px,1.2fr)_130px_minmax(110px,0.9fr)_72px] dark:hover:bg-rose-400/10"
+                      className="grid cursor-pointer grid-cols-1 items-center gap-3 px-4 py-3 transition-colors hover:bg-[#fff0f4]/60 lg:grid-cols-[minmax(200px,1.5fr)_minmax(160px,1.2fr)_130px_minmax(100px,0.9fr)_72px] dark:hover:bg-rose-400/10"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         {!showGroupLabel && bulkMode && available && (
@@ -615,6 +615,11 @@ export function ReceptionGuestList({
                             {meta && (
                               <span className="ml-2 inline-block text-xs font-normal text-muted-foreground">
                                 {meta}
+                              </span>
+                            )}
+                            {!showGroupLabel && extra > 0 && (
+                              <span className="ml-2 inline-flex items-center rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-[#932442] dark:bg-rose-950/60 dark:text-rose-200">
+                                +{extra} đi kèm
                               </span>
                             )}
                           </button>

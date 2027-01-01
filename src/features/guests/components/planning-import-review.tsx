@@ -199,6 +199,7 @@ function ReceptionAllocationEditor({
 
 function ImportRowEditor({
   row,
+  initialErrors = [],
   onSave,
   onClose,
   receptions = [],
@@ -206,6 +207,7 @@ function ImportRowEditor({
   onChangeAllocation,
 }: {
   row: CoupleRow;
+  initialErrors?: string[];
   onSave: (values: string[]) => void;
   onClose: () => void;
   receptions?: Reception[];
@@ -213,7 +215,10 @@ function ImportRowEditor({
   onChangeAllocation?: (receptionId: string, expectedPeople: number | null) => void;
 }) {
   const [values, setValues] = useState([...row.values]);
-  const [errors, setErrors] = useState<string[]>([]);
+  const [errors, setErrors] = useState<string[]>(() => {
+    const checked = validateCoupleRows([{ line: row.line, values: [...row.values] }])[0];
+    return [...new Set([...initialErrors, ...(checked?.errors ?? [])])];
+  });
 
   function change(index: number, value: string) {
     setValues((old) => old.map((text, i) => (i === index ? value : text)));
@@ -231,18 +236,20 @@ function ImportRowEditor({
     onClose();
   }
 
-  const invalidField = (index: number) => {
-    if (!errors.length) return false;
-    return errors.some((msg) => {
+  const fieldErrors = (index: number) =>
+    errors.filter((msg) => {
       if (index === 0) return msg.includes("tên") || msg.includes("Tên");
       if (index === 1) return msg.includes("Danh xưng") || msg.includes("danh xưng");
       if (index === 2) return msg.includes("người") || msg.includes("khách");
       if (index === 3) return msg.includes("Phía") || msg.includes("phía");
+      if (index === 4) return msg.includes("Nhóm") || msg.includes("Mối quan hệ");
       if (index === 5) return msg.includes("SĐT");
+      if (index === 6) return msg.includes("Ghi chú");
       if (index === 7) return msg.includes("Email") || msg.includes("email");
       return false;
     });
-  };
+
+  const orderedFieldIndexes = row.namedOnly ? [0, 1, 5, 7, 3, 4, 6] : [0, 1, 5, 7, 3, 4, 2, 6];
 
   return (
     <Modal
@@ -263,8 +270,8 @@ function ImportRowEditor({
           </div>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          {coupleHeaders.map((header, index) => {
-            if (row.namedOnly && index === 2) return null;
+          {orderedFieldIndexes.map((index) => {
+            const header = coupleHeaders[index] ?? "";
             const name =
               index === 0
                 ? "Họ và tên"
@@ -273,7 +280,8 @@ function ImportRowEditor({
                   : header;
             const options =
               index === 3 ? ["Nhà gái", "Nhà trai", "Chung"] : index === 4 ? defaultGroups : null;
-            const invalid = invalidField(index);
+            const ownErrors = fieldErrors(index);
+            const invalid = ownErrors.length > 0;
             return (
               <label
                 key={name}
@@ -327,6 +335,11 @@ function ImportRowEditor({
                     onChange={(event) => change(index, event.target.value)}
                   />
                 )}
+                {ownErrors.map((err) => (
+                  <p key={err} className="text-xs text-red-700">
+                    {err}
+                  </p>
+                ))}
               </label>
             );
           })}
@@ -386,6 +399,7 @@ export function PlanningImportReview({
   onRepairGroupCode,
   singleReceptionMode = false,
   targetReceptionName,
+  upgradeHref,
 }: {
   rows: CoupleRow[];
   filename: string;
@@ -428,6 +442,7 @@ export function PlanningImportReview({
   onRepairGroupCode?: (line: number, code?: number) => void;
   singleReceptionMode?: boolean;
   targetReceptionName?: string;
+  upgradeHref?: string;
 }) {
   const [filter, setFilter] = useState<ImportReviewFilter>("ALL");
   const [updating, setUpdating] = useState<CoupleRow | null>(null);
@@ -482,11 +497,17 @@ export function PlanningImportReview({
   const totals = importReviewTotals([...states.values()]);
   const pending = totals.pending;
   const problems = count("ERROR") + count("DECISION");
+  const hasGroupProblems = rows.some((row) => {
+    const st = states.get(row.line);
+    return (st === "ERROR" || st === "DECISION") && (row.people?.length ?? 0) > 1;
+  });
+  const namedCountForRow = (row: CoupleRow) => Math.max(1, row.people?.length ?? 1);
   const allocatedPlaces = receptions.length
     ? active.reduce((sum, row) => {
         if (actions[row.line] !== "CREATE_SEPARATE") return sum;
         const allocs = rowAllocations[row.line] ?? [];
-        return sum + allocs.reduce((s, a) => s + a.expectedPeople, 0);
+        const named = namedCountForRow(row);
+        return sum + allocs.reduce((s, a) => s + (a.memberRowNumbers?.length ?? named), 0);
       }, 0) +
       (preview?.updates?.reduce(
         (sum, u) =>
@@ -495,31 +516,52 @@ export function PlanningImportReview({
             : sum,
         0,
       ) ?? 0)
-    : (summary?.places ?? 0);
+    : active.reduce(
+        (sum, row) => (actions[row.line] === "CREATE_SEPARATE" ? sum + namedCountForRow(row) : sum),
+        0,
+      );
+  const unnamedAllowanceTotal = receptions.length
+    ? active.reduce((sum, row) => {
+        if (actions[row.line] !== "CREATE_SEPARATE") return sum;
+        const allocs = rowAllocations[row.line] ?? [];
+        const named = namedCountForRow(row);
+        return (
+          sum + allocs.reduce((s, a) => s + Math.max(0, a.expectedPeople - (a.memberRowNumbers?.length ?? named)), 0)
+        );
+      }, 0)
+    : active.reduce((sum, row) => {
+        if (actions[row.line] !== "CREATE_SEPARATE") return sum;
+        const expected = row.expected ?? namedCountForRow(row);
+        return sum + Math.max(0, expected - namedCountForRow(row));
+      }, 0);
   const places = allocatedPlaces;
   const quota = preview?.quotaRemaining;
   const overQuota =
     quota !== null && quota !== undefined ? places > quota : (summary?.overQuota ?? false);
-  const overReceptionCapacity = receptions.some((rec) => {
-    const cap = preview?.receptionCapacities?.[rec.id];
-    if (cap === null || cap === undefined) return false;
-    const usedForRec = active.reduce((sum, row) => {
-      if (actions[row.line] !== "CREATE_SEPARATE") return sum;
-      const found = (rowAllocations[row.line] ?? []).find((a) => a.receptionId === rec.id);
-      return sum + (found?.expectedPeople ?? 0);
-    }, 0);
-    const updated =
-      preview?.updates?.reduce(
-        (sum, update) =>
-          actions[update.rowNumber] === "ALLOCATE_EXISTING" ||
-          actions[update.rowNumber] === "UPDATE"
-            ? sum + (update.receptionDeltas?.[rec.id] ?? 0)
-            : sum,
-        0,
-      ) ?? 0;
-    return usedForRec + updated > cap;
-  });
-  const overCapacity = overReceptionCapacity || (summary?.overCapacity ?? false);
+  const receptionOverflows = receptions
+    .map((rec) => {
+      const cap = preview?.receptionCapacities?.[rec.id];
+      if (cap === null || cap === undefined) return null;
+      const usedForRec = active.reduce((sum, row) => {
+        if (actions[row.line] !== "CREATE_SEPARATE") return sum;
+        const found = (rowAllocations[row.line] ?? []).find((a) => a.receptionId === rec.id);
+        if (!found) return sum;
+        return sum + (found.memberRowNumbers?.length ?? namedCountForRow(row));
+      }, 0);
+      const updated =
+        preview?.updates?.reduce(
+          (sum, update) =>
+            actions[update.rowNumber] === "ALLOCATE_EXISTING" ||
+            actions[update.rowNumber] === "UPDATE"
+              ? sum + (update.receptionDeltas?.[rec.id] ?? 0)
+              : sum,
+          0,
+        ) ?? 0;
+      const needed = usedForRec + updated;
+      return needed > cap ? { id: rec.id, name: rec.name, needed, remaining: cap, excess: needed - cap } : null;
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+  const overCapacity = receptionOverflows.length > 0 || (summary?.overCapacity ?? false);
 
   const exact =
     preview?.rows.filter(
@@ -527,15 +569,19 @@ export function PlanningImportReview({
         actions[row.rowNumber] !== "SKIP" &&
         row.reasons.some((reason) => reason.startsWith("EXACT_DUPLICATE")),
     ).length ?? 0;
+  const nameOnlyAllowedReasons = new Set([
+    "SAME_NAME_NO_CONTACT",
+    "SAME_NAME_DIFFERENT_CONTACT",
+    "SAME_NAME_OTHER_SIDE_GROUP",
+  ]);
   const nameOnly =
     preview?.rows
       .filter(
         (row) =>
           row.status === "NEED_DECISION" &&
           !actions[row.rowNumber] &&
-          !row.reasons.some((reason) =>
-            ["SHARED_PHONE", "SHARED_EMAIL", "CONFLICTING_IMPORT_CONTACTS"].includes(reason),
-          ),
+          row.reasons.length > 0 &&
+          row.reasons.every((reason) => nameOnlyAllowedReasons.has(reason)),
       )
       .map((row) => row.rowNumber) ?? [];
 
@@ -564,19 +610,32 @@ export function PlanningImportReview({
   const visible = rows.filter((row) => matches(activeFilter, row));
   const allSkipped = totals.skipped === rows.length && !!onClose;
   const inProgress = checking || !!pending || (!preview && active.length > 0 && !problems);
+  const skippedRowsList = rows.filter((row) => states.get(row.line) === "SKIPPED");
+  const skippedPeopleCount = skippedRowsList.reduce(
+    (sum, row) => sum + Math.max(1, row.people?.length ?? 1),
+    0,
+  );
+  const skippedLabel =
+    totals.skipped > 0
+      ? skippedPeopleCount > totals.skipped
+        ? `Bỏ qua ${totals.skipped} nhóm (${skippedPeopleCount} khách)`
+        : `Bỏ qua ${skippedPeopleCount} khách`
+      : "";
+  const allowanceSuffix =
+    unnamedAllowanceTotal > 0 ? ` (+${unnamedAllowanceTotal} hạn mức đi cùng)` : "";
   const reviewSummary = [
     summary?.created
       ? places > 0 && summary.created !== places
-        ? `${places} khách mới (${summary.created} thiệp/nhóm)`
-        : `${summary.created} khách mới`
+        ? `${places} khách mới (${summary.created} thiệp/nhóm)${allowanceSuffix}`
+        : `${places} khách mới${allowanceSuffix}`
       : places > 0
         ? singleReceptionMode
-          ? `Mời ${places} khách`
-          : `Thêm ${places} khách`
+          ? `Mời ${places} khách${allowanceSuffix}`
+          : `Thêm ${places} khách${allowanceSuffix}`
         : "",
     summary?.updated ? `${summary.updated} cập nhật` : "",
     summary?.unchanged ? `${summary.unchanged} giữ nguyên` : "",
-    totals.skipped ? `Bỏ qua ${totals.skipped} dòng` : "",
+    skippedLabel,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -586,7 +645,7 @@ export function PlanningImportReview({
     rows.filter((row) => states.get(row.line) === "WARNING").length
       ? `${rows.filter((row) => states.get(row.line) === "WARNING").length} cần lưu ý`
       : "",
-    totals.skipped ? `${totals.skipped} đã bỏ qua` : "",
+    skippedLabel,
   ].filter(Boolean);
   const problemRows = rows.filter((row) => {
     const st = states.get(row.line);
@@ -594,17 +653,18 @@ export function PlanningImportReview({
   });
   function exportProblemRowsCsv() {
     const csvCell = (val: string) => {
-      const safe = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+      const safe = /^[=+\-@\t\r]/.test(val) && !/^\+?[0-9][0-9 ().-]*$/.test(val) ? `'${val}` : val;
       return `"${safe.replaceAll('"', '""')}"`;
     };
     const header = [
       "Dòng",
       "Họ và tên",
       "Danh xưng",
-      "Phía khách mời",
-      "Mối quan hệ",
       "SĐT",
       "Email",
+      "Mã nhóm nhận chung thiệp",
+      "Phía khách mời",
+      "Mối quan hệ",
       "Ghi chú",
       "Trạng thái",
       "Lý do",
@@ -613,30 +673,61 @@ export function PlanningImportReview({
     for (const row of problemRows) {
       const st = states.get(row.line) ?? "PENDING";
       const chk = checks.get(row.line);
-      const reasons = [
-        ...row.errors,
-        ...(serverErrors[row.line] ?? []),
+      const groupReasons = [
         ...(chk?.reasons.map((r) => reasonTitles[r] ?? importReasonLabels[r] ?? r) ?? []),
         ...(st === "SKIPPED" && !row.errors.length && !chk?.reasons.length
           ? ["Đã bỏ qua thủ công"]
           : []),
       ];
-      lines.push(
-        [
-          String(row.line),
-          row.values[0] ?? "",
-          row.values[1] ?? "",
-          row.values[3] ?? "",
-          row.values[4] ?? "",
-          row.values[5] ?? "",
-          row.values[7] ?? "",
-          row.values[6] ?? "",
-          presentation[st].label,
-          reasons.join(" | "),
-        ]
-          .map(csvCell)
-          .join(","),
-      );
+      const people =
+        row.people && row.people.length > 0
+          ? row.people
+          : [{ line: row.line, values: row.values, namedOnly: row.namedOnly }];
+      const errorLinesInGroup = people
+        .filter((person) => {
+          const prefix = `Dòng ${person.line}:`;
+          return (
+            row.errors.some((e) => e.startsWith(prefix)) ||
+            (serverErrors[person.line]?.length ?? 0) > 0 ||
+            (preview?.errors.some((i) => i.rowNumber === person.line) ?? false) ||
+            (person.line === row.line && row.errors.some((e) => !/^Dòng \d+:/.test(e)))
+          );
+        })
+        .map((p) => p.line);
+
+      for (const person of people) {
+        const prefix = `Dòng ${person.line}:`;
+        const ownClientErrors = row.errors.filter((e) =>
+          e.startsWith(prefix) ? true : person.line === row.line && !/^Dòng \d+:/.test(e),
+        );
+        const ownServerErrors = [
+          ...(serverErrors[person.line] ?? []),
+          ...(preview?.errors
+            .filter((issue) => issue.rowNumber === person.line)
+            .map((issue) => issue.message || issue.field) ?? []),
+        ];
+        const ownReasons = [...ownClientErrors, ...ownServerErrors, ...groupReasons];
+        if (st === "ERROR" && ownReasons.length === 0 && errorLinesInGroup.length > 0) {
+          ownReasons.push(`Cùng nhóm với dòng bị lỗi (${errorLinesInGroup.join(", ")})`);
+        }
+        lines.push(
+          [
+            String(person.line),
+            person.values[0] ?? "",
+            person.values[1] ?? "",
+            person.values[5] ?? "",
+            person.values[7] ?? "",
+            row.groupCode != null ? String(row.groupCode) : "",
+            person.values[3] ?? "",
+            person.values[4] ?? "",
+            person.values[6] ?? "",
+            presentation[st].label,
+            ownReasons.join(" | "),
+          ]
+            .map(csvCell)
+            .join(","),
+        );
+      }
     }
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -653,7 +744,7 @@ export function PlanningImportReview({
     <section
       aria-label="Kiểm tra file khách mời"
       style={{ fontFamily: '"Be Vietnam Pro", system-ui, sans-serif' }}
-      className="mx-auto min-w-0 max-w-5xl space-y-5 font-sans text-stone-900"
+      className="mx-auto min-w-0 max-w-5xl space-y-5 pb-28 font-sans text-stone-900"
     >
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -685,23 +776,44 @@ export function PlanningImportReview({
         </Button>
       </header>
       {overCapacity && (
-        <p
+        <div
           role="alert"
           className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
         >
-          Vượt sức chứa của tiệc. Hãy giảm số người được mời hoặc bỏ qua một số nhóm.
-        </p>
+          {receptionOverflows.length > 0 ? (
+            receptionOverflows.map((ov) => (
+              <p key={ov.id}>
+                Vượt sức chứa tiệc <strong>{ov.name}</strong>: cần{" "}
+                <strong>{ov.needed}</strong> chỗ, hiện còn <strong>{ov.remaining}</strong> chỗ (vượt{" "}
+                <strong>{ov.excess}</strong> khách). Hãy bỏ qua ít nhất {ov.excess} khách hoặc tăng
+                sức chứa tiệc.
+              </p>
+            ))
+          ) : (
+            <p>Vượt sức chứa của tiệc. Hãy giảm số khách hoặc bỏ qua một số nhóm.</p>
+          )}
+        </div>
       )}
       {overQuota && (
-        <p
+        <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
         >
-          {quota == null
-            ? "Số khách cần thêm vượt hạn mức gói."
-            : `Gói hiện tại còn có thể thêm ${quota} khách.`}{" "}
-          Hãy giảm số khách hoặc bỏ qua một số nhóm.
-        </p>
+          <span>
+            {quota == null
+              ? `Số khách cần thêm (${places}) vượt hạn mức gói.`
+              : `Gói hiện tại còn thêm được ${quota} khách (file đang chọn ${places} khách, vượt ${Math.max(1, places - quota)} khách).`}{" "}
+            Hãy bỏ qua bớt khách hoặc nâng cấp gói.
+          </span>
+          {upgradeHref && (
+            <a
+              href={upgradeHref}
+              className="inline-flex shrink-0 items-center rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-800 hover:bg-red-100"
+            >
+              Nâng cấp gói
+            </a>
+          )}
+        </div>
       )}
       {(exact > 0 || (nameOnly.length > 0 && onAcceptNameMatches)) && (
         <div className="flex flex-wrap gap-2">
@@ -990,9 +1102,32 @@ export function PlanningImportReview({
           ];
 
           const warningMessages = checked?.reasons.length
-            ? checked.reasons.map(
-                (reason) => reasonTitles[reason] ?? importReasonLabels[reason] ?? "Cần lưu ý",
-              )
+            ? [
+                ...checked.reasons.map((reason) => {
+                  const base = reasonTitles[reason] ?? importReasonLabels[reason] ?? "Cần lưu ý";
+                  if (
+                    (reason === "SHARED_PHONE" || reason === "SHARED_EMAIL") &&
+                    checked.matches.length > 0
+                  ) {
+                    const ownerNames = [
+                      ...new Set(
+                        checked.matches
+                          .map((m) =>
+                            m.recipientName
+                              ? m.sourceRowNumber != null
+                                ? `${m.recipientName} (dòng ${m.sourceRowNumber})`
+                                : m.recipientName
+                              : null,
+                          )
+                          .filter(Boolean),
+                      ),
+                    ];
+                    if (ownerNames.length > 0) return `${base}: ${ownerNames.join(", ")}`;
+                  }
+                  return base;
+                }),
+                ...row.warnings,
+              ]
             : row.warnings;
 
           const isGroupInvalid = row.values[4] && !findGroup(row.values[4], defaultGroups);
@@ -1064,8 +1199,20 @@ export function PlanningImportReview({
                         </span>
                       )}
                       <h2 className="min-w-0 break-words text-base font-semibold [overflow-wrap:anywhere]">
-                        {row.namedOnly && row.people ? "Nhóm " + row.groupCode : displayName}
+                        {row.namedOnly && row.people
+                          ? row.partyName?.trim() ||
+                            (row.people.length === 2
+                              ? `${row.people[0]?.values[0] ?? ""} & ${row.people[1]?.values[0] ?? ""}`
+                              : row.people.length > 2
+                                ? `${row.people[0]?.values[0] ?? ""}, ${row.people[1]?.values[0] ?? ""} +${row.people.length - 2}`
+                                : displayName)
+                          : displayName}
                       </h2>
+                      {row.namedOnly && row.people && row.groupCode != null && (
+                        <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600">
+                          Mã nhóm #{row.groupCode}
+                        </span>
+                      )}
                       {!skipped &&
                         !hasCountIssue &&
                         (singleReceptionMode || !receptions.length) && (
@@ -1714,7 +1861,7 @@ export function PlanningImportReview({
           {failedCheck ? (
             "Chưa kiểm tra được danh sách"
           ) : problems ? (
-            `Còn ${problems} khách cần xử lý`
+            `Còn ${problems} ${hasGroupProblems ? "nhóm" : "mục"} cần xử lý`
           ) : allSkipped ? (
             "Đã bỏ qua tất cả các dòng"
           ) : inProgress ? (
@@ -1822,6 +1969,7 @@ export function PlanningImportReview({
       )}
       {editingMember && (
         <ImportRowEditor
+          key={`${editingMember.line}-${editingMember.person.line}`}
           row={{
             namedOnly: true,
             line: editingMember.person.line,
@@ -1831,6 +1979,12 @@ export function PlanningImportReview({
             errors: [],
             warnings: [],
           }}
+          initialErrors={[
+            ...(serverErrors[editingMember.person.line] ?? []),
+            ...(preview?.errors
+              .filter((issue) => issue.rowNumber === editingMember.person.line)
+              .map((issue) => issue.message || issue.field) ?? []),
+          ]}
           onClose={() => setEditingMember(null)}
           onSave={(values) => {
             const group = rows.find((row) => row.line === editingMember.line);
@@ -1848,6 +2002,13 @@ export function PlanningImportReview({
         <ImportRowEditor
           key={editing.line}
           row={editing}
+          initialErrors={[
+            ...editing.errors,
+            ...(serverErrors[editing.line] ?? []),
+            ...(preview?.errors
+              .filter((issue) => issue.rowNumber === editing.line)
+              .map((issue) => issue.message || issue.field) ?? []),
+          ]}
           onClose={() => setEditing(null)}
           onSave={(values) => onEdit(editing.line, values)}
           receptions={singleReceptionMode ? [] : receptions}

@@ -15,7 +15,13 @@ import {
   sideLabels,
   type WeddingGuestRow,
 } from "../api/planning.api";
+import {
+  hasFormulaPrefix,
+  isValidGuestEmail,
+  isValidGuestPhone,
+} from "../utils/couple-import";
 import { DIETARY_NOTE_MAX, PARTY_RECEPTION_PLACES_LIMIT } from "../utils/party-limits";
+import { partyDisplayTitle } from "../utils/party-lifecycle";
 
 const HONORIFIC_SUGGESTIONS = ["Anh", "Chị", "Cô", "Chú", "Bác", "Vợ chồng"] as const;
 const HONORIFIC_DATALIST = [
@@ -31,14 +37,15 @@ const HONORIFIC_DATALIST = [
   "Gia đình",
 ] as const;
 
-function displayGroupTitle(row: WeddingGuestRow) {
-  if (row.members.length > 2) {
-    return `${row.members
-      .slice(0, 2)
-      .map((m) => m.fullName)
-      .join(" & ")} +${row.members.length - 2}`;
-  }
-  return row.recipientName;
+function displayGroupTitle(row: WeddingGuestRow, receptionId?: string) {
+  return partyDisplayTitle(row, receptionId);
+}
+
+function displayGroupMembersSubtitle(row: WeddingGuestRow) {
+  if (!row.partyName?.trim() || row.members.length === 0) return "";
+  const names = row.members.map((m) => m.fullName.trim()).filter(Boolean);
+  if (names.length <= 2) return names.join(" & ");
+  return `${names[0]}, ${names[1]} +${names.length - 2}`;
 }
 
 export function ExistingGroupMemberForm({
@@ -66,6 +73,7 @@ export function ExistingGroupMemberForm({
   const [step, setStep] = useState<1 | 2>(1);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [pickerPage, setPickerPage] = useState(1);
   const [selected, setSelected] = useState<WeddingGuestRow | null>(null);
 
   const [honorific, setHonorific] = useState("");
@@ -92,9 +100,10 @@ export function ExistingGroupMemberForm({
       "existing-group-picker",
       receptionId ?? "all",
       debouncedSearch,
+      pickerPage,
     ],
     queryFn: ({ signal }) =>
-      listWeddingGuests(api, weddingId, 1, debouncedSearch, signal, {
+      listWeddingGuests(api, weddingId, pickerPage, debouncedSearch, signal, {
         receptionId,
         scopedReceptionId: receptionId,
       }),
@@ -102,6 +111,9 @@ export function ExistingGroupMemberForm({
   });
 
   const rows = query.data?.items ?? [];
+  const totalGroups = query.data?.totalItems ?? rows.length;
+  const pageSize = query.data?.pageSize ?? 20;
+  const totalPages = Math.max(1, Math.ceil(totalGroups / pageSize));
 
   function selectGroup(row: WeddingGuestRow) {
     setSelected(row);
@@ -139,6 +151,33 @@ export function ExistingGroupMemberForm({
       nameInputRef.current?.focus();
       return;
     }
+    if (hasFormulaPrefix(trimmedName)) {
+      setError("Họ và tên không được bắt đầu bằng =, +, @ hoặc -.");
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (honorific.trim() && hasFormulaPrefix(honorific)) {
+      setError("Xưng hô không được bắt đầu bằng =, +, @ hoặc -.");
+      return;
+    }
+    if (phone.trim() && !isValidGuestPhone(phone)) {
+      setError(
+        "SĐT cần 7–15 chữ số, có thể có dấu + ở đầu, khoảng trắng, dấu chấm, gạch nối hoặc ngoặc.",
+      );
+      return;
+    }
+    if (email.trim() && !isValidGuestEmail(email)) {
+      setError("Email không hợp lệ (không chứa khoảng trắng và cần có tên miền hợp lệ).");
+      return;
+    }
+    if (note.trim() && hasFormulaPrefix(note)) {
+      setError("Ghi chú không được bắt đầu bằng =, +, @ hoặc -.");
+      return;
+    }
+    if (dietaryNote.trim().length > DIETARY_NOTE_MAX) {
+      setError(`Ghi chú ăn uống / dị ứng tối đa ${DIETARY_NOTE_MAX} ký tự.`);
+      return;
+    }
     const count = memberCount(selected);
     if (receptionId && count >= PARTY_RECEPTION_PLACES_LIMIT) {
       setError(`Mỗi nhóm tối đa ${PARTY_RECEPTION_PLACES_LIMIT} khách tại một tiệc.`);
@@ -173,7 +212,7 @@ export function ExistingGroupMemberForm({
         receptionId,
         details,
       );
-      const label = displayGroupTitle(selected);
+      const label = displayGroupTitle(selected, receptionId);
       requestRef.current = null;
       const nextCount = count + 1;
       const nextAllowance = Math.max(0, allowanceCount(selected) - 1);
@@ -249,7 +288,7 @@ export function ExistingGroupMemberForm({
   }
 
   return (
-    <form className="flex min-h-full flex-col" onSubmit={handleFormSubmit} aria-busy={busy}>
+    <form noValidate className="flex min-h-full flex-col" onSubmit={handleFormSubmit} aria-busy={busy}>
       <div className="flex items-center gap-2 border-b px-4 py-2.5 text-xs sm:px-[1.65rem]">
         <span
           className={`rounded-full px-2 py-0.5 font-semibold ${
@@ -280,8 +319,11 @@ export function ExistingGroupMemberForm({
             <Input
               type="search"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Tìm nhóm theo tên khách hoặc SĐT…"
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPickerPage(1);
+              }}
+              placeholder="Tìm nhóm theo tên nhóm, tên khách hoặc SĐT…"
               className="h-9 pl-9 shadow-none"
               aria-label="Tìm nhóm có sẵn"
             />
@@ -332,7 +374,14 @@ export function ExistingGroupMemberForm({
                     }`}
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold">{displayGroupTitle(row)}</p>
+                      <p className="truncate text-sm font-semibold">
+                        {displayGroupTitle(row, receptionId)}
+                      </p>
+                      {displayGroupMembersSubtitle(row) && (
+                        <p className="truncate text-xs text-foreground/80">
+                          {displayGroupMembersSubtitle(row)}
+                        </p>
+                      )}
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         {sideLabels[row.side as keyof typeof sideLabels] ?? row.side} ·{" "}
                         {groupLabels[row.group]}
@@ -363,6 +412,39 @@ export function ExistingGroupMemberForm({
                   </button>
                 );
               })}
+              {totalGroups > pageSize && (
+                <div className="flex items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">
+                  <span>
+                    Hiển thị {(pickerPage - 1) * pageSize + 1}–
+                    {Math.min(pickerPage * pageSize, totalGroups)} / {totalGroups} nhóm
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-xs"
+                      disabled={pickerPage <= 1 || query.isFetching}
+                      onClick={() => setPickerPage((p) => Math.max(1, p - 1))}
+                    >
+                      Trước
+                    </Button>
+                    <span className="tabular-nums">
+                      {pickerPage}/{totalPages}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-xs"
+                      disabled={pickerPage >= totalPages || query.isFetching}
+                      onClick={() => setPickerPage((p) => Math.min(totalPages, p + 1))}
+                    >
+                      Sau
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -503,13 +585,27 @@ export function ExistingGroupMemberForm({
                     placeholder="Ghi chú nội bộ cho khách này"
                     className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground sm:col-span-2"
                   />
-                  <Input
-                    value={dietaryNote}
-                    onChange={(event) => setDietaryNote(event.target.value)}
-                    maxLength={DIETARY_NOTE_MAX}
-                    placeholder="Ăn uống / dị ứng (VD: ăn chay, dị ứng hải sản…)"
-                    className="h-9 text-foreground shadow-none sm:col-span-2"
-                  />
+                  <div className="space-y-1 sm:col-span-2">
+                    <Input
+                      value={dietaryNote}
+                      onChange={(event) => setDietaryNote(event.target.value)}
+                      placeholder="Ăn uống / dị ứng (VD: ăn chay, dị ứng hải sản…)"
+                      className={`h-9 text-foreground shadow-none ${
+                        dietaryNote.length > DIETARY_NOTE_MAX ? "border-red-500" : ""
+                      }`}
+                    />
+                    <div className="text-right text-[11px] tabular-nums text-muted-foreground">
+                      <span
+                        className={
+                          dietaryNote.length > DIETARY_NOTE_MAX
+                            ? "font-semibold text-red-600"
+                            : undefined
+                        }
+                      >
+                        {dietaryNote.length}/{DIETARY_NOTE_MAX}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </details>
             </fieldset>

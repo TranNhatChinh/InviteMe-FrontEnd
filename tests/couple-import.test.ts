@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  coupleExamples,
   coupleHeaders,
   groupImportRow,
   importPeopleCount,
@@ -71,17 +70,16 @@ test("old eight-column CSV still imports with no email", () => {
   assert.equal(row?.values[7], "");
   assert.deepEqual(row?.errors, []);
 });
-test("download matches the displayed example: five recipients and ten expected places", () => {
+test("download template uses the current 8-column named guest format with valid sample rows", () => {
   const rows = parseCoupleCsv(
     readFileSync(new URL("../public/templates/khach-moi.csv", import.meta.url), "utf8"),
   );
-  assert.deepEqual(
-    rows.map((row) => row.values),
-    coupleExamples,
-  );
+  assert.equal(rows.length, 4);
+  assert.equal(rows[0]?.groupCode, 1);
+  assert.equal(rows[0]?.people?.length, 2);
   assert.equal(
-    rows.reduce((sum, row) => sum + row.expected!, 0),
-    10,
+    rows.reduce((sum, row) => sum + (row.expected ?? 0), 0),
+    5,
   );
   assert.ok(rows.every((row) => row.errors.length === 0));
 });

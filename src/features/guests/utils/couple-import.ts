@@ -39,6 +39,9 @@ export type ImportPerson = {
   line: number;
   values: string[];
   namedOnly?: boolean;
+  dietaryNote?: string;
+  partyName?: string;
+  extraWarnings?: string[];
 };
 
 export const coupleExamples = [
@@ -64,6 +67,8 @@ export type CoupleRow = {
   sourceErrors?: string[];
   sourcePerson?: ImportPerson;
   namedOnly?: boolean;
+  partyName?: string;
+  dietaryNote?: string;
 };
 
 const optionalReceptionHeaders: Record<string, ReceptionAllocationType> = {
@@ -137,10 +142,47 @@ export function parseCoupleCsv(
   return parseCoupleRecords(records, options);
 }
 
+export function isValidGuestEmail(value?: string | null): boolean {
+  const email = (value ?? "").normalize("NFC").trim();
+  if (!email) return true;
+  if (email.length > 254 || /^[=+@-]/.test(email) || /\s/.test(email) || email.includes(".."))
+    return false;
+  return /^[^\s@]+@[^\s@.]+\.[^\s@]{2,}$/.test(email);
+}
+
+export function isValidGuestPhone(value?: string | null): boolean {
+  const phone = (value ?? "").trim();
+  if (!phone) return true;
+  const digits = phone.replace(/[^0-9]/g, "");
+  return (
+    phone.length <= 30 &&
+    /^\+?[0-9][0-9 ().-]*$/.test(phone) &&
+    digits.length >= 7 &&
+    digits.length <= 15
+  );
+}
+
+export function hasFormulaPrefix(value?: string | null): boolean {
+  const text = (value ?? "").normalize("NFC").trim();
+  return text.length > 0 && /^[=+@-]/.test(text);
+}
+
+const exportOptionalHeaderKeys: Record<
+  string,
+  "partyName" | "dietaryNote" | "rsvpStatus" | "slotCount"
+> = {
+  "tên nhóm nội bộ": "partyName",
+  "ăn uống / dị ứng": "dietaryNote",
+  "ăn uống/dị ứng": "dietaryNote",
+  "trạng thái rsvp": "rsvpStatus",
+  "số chỗ của thiệp": "slotCount",
+  "số người có tên": "slotCount",
+};
+
 // XLSX row indexes must not be shifted by multiline cells converted through CSV.
 export function parseCoupleSheet(
   data: string[][],
-  options?: { singleReceptionOnly?: boolean },
+  options?: { singleReceptionOnly?: boolean; numericPhoneLines?: Set<number> },
 ): CoupleRow[] {
   return parseCoupleRecords(
     data
@@ -152,9 +194,13 @@ export function parseCoupleSheet(
 
 function parseCoupleRecords(
   records: { line: number; cells: string[] }[],
-  options?: { singleReceptionOnly?: boolean },
+  options?: { singleReceptionOnly?: boolean; numericPhoneLines?: Set<number> },
 ): CoupleRow[] {
-  const header = records.shift()?.cells.map((value) => value.trim());
+  const header = records
+    .shift()
+    ?.cells.map((value) =>
+      value.replace(/^\uFEFF/, "").normalize("NFC").replace(/\s+/g, " ").trim(),
+    );
   const receptionCols: { index: number; type: ReceptionAllocationType; label: string }[] = [];
   let baseHeaderLength = header?.length ?? 0;
   if (header) {
@@ -173,20 +219,39 @@ function parseCoupleRecords(
     );
   }
   const baseHeader = header?.slice(0, baseHeaderLength);
-  const namedOnly =
-    baseHeader?.length === guestImportHeaders.length &&
-    guestImportHeaders.every((name, i) => name === baseHeader[i]);
+  const exportExtras: { index: number; kind: "partyName" | "dietaryNote" | "rsvpStatus" | "slotCount" }[] =
+    [];
+  let roundTripNamedOnly = false;
+  if (
+    baseHeader &&
+    baseHeader.length >= guestImportHeaders.length &&
+    guestImportHeaders.every((name, i) => name === baseHeader[i])
+  ) {
+    const trailing = baseHeader.slice(guestImportHeaders.length);
+    if (trailing.every((col) => Boolean(exportOptionalHeaderKeys[col.toLowerCase()]))) {
+      roundTripNamedOnly = true;
+      trailing.forEach((col, offset) => {
+        const kind = exportOptionalHeaderKeys[col.toLowerCase()];
+        if (kind) exportExtras.push({ index: guestImportHeaders.length + offset, kind });
+      });
+    }
+  }
+  const namedOnly = roundTripNamedOnly;
   if (
     namedOnly ||
     (baseHeader?.length === previousGuestHeaders.length &&
       previousGuestHeaders.every((name, i) => name === baseHeader[i]))
   ) {
-    const width = namedOnly ? guestImportHeaders.length : previousGuestHeaders.length;
+    const width = namedOnly
+      ? guestImportHeaders.length + exportExtras.length
+      : previousGuestHeaders.length;
     if (header?.length !== width) throw new Error("Hãy dùng đúng các cột trong mẫu Excel.");
     if (!records.length || records.length > 500)
       throw new Error("File cần từ 1 đến 500 dòng khách.");
     const groups = new Map<number | string, ImportPerson[]>();
     const invalid = new Map<number, string[]>();
+    const partyNameCol = exportExtras.find((c) => c.kind === "partyName")?.index;
+    const dietaryCol = exportExtras.find((c) => c.kind === "dietaryNote")?.index;
     for (const { line, cells } of records) {
       const raw = Array.from({ length: width }, (_, i) => (cells[i] ?? "").trim());
       // Adapt the sheet to the existing planning API, without taking a headcount from Excel.
@@ -195,6 +260,10 @@ function parseCoupleRecords(
             (v) => v ?? "",
           )
         : raw;
+      const partyName =
+        partyNameCol !== undefined ? (raw[partyNameCol] ?? "").normalize("NFC").trim() : undefined;
+      const dietaryNote =
+        dietaryCol !== undefined ? (raw[dietaryCol] ?? "").normalize("NFC").trim() : undefined;
       const code = values[8] ?? "";
       const group =
         /^\d+$/.test(code) && Number.isSafeInteger(Number(code)) && Number(code) > 0
@@ -205,14 +274,28 @@ function parseCoupleRecords(
         errors.push(
           `Dòng ${line}: Mã nhóm nhận chung thiệp phải là số nguyên dương hoặc để trống.`,
         );
+      if (partyName && partyName.length > 150)
+        errors.push(`Dòng ${line}: Tên nhóm nội bộ tối đa 150 ký tự.`);
+      if (partyName && hasFormulaPrefix(partyName))
+        errors.push(`Dòng ${line}: Tên nhóm nội bộ không được bắt đầu bằng =, +, @ hoặc -.`);
+      if (dietaryNote && dietaryNote.length > 200)
+        errors.push(`Dòng ${line}: Ghi chú ăn uống / dị ứng tối đa 200 ký tự.`);
       if (cells.slice(width).some((value) => value.trim()))
         errors.push(`Dòng ${line}: File mẫu có ${width} cột.`);
       if (errors.length) invalid.set(line, errors);
+      const extraWarnings = options?.numericPhoneLines?.has(line)
+        ? [
+            `Dòng ${line}: SĐT trong Excel đang ở dạng số (mất số 0 đầu), hệ thống đã tự khôi phục số 0 — vui lòng kiểm tra lại.`,
+          ]
+        : undefined;
       const key = group ?? `row-${line}`;
-      const person = {
+      const person: ImportPerson = {
         line,
         values: [...values.slice(0, 6), values[7] ?? "", values[6] ?? ""],
         namedOnly,
+        ...(partyName ? { partyName } : {}),
+        ...(dietaryNote ? { dietaryNote } : {}),
+        ...(extraWarnings ? { extraWarnings } : {}),
       };
       groups.set(key, [...(groups.get(key) ?? []), person]);
     }
@@ -318,7 +401,8 @@ export function groupImportRow(
       if (firstPerson.namedOnly) values[2] = "";
       return { ...p, values };
     });
-    const warnings = [...checked.warnings];
+    const warnings = [...checked.warnings, ...roster.flatMap((p) => p.extraWarnings ?? [])];
+    const groupPartyName = roster.map((p) => p.partyName?.trim()).find(Boolean);
     if (groupCode !== undefined && roster.length > 1) {
       const seenMembers: { line: number; nameKey: string; phoneKey: string; emailKey: string }[] =
         [];
@@ -367,6 +451,8 @@ export function groupImportRow(
       people: groupCode === undefined ? undefined : roster,
       sourceErrors,
       sourcePerson: groupCode === undefined ? roster[0] : undefined,
+      ...(groupPartyName ? { partyName: groupPartyName } : {}),
+      ...(anchor.dietaryNote ? { dietaryNote: anchor.dietaryNote } : {}),
     };
   }
   throw new Error("Nhóm chưa có khách.");
@@ -393,25 +479,16 @@ export function validateCoupleRows(
     if (values.length !== 8) errors.push("Dòng cần đủ 8 ô, kể cả ô để trống.");
     const [name = "", , rawCount = "", rawSide = "", , phone = ""] = values;
     const email = values[7] ?? "";
-    if (
-      phone &&
-      (phone.length > 30 ||
-        !/^\+?[0-9][0-9 ().-]*$/.test(phone) ||
-        phone.replace(/[^0-9]/g, "").length < 7 ||
-        phone.replace(/[^0-9]/g, "").length > 15)
-    )
+    if (phone && !isValidGuestPhone(phone))
       errors.push(
         "SĐT cần 7–15 chữ số; chỉ dùng dấu + ở đầu, khoảng trắng, dấu chấm, gạch nối hoặc ngoặc.",
       );
-    // Match FluentValidation EmailAddress(): one @ with content on both sides.
-    const at = email.indexOf("@");
-    if (
-      email &&
-      (email.length > 254 || at <= 0 || at === email.length - 1 || at !== email.lastIndexOf("@"))
-    )
-      errors.push("Email không đúng định dạng hoặc vượt quá 254 ký tự.");
-    if (email && /^[=+@-]/.test(email))
+    if (email && hasFormulaPrefix(email))
       errors.push("Email không được bắt đầu bằng =, +, @ hoặc -.");
+    else if (email && !isValidGuestEmail(email))
+      errors.push(
+        "Email không hợp lệ (tối đa 254 ký tự, không chứa khoảng trắng và cần có tên miền hợp lệ).",
+      );
     if (!name) errors.push("Thiếu tên người nhận.");
     if (name.length > 150) errors.push("Tên người nhận không được vượt quá 150 ký tự.");
     if (name && /^[=+@-]/.test(name))
@@ -439,7 +516,7 @@ export function validateCoupleRows(
     );
     if (rawSide && !side) errors.push("Phía khách mời chọn Nhà gái, Nhà trai hoặc Chung.");
     values[3] = side ?? rawSide;
-    if (values.some((value, index) => /^[=+@-]/.test(value) && index !== 5))
+    if (values.some((value, index) => /^[=+@-]/.test(value) && ![0, 1, 5, 6, 7].includes(index)))
       errors.push("Dùng văn bản hoặc số, không dùng công thức trong các ô.");
     const nameKey = name.normalize("NFC").toLocaleLowerCase("vi").replace(/\s+/g, " ");
     const phoneKey = phone.replace(/[\s().-]/g, "");

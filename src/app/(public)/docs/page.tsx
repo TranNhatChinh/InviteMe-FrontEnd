@@ -20,11 +20,11 @@ const TOC = [
 const FAQS = [
   {
     q: "Mỗi thành viên trong nhóm có cần email/SĐT riêng không?",
-    a: "Không bắt buộc. Bạn chỉ cần điền liên hệ cho 1 người đại diện (hoặc đánh dấu đã trao 1 thiệp giấy) là cả nhóm đã được tính là Đã gửi và có thể trả lời thay nhau qua cùng 1 link.",
+    a: "Không bắt buộc. Bạn chỉ cần điền liên hệ cho 1 thành viên trong nhóm (hoặc đánh dấu đã trao 1 thiệp giấy) là cả nhóm đã được tính là Đã gửi và có thể trả lời thay nhau qua cùng 1 link.",
   },
   {
     q: "Nếu trong gia đình 3 người chỉ có 2 người đi được thì sao?",
-    a: "Khi mở link RSVP, người đại diện chọn Tham dự cho 2 người đi được, Không thể dự cho người bận, và ghi chú ăn chay/dị ứng riêng cho đúng từng người tham dự.",
+    a: "Khi mở link RSVP, thành viên trong nhóm chọn Tham dự cho 2 người đi được, Không thể dự cho người bận, và ghi chú ăn chay/dị ứng riêng cho đúng từng người tham dự.",
   },
   {
     q: "Tại sao gửi thêm 1 email cho người thứ 2 trong nhóm mà số 67/67 nhóm không tăng thành 68/67?",
@@ -106,7 +106,7 @@ export default function DocsPage() {
                 </li>
                 <li>
                   • <strong>Chỉ cần gửi 1 lần là tính xong cho cả nhóm:</strong> Gửi email/SMS cho ≥
-                  1 người đại diện hoặc đánh dấu đã trao 1 thiệp giấy là nhóm tự chuyển sang{" "}
+                  1 thành viên trong nhóm hoặc đánh dấu đã trao 1 thiệp giấy là nhóm tự chuyển sang{" "}
                   <em>Đã gửi</em>.
                 </li>
                 <li>
@@ -153,16 +153,17 @@ export default function DocsPage() {
                     1. Gom nhóm nhanh khi Import Excel
                   </h3>
                   <p className="text-muted-foreground">
-                    Mỗi dòng trong file Excel là <strong>1 người có tên</strong>. Điền giống nhau ở
-                    cột <strong>Mã nhóm</strong> (ví dụ{" "}
-                    <code className="rounded bg-muted px-1.5 py-0.5 text-xs">FAM-01</code>) để tự
-                    gom các thành viên gia đình thành 1 lời mời:
+                    Mỗi dòng trong file Excel là <strong>1 người có tên</strong>. Điền giống nhau
+                    một số nguyên dương ở cột <strong>Mã nhóm nhận chung thiệp</strong> (ví dụ{" "}
+                    <code className="rounded bg-muted px-1.5 py-0.5 text-xs">1</code>,{" "}
+                    <code className="rounded bg-muted px-1.5 py-0.5 text-xs">2</code>) để tự gom
+                    các thành viên gia đình thành 1 lời mời; để trống nếu là khách đi lẻ:
                   </p>
                   <div className="overflow-x-auto pt-2">
                     <table className="w-full min-w-[440px] rounded-xl border border-border text-left text-xs">
                       <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                         <tr>
-                          <th className="px-3 py-2 font-semibold">Mã nhóm</th>
+                          <th className="px-3 py-2 font-semibold">Mã nhóm nhận chung thiệp</th>
                           <th className="px-3 py-2 font-semibold">Họ và tên</th>
                           <th className="px-3 py-2 font-semibold">Mối quan hệ</th>
                         </tr>
@@ -170,7 +171,7 @@ export default function DocsPage() {
                       <tbody className="divide-y divide-border">
                         <tr>
                           <td className="px-3 py-2 font-mono font-semibold" rowSpan={3}>
-                            FAM-01
+                            1
                           </td>
                           <td className="px-3 py-2">Trần Minh</td>
                           <td className="px-3 py-2 text-muted-foreground">Họ hàng</td>
@@ -200,19 +201,20 @@ export default function DocsPage() {
                   <ul className="space-y-1.5 text-muted-foreground">
                     <li>
                       • Nhóm từ 2 người trở lên được hiển thị thành <strong>1 khung nhóm</strong>,
-                      bên trong là từng dòng thành viên rõ ràng.
+                      bên trong là từng dòng thành viên ngang hàng rõ ràng.
                     </li>
                     <li>
-                      • Bấm biểu tượng <strong>cây bút</strong> trên từng dòng để sửa nhanh Email /
-                      SĐT của đúng người đó.
+                      • Bấm trực tiếp vào <strong>dòng khách</strong> để mở ngăn kéo chi tiết, sửa
+                      Email / SĐT, ghi chú ăn uống hoặc đặt tên nhóm nội bộ.
                     </li>
                     <li>
-                      • Dùng nút <strong>− 0 +</strong> ngay trên dòng nhóm để điều chỉnh số người
-                      đi cùng của nhóm.
+                      • Dùng mục <strong>Quản lý nhóm</strong> hoặc cụm <strong>− 0 +</strong> trong
+                      ngăn kéo để điều chỉnh hạn mức người đi cùng.
                     </li>
                     <li>
-                      • Bấm biểu tượng <strong>thùng rác</strong> trên dòng hoặc trong ngăn kéo chi
-                      tiết để xóa khách / xóa nhóm.
+                      • Bấm biểu tượng <strong>thùng rác</strong> trên dòng thành viên để gỡ đúng
+                      người đó khỏi nhóm, hoặc lưu trữ khách lẻ (có thể khôi phục tại tab{" "}
+                      <strong>Đã lưu trữ</strong>).
                     </li>
                   </ul>
                 </div>

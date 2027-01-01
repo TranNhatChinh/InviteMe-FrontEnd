@@ -4,19 +4,20 @@ import type { ApiClient } from "../src/core/api/api-client";
 import {
   coupleCsv,
   coupleHeaders,
+  guestImportHeaders,
+  isValidGuestEmail,
   parseCoupleCsv,
   validateCoupleRows,
 } from "../src/features/guests/utils/couple-import";
+import { normalizeExcelPhoneCell } from "../src/features/guests/utils/read-couple-file";
 import {
   importActions,
   importDuplicateContext,
 } from "../src/features/guests/utils/planning-import-review";
 import {
   checkImportGuests,
-  copyGuestsFromReception,
   importBody,
   importGuests,
-  previewCopyGuests,
   type PlanningImportPreview,
 } from "../src/features/guests/api/planning.api";
 
@@ -93,7 +94,7 @@ test("single-reception import defaults intra-file duplicates to SKIP while keepi
   assert.match(ctx.candidates[0]!.message, /Chọn Bỏ qua hoặc Vẫn tạo riêng/);
 });
 
-test("reception-scoped import and copy API helpers hit /receptions/{receptionId}/guest-planning endpoints", async () => {
+test("reception-scoped import API helpers hit /receptions/{receptionId}/guest-planning endpoints", async () => {
   const calls: { path: string; options: Record<string, unknown> }[] = [];
   const api = {
     request: async (path: string, options: Record<string, unknown>) => {
@@ -124,26 +125,76 @@ test("reception-scoped import and copy API helpers hit /receptions/{receptionId}
     "rec-a",
   );
   assert.equal(calls[1]?.path, "/weddings/w-1/receptions/rec-a/guest-planning/imports");
+});
 
-  await previewCopyGuests(api, "w-1", "rec-b", {
-    sourceReceptionId: "rec-a",
-    copyContacts: true,
-    copyMembers: true,
-    keepExpectedPeople: false,
-  });
-  assert.equal(calls[2]?.path, "/weddings/w-1/receptions/rec-b/guest-planning/copy/preview");
+test("import parser accepts NFD Vietnamese headers, round-trip InviteMe Export CSV, and strict email/formula rules", () => {
+  const nfdHeaders = guestImportHeaders.map((h) => h.normalize("NFD"));
+  const nfdCsv = coupleCsv([
+    nfdHeaders,
+    ["Bùi Đức Mạnh", "Anh", "0912345678", "manh@example.com", "", "Nhà trai", "Bạn bè", "Ghi chú"],
+  ]);
+  const nfdRows = parseCoupleCsv(nfdCsv, { singleReceptionOnly: true });
+  assert.equal(nfdRows.length, 1);
+  assert.equal(nfdRows[0]?.errors.length, 0);
 
-  await copyGuestsFromReception(
-    api,
-    "w-1",
-    "rec-b",
-    {
-      sourceReceptionId: "rec-a",
-      partyIds: ["p-1"],
-      decisions: [{ sourcePartyId: "p-1", action: "CREATE_SEPARATE" }],
-    },
-    "idem-copy-1",
-  );
-  assert.equal(calls[3]?.path, "/weddings/w-1/receptions/rec-b/guest-planning/copy");
-  assert.deepEqual(calls[3]?.options.headers, { "Idempotency-Key": "idem-copy-1" });
+  const exportCsv = coupleCsv([
+    [
+      ...guestImportHeaders,
+      "Tên nhóm nội bộ",
+      "Ăn uống / dị ứng",
+      "Trạng thái RSVP",
+      "Số người có tên",
+    ],
+    [
+      "Trần Văn Minh",
+      "Anh",
+      "0912000111",
+      "minh@example.com",
+      "1",
+      "Nhà trai",
+      "Họ hàng",
+      "Ghi chú A",
+      "Hội Đồng Hương",
+      "Ăn chay trường",
+      "ATTENDING",
+      "2",
+    ],
+    [
+      "Nguyễn Ngọc Lan",
+      "Chị",
+      "0912000222",
+      "",
+      "1",
+      "Nhà gái",
+      "Họ hàng",
+      "",
+      "Hội Đồng Hương",
+      "Không ăn hải sản",
+      "PENDING",
+      "",
+    ],
+  ]);
+  const rtRows = parseCoupleCsv(exportCsv, { singleReceptionOnly: true });
+  assert.equal(rtRows.length, 1);
+  assert.equal(rtRows[0]?.errors.length, 0);
+  assert.equal(rtRows[0]?.partyName, "Hội Đồng Hương");
+  assert.equal(rtRows[0]?.dietaryNote, "Ăn chay trường");
+  assert.equal(rtRows[0]?.people?.[1]?.dietaryNote, "Không ăn hải sản");
+  const payload = importBody(rtRows);
+  assert.equal(payload.rows[0]?.partyName, "Hội Đồng Hương");
+  assert.equal(payload.rows[0]?.dietaryNote, "Ăn chay trường");
+  assert.equal(payload.rows[0]?.members?.[0]?.dietaryNote, "Không ăn hải sản");
+
+  assert.equal(isValidGuestEmail("mai sai@abc .com"), false);
+  assert.equal(isValidGuestEmail("nam@notld"), false);
+  assert.equal(isValidGuestEmail("abc@abc"), false);
+  assert.equal(isValidGuestEmail("user+1@sub.domain.vn"), true);
+
+  const [formulaRow] = validateCoupleRows([
+    { line: 2, values: ["=CMD", "", "1", "Nhà trai", "Bạn bè", "", "", ""] },
+  ]);
+  assert.equal(formulaRow?.errors.length, 1);
+
+  const restored = normalizeExcelPhoneCell(912345678);
+  assert.deepEqual(restored, { text: "0912345678", restoredLeadingZero: true });
 });

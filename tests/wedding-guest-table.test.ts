@@ -138,7 +138,7 @@ test("RSVP filter shows just matching guests, preserves the unfiltered party and
     assert.doesNotMatch(html, /OtherReception|Uninvited|SharedInvitation|Chỗ đi cùng/);
     // One card for the party, still named after the whole group, with only the matching guest in it.
     assert.equal((html.match(/<article/g) ?? []).length, 1);
-    assert.match(html, /<article aria-label="Nhóm GuestAlpha"/);
+    assert.match(html, /<article aria-label="GuestAlpha, GuestBeta \+2"/);
   });
   assert.doesNotMatch(render("ATTENDING", undefined, "a"), /OtherReception/);
   assert.match(render("ATTENDING"), /OtherReception/);
@@ -149,13 +149,13 @@ test("RSVP filter shows just matching guests, preserves the unfiltered party and
   const full = render("", "a");
   for (const name of names) assert.ok(full.includes(name));
   assert.match(full, /Quản lý nhóm/);
-  assert.match(full, /Nhóm GuestAlpha/);
-  assert.match(render("", "b"), /Nhóm OtherReception/);
+  assert.match(full, /GuestAlpha, GuestBeta \+2/);
+  assert.match(render("", "b"), /<article aria-label="OtherReception"/);
   party.partyName = "Gia đình anh An";
   assert.match(render("", "a"), /Gia đình anh An/);
   assert.match(render("ATTENDING", "a"), /<article aria-label="Gia đình anh An"/);
   party.partyName = null;
-  assert.match(render("", "a"), /Nhóm GuestAlpha/);
+  assert.match(render("", "a"), /GuestAlpha, GuestBeta \+2/);
 });
 
 test("summary uses invited guests for capacity and preserves the RSVP status selection", () => {

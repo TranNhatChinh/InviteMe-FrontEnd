@@ -1,6 +1,10 @@
 import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
-import type { CoupleRow } from "../utils/couple-import";
+import {
+  hasFormulaPrefix,
+  isValidGuestEmail,
+  type CoupleRow,
+} from "../utils/couple-import";
 import { groupKind, groupLabels } from "@/shared/lib/planning-groups";
 import {
   DIETARY_NOTE_MAX,
@@ -280,26 +284,62 @@ function createPhoneSchema(messages: PlanningGuestValidationMessages) {
 }
 
 export function createPlanningGuestUpdateSchema(messages: PlanningGuestValidationMessages) {
+  const noFormula = (value: string | null | undefined) => !hasFormulaPrefix(value);
   return z.object({
     expectedVersion: z.number().int().positive(messages.versionInvalid),
-    recipientName: z.string().trim().min(1, messages.nameRequired).max(150, messages.nameMax),
-    honorific: z.string().trim().max(50, messages.honorificMax).nullable(),
+    recipientName: z
+      .string()
+      .trim()
+      .min(1, messages.nameRequired)
+      .max(150, messages.nameMax)
+      .refine(noFormula, "Họ và tên không được bắt đầu bằng =, +, @ hoặc -."),
+    honorific: z
+      .string()
+      .trim()
+      .max(50, messages.honorificMax)
+      .refine(noFormula, "Xưng hô không được bắt đầu bằng =, +, @ hoặc -.")
+      .nullable(),
     side: z.enum(["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"]),
     groupId: z
       .string()
       .refine((value) => groupKind.safeParse(value).success)
       .nullable(),
     phone: createPhoneSchema(messages),
-    note: z.string().trim().max(2000, messages.noteMax).nullable(),
-    dietaryNote: z.string().trim().max(DIETARY_NOTE_MAX).nullable().optional(),
-    email: z.union([z.email({ error: messages.emailInvalid }), z.literal("")]).nullable(),
+    note: z
+      .string()
+      .trim()
+      .max(2000, messages.noteMax)
+      .refine(noFormula, "Ghi chú không được bắt đầu bằng =, +, @ hoặc -.")
+      .nullable(),
+    dietaryNote: z
+      .string()
+      .trim()
+      .max(DIETARY_NOTE_MAX, `Ghi chú ăn uống / dị ứng tối đa ${DIETARY_NOTE_MAX} ký tự.`)
+      .nullable()
+      .optional(),
+    email: z
+      .string()
+      .trim()
+      .refine((v) => !v || isValidGuestEmail(v), messages.emailInvalid)
+      .nullable(),
   });
 }
 
 export function createPlanningGuestCreateSchema(messages: PlanningGuestValidationMessages) {
+  const noFormula = (value: string | null | undefined) => !hasFormulaPrefix(value);
   return z.object({
-    recipientName: z.string().trim().min(1, messages.nameRequired).max(150, messages.nameMax),
-    honorific: z.string().trim().max(50, messages.honorificMax).nullable(),
+    recipientName: z
+      .string()
+      .trim()
+      .min(1, messages.nameRequired)
+      .max(150, messages.nameMax)
+      .refine(noFormula, "Họ và tên không được bắt đầu bằng =, +, @ hoặc -."),
+    honorific: z
+      .string()
+      .trim()
+      .max(50, messages.honorificMax)
+      .refine(noFormula, "Xưng hô không được bắt đầu bằng =, +, @ hoặc -.")
+      .nullable(),
     expectedPeople: z
       .number()
       .int()
@@ -311,9 +351,23 @@ export function createPlanningGuestCreateSchema(messages: PlanningGuestValidatio
       .refine((value) => groupKind.safeParse(value).success)
       .nullable(),
     phone: createPhoneSchema(messages),
-    note: z.string().trim().max(2000, messages.noteMax).nullable(),
-    dietaryNote: z.string().trim().max(DIETARY_NOTE_MAX).nullable().optional(),
-    email: z.union([z.email({ error: messages.emailInvalid }), z.literal("")]).nullable(),
+    note: z
+      .string()
+      .trim()
+      .max(2000, messages.noteMax)
+      .refine(noFormula, "Ghi chú không được bắt đầu bằng =, +, @ hoặc -.")
+      .nullable(),
+    dietaryNote: z
+      .string()
+      .trim()
+      .max(DIETARY_NOTE_MAX, `Ghi chú ăn uống / dị ứng tối đa ${DIETARY_NOTE_MAX} ký tự.`)
+      .nullable()
+      .optional(),
+    email: z
+      .string()
+      .trim()
+      .refine((v) => !v || isValidGuestEmail(v), messages.emailInvalid)
+      .nullable(),
   });
 }
 
@@ -376,6 +430,8 @@ export function importBody(
         phone: r.values[5] || null,
         email: r.values[7] || null,
         note: r.values[6] || null,
+        ...(r.partyName ? { partyName: r.partyName } : {}),
+        ...(r.dietaryNote ? { dietaryNote: r.dietaryNote } : {}),
         ...(r.people
           ? {
               members: r.people
@@ -401,6 +457,7 @@ export function importBody(
                   note: person.values[6] || null,
                   phone: person.values[5] || null,
                   email: person.values[7] || null,
+                  ...(person.dietaryNote ? { dietaryNote: person.dietaryNote } : {}),
                 })),
             }
           : {}),
@@ -647,13 +704,22 @@ export function exportPlanningGuestsCsv(
   api: ApiClient,
   id: string,
   receptionId: string,
-  filters: { search?: string; side?: string; groupId?: string; archivedOnly?: boolean } = {},
+  filters: {
+    search?: string;
+    side?: string;
+    groupId?: string;
+    archivedOnly?: boolean;
+    status?: string;
+    delivery?: string;
+  } = {},
 ) {
   const params = new URLSearchParams();
   if (filters.search?.trim()) params.set("search", filters.search.trim());
   if (filters.side) params.set("side", filters.side);
   if (filters.groupId) params.set("group", filters.groupId);
   if (filters.archivedOnly) params.set("archivedOnly", "true");
+  if (filters.status) params.set("status", filters.status);
+  if (filters.delivery) params.set("delivery", filters.delivery);
   const query = params.toString();
   return api.download(`${path(id, receptionId)}/guests/export${query ? `?${query}` : ""}`);
 }
@@ -940,109 +1006,6 @@ export function setPartyRsvpLock(
     method: "PUT",
     body: { locked, guestIds: [invitationId] },
     schema: z.unknown(),
-  });
-}
-
-const copyDuplicateCandidateSchema = z.object({
-  partyId: z.string(),
-  guestId: z.string().nullable().optional(),
-  recipientName: z.string(),
-  phone: z.string().nullable().optional(),
-  email: z.string().nullable().optional(),
-  group: groupKind,
-  matchedFields: z.array(z.string()),
-  conflictingFields: z.array(z.string()),
-});
-
-const copyGuestPreviewRowSchema = z.object({
-  sourcePartyId: z.string(),
-  sourceInvitationId: z.string(),
-  recipientName: z.string(),
-  honorific: z.string().nullable().optional(),
-  side: z.string(),
-  sourceGroup: groupKind,
-  effectiveTargetGroup: groupKind,
-  phone: z.string().nullable().optional(),
-  email: z.string().nullable().optional(),
-  sourceExpectedPeople: z.number().int(),
-  targetExpectedPeople: z.number().int(),
-  copiedMembers: z.array(z.string()),
-  status: z.enum(["NEW", "WARNING", "NEED_DECISION", "ERROR"]),
-  reasons: z.array(z.string()),
-  targetDuplicates: z.array(copyDuplicateCandidateSchema),
-  errorCode: z.string().nullable().optional(),
-  errorMessage: z.string().nullable().optional(),
-});
-
-const copyGuestsPreviewSchema = z.object({
-  sourceReceptionId: z.string(),
-  sourceReceptionName: z.string(),
-  targetReceptionId: z.string(),
-  targetReceptionName: z.string(),
-  totalParties: z.number().int(),
-  proposedPlaces: z.number().int(),
-  quotaRemaining: z.number().int().nullable(),
-  targetCapacityRemaining: z.number().int().nullable(),
-  weddingCapacityRemaining: z.number().int().nullable(),
-  rows: z.array(copyGuestPreviewRowSchema),
-});
-
-const copyGuestsResultSchema = z.object({
-  copyBatchId: z.string(),
-  sourceReceptionId: z.string(),
-  targetReceptionId: z.string(),
-  createdPartyCount: z.number().int(),
-  createdPlaceCount: z.number().int(),
-  skippedCount: z.number().int(),
-  createdInvitationIds: z.array(z.string()),
-});
-
-export type CopyGuestDecision = {
-  sourcePartyId: string;
-  action: "CREATE_SEPARATE" | "SKIP";
-};
-
-export type CopyGuestsRequest = {
-  sourceReceptionId: string;
-  partyIds?: string[];
-  copyContacts?: boolean;
-  copyMembers?: boolean;
-  keepExpectedPeople?: boolean;
-  targetGroupOverride?: z.infer<typeof groupKind> | null;
-  decisions?: CopyGuestDecision[];
-};
-
-export type CopyGuestPreviewRow = z.infer<typeof copyGuestPreviewRowSchema>;
-export type CopyGuestsPreview = z.infer<typeof copyGuestsPreviewSchema>;
-export type CopyGuestsResult = z.infer<typeof copyGuestsResultSchema>;
-
-export function previewCopyGuests(
-  api: ApiClient,
-  weddingId: string,
-  targetReceptionId: string,
-  body: CopyGuestsRequest,
-  signal?: AbortSignal,
-) {
-  return api.request(`${path(weddingId, targetReceptionId)}/copy/preview`, {
-    method: "POST",
-    body,
-    signal,
-    schema: copyGuestsPreviewSchema,
-  });
-}
-
-export function copyGuestsFromReception(
-  api: ApiClient,
-  weddingId: string,
-  targetReceptionId: string,
-  body: CopyGuestsRequest,
-  idempotencyKey: string,
-) {
-  return api.request(`${path(weddingId, targetReceptionId)}/copy`, {
-    method: "POST",
-    body,
-    headers: { "Idempotency-Key": idempotencyKey },
-    schema: copyGuestsResultSchema,
   });
 }
 

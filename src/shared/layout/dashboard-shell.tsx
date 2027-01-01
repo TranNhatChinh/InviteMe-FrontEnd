@@ -281,7 +281,8 @@ function WorkspaceBreadcrumbs({
               {crumb.href && !current ? (
                 <Link
                   href={crumb.href}
-                  className="hidden shrink-0 rounded-sm text-muted-foreground transition-colors hover:text-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline"
+                  title={localizeNavigationLabel(crumb.label, t)}
+                  className="hidden min-w-0 max-w-[160px] truncate rounded-sm text-muted-foreground transition-colors hover:text-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:inline lg:max-w-[260px]"
                 >
                   {localizeNavigationLabel(crumb.label, t)}
                 </Link>
