@@ -128,7 +128,7 @@ export function CheckInDeskWorkspace({
   const room = useReceptionRoom(weddingId, receptionId ?? "", startOpen && Boolean(receptionId));
 
   const arrivedCount = liveSummary.data?.checkedInExpected ?? liveSummary.data?.checkedIn ?? 0;
-  const expectedCount = liveSummary.data?.expectedPlaces ?? 0;
+  const expectedCount = liveSummary.data?.expectedGuestCount ?? 0;
   const arrivalPct =
     expectedCount > 0 ? Math.min(100, Math.round((arrivedCount / expectedCount) * 100)) : 0;
 

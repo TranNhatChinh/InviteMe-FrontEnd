@@ -295,7 +295,7 @@ export function HostRsvpDashboard({
             <span>{activeTab === "rules" ? "← Danh sách phản hồi" : t("hostRsvp.tabRules")}</span>
             {activeTab !== "rules" && settings.data && (
               <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                {!settings.data.allowExtraSlotRequests
+                {!settings.data.allowAdditionalGuestRequests
                   ? t("hostRsvp.extraRequestsDisabledBadge")
                   : settings.data.autoApproveExtraLimit > 0
                     ? t("hostRsvp.autoApproveBadge", { count: settings.data.autoApproveExtraLimit })
@@ -674,8 +674,8 @@ export function HostRsvpDashboard({
                         ? `Nhóm ${members[0].fullName}`
                         : guest.recipientName;
                       const countText = isGroup
-                        ? `${formatNumber(guest.people, language)} / ${formatNumber(guest.maxPeople, language)} khách`
-                        : `${formatNumber(guest.people, language)} / ${formatNumber(guest.maxPeople, language)}`;
+                        ? `${formatNumber(guest.people, language)} / ${formatNumber(guest.maxAllowedGuests, language)} khách`
+                        : `${formatNumber(guest.people, language)} / ${formatNumber(guest.maxAllowedGuests, language)}`;
                       const countColor = guest.overLimit
                         ? "text-amber-800"
                         : guest.people > 0
@@ -1052,7 +1052,7 @@ function SettingsEditor({
           <div className="space-y-2">
             <label
               className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
-                !settings.allowExtraSlotRequests
+                !settings.allowAdditionalGuestRequests
                   ? "border-primary bg-primary/5"
                   : "border-border bg-background/60 opacity-80"
               }`}
@@ -1060,7 +1060,7 @@ function SettingsEditor({
               <input
                 type="radio"
                 name="plusOneRuleSummary"
-                checked={!settings.allowExtraSlotRequests}
+                checked={!settings.allowAdditionalGuestRequests}
                 readOnly
                 disabled
                 className="mt-0.5 accent-primary"
@@ -1076,7 +1076,7 @@ function SettingsEditor({
 
             <label
               className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
-                settings.allowExtraSlotRequests && limit === 0
+                settings.allowAdditionalGuestRequests && limit === 0
                   ? "border-primary bg-primary/5"
                   : "border-border bg-background hover:bg-muted/40"
               }`}
@@ -1084,7 +1084,7 @@ function SettingsEditor({
               <input
                 type="radio"
                 name="plusOneRuleSummary"
-                checked={settings.allowExtraSlotRequests && limit === 0}
+                checked={settings.allowAdditionalGuestRequests && limit === 0}
                 onChange={() => setLimit(0)}
                 className="mt-0.5 accent-primary"
               />
@@ -1101,7 +1101,7 @@ function SettingsEditor({
 
             <label
               className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
-                settings.allowExtraSlotRequests && limit > 0
+                settings.allowAdditionalGuestRequests && limit > 0
                   ? "border-primary bg-primary/5"
                   : "border-border bg-background hover:bg-muted/40"
               }`}
@@ -1109,7 +1109,7 @@ function SettingsEditor({
               <input
                 type="radio"
                 name="plusOneRuleSummary"
-                checked={settings.allowExtraSlotRequests && limit > 0}
+                checked={settings.allowAdditionalGuestRequests && limit > 0}
                 onChange={() => {
                   if (limit === 0) setLimit(2);
                 }}

@@ -61,7 +61,7 @@ export const rsvpSchema = z.object({
   rsvpId: z.string().nullable(),
   status: z.enum(["PENDING", "ATTENDING", "MAYBE", "DECLINED"]),
   partySize: z.number().int().nonnegative(),
-  maxPeople: z.number().int().nonnegative(),
+  maxAllowedGuests: z.number().int().nonnegative(),
   overLimit: z.boolean(),
   thankYouMessage: z.string().nullable(),
   message: z.string().nullable(),
@@ -98,7 +98,7 @@ export const rsvpSchema = z.object({
   changeRejected: z.boolean().optional(),
   maybePartySize: z.number().int().nonnegative().optional(),
   autoApproveExtraRemaining: z.number().int().nonnegative().optional(),
-  allowExtraSlotRequests: z.boolean().optional().default(true),
+  allowAdditionalGuestRequests: z.boolean().optional().default(true),
 });
 
 export const rsvpHubCompanionSchema = z.object({

@@ -21,7 +21,7 @@ export function responsePeople(rsvp: Rsvp): DraftPerson[] {
   const source = rsvp.response;
   const count = Math.min(
     RSVP_MAX_PARTY_SIZE,
-    Math.max(1, source?.partySize ?? (rsvp.partySize || rsvp.maxPeople)),
+    Math.max(1, source?.partySize ?? (rsvp.partySize || rsvp.maxAllowedGuests)),
   );
   return Array.from({ length: count }, (_, index) => {
     const named = source?.people?.[index];

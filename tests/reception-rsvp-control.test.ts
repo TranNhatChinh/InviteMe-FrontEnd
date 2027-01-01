@@ -76,7 +76,7 @@ test("an already opened reception has editable lock controls and displays its ow
     ...receptions[0],
     rsvpOpensAt: "2020-01-01T00:00:00Z",
     rsvpDeadline: "2027-06-15T16:59:00Z",
-    allowExtraSlotRequests: false,
+    allowAdditionalGuestRequests: false,
   });
   const html = renderToStaticMarkup(
     createElement(RsvpWindowDialog, {

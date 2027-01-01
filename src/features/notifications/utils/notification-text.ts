@@ -83,7 +83,7 @@ export function notificationText(item: AppNotification, t: Translate, language: 
     name: text(d.guestName) || t("aGuest"),
     giver: text(d.giverName) || t("aGuest"),
     people: count(d.people) || count(d.peopleCount) || 1,
-    max: count(d.maxPeople),
+    max: count(d.maxAllowedGuests),
     amount,
     itemName: text(d.itemName) || t("aGiftItem"),
     tableName: text(d.tableName) || t("aTable"),

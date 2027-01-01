@@ -182,7 +182,7 @@ export function ReceptionForm({
     ((row.invitationTitle && row.invitationTitle.trim() !== row.name.trim()) ||
       row.mapUrl ||
       row.endsAt ||
-      row.allowExtraSlotRequests === false ||
+      row.allowAdditionalGuestRequests === false ||
       row.notifyOnReceptionStart === false ||
       row.notifyOnVipArrival === false ||
       row.notifyOnCheckInExceptions === false),
@@ -203,8 +203,8 @@ export function ReceptionForm({
   const [venueAddress, setVenueAddress] = useState(row?.venueAddress ?? "");
   const [mapUrl, setMapUrl] = useState(row?.mapUrl ?? "");
   const [maxCapacity, setMaxCapacity] = useState(row?.maxCapacity ? String(row.maxCapacity) : "");
-  const [allowExtraSlotRequests, setAllowExtraSlotRequests] = useState(
-    row?.allowExtraSlotRequests ?? true,
+  const [allowAdditionalGuestRequests, setAllowAdditionalGuestRequests] = useState(
+    row?.allowAdditionalGuestRequests ?? true,
   );
   const [notifyOnReceptionStart, setNotifyOnReceptionStart] = useState(
     row?.notifyOnReceptionStart ?? true,
@@ -435,7 +435,7 @@ export function ReceptionForm({
         venueAddress: cleanVenueAddress || null,
         mapUrl: cleanMapUrl || null,
         maxCapacity: parsedMaxCapacity,
-        allowExtraSlotRequests,
+        allowAdditionalGuestRequests,
         notifyOnReceptionStart,
         notifyOnVipArrival,
         notifyOnCheckInExceptions,
@@ -914,10 +914,10 @@ export function ReceptionForm({
 
                   <div className="divide-y divide-border/70 rounded-xl border border-border/80 bg-background/60 px-3.5 py-1">
                     <CompactSwitchRow
-                      checked={allowExtraSlotRequests}
+                      checked={allowAdditionalGuestRequests}
                       label="Cho phép khách thêm người đi cùng khi RSVP"
                       onToggle={() => {
-                        setAllowExtraSlotRequests((prev) => !prev);
+                        setAllowAdditionalGuestRequests((prev) => !prev);
                         markChanged();
                       }}
                     />

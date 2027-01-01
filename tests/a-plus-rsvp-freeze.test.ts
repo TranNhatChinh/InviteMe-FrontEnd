@@ -10,7 +10,7 @@ import {
 function makeReception(
   id: string,
   receptionType: string,
-  maxPeople: number,
+  maxAllowedGuests: number,
   participants: Array<{
     id: string;
     guestId: string | null;
@@ -32,7 +32,7 @@ function makeReception(
       version: 0,
       status: "PENDING",
       phase: "OPEN",
-      maxPeople,
+      maxAllowedGuests,
       partySize: 0,
       maybePartySize: 0,
       overLimit: false,
@@ -40,7 +40,7 @@ function makeReception(
       rsvpOpensAt: "2026-12-01T00:00:00Z",
       rsvpDeadline: "2027-02-10T00:00:00Z",
       locked: false,
-      places: Array.from({ length: maxPeople }, (_, idx) => ({
+      places: Array.from({ length: maxAllowedGuests }, (_, idx) => ({
         id: `${id}-slot-${idx + 1}`,
         position: idx + 1,
         status: "PENDING",

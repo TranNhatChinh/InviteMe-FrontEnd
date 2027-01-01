@@ -50,7 +50,7 @@ function baseNotification(overrides: Partial<AppNotification> = {}): AppNotifica
       giverName: "Bạch Thị Vân",
       decision: "ATTENDING",
       people: 2,
-      maxPeople: 2,
+      maxAllowedGuests: 2,
       amount: 500000,
       method: "TRANSFER",
       itemName: "Bộ ấm trà",

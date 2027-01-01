@@ -143,7 +143,7 @@ test("HostRsvpDashboard defaults to guest responses tab with KPIs, pending banne
       weddingId,
       receptionId: null,
       autoApproveExtraLimit: 2,
-      allowExtraSlotRequests: true,
+      allowAdditionalGuestRequests: true,
       version: 1,
       rsvpDeadline: "2026-12-30T11:00:00Z",
       rsvpCheckInPolicy: "REQUIRED",
@@ -168,7 +168,7 @@ test("HostRsvpDashboard defaults to guest responses tab with KPIs, pending banne
             phone: "0900100001",
             email: null,
             rsvpStatus: "ATTENDING",
-            maxPeople: 4,
+            maxAllowedGuests: 4,
             people: 4,
             maybePeople: 0,
             overLimit: false,
@@ -246,11 +246,11 @@ test("HostRsvpDashboard defaults to guest responses tab with KPIs, pending banne
   }
 });
 
-test("HostRsvpDashboard badge respects allowExtraSlotRequests=false", () => {
+test("HostRsvpDashboard badge respects allowAdditionalGuestRequests=false", () => {
   const weddingId = "22222222-2222-4222-8222-222222222222";
   const renderWithSettings = (settings: {
     autoApproveExtraLimit: number;
-    allowExtraSlotRequests: boolean;
+    allowAdditionalGuestRequests: boolean;
   }) => {
     const runtime = createRuntime();
     try {
@@ -323,14 +323,14 @@ test("HostRsvpDashboard badge respects allowExtraSlotRequests=false", () => {
 
   const disabledSwitchHtml = renderWithSettings({
     autoApproveExtraLimit: 3,
-    allowExtraSlotRequests: false,
+    allowAdditionalGuestRequests: false,
   });
   assert.match(disabledSwitchHtml, /Tắt xin thêm người/);
   assert.doesNotMatch(disabledSwitchHtml, /Tự duyệt \+3/);
 
   const zeroApproveHtml = renderWithSettings({
     autoApproveExtraLimit: 0,
-    allowExtraSlotRequests: true,
+    allowAdditionalGuestRequests: true,
   });
   assert.doesNotMatch(zeroApproveHtml, /Tự duyệt \+/);
 });

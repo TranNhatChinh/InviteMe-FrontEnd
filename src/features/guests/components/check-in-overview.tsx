@@ -90,10 +90,10 @@ export function CheckInOverview({
 
   const data = summary.data;
   const progressArrived = data.checkedInExpected ?? data.checkedIn;
-  const arrivalPct = computePercent(progressArrived, data.expectedPlaces);
+  const arrivalPct = computePercent(progressArrived, data.expectedGuestCount);
   const progressBarWidth = Math.min(100, Math.max(0, arrivalPct));
-  const remainingPlaces = Math.max(0, data.expectedPlaces - progressArrived);
-  const overExpectedPlaces = Math.max(0, progressArrived - data.expectedPlaces);
+  const remainingPlaces = Math.max(0, data.expectedGuestCount - progressArrived);
+  const overExpectedPlaces = Math.max(0, progressArrived - data.expectedGuestCount);
   const lastUpdatedLabel = summary.dataUpdatedAt
     ? new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-US", {
         hour: "2-digit",
@@ -103,7 +103,7 @@ export function CheckInOverview({
     : null;
 
   const progressSummaryText =
-    data.expectedPlaces === 0
+    data.expectedGuestCount === 0
       ? t("checkIn.noExpectedSummary")
       : overExpectedPlaces > 0
         ? t("checkIn.overExpectedSummary", {
@@ -230,7 +230,7 @@ export function CheckInOverview({
                   {formatNumber(progressArrived, language)}
                 </span>
                 <span className="text-base font-medium text-muted-foreground tabular-nums sm:text-lg">
-                  / {formatNumber(data.expectedPlaces, language)}
+                  / {formatNumber(data.expectedGuestCount, language)}
                 </span>
               </div>
             </div>
@@ -341,7 +341,7 @@ export function CheckInOverview({
           ) : (
             <ul className="mt-4 space-y-4">
               {data.bySide.map((item) => {
-                const sidePct = computePercent(item.checkedIn, item.expectedPlaces);
+                const sidePct = computePercent(item.checkedIn, item.expectedGuestCount);
                 // Walk-ins have no side and were never expected, so a rate here would pass 100%.
                 const hasTarget = item.side !== "UNSPECIFIED";
                 const style = sideVisualStyles[item.side] ?? defaultSideStyle;
@@ -365,7 +365,7 @@ export function CheckInOverview({
                         {hasTarget && (
                           <>
                             <span className="text-muted-foreground tabular-nums">
-                              / {formatNumber(item.expectedPlaces, language)}
+                              / {formatNumber(item.expectedGuestCount, language)}
                             </span>
                             <span className="min-w-[3ch] text-right text-xs font-semibold text-muted-foreground tabular-nums">
                               ({formatNumber(sidePct, language)}%)

@@ -328,7 +328,7 @@ test("a counted amount still shows in the gift list", () => {
 
 test("the numbers tab says once how many are missing and gives no rate for guests without a side", () => {
   const data = {
-    expectedPlaces: 42,
+    expectedGuestCount: 42,
     checkedIn: 38,
     checkedInExpected: 28,
     checkedInConfirmed: 28,
@@ -339,8 +339,8 @@ test("the numbers tab says once how many are missing and gives no rate for guest
     checkedInUnconfirmed: 0,
     unassigned: 2,
     bySide: [
-      { side: "GROOM", expectedPlaces: 12, checkedIn: 8 },
-      { side: "UNSPECIFIED", expectedPlaces: 18, checkedIn: 21 },
+      { side: "GROOM", expectedGuestCount: 12, checkedIn: 8 },
+      { side: "UNSPECIFIED", expectedGuestCount: 18, checkedIn: 21 },
     ],
   };
   const text = plain(
@@ -410,7 +410,7 @@ function checkInDesk(child: ReactNode, receptionStartedAt: string | null = "2026
           receptionStartedAt,
         },
       ],
-      [["check-in-summary", weddingId], { expectedPlaces: 260, checkedIn: 168 }],
+      [["check-in-summary", weddingId], { expectedGuestCount: 260, checkedIn: 168 }],
       [demoCheckInKey(weddingId, receptionId), demoStatus],
       [
         ["host-rsvp", weddingId, "settings"],

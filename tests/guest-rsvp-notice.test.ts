@@ -25,7 +25,7 @@ function answer(changes: Partial<Rsvp>): Rsvp {
     rsvpId: "44444444-4444-4444-8444-444444444444",
     status: "ATTENDING",
     partySize: 1,
-    maxPeople: 1,
+    maxAllowedGuests: 1,
     overLimit: false,
     thankYouMessage: null,
     message: notice,
@@ -195,7 +195,7 @@ test("new companions default into open receptions and never silently disappear, 
   assert.equal(defaultDecisionForNewCompanion("CLOSED", 1), "NOT_REGISTERED");
 });
 
-test("RSVP form disables extra companion button when allowExtraSlotRequests is false and translates 422 errors to Vietnamese", () => {
+test("RSVP form disables extra companion button when allowAdditionalGuestRequests is false and translates 422 errors to Vietnamese", () => {
   const html = render(
     answer({
       rsvpId: null,
@@ -206,7 +206,7 @@ test("RSVP form disables extra companion button when allowExtraSlotRequests is f
       phase: "OPEN",
       response: null,
       receiptNotice: null,
-      allowExtraSlotRequests: false,
+      allowAdditionalGuestRequests: false,
       autoApproveExtraRemaining: 0,
     }),
   );
@@ -241,7 +241,7 @@ test("RSVP form and friendlyGuestRsvpError render in English when locale is en",
       phase: "OPEN",
       response: null,
       receiptNotice: null,
-      allowExtraSlotRequests: false,
+      allowAdditionalGuestRequests: false,
       autoApproveExtraRemaining: 0,
     }),
     null,

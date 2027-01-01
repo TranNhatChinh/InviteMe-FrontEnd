@@ -57,7 +57,7 @@ export const receptionSchema = z.object({
   rsvpLocked: z.boolean().optional(),
   rsvpPhase: z.enum(["NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"]).optional(),
   maxCapacity: z.number().int().positive().nullable(),
-  allowExtraSlotRequests: z.boolean().optional(),
+  allowAdditionalGuestRequests: z.boolean().optional(),
   notifyOnReceptionStart: z.boolean().optional(),
   notifyOnVipArrival: z.boolean().optional(),
   notifyOnCheckInExceptions: z.boolean().optional(),
@@ -80,7 +80,7 @@ export type CreateReceptionInput = {
   mapUrl?: string | null;
   rsvpDeadline?: string | null;
   maxCapacity?: number | null;
-  allowExtraSlotRequests?: boolean;
+  allowAdditionalGuestRequests?: boolean;
   notifyOnReceptionStart?: boolean;
   notifyOnVipArrival?: boolean;
   notifyOnCheckInExceptions?: boolean;
@@ -100,7 +100,7 @@ export type ReceptionInformation = Pick<
   invitationTitle?: string | null;
   welcomeAt?: string | null;
   mapUrl?: string | null;
-  allowExtraSlotRequests?: boolean;
+  allowAdditionalGuestRequests?: boolean;
   notifyOnReceptionStart?: boolean;
   notifyOnVipArrival?: boolean;
   notifyOnCheckInExceptions?: boolean;
@@ -298,7 +298,7 @@ export type ReceptionRsvpWindow = {
   opensAt: string | null;
   deadline: string | null;
   locked: boolean;
-  allowExtraSlotRequests?: boolean;
+  allowAdditionalGuestRequests?: boolean;
 };
 export function setReceptionRsvp(
   api: ApiClient,
