@@ -42,7 +42,7 @@ const preview: PlanningImportPreview = {
   previewToken: "signed",
   expiresAt: "2099-01-01T00:00:00Z",
   quotaRemaining: 3,
-  proposedPlaces: 6,
+  proposedGuestCount: 6,
   errors: [],
   rows: [
     {
@@ -66,7 +66,7 @@ test("V2 UPDATE status, delta quota and error priority", () => {
         guestId: "guest",
         fields: ["expectedPeople"],
         noChange: false,
-        placeDelta: 2,
+        guestCountDelta: 2,
         errors: [],
         warnings: [],
       },
@@ -75,9 +75,9 @@ test("V2 UPDATE status, delta quota and error priority", () => {
   const actions = { 2: "UPDATE", 8: "CREATE_SEPARATE" } as const;
   assert.equal(importRowStatus(rows[0]!, value, actions, new Set()), "UPDATE");
   assert.equal(importSummary(rows, value, actions).updated, 1);
-  assert.equal(importSummary(rows, value, actions).places, 4);
-  assert.equal(importSummary(rows, value, actions).overQuota, true);
-  assert.equal(importSummary(rows, value, { ...actions, 2: "SKIP" }).places, 2);
+  assert.equal(importSummary(rows, value, actions).places, 3);
+  assert.equal(importSummary(rows, { ...value, quotaRemaining: 2 }, actions).overQuota, true);
+  assert.equal(importSummary(rows, value, { ...actions, 2: "SKIP" }).places, 1);
   assert.equal(
     importRowStatus(
       rows[0]!,
@@ -175,11 +175,15 @@ test("BR09 BR14 unresolved rows block confirmation and skip changes only new quo
     unchanged: 0,
     skipped: 1,
     unresolved: 0,
-    places: 2,
+    places: 1,
     overQuota: false,
     overCapacity: false,
   });
-  assert.equal(importSummary(rows, preview, { ...actions, 2: "CREATE_SEPARATE" }).overQuota, true);
+  assert.equal(
+    importSummary(rows, { ...preview, quotaRemaining: 1 }, { ...actions, 2: "CREATE_SEPARATE" })
+      .overQuota,
+    true,
+  );
 });
 test("BR03 exclusion preserves original Excel row numbers and sends only explicitly selected rows", () => {
   const broken = row(17);
@@ -317,6 +321,30 @@ test("duplicate context distinguishes DB, Excel and conflicting contacts without
   assert.equal(empty.label, "Cần xác minh");
 });
 
+test("single-reception imports send only the names even when a total and allocations are present", () => {
+  const [item] = validateCoupleRows([row(2, "4")]);
+  const group = {
+    ...item!,
+    people: [
+      { line: 2, values: item!.values },
+      { line: 3, values: ["Lan", "", "", "", "", "", "", ""] },
+    ],
+  };
+  const body = importBody(
+    [group],
+    { 2: [{ receptionId: "bride", expectedPeople: 4 }] },
+    ["bride"],
+    true,
+  );
+  assert.ok(!("defaultReceptionIds" in body));
+  assert.ok(!("expectedPeople" in body.rows[0]!));
+  assert.ok(!("receptionAllocations" in body.rows[0]!));
+  assert.deepEqual(
+    body.rows[0]!.members?.map((person) => person.fullName),
+    ["Lan"],
+  );
+});
+
 test("an existing party is marked as cross-reception only when the target lacks its invitation", () => {
   const [item] = validateCoupleRows([row()]);
   const check: PlanningImportPreview["rows"][number] = {
@@ -335,7 +363,8 @@ test("an existing party is marked as cross-reception only when the target lacks 
           version: 1,
           recipientName: "Nguyễn Văn An",
           honorific: "Bác",
-          expectedPeople: 4,
+          guestCount: 1,
+          additionalGuestAllowance: 3,
           side: "GROOM",
           group: "FAMILY",
           phone: "0912345678",
@@ -345,8 +374,15 @@ test("an existing party is marked as cross-reception only when the target lacks 
           invitationSent: true,
           hasRsvp: false,
           confirmedPeople: 0,
-          protectedPlaces: 0,
-          existingReceptions: [{ receptionId: "groom", receptionType: "GROOM", expectedPeople: 4 }],
+          protectedGuestCount: 0,
+          existingReceptions: [
+            {
+              receptionId: "groom",
+              receptionType: "GROOM",
+              guestCount: 1,
+              additionalGuestAllowance: 3,
+            },
+          ],
         },
       },
     ],
@@ -423,6 +459,15 @@ test("detail filters overlap by action and warning without inflating the ready t
 
 test("reception capacity uses the net CREATE/UPDATE/SKIP change", () => {
   const rows = validateCoupleRows([row(2, "4"), row(3, "2"), row(4, "9")]);
+  rows[0] = {
+    ...rows[0]!,
+    people: [
+      { line: 2, values: rows[0]!.values },
+      { line: 5, values: ["B", "", "1", "Nhà trai", "Bạn bè", "", "", ""] },
+      { line: 6, values: ["C", "", "1", "Nhà trai", "Bạn bè", "", "", ""] },
+      { line: 7, values: ["D", "", "1", "Nhà trai", "Bạn bè", "", "", ""] },
+    ],
+  };
   const preview = {
     rows: [],
     errors: [],
@@ -430,14 +475,14 @@ test("reception capacity uses the net CREATE/UPDATE/SKIP change", () => {
     expiresAt: null,
     quotaRemaining: 100,
     capacityRemaining: 3,
-    proposedPlaces: 15,
+    proposedGuestCount: 15,
     updates: [
       {
         rowNumber: 3,
         guestId: "existing",
         fields: ["expectedPeople"],
         noChange: false,
-        placeDelta: -1,
+        guestCountDelta: -1,
         errors: [],
         warnings: [],
       },

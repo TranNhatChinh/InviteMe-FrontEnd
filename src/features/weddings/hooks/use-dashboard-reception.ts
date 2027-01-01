@@ -3,9 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRuntime } from "@/core/config/runtime";
-import { env } from "@/core/config/env";
 import { listReceptions, type Reception } from "../api/reception.api";
-import { getWeddingSetup } from "../api/wedding.api";
 
 const selectionEvent = "inviteme:dashboard-reception";
 function subscribeSelection(listener: () => void) {
@@ -60,33 +58,9 @@ export function useDashboardReception(
   const receptions = useQuery({
     queryKey: ["dashboard-receptions", weddingId, generation],
     queryFn: ({ signal }) => listReceptions(api, weddingId ?? "", signal),
-    enabled: Boolean(weddingId) && env.multiReception,
+    enabled: Boolean(weddingId),
   });
-  const legacy = useQuery({
-    queryKey: ["dashboard-legacy-schedule", weddingId, generation],
-    queryFn: ({ signal }) => getWeddingSetup(api, weddingId ?? "", signal),
-    enabled: Boolean(weddingId) && !env.multiReception,
-  });
-  const active: Reception[] = env.multiReception
-    ? (receptions.data ?? []).filter((row) => row.status === "ACTIVE")
-    : legacy.data
-      ? [
-          {
-            id: "legacy",
-            weddingId: legacy.data.id,
-            name: "Tiệc cưới",
-            status: "ACTIVE",
-            startsAt: legacy.data.eventDateTime,
-            endsAt: null,
-            timezone: legacy.data.timeZoneId,
-            venueName: legacy.data.venueName,
-            venueAddress: legacy.data.venueAddress,
-            maxCapacity: legacy.data.capacity,
-            rsvpDeadline: legacy.data.rsvpDeadline,
-            version: legacy.data.version,
-          },
-        ]
-      : [];
+  const active: Reception[] = (receptions.data ?? []).filter((row) => row.status === "ACTIVE");
   const sorted = [...active]
     .filter((row) => row.startsAt && Number.isFinite(Date.parse(row.startsAt)))
     .sort((a, b) => Date.parse(a.startsAt ?? "") - Date.parse(b.startsAt ?? ""));
@@ -96,7 +70,7 @@ export function useDashboardReception(
     manual?.key === storageKey && active.some((row) => row.id === manual.id) ? manual.id : stored;
   const selected =
     active.find((row) => row.id === choice) ?? running ?? upcoming ?? sorted.at(-1) ?? active[0];
-  const query = env.multiReception ? receptions : legacy;
+  const query = receptions;
   const selectedId = selected?.id;
   const validChoice = active.some((row) => row.id === choice);
   useEffect(() => {
@@ -119,7 +93,7 @@ export function useDashboardReception(
       ? Math.max(0, Math.floor((Date.parse(selected.startsAt) - now) / 60_000))
       : null;
   const base = weddingId
-    ? `/weddings/${encodeURIComponent(weddingId)}${env.multiReception && selected ? `/receptions/${encodeURIComponent(selected.id)}` : ""}`
+    ? `/weddings/${encodeURIComponent(weddingId)}${selected ? `/receptions/${encodeURIComponent(selected.id)}` : ""}`
     : "/weddings";
   return {
     active,

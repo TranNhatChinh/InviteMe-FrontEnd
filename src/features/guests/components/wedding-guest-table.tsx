@@ -118,8 +118,8 @@ export function rsvpGuestsOnPage(items: WeddingGuestRow[], status: string, recep
 
 export function WeddingGuestTable({
   scopedReceptionId,
-  savePlaces,
-  refreshPlaces,
+  saveAllowance,
+  refreshGuestRows,
   rsvpActions,
   items,
   receptions,
@@ -135,8 +135,8 @@ export function WeddingGuestTable({
   pendingHandDeliveryId = null,
 }: {
   scopedReceptionId?: string;
-  savePlaces?: (party: WeddingGuestRow, total: number) => Promise<unknown>;
-  refreshPlaces?: () => Promise<void>;
+  saveAllowance?: (party: WeddingGuestRow, additionalGuestAllowance: number) => Promise<unknown>;
+  refreshGuestRows?: () => Promise<void>;
   rsvpActions?: GuestRsvpActions;
   items: WeddingGuestRow[];
   receptions: Reception[];
@@ -166,7 +166,7 @@ export function WeddingGuestTable({
   });
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const scope = scopedReceptionId || selectedReceptionId;
-  if (scopedReceptionId && refreshPlaces)
+  if (scopedReceptionId && refreshGuestRows)
     return (
       <ReceptionGuestList
         key={scopedReceptionId + ":" + statusFilter + ":" + items.map((p) => p.id).join(",")}
@@ -176,9 +176,9 @@ export function WeddingGuestTable({
         onManage={onManage}
         onCopyLink={onCopyLink}
         onDelete={onDelete}
-        onSave={savePlaces}
+        onSave={saveAllowance}
         rsvpActions={rsvpActions}
-        refresh={refreshPlaces}
+        refresh={refreshGuestRows}
         delivery={(party) => (
           <GuestDeliveryCell
             party={party}
@@ -291,10 +291,10 @@ export function WeddingGuestTable({
                     Object.hasOwn(member.statusByReception, selectedReceptionId),
                   )
                 : party.members;
-              const hasUnnamedSlots = party.receptions.some(
+              const hasAdditionalAllowance = party.receptions.some(
                 (r) =>
                   (!selectedReceptionId || r.receptionId === selectedReceptionId) &&
-                  r.unnamedSlots > 0,
+                  (r.additionalGuestAllowance ?? 0) > 0,
               );
 
               return (
@@ -358,7 +358,7 @@ export function WeddingGuestTable({
                         <td key={rec.id} className="p-4 text-center">
                           {info?.receptionInvitationId ? (
                             <>
-                              <p className="font-semibold">{info.expectedPeople} khách</p>
+                              <p className="font-semibold">{info.guestCount} khách</p>
                               <p className="mt-1 text-xs text-emerald-700">
                                 {info.confirmedPartySize} xác nhận đi
                               </p>
@@ -459,7 +459,7 @@ export function WeddingGuestTable({
                         <td />
                       </tr>
                     ))}
-                  {open && hasUnnamedSlots && (
+                  {open && hasAdditionalAllowance && (
                     <tr className="border-t border-border/60 bg-muted/10">
                       <td className="py-3 pl-10 text-xs text-muted-foreground">
                         <span className="flex items-center gap-2">
@@ -475,15 +475,8 @@ export function WeddingGuestTable({
                             className="p-3 text-center text-xs text-muted-foreground"
                           >
                             {info?.receptionInvitationId ? (
-                              info.unnamedSlots ? (
-                                <>
-                                  {info.unnamedSlots} chưa tên
-                                  {info.unnamedConfirmed > 0 && (
-                                    <p className="mt-1 text-emerald-700">
-                                      {info.unnamedConfirmed} xác nhận đi
-                                    </p>
-                                  )}
-                                </>
+                              (info.additionalGuestAllowance ?? 0) > 0 ? (
+                                <>Còn được thêm {info.additionalGuestAllowance} người</>
                               ) : (
                                 "—"
                               )

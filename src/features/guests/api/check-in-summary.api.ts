@@ -2,9 +2,9 @@ import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
 
 export const checkInSummarySchema = z.object({
-  expectedPlaces: z.number(),
+  confirmedGuestCount: z.number(),
   checkedIn: z.number(),
-  checkedInExpected: z.number().nullish(),
+  confirmedGuestsCheckedIn: z.number(),
   checkedInConfirmed: z.number(),
   checkedInWithoutRsvp: z.number(),
   checkedInExceptions: z.number(),
@@ -15,7 +15,8 @@ export const checkInSummarySchema = z.object({
   bySide: z.array(
     z.object({
       side: z.string(),
-      expectedPlaces: z.number(),
+      confirmedGuestCount: z.number(),
+      confirmedGuestsCheckedIn: z.number(),
       checkedIn: z.number(),
     }),
   ),

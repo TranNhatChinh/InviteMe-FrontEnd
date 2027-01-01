@@ -12,7 +12,7 @@
         "reception": "Tiệc cưới & Đón tiếp khách"
       },
       "rows": {
-        "guestPlaces": "Số lượng khách mời & chỗ ngồi",
+        "guestPlaces": "Số lượng khách mời",
         "photos": "Số lượng ảnh album cưới",
         "retention": "Thời gian lưu giữ website",
         "customSlug": "Tùy chỉnh đường dẫn website riêng (theo tên hai bạn)",
@@ -88,7 +88,7 @@
       "freePrice": "0 đ",
       "perWedding": "/ trọn gói đám cưới",
       "unlimited": "Không giới hạn",
-      "guestPlaces": "<strong>{{value}}</strong> khách mời & chỗ ngồi",
+      "guestPlaces": "<strong>{{value}}</strong> khách mời",
       "receptions": "Tối đa <strong>{{count, number}} buổi tiệc</strong> (nhà trai, nhà gái, tiệc chung...)",
       "receptionsUnlimited": "<strong>Không giới hạn</strong> số buổi tiệc",
       "mediaImages": "<strong>{{value}}</strong> ảnh album cưới sắc nét",
@@ -144,7 +144,7 @@
     "websiteForever": "Website duy trì vĩnh viễn",
     "usageTitle": "Hạn mức đã sử dụng",
     "quota": {
-      "guestPlaces": "Khách mời & Chỗ ngồi",
+      "guestPlaces": "Khách mời",
       "receptions": "Số buổi tiệc",
       "mediaImages": "Ảnh kỷ niệm đã tải",
       "emailInvites": "Lượt gửi Email thiệp",
@@ -169,7 +169,7 @@
     "popular": "Phổ biến",
     "perWedding": "/ trọn gói đám cưới",
     "perk": {
-      "guestPlaces": "<strong>{{value}}</strong> khách mời & chỗ ngồi",
+      "guestPlaces": "<strong>{{value}}</strong> khách mời",
       "receptions": "Tối đa <strong>{{count}} buổi tiệc</strong>",
       "receptionsUnlimited": "<strong>Không giới hạn</strong> số buổi tiệc",
       "emailSms": "<strong>{{email}}</strong> email & <strong>{{sms}}</strong> SMS gửi thiệp",

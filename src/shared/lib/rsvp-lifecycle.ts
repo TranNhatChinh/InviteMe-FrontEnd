@@ -25,14 +25,6 @@ export function memberEditReason(phase: InvitationPhase): string | null {
     return "Hãy mời nhóm vào tiệc này trước khi chọn thành viên.";
   return null;
 }
-export function allocationEditReason(
-  phase: InvitationPhase,
-  previous: number,
-  next: number,
-): string | null {
-  if (phase === "CLOSED") return memberEditReason(phase);
-  return next < previous ? memberEditReason(phase) : null;
-}
 export function phaseTone(phase: InvitationPhase) {
   return phase === "OPEN"
     ? "border-emerald-200 bg-emerald-50 text-emerald-800"

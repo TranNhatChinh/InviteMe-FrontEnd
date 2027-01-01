@@ -3,10 +3,8 @@
 import { use } from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
-import { env } from "@/core/config/env";
-import { redirect } from "next/navigation";
 import { GuestDashboard } from "@/features/guests";
-import { PermissionGuard, usePermission } from "@/shared/components/permission-guard";
+import { PermissionGuard } from "@/shared/components/permission-guard";
 import { EmptyState } from "@/shared/feedback/empty-state";
 
 export default function Page({
@@ -16,13 +14,6 @@ export default function Page({
 }) {
   const { weddingId, receptionId } = use(params);
   const { t } = useTranslation("weddingEditor");
-  const { access } = usePermission();
-
-  if (!env.multiReception && access && access.receptionIds == null) {
-    redirect(
-      `/weddings/${encodeURIComponent(weddingId)}/guests?reception=${encodeURIComponent(receptionId)}`,
-    );
-  }
 
   return (
     <PermissionGuard

@@ -311,7 +311,7 @@ export function RsvpWindowDialog({
     Boolean(row.rsvpOpensAt && new Date(row.rsvpOpensAt).getTime() <= Date.now()),
   );
   const [isOpen, setIsOpen] = useState(() => started && !row.rsvpLocked);
-  const [allowExtra, setAllowExtra] = useState(row.allowExtraSlotRequests ?? true);
+  const [allowExtra, setAllowExtra] = useState(row.allowAdditionalGuestRequests ?? true);
   const [deadline, setDeadline] = useState(isoToLocalDateTime(row.rsvpDeadline, row.timezone));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -331,7 +331,7 @@ export function RsvpWindowDialog({
   })();
   const countdown = countdownParts(deadlineIso, nowMs);
   const dirty =
-    allowExtra !== (row.allowExtraSlotRequests ?? true) ||
+    allowExtra !== (row.allowAdditionalGuestRequests ?? true) ||
     isOpen !== (started && !row.rsvpLocked) ||
     deadline !== isoToLocalDateTime(row.rsvpDeadline, row.timezone);
   const closed = row.rsvpPhase === "CLOSED";
@@ -377,7 +377,7 @@ export function RsvpWindowDialog({
         opensAt,
         deadline: due,
         locked: started ? !isOpen : Boolean(row.rsvpLocked && !isOpen),
-        allowExtraSlotRequests: allowExtra,
+        allowAdditionalGuestRequests: allowExtra,
       });
       onClose();
     } catch (cause) {

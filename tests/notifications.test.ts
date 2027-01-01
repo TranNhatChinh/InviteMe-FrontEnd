@@ -42,19 +42,19 @@ const translator =
   };
 
 const samples = [
-  item("RSVP_SUBMITTED", { guestName: "Chú Ba", decision: "ATTENDING", people: 3, maxPeople: 4 }),
-  item("RSVP_UPDATED", { guestName: "Chú Ba", decision: "DECLINED", people: 0, maxPeople: 4 }),
+  item("RSVP_SUBMITTED", { guestName: "Chú Ba", decision: "ATTENDING", people: 3, maxAllowedGuests: 4 }),
+  item("RSVP_UPDATED", { guestName: "Chú Ba", decision: "DECLINED", people: 0, maxAllowedGuests: 4 }),
   item("RSVP_OVER_LIMIT", {
     guestName: "Anh Tuấn",
     decision: "ATTENDING",
     people: 5,
-    maxPeople: 3,
+    maxAllowedGuests: 3,
   }),
   item("RSVP_CHANGE_REQUESTED", {
     guestName: "Chị Lan",
     decision: "MAYBE",
     people: 1,
-    maxPeople: 2,
+    maxAllowedGuests: 2,
   }),
   item("GIFT_CLAIMED", { giverName: "Bạn Minh", method: "QR", amount: 500000 }),
   item("GIFT_DESK_PENDING", { giverName: "Cô Hoa", method: "CASH", amount: null }),

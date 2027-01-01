@@ -127,10 +127,10 @@ export function CheckInDeskWorkspace({
 
   const room = useReceptionRoom(weddingId, receptionId ?? "", startOpen && Boolean(receptionId));
 
-  const arrivedCount = liveSummary.data?.checkedInExpected ?? liveSummary.data?.checkedIn ?? 0;
-  const expectedCount = liveSummary.data?.expectedPlaces ?? 0;
+  const confirmedArrivals = liveSummary.data?.confirmedGuestsCheckedIn ?? 0;
+  const confirmedCount = liveSummary.data?.confirmedGuestCount ?? 0;
   const arrivalPct =
-    expectedCount > 0 ? Math.min(100, Math.round((arrivedCount / expectedCount) * 100)) : 0;
+    confirmedCount > 0 ? Math.min(100, Math.round((confirmedArrivals / confirmedCount) * 100)) : 0;
 
   const phase =
     reception.data?.status === "FINALIZED"
@@ -236,13 +236,15 @@ export function CheckInDeskWorkspace({
               <div className="flex items-center gap-2.5 text-xs">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-foreground tabular-nums">
                   <Users className="size-3.5 text-primary-hover" aria-hidden="true" />
-                  {formatNumber(arrivedCount, language)} / {formatNumber(expectedCount, language)}{" "}
-                  đã đến
-                  {expectedCount > 0 && (
-                    <span className="text-muted-foreground">({arrivalPct}%)</span>
+                  Đã đến {formatNumber(liveSummary.data.checkedIn, language)}
+                  {confirmedCount > 0 && (
+                    <span className="text-muted-foreground">
+                      · Trong nhóm đã xác nhận {formatNumber(confirmedArrivals, language)} /{" "}
+                      {formatNumber(confirmedCount, language)} ({arrivalPct}%)
+                    </span>
                   )}
                 </span>
-                {expectedCount > 0 && (
+                {confirmedCount > 0 && (
                   <div
                     className="hidden h-2 w-24 overflow-hidden rounded-full bg-muted sm:block"
                     aria-hidden="true"

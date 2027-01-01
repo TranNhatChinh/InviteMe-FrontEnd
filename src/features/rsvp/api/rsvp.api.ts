@@ -42,17 +42,25 @@ const submitRsvpSchema = z.object({
 // The guest link determines the source. Strip it from public requests even if a caller supplies it.
 export const guestRsvpInputSchema = submitRsvpSchema.omit({ source: true });
 
-export const rsvpRequestSchema = z.object({
-  id: z.string(),
-  guestId: z.string(),
-  recipientName: z.string(),
-  reason: z.enum(["DEADLINE_PASSED", "LOCKED", "EXTRA_PEOPLE"]),
-  status: requestStatusSchema,
-  change: submitRsvpSchema,
-  extraAttendees: z.array(attendeeSchema).nullable().optional(),
-  requestedAt: z.string(),
-  resolvedAt: z.string().nullable(),
-});
+export const rsvpRequestSchema = z
+  .object({
+    id: z.string(),
+    guestId: z.string(),
+    recipientName: z.string(),
+    reason: z.enum(["DEADLINE_PASSED", "LOCKED", "EXTRA_PEOPLE"]),
+    status: requestStatusSchema,
+    change: submitRsvpSchema,
+    extraAttendees: z.array(attendeeSchema).nullable().optional(),
+    requestedAt: z.string(),
+    resolvedAt: z.string().nullable(),
+  })
+  .refine(
+    (request) =>
+      request.status !== "PENDING" ||
+      request.reason !== "EXTRA_PEOPLE" ||
+      Array.isArray(request.extraAttendees),
+    { path: ["extraAttendees"], message: "Missing people awaiting approval" },
+  );
 
 export const rsvpSchema = z.object({
   guestId: z.string(),
@@ -61,7 +69,7 @@ export const rsvpSchema = z.object({
   rsvpId: z.string().nullable(),
   status: z.enum(["PENDING", "ATTENDING", "MAYBE", "DECLINED"]),
   partySize: z.number().int().nonnegative(),
-  maxPeople: z.number().int().nonnegative(),
+  maxAllowedGuests: z.number().int().nonnegative(),
   overLimit: z.boolean(),
   thankYouMessage: z.string().nullable(),
   message: z.string().nullable(),
@@ -98,7 +106,7 @@ export const rsvpSchema = z.object({
   changeRejected: z.boolean().optional(),
   maybePartySize: z.number().int().nonnegative().optional(),
   autoApproveExtraRemaining: z.number().int().nonnegative().optional(),
-  allowExtraSlotRequests: z.boolean().optional().default(true),
+  allowAdditionalGuestRequests: z.boolean().optional().default(true),
 });
 
 export const rsvpHubCompanionSchema = z.object({
@@ -200,21 +208,7 @@ export function replaceMyRsvp(api: ApiClient, token: string, input: GuestRsvpInp
   return writeMyRsvp(api, token, "PUT", input);
 }
 
-// Creates a real party member once; RequestId makes retries safe across reception submissions.
-export function createMyPartyMember(
-  api: ApiClient,
-  token: string,
-  requestId: string,
-  fullName: string,
-) {
-  return api.request(`${path(token)}/members`, {
-    method: "POST",
-    auth: "none",
-    body: { requestId, fullName },
-    schema: z.object({ id: z.uuid(), fullName: z.string() }),
-  });
-}
-
+// Creates draft companion records in receipt before final RSVP submission; RequestId makes retries safe.
 export function createMyPartyMembers(
   api: ApiClient,
   token: string,

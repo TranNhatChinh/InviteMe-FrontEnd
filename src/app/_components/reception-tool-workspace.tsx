@@ -8,7 +8,6 @@ import { ArrowRight, CalendarClock, Eye, EyeOff, MapPin } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ApiClient } from "@/core/api/api-client";
 import { useRuntime } from "@/core/config/runtime";
-import { env } from "@/core/config/env";
 import { formatDate, formatNumber } from "@/i18n/format";
 import { useLocale } from "@/i18n/language-context";
 import type { Reception } from "@/shared/api/receptions";
@@ -87,7 +86,7 @@ async function fetchToolMetrics(
       return {
         counts: [
           { label: "arrived", value: summary.checkedIn },
-          { label: "expected", value: summary.expectedPlaces },
+          { label: "expected", value: summary.confirmedGuestCount },
         ],
       };
     }
@@ -385,16 +384,13 @@ export function ReceptionToolOverview({
   weddingId,
   tool,
   view,
-  legacy,
   preferredReceptionId,
-}: ToolScope & { legacy: ReactNode; preferredReceptionId?: string }) {
+}: ToolScope & { preferredReceptionId?: string }) {
   const { t } = useTranslation("guests", { keyPrefix: "receptionTools" });
   const router = useRouter();
   const { access, can, isOwner, isWeddingWide } = usePermission();
   const policy = receptionToolAccess[tool];
-  const enabled = env.multiReception;
   const receptions = useReceptionPermissionOptions(weddingId, policy.permissions, {
-    enabled,
     wideOnly: policy.wideOnly,
   });
   const target =
@@ -407,8 +403,6 @@ export function ReceptionToolOverview({
   useEffect(() => {
     if (destination) router.replace(destination);
   }, [router, destination]);
-
-  if (!enabled) return legacy;
 
   const toolLabel = toolKeys[tool];
   const hasGlobalPermission = policy.permissions.some(

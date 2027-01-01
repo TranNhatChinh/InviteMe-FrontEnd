@@ -4,7 +4,6 @@ import {
   WeddingAccessProvider,
   WeddingNavigation,
   WeddingOnboardingGate,
-  ReceptionSelectionGate,
 } from "@/features/weddings";
 export default async function Layout({
   children,
@@ -21,9 +20,7 @@ export default async function Layout({
           <WeddingRealtime weddingId={weddingId} />
           <WeddingNavigation weddingId={weddingId} />
         </div>
-        <WeddingOnboardingGate weddingId={weddingId}>
-          <ReceptionSelectionGate weddingId={weddingId}>{children}</ReceptionSelectionGate>
-        </WeddingOnboardingGate>
+        <WeddingOnboardingGate weddingId={weddingId}>{children}</WeddingOnboardingGate>
       </div>
     </WeddingAccessProvider>
   );

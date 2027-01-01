@@ -222,7 +222,7 @@ export type PrintedCardManifestEntry = {
   honorific: string | null | undefined;
   recipientName: string;
   groupLabel: string;
-  expectedPeople: number;
+  guestCount: number;
   onlineSent: boolean;
   handDelivered: boolean;
   fileName: string;
@@ -259,7 +259,7 @@ export function buildPrintedCardsCsvManifest(
         entry.honorific?.trim() ?? "",
         entry.recipientName.trim(),
         entry.groupLabel,
-        String(entry.expectedPeople),
+        String(entry.guestCount),
         entry.onlineSent ? "Có" : "Chưa",
         entry.handDelivered ? "Có" : "Chưa",
         entry.fileName,

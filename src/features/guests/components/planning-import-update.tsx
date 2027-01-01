@@ -24,6 +24,18 @@ export const updateFields = [
   ["email", "Email", 7],
 ] as const;
 
+export function existingUpdateValue(
+  field: (typeof updateFields)[number][0],
+  guest: PlanningImportPreview["rows"][number]["matches"][number]["guest"],
+) {
+  if (!guest) return "—";
+  // Only the wedding-wide update editor compares an explicit total.
+  return updateValue(
+    field,
+    field === "expectedPeople" ? guest.guestCount + guest.additionalGuestAllowance : guest[field],
+  );
+}
+
 export function updateValue(field: string, value: unknown): string {
   if (value == null || value === "") return "—";
   if (field === "side") return sideLabels[value as keyof typeof sideLabels] ?? String(value);
@@ -95,7 +107,7 @@ export function PlanningImportUpdateEditor({
               <option key={x.guestId} value={x.guestId ?? ""}>
                 {x.recipientName} · {x.guest?.honorific || "—"} ·{" "}
                 {updateValue("side", x.guest?.side)} · {updateValue("group", x.guest?.group)} ·{" "}
-                {x.guest?.phone || x.guest?.email || "Không có contact"} · {x.guest?.expectedPeople}{" "}
+                {x.guest?.phone || x.guest?.email || "Không có contact"} · {x.guest?.guestCount}{" "}
                 khách
               </option>
             ))}
@@ -162,7 +174,7 @@ export function PlanningImportUpdateEditor({
                           )}
                         </td>
                         <td className="max-w-64 break-words p-2">
-                          {updateValue(field, guest[field])}
+                          {existingUpdateValue(field, guest)}
                         </td>
                         <td className="max-w-64 break-words p-2">
                           {selected && !locked ? (

@@ -138,7 +138,6 @@ function renderOverview(options?: {
                     weddingId: WEDDING_ID,
                     tool: "seating",
                     view: "floor",
-                    legacy: createElement("div", null, "legacy"),
                   }),
                 ),
               ),

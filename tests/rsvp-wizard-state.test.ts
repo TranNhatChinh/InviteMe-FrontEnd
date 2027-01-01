@@ -62,7 +62,7 @@ function reception(id: string, people: Array<[string, string | null, string, str
   return {
     receptionInvitationId: id,
     rsvp: {
-      maxPeople: people.length,
+      maxAllowedGuests: people.length,
       status: "PENDING",
       participants: people.map(([slot, person, name, role]) => ({
         id: slot,
@@ -122,7 +122,7 @@ test("known unallocated members remain available without consuming a reception r
 
 test("reserved anonymous capacity does not create draft Guest identities", () => {
   const rec = reception("groom", [["g1", "an", "An", "PRIMARY"]]);
-  rec.rsvp.maxPeople = 4;
+  rec.rsvp.maxAllowedGuests = 4;
   const state = buildInitialWizardState([rec]);
   assert.equal(state.members.length, 1);
   assert.equal(state.members[0]?.isPersisted, true);

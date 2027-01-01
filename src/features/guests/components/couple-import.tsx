@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "@/i18n/format";
@@ -23,7 +24,10 @@ import {
   type CoupleRow,
   type ImportPerson,
 } from "../utils/couple-import";
-import { CoupleSeatingPreview } from "./couple-seating-preview";
+const CoupleSeatingPreview = dynamic(
+  () => import("./couple-seating-preview").then((mod) => mod.CoupleSeatingPreview),
+  { ssr: false },
+);
 import { defaultGroups, findGroup } from "../utils/group-catalog";
 import { readCoupleFile } from "../utils/read-couple-file";
 import { ApiError } from "@/core/api/api-error";
@@ -151,14 +155,19 @@ export function CoupleImport({
               : rec.name === "Tiệc chung"
                 ? "JOINT"
                 : undefined;
-        const override = legacyOverrideKey ? row.receptionPeople?.[legacyOverrideKey] : undefined;
+        const override =
+          !singleReceptionMode && legacyOverrideKey
+            ? row.receptionPeople?.[legacyOverrideKey]
+            : undefined;
         if (override !== undefined) {
           if (override !== null && override > 0)
             list.push({ receptionId: rec.id, expectedPeople: override });
         } else if (defaults.includes(rec.id)) {
           list.push({
             receptionId: rec.id,
-            expectedPeople: importPeopleCount(row, rec.defaultPartySlots ?? 1),
+            expectedPeople: singleReceptionMode
+              ? Math.max(1, row.people?.length ?? 1)
+              : importPeopleCount(row, 1),
             ...(row.people ? { memberRowNumbers: row.people.map((person) => person.line) } : {}),
           });
         }
@@ -330,7 +339,7 @@ export function CoupleImport({
       )
         return;
       submitted.current = {
-        ...importBody(activeRows, rowAllocations, defaultReceptionIds),
+        ...importBody(activeRows, rowAllocations, defaultReceptionIds, singleReceptionMode),
         previewToken: preview.previewToken,
         decisions: activeRows.flatMap((row) => {
           const action = actions[row.line];
@@ -540,7 +549,7 @@ export function CoupleImport({
           "Thành công",
           "bg-[#edf7ee] text-[#1b873f]",
           true,
-          `Mời ${item.expectedPeople} khách`,
+          `Mời ${item.guestCount} khách`,
         ),
       ),
       ...(completed.updated ?? []).flatMap((item) =>
@@ -549,7 +558,7 @@ export function CoupleImport({
           "Đã cập nhật",
           "bg-sky-50 text-sky-700",
           true,
-          `Cập nhật ${item.expectedPeople} khách`,
+          `Cập nhật ${item.guestCount} khách`,
         ),
       ),
       ...(completed.noChange ?? []).flatMap((item) =>
@@ -622,7 +631,7 @@ export function CoupleImport({
               )}
             </div>
             <p className="mt-1 text-sm text-stone-500">
-              Đã tạo {completed.createdGuestCount} nhóm, mời {completed.createdPlaceCount} khách
+              Đã tạo {completed.createdGroupCount} nhóm, mời {completed.createdGuestCount} khách
               {filename && (
                 <>
                   {" "}
@@ -637,13 +646,13 @@ export function CoupleImport({
           <div className="pr-4">
             <p className="text-xs font-medium text-stone-500">Nhóm</p>
             <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-stone-900">
-              {completed.createdGuestCount}
+              {completed.createdGroupCount}
             </p>
           </div>
           <div className="pl-5">
             <p className="text-xs font-medium text-stone-500">Khách mời</p>
             <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-stone-900">
-              {completed.createdPlaceCount}
+              {completed.createdGuestCount}
             </p>
           </div>
         </div>

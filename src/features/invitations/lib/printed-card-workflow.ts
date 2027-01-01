@@ -181,7 +181,7 @@ export function buildHandoverChecklistCsv(
         String(index + 1),
         displayName,
         options.groupLabel(target.group),
-        String(target.expectedPeople),
+        String(target.guestCount),
         target.phone?.trim() ?? "",
         options.statusLabel(status),
         hasOnline ? options.yesLabel : options.noLabel,

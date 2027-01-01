@@ -78,6 +78,7 @@ export function HostRsvpDetailDrawer({
     queryKey: detailKey,
     queryFn: ({ signal }) => getHostRsvp(api, weddingId, guest.guestId, signal),
   });
+  const extraAttendees = detail.data?.pendingRequest?.extraAttendees ?? [];
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -367,21 +368,13 @@ export function HostRsvpDetailDrawer({
                 <h3 className="font-semibold">{t("hostRsvp.extraApproval.cardTitle")}</h3>
                 <div className="mt-4 grid grid-cols-2 gap-3">
                   {[
-                    [t("hostRsvp.extraApproval.statInvited"), detail.data.maxPeople],
+                    [t("hostRsvp.extraApproval.statInvited"), detail.data.participants.length],
                     [
                       t("hostRsvp.extraApproval.statRequested"),
                       detail.data.pendingRequest.change.partySize ?? 0,
                     ],
                     [t("hostRsvp.extraApproval.statConfirmed"), detail.data.partySize],
-                    [
-                      t("hostRsvp.extraApproval.statPendingExtra"),
-                      Math.max(
-                        0,
-                        (detail.data.pendingRequest.change.attendees?.length ??
-                          detail.data.pendingRequest.change.partySize ??
-                          0) - detail.data.maxPeople,
-                      ),
-                    ],
+                    [t("hostRsvp.extraApproval.statPendingExtra"), extraAttendees.length],
                   ].map(([label, count]) => (
                     <div key={String(label)} className="rounded-xl bg-white/70 p-3">
                       <p className="text-xs">{label}</p>
@@ -390,16 +383,14 @@ export function HostRsvpDetailDrawer({
                   ))}
                 </div>
                 <p className="mt-3 text-sm">{t("hostRsvp.extraApproval.cardHint")}</p>
-                {detail.data.pendingRequest.change.attendees && (
+                {extraAttendees.length > 0 && (
                   <ul className="mt-3 space-y-1 text-sm">
-                    {detail.data.pendingRequest.change.attendees.map((person, index) => (
-                      <li key={person.participantId ?? index}>
+                    {extraAttendees.map((person, index) => (
+                      <li key={person.guestId ?? person.participantId ?? index}>
                         {person.fullName ||
                           t("hostRsvp.extraApproval.personFallback", { number: index + 1 })}{" "}
                         · {t(`rsvp.ux.choice.${person.decision}`)}
-                        {index >= (detail.data?.maxPeople ?? 0)
-                          ? t("hostRsvp.extraApproval.extraSlotTag")
-                          : ""}
+                        {t("hostRsvp.extraApproval.extraSlotTag")}
                       </li>
                     ))}
                   </ul>
@@ -411,12 +402,7 @@ export function HostRsvpDetailDrawer({
                       onClick={() => void decideExtra("approve")}
                     >
                       {t("hostRsvp.extraApproval.approveButton", {
-                        count: Math.max(
-                          0,
-                          (detail.data.pendingRequest.change.attendees?.length ??
-                            detail.data.pendingRequest.change.partySize ??
-                            0) - detail.data.maxPeople,
-                        ),
+                        count: extraAttendees.length,
                       })}
                     </Button>
                     <Button
@@ -437,7 +423,7 @@ export function HostRsvpDetailDrawer({
                   status: t(`rsvp.status.${detail.data.status}`),
                   people: formatNumber(detail.data.partySize, language),
                   places: formatNumber(detail.data.places.length, language),
-                  max: formatNumber(detail.data.maxPeople, language),
+                  max: formatNumber(detail.data.maxAllowedGuests, language),
                 })}
               </p>
               <div className="mt-4 grid grid-cols-2 gap-3">
@@ -445,7 +431,7 @@ export function HostRsvpDetailDrawer({
                   <p className="text-xs text-muted-foreground">{t("hostRsvp.attendingCount")}</p>
                   <p className="mt-1 font-semibold">
                     {formatNumber(detail.data.partySize, language)} /{" "}
-                    {formatNumber(detail.data.maxPeople, language)}
+                    {formatNumber(detail.data.maxAllowedGuests, language)}
                   </p>
                 </div>
                 <div className="rounded-xl bg-muted/60 p-3">
@@ -551,7 +537,7 @@ export function HostRsvpDetailDrawer({
                 <p className="min-w-0 flex-1">
                   {t("hostRsvp.overLimitDetail", {
                     people: detail.data.partySize,
-                    max: detail.data.maxPeople,
+                    max: detail.data.maxAllowedGuests,
                   })}
                 </p>
                 {editable && (

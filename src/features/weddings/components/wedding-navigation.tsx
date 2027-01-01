@@ -14,7 +14,6 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import type { WeddingPermission } from "@/core/auth/auth.types";
 import { useRuntime } from "@/core/config/runtime";
-import { env } from "@/core/config/env";
 import { getWeddingSetup, getWeddingAccess } from "../api/wedding.api";
 import { weddingKeys } from "../api/wedding.keys";
 import { getWebsite } from "../api/website.api";
@@ -239,7 +238,6 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
   const receptionsQuery = useQuery({
     queryKey: receptionKeys.list(weddingId),
     queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
-    enabled: env.multiReception,
   });
   const receptionIds = access?.receptionIds;
   const viewableReceptions = useMemo(
@@ -350,13 +348,13 @@ export function WeddingNavigation({ weddingId }: { weddingId: string }) {
     const receptionGroup = {
       label: "Tiệc cưới",
       scopeKey: `${isOwner ? "owner" : "cohost"}:${activeReceptionId ?? "none"}:${viewableReceptions.length}`,
-      content: env.multiReception ? (
+      content: (
         <ReceptionSelector
           weddingId={weddingId}
           isOwner={isOwner}
           assignedReceptionIds={receptionIds ?? null}
         />
-      ) : undefined,
+      ),
       items: receptionItems,
     };
 

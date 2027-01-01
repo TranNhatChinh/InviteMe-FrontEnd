@@ -294,13 +294,9 @@ export function HostRsvpQueues({
         {items.map((item) => {
           const isApproving = busyAction?.id === item.id && busyAction.decision === "approve";
           const isRejecting = busyAction?.id === item.id && busyAction.decision === "reject";
-          const extraIds = new Set(
-            (item.extraAttendees ?? [])
-              .map((person) => person.guestId ?? person.participantId ?? person.fullName ?? "")
-              .filter(Boolean),
-          );
-          const extraCount = item.extraAttendees?.length ?? 0;
-          const attendees = item.change.attendees ?? [];
+          const isExtra = item.status === "PENDING" && item.reason === "EXTRA_PEOPLE";
+          const attendees = (isExtra ? item.extraAttendees : item.change.attendees) ?? [];
+          const extraCount = isExtra ? attendees.length : 0;
 
           return (
             <article
@@ -427,8 +423,6 @@ export function HostRsvpQueues({
                     </p>
                     <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       {attendees.map((person, index) => {
-                        const key = person.guestId ?? person.participantId ?? person.fullName ?? "";
-                        const isExtra = Boolean(key && extraIds.has(key));
                         return (
                           <li
                             key={person.participantId ?? person.guestId ?? index}

@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { PlanningImportUpdateEditor, updateFields, updateValue } from "./planning-import-update";
+import {
+  PlanningImportUpdateEditor,
+  existingUpdateValue,
+  updateFields,
+  updateValue,
+} from "./planning-import-update";
 import {
   AlertCircle,
   Ban,
@@ -48,6 +53,7 @@ const fields: Record<string, string> = {
   recipientName: "Tên",
   receptions: "Phân bổ tiệc",
   honorific: "Danh xưng",
+  guestCount: "Số khách có tên",
   expectedPeople: "Tổng số người được mời",
   side: "Phía",
   group: "Mối quan hệ",
@@ -512,7 +518,7 @@ export function PlanningImportReview({
       (preview?.updates?.reduce(
         (sum, u) =>
           actions[u.rowNumber] === "UPDATE" || actions[u.rowNumber] === "ALLOCATE_EXISTING"
-            ? sum + u.placeDelta
+            ? sum + u.guestCountDelta
             : sum,
         0,
       ) ?? 0)
@@ -520,20 +526,6 @@ export function PlanningImportReview({
         (sum, row) => (actions[row.line] === "CREATE_SEPARATE" ? sum + namedCountForRow(row) : sum),
         0,
       );
-  const unnamedAllowanceTotal = receptions.length
-    ? active.reduce((sum, row) => {
-        if (actions[row.line] !== "CREATE_SEPARATE") return sum;
-        const allocs = rowAllocations[row.line] ?? [];
-        const named = namedCountForRow(row);
-        return (
-          sum + allocs.reduce((s, a) => s + Math.max(0, a.expectedPeople - (a.memberRowNumbers?.length ?? named)), 0)
-        );
-      }, 0)
-    : active.reduce((sum, row) => {
-        if (actions[row.line] !== "CREATE_SEPARATE") return sum;
-        const expected = row.expected ?? namedCountForRow(row);
-        return sum + Math.max(0, expected - namedCountForRow(row));
-      }, 0);
   const places = allocatedPlaces;
   const quota = preview?.quotaRemaining;
   const overQuota =
@@ -621,17 +613,15 @@ export function PlanningImportReview({
         ? `Bỏ qua ${totals.skipped} nhóm (${skippedPeopleCount} khách)`
         : `Bỏ qua ${skippedPeopleCount} khách`
       : "";
-  const allowanceSuffix =
-    unnamedAllowanceTotal > 0 ? ` (+${unnamedAllowanceTotal} hạn mức đi cùng)` : "";
   const reviewSummary = [
     summary?.created
       ? places > 0 && summary.created !== places
-        ? `${places} khách mới (${summary.created} thiệp/nhóm)${allowanceSuffix}`
-        : `${places} khách mới${allowanceSuffix}`
+        ? `${places} khách mới (${summary.created} thiệp/nhóm)`
+        : `${places} khách mới`
       : places > 0
         ? singleReceptionMode
-          ? `Mời ${places} khách${allowanceSuffix}`
-          : `Thêm ${places} khách${allowanceSuffix}`
+          ? `Mời ${places} khách`
+          : `Thêm ${places} khách`
         : "",
     summary?.updated ? `${summary.updated} cập nhật` : "",
     summary?.unchanged ? `${summary.unchanged} giữ nguyên` : "",
@@ -1650,7 +1640,7 @@ export function PlanningImportReview({
                           .filter(([field]) => plan?.fields.includes(field))
                           .map(([field, label]) => (
                             <p key={field}>
-                              {label}: <s>{updateValue(field, target?.guest?.[field])}</s> →{" "}
+                              {label}: <s>{existingUpdateValue(field, target?.guest)}</s> →{" "}
                               <strong>
                                 {updateValue(
                                   field,

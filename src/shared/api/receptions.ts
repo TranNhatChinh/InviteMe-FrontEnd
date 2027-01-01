@@ -57,8 +57,7 @@ export const receptionSchema = z.object({
   rsvpLocked: z.boolean().optional(),
   rsvpPhase: z.enum(["NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"]).optional(),
   maxCapacity: z.number().int().positive().nullable(),
-  defaultPartySlots: z.number().int().min(1).max(10).optional(),
-  allowExtraSlotRequests: z.boolean().optional(),
+  allowAdditionalGuestRequests: z.boolean().optional(),
   notifyOnReceptionStart: z.boolean().optional(),
   notifyOnVipArrival: z.boolean().optional(),
   notifyOnCheckInExceptions: z.boolean().optional(),
@@ -81,8 +80,7 @@ export type CreateReceptionInput = {
   mapUrl?: string | null;
   rsvpDeadline?: string | null;
   maxCapacity?: number | null;
-  defaultPartySlots?: number;
-  allowExtraSlotRequests?: boolean;
+  allowAdditionalGuestRequests?: boolean;
   notifyOnReceptionStart?: boolean;
   notifyOnVipArrival?: boolean;
   notifyOnCheckInExceptions?: boolean;
@@ -102,8 +100,7 @@ export type ReceptionInformation = Pick<
   invitationTitle?: string | null;
   welcomeAt?: string | null;
   mapUrl?: string | null;
-  defaultPartySlots?: number;
-  allowExtraSlotRequests?: boolean;
+  allowAdditionalGuestRequests?: boolean;
   notifyOnReceptionStart?: boolean;
   notifyOnVipArrival?: boolean;
   notifyOnCheckInExceptions?: boolean;
@@ -301,7 +298,7 @@ export type ReceptionRsvpWindow = {
   opensAt: string | null;
   deadline: string | null;
   locked: boolean;
-  allowExtraSlotRequests?: boolean;
+  allowAdditionalGuestRequests?: boolean;
 };
 export function setReceptionRsvp(
   api: ApiClient,
@@ -353,7 +350,6 @@ export const postReceptionSummarySchema = z.object({
     invitedParties: z.number().int().nonnegative(),
     invitedPlaces: z.number().int().nonnegative(),
     namedInvitedPlaces: z.number().int().nonnegative(),
-    unnamedInvitedPlaces: z.number().int().nonnegative(),
     rsvpConfirmedPlaces: z.number().int().nonnegative(),
     checkedInTotal: z.number().int().nonnegative(),
     exceptionAdmittedPeople: z.number().int().nonnegative(),
@@ -393,7 +389,6 @@ export const postReceptionSummarySchema = z.object({
     invitedCompanion: z.number().int().nonnegative(),
     walkIn: z.number().int().nonnegative(),
     counterVerified: z.number().int().nonnegative(),
-    unassignedSlotCheckIns: z.number().int().nonnegative(),
     methodNormal: z.number().int().nonnegative(),
     methodCounterVerified: z.number().int().nonnegative(),
     convertedOfficialArrivalsExcluded: z.number().int().nonnegative(),

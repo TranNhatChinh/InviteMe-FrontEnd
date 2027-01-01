@@ -332,7 +332,7 @@ export function PlanningImportDuplicate({
     selectedOption?.kind === "create"
       ? Boolean(targetAllocation) && newGroupNamedCount > targetSlots
       : Boolean(targetAllocation) && totalNamedSelected > targetSlots;
-  const unnamedSlots = Math.max(0, targetSlots - totalNamedSelected);
+  const additionalAllowance = Math.max(0, targetSlots - totalNamedSelected);
 
   const allMembersSelected =
     existingMemberDetails.every((m) => selectedExistingIds.includes(m.id)) &&
@@ -1126,7 +1126,7 @@ export function PlanningImportDuplicate({
                   </div>
                   <div>
                     <p className="text-base font-bold tabular-nums text-stone-900">
-                      {unnamedSlots}
+                      {additionalAllowance}
                     </p>
                     <p className="text-[11px] text-stone-600">Chưa có tên</p>
                   </div>
@@ -1169,7 +1169,7 @@ export function PlanningImportDuplicate({
           const newPartyNamedSlots = targetAllocation
             ? Math.min(targetSlots, newGroupAllocatedLines.length)
             : newPartyMembersCount;
-          const newPartyUnnamedSlots = Math.max(0, targetSlots - newPartyNamedSlots);
+          const newPartyAdditionalAllowance = Math.max(0, targetSlots - newPartyNamedSlots);
           const allNewGroupSelected =
             incomingPeople.length > 0 &&
             incomingPeople.every((p) => newGroupAllocatedLines.includes(p.line));
@@ -1556,7 +1556,7 @@ export function PlanningImportDuplicate({
                       </div>
                       <div>
                         <p className="text-base font-bold tabular-nums text-stone-900">
-                          {newPartyUnnamedSlots}
+                          {newPartyAdditionalAllowance}
                         </p>
                         <p className="text-[11px] text-stone-600">Chưa có tên</p>
                       </div>

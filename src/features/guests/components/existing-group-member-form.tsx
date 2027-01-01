@@ -227,7 +227,7 @@ export function ExistingGroupMemberForm({
               {
                 key: crypto.randomUUID(),
                 fullName: trimmedName,
-                role: "COMPANION",
+                role: "MEMBER",
                 statusByReception: {},
                 honorific: details.honorific ?? null,
                 phone: details.phone ?? null,

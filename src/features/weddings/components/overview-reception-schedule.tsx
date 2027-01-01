@@ -6,7 +6,6 @@ import { useTranslation } from "react-i18next";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate } from "@/i18n/format";
 import { Button } from "@/shared/ui/button";
-import { env } from "@/core/config/env";
 import type { useDashboardReception } from "../hooks/use-dashboard-reception";
 import type { Reception } from "../api/reception.api";
 
@@ -58,7 +57,7 @@ export function OverviewReceptionHeader({ reception, weddingId, canEdit }: Props
         {canEdit && (
           <Link
             className="inline-flex min-h-10 items-center text-primary underline"
-            href={`/weddings/${weddingId}/${env.multiReception ? "receptions" : "settings"}`}
+            href={`/weddings/${weddingId}/receptions`}
           >
             {t("overviewSchedule.setup")}
           </Link>
@@ -99,7 +98,7 @@ export function OverviewReceptionHeader({ reception, weddingId, canEdit }: Props
 export function OverviewReceptionSchedule({ reception, weddingId, canEdit }: Props) {
   const { t } = useTranslation("weddings");
   const { language } = useLocale();
-  const manageHref = `/weddings/${weddingId}/${env.multiReception ? "receptions" : "settings"}`;
+  const manageHref = `/weddings/${weddingId}/receptions`;
   return (
     <section className="space-y-4" aria-labelledby="overview-reception-heading">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
@@ -190,13 +189,7 @@ export function OverviewReceptionSchedule({ reception, weddingId, canEdit }: Pro
                   {t("overviewSchedule.follow")}
                 </Button>
                 <Button asChild variant="ghost">
-                  <Link
-                    href={
-                      env.multiReception
-                        ? `/weddings/${weddingId}/receptions/${row.id}`
-                        : `/weddings/${weddingId}/overview`
-                    }
-                  >
+                  <Link href={`/weddings/${weddingId}/receptions/${row.id}`}>
                     {t("overviewSchedule.open")}
                     <ArrowUpRight size={14} />
                   </Link>

@@ -575,12 +575,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
               const pendingReception =
                 pending?.reason === "LOCKED" || pending?.reason === "DEADLINE_PASSED";
               const pendingAttendees =
-                pending?.reason === "EXTRA_PEOPLE"
-                  ? (pending.extraAttendees ??
-                    pending.change.attendees
-                      ?.filter((attendee) => attendee.decision !== "DECLINED")
-                      .slice(rec.rsvp.maxPeople))
-                  : undefined;
+                pending?.reason === "EXTRA_PEOPLE" ? pending.extraAttendees : undefined;
               const memberIndexes = receptionMemberIndexes(
                 initial.members,
                 initial.decisions[rec.receptionInvitationId],
@@ -605,9 +600,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   : rec.rsvp.status === "MAYBE"
                     ? "bg-amber-100 text-amber-800"
                     : "bg-stone-100 text-stone-700";
-              const pendingExtraCount =
-                pendingAttendees?.filter((attendee) => attendee.decision !== "DECLINED").length ??
-                0;
+              const pendingExtraCount = pendingAttendees?.length ?? 0;
               const statusText =
                 rec.rsvp.response?.attendees?.length === 0 && rec.rsvp.rsvpId
                   ? t("rsvp.wizard.statusNoMembers")
@@ -741,7 +734,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 </p>
                 {(() => {
                   const invitedCapacity = effectiveReceptions.reduce(
-                    (max, rec) => Math.max(max, rec.rsvp.maxPeople || 0),
+                    (max, rec) => Math.max(max, rec.rsvp.maxAllowedGuests || 0),
                     0,
                   );
                   if (invitedCapacity <= 0) return null;
@@ -891,7 +884,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 );
                 const extraRequestsDisabled =
                   openReceptions.length > 0 &&
-                  openReceptions.every((rec) => rec.rsvp.allowExtraSlotRequests === false);
+                  openReceptions.every((rec) => rec.rsvp.allowAdditionalGuestRequests === false);
                 const autoApproveLimit = openReceptions.length
                   ? Math.min(
                       ...openReceptions.map((rec) => rec.rsvp.autoApproveExtraRemaining ?? 0),

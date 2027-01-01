@@ -28,7 +28,6 @@ import { ReceptionDeletionPanel } from "./reception-deletion-panel";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRuntime } from "@/core/config/runtime";
-import { env } from "@/core/config/env";
 import { ApiError } from "@/core/api/api-error";
 import { usePermission } from "@/shared/components/permission-guard";
 import { ActionMenu } from "@/shared/ui/action-menu";
@@ -99,18 +98,16 @@ export function ReceptionManagement({
   const list = useQuery({
     queryKey: receptionKeys.list(weddingId),
     queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
-    enabled: env.multiReception,
   });
   const detail = useQuery({
     queryKey: receptionKeys.detail(weddingId, receptionId ?? ""),
     queryFn: ({ signal }) => getReception(api, weddingId, receptionId ?? "", signal),
-    enabled: env.multiReception && Boolean(receptionId),
+    enabled: Boolean(receptionId),
     staleTime: 0,
     refetchOnWindowFocus: !editing,
     refetchInterval: editing ? false : 10000,
   });
 
-  if (!env.multiReception) return <p>Trang này hiện chưa khả dụng.</p>;
   if (list.isPending || (receptionId && detail.isPending))
     return <p role="status">Đang tải tiệc cưới…</p>;
   if (list.isError) return <ErrorState error={list.error} retry={() => void list.refetch()} />;

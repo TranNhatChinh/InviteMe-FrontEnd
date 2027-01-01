@@ -1046,7 +1046,8 @@ test("CheckInWorkspaceClient renders full DemoCheckInPanel on overview tab and c
     });
     runtime.queryClient.setQueryData(["check-in-summary", weddingId], {
       checkedIn: 0,
-      expectedPlaces: 40,
+      confirmedGuestCount: 40,
+      confirmedGuestsCheckedIn: 0,
       checkedInConfirmed: 0,
       checkedInWithoutRsvp: 0,
       checkedInExceptions: 0,

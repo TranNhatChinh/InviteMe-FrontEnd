@@ -50,7 +50,7 @@ export const printedInvitationCardSchema = z.object({
   honorific: z.string().nullable(),
   recipientName: z.string(),
   group: groupKind,
-  expectedPeople: z.number().int().nonnegative(),
+  guestCount: z.number().int().nonnegative(),
   onlineSent: z.boolean(),
   handDeliveredAt: z.string().nullable(),
   invitationUrl: z.string(),
@@ -114,7 +114,7 @@ export function exportPrintedInvitationCards(
 export const printedCardTargetReceptionSchema = z.object({
   receptionId: z.string(),
   receptionInvitationId: z.string().nullable(),
-  expectedPeople: z.number().int().nonnegative(),
+  guestCount: z.number().int().nonnegative(),
   invitationPath: z.string().nullable().optional().default(null),
   invitationSent: z.boolean().optional().default(false),
   handDelivered: z.boolean().optional().default(false),
@@ -150,7 +150,7 @@ export type PrintedCardTarget = {
   group: z.infer<typeof groupKind>;
   phone: string | null;
   email: string | null;
-  expectedPeople: number;
+  guestCount: number;
   invitationPath?: string | null;
   invitationSent: boolean;
   handDelivered: boolean;
@@ -204,7 +204,7 @@ export async function listReceptionInvitationTargets(
         group: row.group,
         phone: row.phone,
         email: row.email ?? null,
-        expectedPeople: reception.expectedPeople,
+        guestCount: reception.guestCount,
         invitationPath: reception.invitationPath ?? null,
         invitationSent: reception.invitationSent,
         handDelivered: reception.handDelivered,

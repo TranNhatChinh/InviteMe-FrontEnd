@@ -21,7 +21,7 @@ export const planningGuestSchema = z.object({
   version: z.number(),
   recipientName: z.string(),
   honorific: z.string().nullable(),
-  expectedPeople: z.number(),
+  guestCount: z.number(),
   side: z.enum(["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"]),
   group: group.nullable(),
   phone: z.string().nullable(),
@@ -42,21 +42,6 @@ export const planningGuestSchema = z.object({
   printedExportedAt: z.string().nullable().optional(),
   linkSharedAt: z.string().nullable().optional(),
 });
-export const planningDetailSchema = planningGuestSchema.extend({
-  places: z.array(
-    z.object({
-      id: z.string(),
-      person: z
-        .object({
-          id: z.string(),
-          fullName: z.string(),
-          role: z.string(),
-          attendanceStatus: z.string(),
-        })
-        .nullable(),
-    }),
-  ),
-});
 const issue = z.object({
   rowNumber: z.number(),
   field: z.string(),
@@ -76,18 +61,18 @@ export type PlanningImportTask = z.infer<typeof importTaskSchema>;
 const updatedRow = z.object({
   rowNumber: z.number(),
   guestId: z.string(),
-  expectedPeople: z.number(),
+  guestCount: z.number(),
   action: z.enum(["UPDATE", "NO_CHANGE"]),
 });
 export const importResultSchema = z.object({
   importId: z.string(),
+  createdGroupCount: z.number(),
   createdGuestCount: z.number(),
-  createdPlaceCount: z.number(),
   items: z.array(
     z.object({
       rowNumber: z.number(),
       guestId: z.string(),
-      expectedPeople: z.number(),
+      guestCount: z.number(),
       action: z.literal("CREATE_SEPARATE"),
     }),
   ),
@@ -115,7 +100,8 @@ const updateGuestSnapshot = z.object({
   version: z.number(),
   recipientName: z.string(),
   honorific: z.string().nullable(),
-  expectedPeople: z.number(),
+  guestCount: z.number(),
+  additionalGuestAllowance: z.number(),
   side: z.string(),
   group: groupKind,
   phone: z.string().nullable(),
@@ -125,14 +111,15 @@ const updateGuestSnapshot = z.object({
   invitationSent: z.boolean(),
   hasRsvp: z.boolean(),
   confirmedPeople: z.number(),
-  protectedPlaces: z.number(),
+  protectedGuestCount: z.number(),
   memberNames: z.array(z.string()).nullish(),
   existingReceptions: z
     .array(
       z.object({
         receptionId: z.string(),
         receptionType: z.string(),
-        expectedPeople: z.number(),
+        guestCount: z.number(),
+        additionalGuestAllowance: z.number(),
       }),
     )
     .nullish(),
@@ -156,7 +143,7 @@ export const importPreviewSchema = z.object({
         guestId: z.string(),
         fields: z.array(z.string()),
         noChange: z.boolean(),
-        placeDelta: z.number(),
+        guestCountDelta: z.number(),
         receptionDeltas: z.record(z.string(), z.number()).nullable().optional(),
         errors: z.array(issue),
         warnings: z.array(issue),
@@ -169,7 +156,7 @@ export const importPreviewSchema = z.object({
   quotaRemaining: z.number().nullable(),
   capacityRemaining: z.number().nullable().optional(),
   receptionCapacities: z.record(z.string(), z.number().nullable()).optional(),
-  proposedPlaces: z.number(),
+  proposedGuestCount: z.number(),
   errors: z.array(issue),
   rows: z.array(
     z.object({
@@ -253,7 +240,6 @@ export type PlanningImportCommit = ReturnType<typeof importBody> & {
   decisions: PlanningImportDecision[];
 };
 export type PlanningGuest = z.infer<typeof planningGuestSchema>;
-export type PlanningDetail = z.infer<typeof planningDetailSchema>;
 export type PlanningGuestValidationMessages = {
   nameRequired: string;
   nameMax: string;
@@ -281,48 +267,6 @@ function createPhoneSchema(messages: PlanningGuestValidationMessages) {
       messages.phoneInvalid,
     )
     .nullable();
-}
-
-export function createPlanningGuestUpdateSchema(messages: PlanningGuestValidationMessages) {
-  const noFormula = (value: string | null | undefined) => !hasFormulaPrefix(value);
-  return z.object({
-    expectedVersion: z.number().int().positive(messages.versionInvalid),
-    recipientName: z
-      .string()
-      .trim()
-      .min(1, messages.nameRequired)
-      .max(150, messages.nameMax)
-      .refine(noFormula, "Họ và tên không được bắt đầu bằng =, +, @ hoặc -."),
-    honorific: z
-      .string()
-      .trim()
-      .max(50, messages.honorificMax)
-      .refine(noFormula, "Xưng hô không được bắt đầu bằng =, +, @ hoặc -.")
-      .nullable(),
-    side: z.enum(["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"]),
-    groupId: z
-      .string()
-      .refine((value) => groupKind.safeParse(value).success)
-      .nullable(),
-    phone: createPhoneSchema(messages),
-    note: z
-      .string()
-      .trim()
-      .max(2000, messages.noteMax)
-      .refine(noFormula, "Ghi chú không được bắt đầu bằng =, +, @ hoặc -.")
-      .nullable(),
-    dietaryNote: z
-      .string()
-      .trim()
-      .max(DIETARY_NOTE_MAX, `Ghi chú ăn uống / dị ứng tối đa ${DIETARY_NOTE_MAX} ký tự.`)
-      .nullable()
-      .optional(),
-    email: z
-      .string()
-      .trim()
-      .refine((v) => !v || isValidGuestEmail(v), messages.emailInvalid)
-      .nullable(),
-  });
 }
 
 export function createPlanningGuestCreateSchema(messages: PlanningGuestValidationMessages) {
@@ -381,14 +325,10 @@ const defaultGuestValidationMessages: PlanningGuestValidationMessages = {
   noteMax: "Ghi chú không được vượt quá 2.000 ký tự.",
   emailInvalid: "Email không hợp lệ.",
   versionInvalid: "Phiên bản thông tin không hợp lệ.",
-  expectedPeopleMin: "Cần có ít nhất một chỗ mời.",
+  expectedPeopleMin: "Cần có ít nhất một khách mời.",
   expectedPeopleMax: PARTY_RECEPTION_PLACES_MESSAGE,
 };
 
-export const planningGuestUpdateSchema = createPlanningGuestUpdateSchema(
-  defaultGuestValidationMessages,
-);
-export type PlanningGuestUpdate = z.infer<typeof planningGuestUpdateSchema>;
 export const planningGuestCreateSchema = createPlanningGuestCreateSchema(
   defaultGuestValidationMessages,
 );
@@ -403,21 +343,22 @@ export function importBody(
   rows: CoupleRow[],
   rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
   defaultReceptionIds?: string[],
+  singleReceptionMode = false,
 ) {
   if (rows.some((row) => row.errors.length))
     throw new Error("Sửa hoặc loại các dòng lỗi trước khi kiểm tra.");
   return {
-    ...(defaultReceptionIds ? { defaultReceptionIds } : {}),
+    ...(!singleReceptionMode && defaultReceptionIds ? { defaultReceptionIds } : {}),
     rows: rows.map((r) => {
       const firstLine = r.people?.[0]?.line ?? r.line;
       const payloadLine = (line: number) =>
         line === firstLine ? r.line : line === r.line ? firstLine : line;
-      const allocations = rowAllocations?.[r.line];
+      const allocations = singleReceptionMode ? undefined : rowAllocations?.[r.line];
       return {
         rowNumber: r.line,
         recipientName: r.values[0],
         honorific: r.values[1] || null,
-        expectedPeople: r.defaulted ? null : r.expected,
+        ...(singleReceptionMode ? {} : { expectedPeople: r.defaulted ? null : r.expected }),
         side:
           ({ "Nhà gái": "BRIDE", "Nhà trai": "GROOM", Chung: "MUTUAL" } as Record<string, string>)[
             r.values[3] ?? ""
@@ -502,7 +443,10 @@ export function checkImportGuests(
 ) {
   return api.request(`${path(id, receptionId)}/imports/check`, {
     method: "POST",
-    body: { ...importBody(rows, rowAllocations, defaultReceptionIds), decisions },
+    body: {
+      ...importBody(rows, rowAllocations, defaultReceptionIds, Boolean(receptionId)),
+      decisions,
+    },
     schema: importPreviewSchema,
   });
 }
@@ -529,10 +473,6 @@ const manualGuestCapacitySchema = z.object({
 });
 
 export type ManualGuestCapacity = z.infer<typeof manualGuestCapacitySchema>;
-export type ManualGuestInvitations = {
-  companions: string[];
-  receptions: { receptionId: string; companionIndexes: number[]; unnamedPlaces: number }[];
-};
 
 export function getManualGuestCapacity(
   api: ApiClient,
@@ -546,76 +486,12 @@ export function getManualGuestCapacity(
   });
 }
 
-export function listPlanningGuests(
-  api: ApiClient,
-  id: string,
-  page: number,
-  search: string,
-  signal?: AbortSignal,
-  archivedOnly = false,
-  filters: { side?: string; groupId?: string; receptionId?: string } = {},
-) {
-  const params = new URLSearchParams({
-    page: String(page),
-    pageSize: "20",
-    search,
-    archivedOnly: String(archivedOnly),
-  });
-  if (filters.side) params.set("side", filters.side);
-  if (filters.groupId) params.set("group", filters.groupId);
-  return api.request(`${path(id, filters.receptionId)}/guests?${params}`, {
-    signal,
-    schema: z.object({
-      items: z.array(planningGuestSchema),
-      page: z.number(),
-      pageSize: z.number(),
-      totalItems: z.number(),
-    }),
-  });
-}
-export function getPlanningGuest(
-  api: ApiClient,
-  id: string,
-  guestId: string,
-  signal?: AbortSignal,
-  includeArchived = false,
-  receptionId?: string,
-) {
-  return api.request(
-    `${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}${includeArchived ? "?includeArchived=true" : ""}`,
-    {
-      signal,
-      schema: planningDetailSchema,
-    },
-  );
-}
-
-export function updatePlanningGuest(
-  api: ApiClient,
-  id: string,
-  guestId: string,
-  input: PlanningGuestUpdate & { confirmDuplicate?: boolean },
-  receptionId?: string,
-) {
-  const { confirmDuplicate, ...parsedInput } = input;
-  return api.request(`${path(id, receptionId)}/guests/${encodeURIComponent(guestId)}`, {
-    method: "PUT",
-    body: (({ groupId, ...rest }) => ({
-      ...rest,
-      group: groupId ?? "OTHER",
-      ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
-    }))(planningGuestUpdateSchema.parse(parsedInput)),
-    schema: planningGuestSchema,
-  });
-}
-
 export function createPlanningGuest(
   api: ApiClient,
   id: string,
   input: PlanningGuestCreate,
   key: string,
   receptionId?: string,
-  invitations?: ManualGuestInvitations,
   options?: {
     companions?: string[];
     memberDetails?: {
@@ -629,6 +505,7 @@ export function createPlanningGuest(
       honorific?: string;
     }[];
     confirmDuplicate?: boolean;
+    additionalGuestAllowance?: number;
   },
 ) {
   return api.request(
@@ -640,10 +517,12 @@ export function createPlanningGuest(
       body: (({ groupId, ...rest }) => ({
         ...rest,
         group: groupId ?? "OTHER",
-        ...(invitations ? { invitations } : {}),
         ...(options?.memberDetails?.length ? { memberDetails: options.memberDetails } : {}),
         ...(options?.companions && options.companions.length > 0
           ? { companions: options.companions }
+          : {}),
+        ...(options?.additionalGuestAllowance !== undefined
+          ? { additionalGuestAllowance: options.additionalGuestAllowance }
           : {}),
         ...(options?.confirmDuplicate ? { confirmDuplicate: true } : {}),
       }))(planningGuestCreateSchema.parse(input)),
@@ -728,7 +607,7 @@ export const weddingGuestReceptionStatusSchema = z.object({
   receptionId: z.string(),
   receptionType: z.string(),
   receptionInvitationId: z.string().nullable(),
-  expectedPeople: z.number(),
+  guestCount: z.number(),
   rsvpStatus: z.string().nullable(),
   confirmedPartySize: z.number(),
   maybePartySize: z.number(),
@@ -738,10 +617,7 @@ export const weddingGuestReceptionStatusSchema = z.object({
     .enum(["NOT_INVITED", "NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"])
     .default("NOT_OPEN"),
   rsvpDeadline: z.string().nullable().optional(),
-  unnamedSlots: z.number().default(0),
   additionalGuestAllowance: z.number().int().nonnegative().optional(),
-  unregisteredSlots: z.number().int().nonnegative().default(0),
-  unnamedConfirmed: z.number().default(0),
   version: z.number().default(0),
   lockedSeparately: z.boolean().default(false),
   declinedPartySize: z.number().default(0),
@@ -778,7 +654,7 @@ export const weddingGuestRowSchema = z.object({
   phone: z.string().nullable(),
   email: z.string().nullable(),
   note: z.string().nullable(),
-  totalSlots: z.number(),
+  guestCount: z.number(),
   totalConfirmed: z.number(),
   published: z.boolean().default(false),
   receptions: z.array(weddingGuestReceptionStatusSchema),
@@ -786,19 +662,18 @@ export const weddingGuestRowSchema = z.object({
   invitationPath: z.string().nullable().optional(),
 });
 export const weddingGuestListSummarySchema = z.object({
-  namedGuests: z.number().default(0),
-  totalGuests: z.number(),
+  totalParties: z.number(),
   totalInvitations: z.number(),
-  totalSlots: z.number(),
+  totalGuests: z.number(),
   totalConfirmed: z.number(),
   attendingCount: z.number(),
   maybeCount: z.number(),
   declinedCount: z.number(),
   pendingCount: z.number(),
   incompleteRsvpParties: z.number().default(0),
-  incompleteRsvpSlots: z.number().default(0),
+  incompleteRsvpGuests: z.number().default(0),
   uniqueAttendingGuests: z.number().default(0),
-  filteredSlots: z.number().default(0),
+  filteredGuests: z.number().default(0),
   archivedParties: z.number().default(0),
 });
 export const weddingGuestListPageSchema = z.object({
@@ -824,6 +699,7 @@ export function listWeddingGuests(
     scopedReceptionId?: string;
     status?: string;
     delivery?: string;
+    archivedOnly?: boolean;
   } = {},
 ) {
   const params = new URLSearchParams({
@@ -836,26 +712,26 @@ export function listWeddingGuests(
   if (filters.receptionId) params.set("receptionId", filters.receptionId);
   if (filters.status) params.set("status", filters.status);
   if (filters.delivery) params.set("delivery", filters.delivery);
+  if (filters.archivedOnly) params.set("archivedOnly", "true");
   return api.request(`${path(id, filters.scopedReceptionId)}/wedding-guests?${params}`, {
     signal,
     schema: weddingGuestListPageSchema,
   });
 }
 
-export function setWeddingGuestReceptions(
+export function setAdditionalGuestAllowance(
   api: ApiClient,
   id: string,
   weddingGuestId: string,
-  allocations: PlanningImportReceptionAllocation[],
-  expectedVersion?: number,
-  receptionVersions?: Record<string, number>,
+  additionalGuestAllowance: number,
+  expectedVersion: number,
   scopedReceptionId?: string,
 ) {
   return api.request(
-    `${path(id, scopedReceptionId)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/receptions`,
+    `${path(id, scopedReceptionId)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/additional-guest-allowance`,
     {
       method: "PUT",
-      body: { allocations, expectedVersion, receptionVersions },
+      body: { additionalGuestAllowance, expectedVersion },
       schema: weddingGuestRowSchema,
     },
   );

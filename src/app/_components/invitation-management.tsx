@@ -20,7 +20,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useRuntime } from "@/core/config/runtime";
 import { useCurrentUser } from "@/features/auth";
-import { listPlanningGuests } from "@/features/guests";
+import { listWeddingGuests } from "@/features/guests";
 import {
   buildTemplatePickerHref,
   getInvitationDeliverySummary,
@@ -146,7 +146,10 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
   });
   const receptionGuests = useQuery({
     queryKey: ["reception-invitation-preview-guests", weddingId, scope?.receptionId],
-    queryFn: ({ signal }) => listPlanningGuests(api, weddingId, 1, "", signal),
+    queryFn: ({ signal }) =>
+      listWeddingGuests(api, weddingId, 1, "", signal, {
+        scopedReceptionId: scope?.receptionId,
+      }),
     enabled: Boolean(scope) && previewOpen && canViewGuests,
   });
   const resolvedPreview = useQuery({

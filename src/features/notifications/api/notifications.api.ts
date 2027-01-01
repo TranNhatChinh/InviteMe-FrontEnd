@@ -24,7 +24,7 @@ export const unreadCountsSchema = z.object({
   updates: z.number().int().nonnegative().optional(),
 });
 
-// Data of RSVP kinds: guestId, guestName, decision, people, maxPeople. Gift kinds: giftId, giverName, method, amount.
+// Data of RSVP kinds: guestId, guestName, decision, people, maxAllowedGuests. Gift kinds: giftId, giverName, method, amount.
 export const notificationSchema = z.object({
   id: z.string(),
   weddingId: z.string(),

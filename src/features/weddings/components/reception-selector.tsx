@@ -12,7 +12,6 @@ import { useTranslation } from "react-i18next";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useRuntime } from "@/core/config/runtime";
-import { env } from "@/core/config/env";
 import { disambiguateReceptions, listReceptions, receptionKeys } from "../api/reception.api";
 import { canLeaveReception } from "@/shared/lib/reception-switch";
 import {
@@ -49,7 +48,6 @@ export function useSelectedReception(weddingId: string) {
   const list = useQuery({
     queryKey: receptionKeys.list(weddingId),
     queryFn: ({ signal }) => listReceptions(api, weddingId, signal),
-    enabled: env.multiReception,
   });
   const pathname = usePathname();
   const stored = useSyncExternalStore(

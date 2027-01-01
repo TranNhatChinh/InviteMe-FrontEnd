@@ -6,6 +6,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { I18nextProvider } from "react-i18next";
 import { createRuntime, RuntimeContext } from "../src/core/config/runtime";
 import { hostRsvpKeys } from "../src/features/rsvp/api/host-rsvp.api";
+import { rsvpRequestSchema } from "../src/features/rsvp/api/rsvp.api";
 import { HostRsvpQueues } from "../src/features/rsvp/components/host-rsvp-queues";
 import { createI18nInstance } from "../src/i18n/client";
 import { LanguageProvider } from "../src/i18n/language-context";
@@ -22,7 +23,26 @@ function request(status: string, reason: string) {
     recipientName: "Chị Bảy",
     reason,
     status,
-    change: { expectedVersion: 1, decision: "DECLINED" },
+    change: {
+      expectedVersion: 1,
+      decision: "ATTENDING",
+      attendees: [
+        {
+          participantId: "33333333-3333-4333-8333-333333333333",
+          fullName: "Khách có tên",
+          decision: "ATTENDING",
+        },
+        { participantId: null, fullName: "Minh", decision: "ATTENDING" },
+        { participantId: null, fullName: "Minh", decision: "MAYBE" },
+      ],
+    },
+    extraAttendees:
+      reason === "EXTRA_PEOPLE"
+        ? [
+            { participantId: null, fullName: "Minh", decision: "ATTENDING" },
+            { participantId: null, fullName: "Minh", decision: "MAYBE" },
+          ]
+        : null,
     requestedAt: "2026-12-25T05:25:00Z",
     resolvedAt: null,
   };
@@ -32,7 +52,7 @@ function renderQueue(reason: string, permissions: Access["permissions"], isOwner
   const runtime = createRuntime();
   for (const status of ["PENDING", "APPROVED", "REJECTED"])
     runtime.queryClient.setQueryData(hostRsvpKeys.requests(weddingId, status, 1), {
-      items: status === "PENDING" ? [request(status, reason)] : [],
+      items: status === "PENDING" ? [rsvpRequestSchema.parse(request(status, reason))] : [],
       page: 1,
       pageSize: 25,
       totalCount: status === "PENDING" ? 1 : 0,
@@ -92,6 +112,21 @@ test("the host can approve or reject every kind of waiting request", () => {
     assert.ok(labels.includes("Duyệt"), reason);
     assert.ok(labels.includes("Từ chối"), reason);
   }
+});
+
+test("pending extras require the server list instead of inferring it from the whole party", () => {
+  const pending = request("PENDING", "EXTRA_PEOPLE");
+  assert.equal(rsvpRequestSchema.safeParse({ ...pending, extraAttendees: null }).success, false);
+  assert.ok(
+    rsvpRequestSchema.safeParse({ ...pending, status: "APPROVED", extraAttendees: null }).success,
+  );
+});
+
+test("extra requests list only proposed attendees, including two people with the same name", () => {
+  const html = renderQueue("EXTRA_PEOPLE", ["RSVP_VIEW"]);
+  assert.doesNotMatch(html, /Khách có tên/);
+  assert.equal(html.match(/>Minh</g)?.length, 2);
+  assert.match(renderQueue("LOCKED", ["RSVP_VIEW"]), /Khách có tên/);
 });
 
 test("a co-host who may only view answers gets no decision button", () => {

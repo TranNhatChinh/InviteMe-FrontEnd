@@ -182,8 +182,7 @@ export function ReceptionForm({
     ((row.invitationTitle && row.invitationTitle.trim() !== row.name.trim()) ||
       row.mapUrl ||
       row.endsAt ||
-      (row.defaultPartySlots != null && row.defaultPartySlots !== 1) ||
-      row.allowExtraSlotRequests === false ||
+      row.allowAdditionalGuestRequests === false ||
       row.notifyOnReceptionStart === false ||
       row.notifyOnVipArrival === false ||
       row.notifyOnCheckInExceptions === false),
@@ -204,9 +203,8 @@ export function ReceptionForm({
   const [venueAddress, setVenueAddress] = useState(row?.venueAddress ?? "");
   const [mapUrl, setMapUrl] = useState(row?.mapUrl ?? "");
   const [maxCapacity, setMaxCapacity] = useState(row?.maxCapacity ? String(row.maxCapacity) : "");
-  const [defaultPartySlots, setDefaultPartySlots] = useState(row?.defaultPartySlots ?? 1);
-  const [allowExtraSlotRequests, setAllowExtraSlotRequests] = useState(
-    row?.allowExtraSlotRequests ?? true,
+  const [allowAdditionalGuestRequests, setAllowAdditionalGuestRequests] = useState(
+    row?.allowAdditionalGuestRequests ?? true,
   );
   const [notifyOnReceptionStart, setNotifyOnReceptionStart] = useState(
     row?.notifyOnReceptionStart ?? true,
@@ -424,10 +422,6 @@ export function ReceptionForm({
       const cleanVenueAddress = venueAddress.trim();
       if (cleanVenueAddress.length > 2000) throw new Error("Địa chỉ tối đa 2000 ký tự.");
 
-      if (!Number.isInteger(defaultPartySlots) || defaultPartySlots < 1 || defaultPartySlots > 10) {
-        throw new Error("Số khách mặc định mỗi thiệp phải từ 1 đến 10.");
-      }
-
       save.mutate({
         expectedVersion: row?.version ?? 1,
         name: cleanName,
@@ -441,8 +435,7 @@ export function ReceptionForm({
         venueAddress: cleanVenueAddress || null,
         mapUrl: cleanMapUrl || null,
         maxCapacity: parsedMaxCapacity,
-        defaultPartySlots,
-        allowExtraSlotRequests,
+        allowAdditionalGuestRequests,
         notifyOnReceptionStart,
         notifyOnVipArrival,
         notifyOnCheckInExceptions,
@@ -907,23 +900,6 @@ export function ReceptionForm({
                       />
                     </label>
 
-                    <label className="grid gap-1.5 text-sm">
-                      <span className="font-medium">Số khách mặc định mỗi thiệp</span>
-                      <Input
-                        name="defaultPartySlots"
-                        type="number"
-                        min={1}
-                        max={10}
-                        step={1}
-                        value={defaultPartySlots}
-                        onChange={(e) => {
-                          const parsed = Number(e.target.value);
-                          setDefaultPartySlots(Number.isNaN(parsed) ? 1 : parsed);
-                          markChanged();
-                        }}
-                      />
-                    </label>
-
                     <DateTimePicker
                       label="Giờ kết thúc dự kiến"
                       timezone={timezone}
@@ -938,10 +914,10 @@ export function ReceptionForm({
 
                   <div className="divide-y divide-border/70 rounded-xl border border-border/80 bg-background/60 px-3.5 py-1">
                     <CompactSwitchRow
-                      checked={allowExtraSlotRequests}
+                      checked={allowAdditionalGuestRequests}
                       label="Cho phép khách thêm người đi cùng khi RSVP"
                       onToggle={() => {
-                        setAllowExtraSlotRequests((prev) => !prev);
+                        setAllowAdditionalGuestRequests((prev) => !prev);
                         markChanged();
                       }}
                     />

@@ -45,7 +45,7 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
     phone: null,
     email: null,
     note: null,
-    totalSlots: 4,
+    guestCount: 4,
     totalConfirmed: 1,
     published: true,
     receptions: [
@@ -53,13 +53,13 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
         receptionId: recId,
         receptionType: "GROOM",
         receptionInvitationId: "invitation",
-        expectedPeople: 4,
+        guestCount: 4,
         rsvpStatus: "ATTENDING",
         confirmedPartySize: 1,
         maybePartySize: 0,
         invitationPath: null,
         phase: "OPEN",
-        unnamedSlots: 2,
+        additionalGuestAllowance: 2,
       },
     ],
     members: [
@@ -80,7 +80,7 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
   assert.match(html, /Đang nhận RSVP/);
   assert.match(html, /Không mời/);
   assert.match(html, /Người đi cùng/);
-  assert.match(html, /2 chưa tên/);
+  assert.match(html, /Còn được thêm 2 người/);
   assert.doesNotMatch(html, /Người đi kèm dự kiến/);
   assert.doesNotMatch(html, /<select/);
 });
@@ -99,7 +99,7 @@ test("RSVP filter shows just matching guests, preserves the unfiltered party and
     email: null,
     note: null,
     published: true,
-    totalSlots: 5,
+    guestCount: 5,
     totalConfirmed: 1,
     receptions: [],
     members: [
@@ -128,7 +128,7 @@ test("RSVP filter shows just matching guests, preserves the unfiltered party and
         selectedReceptionId,
         onManage() {},
         onCopyLink() {},
-        async refreshPlaces() {},
+        async refreshGuestRows() {},
       }),
     );
   }
@@ -160,17 +160,16 @@ test("RSVP filter shows just matching guests, preserves the unfiltered party and
 
 test("summary uses invited guests for capacity and preserves the RSVP status selection", () => {
   const summary = weddingGuestListSummarySchema.parse({
-    namedGuests: 12,
-    totalGuests: 6,
+    totalParties: 6,
     totalInvitations: 8,
-    totalSlots: 16,
+    totalGuests: 12,
     totalConfirmed: 7,
     attendingCount: 7,
     maybeCount: 1,
     declinedCount: 2,
     pendingCount: 2,
     incompleteRsvpParties: 2,
-    incompleteRsvpSlots: 8,
+    incompleteRsvpGuests: 8,
     uniqueAttendingGuests: 5,
   });
   const html = renderToStaticMarkup(
@@ -281,7 +280,7 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
     phone: "0901234567",
     email: null,
     note: null,
-    totalSlots: 4,
+    guestCount: 4,
     totalConfirmed: 2,
     published: true,
     receptions: [
@@ -289,7 +288,7 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
         receptionId: groomId,
         receptionType: "GROOM",
         receptionInvitationId: "inv-groom",
-        expectedPeople: 2,
+        guestCount: 2,
         rsvpStatus: null,
         confirmedPartySize: 0,
         maybePartySize: 0,
@@ -298,13 +297,13 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
         handDelivered: false,
         handDeliveredAt: null,
         phase: "OPEN",
-        unnamedSlots: 1,
+        additionalGuestAllowance: 1,
       },
       {
         receptionId: brideId,
         receptionType: "BRIDE",
         receptionInvitationId: "inv-bride",
-        expectedPeople: 2,
+        guestCount: 2,
         rsvpStatus: "ATTENDING",
         confirmedPartySize: 2,
         maybePartySize: 0,
@@ -313,7 +312,6 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
         handDelivered: true,
         handDeliveredAt: "2026-12-08T10:00:00Z",
         phase: "OPEN",
-        unnamedSlots: 0,
       },
     ],
     members: [
@@ -336,7 +334,7 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
     phone: null,
     email: null,
     note: null,
-    totalSlots: 0,
+    guestCount: 0,
     totalConfirmed: 0,
     published: false,
     receptions: [],
@@ -438,10 +436,9 @@ test("listWeddingGuests forwards delivery filter query parameter and parses hand
       capturedUrl = String(input);
       return Response.json({
         summary: {
-          namedGuests: 1,
-          totalGuests: 1,
+          totalParties: 1,
           totalInvitations: 1,
-          totalSlots: 2,
+          totalGuests: 1,
           totalConfirmed: 0,
           attendingCount: 0,
           maybeCount: 0,
@@ -459,14 +456,14 @@ test("listWeddingGuests forwards delivery filter query parameter and parses hand
             phone: null,
             email: null,
             note: null,
-            totalSlots: 2,
+            guestCount: 2,
             totalConfirmed: 0,
             receptions: [
               {
                 receptionId: "rec-1",
                 receptionType: "GROOM",
                 receptionInvitationId: "inv-1",
-                expectedPeople: 2,
+                guestCount: 2,
                 rsvpStatus: null,
                 confirmedPartySize: 0,
                 maybePartySize: 0,

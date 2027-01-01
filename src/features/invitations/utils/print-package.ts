@@ -109,7 +109,7 @@ export async function buildPrintPackage({
       honorific: card.honorific,
       recipientName: card.recipientName,
       groupLabel: groupLabel(card),
-      expectedPeople: card.expectedPeople,
+      guestCount: card.guestCount,
       onlineSent: card.onlineSent,
       handDelivered: Boolean(card.handDeliveredAt),
       fileName:

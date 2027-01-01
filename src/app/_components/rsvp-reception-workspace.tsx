@@ -7,7 +7,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ArrowRight, CalendarDays } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
-import { env } from "@/core/config/env";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate, formatNumber } from "@/i18n/format";
 import { usePermission, PermissionGuard } from "@/shared/components/permission-guard";
@@ -121,9 +120,7 @@ export function RsvpReceptionOverview({ weddingId }: { weddingId: string }) {
   const { t } = useTranslation("guests");
   const router = useRouter();
   const { access, can, isOwner } = usePermission();
-  const receptions = useReceptionPermissionOptions(weddingId, "RSVP_VIEW", {
-    enabled: env.multiReception,
-  });
+  const receptions = useReceptionPermissionOptions(weddingId, "RSVP_VIEW");
   const [firstReception] = receptions.options;
   const singleHref =
     firstReception && receptions.options.length === 1 && !receptions.pending && !receptions.error
@@ -132,17 +129,6 @@ export function RsvpReceptionOverview({ weddingId }: { weddingId: string }) {
   useEffect(() => {
     if (singleHref) router.replace(singleHref);
   }, [router, singleHref]);
-
-  if (!env.multiReception) {
-    return (
-      <PermissionGuard
-        permission="RSVP_VIEW"
-        fallback={<RsvpPermissionFallback section="responses" />}
-      >
-        <HostRsvpDashboard weddingId={weddingId} />
-      </PermissionGuard>
-    );
-  }
 
   return (
     <section className="space-y-6">

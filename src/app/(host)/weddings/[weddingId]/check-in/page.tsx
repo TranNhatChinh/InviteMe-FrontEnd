@@ -1,4 +1,3 @@
-import { CheckInWorkspaceClient } from "./check-in-workspace-client";
 import { ReceptionToolOverview } from "@/app/_components/reception-tool-workspace";
 export default async function Page({
   params,
@@ -14,12 +13,6 @@ export default async function Page({
       weddingId={weddingId}
       tool="check-in"
       view={requestedView === "overview" ? "overview" : undefined}
-      legacy={
-        <CheckInWorkspaceClient
-          weddingId={weddingId}
-          initialView={requestedView === "overview" ? "overview" : "desk"}
-        />
-      }
     />
   );
 }

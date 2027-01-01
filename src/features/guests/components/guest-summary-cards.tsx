@@ -64,10 +64,10 @@ export function GuestSummaryCards({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
         <h2 className="font-semibold text-foreground">
-          {t("guestStats.total", { count: summary.namedGuests })}
+          {t("guestStats.total", { count: summary.totalGuests })}
           <span className="font-normal text-muted-foreground">
             {" "}
-            · {t("guestStats.groups", { count: summary.totalGuests })}
+            · {t("guestStats.groups", { count: summary.totalParties })}
           </span>
         </h2>
       </div>
