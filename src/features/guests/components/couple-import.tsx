@@ -122,24 +122,24 @@ export function CoupleImport({
   const [checking, setChecking] = useState(false);
   const [failedCheck, setFailedCheck] = useState<string | null>(null);
   const [actions, setActions] = useState<ImportActions>({});
-  const [updates, setUpdates] = useState<Record<number, PlanningImportDecision>>({});
+  const [rowDecisions, setRowDecisions] = useState<Record<number, PlanningImportDecision>>({});
   const lockedReception = receptions.find((reception) => reception.id === fixedReceptionId);
   const activeRows = rows?.filter((row) => !excluded.has(row.line)) ?? [];
   const [completed, setCompleted] = useState<PlanningImportResult | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const submitted = useRef<PlanningImportCommit | null>(null);
   const checkRows = activeRows.filter((row) => !row.errors.length);
-  const signatureFor = (nextActions: typeof actions, nextUpdates: typeof updates) =>
+  const signatureFor = (nextActions: typeof actions, nextDecisions: typeof rowDecisions) =>
     JSON.stringify({
       rows: activeRows.map((row) => ({ line: row.line, values: row.values, people: row.people })),
       fixedReceptionId,
       decisions: activeRows.map((row) =>
-        nextUpdates[row.line]?.action === nextActions[row.line]
-          ? nextUpdates[row.line]
+        nextDecisions[row.line]?.action === nextActions[row.line]
+          ? nextDecisions[row.line]
           : nextActions[row.line],
       ),
     });
-  const signature = signatureFor(actions, updates);
+  const signature = signatureFor(actions, rowDecisions);
   const latestSignature = useRef(signature);
   useEffect(() => {
     latestSignature.current = signature;
@@ -174,13 +174,13 @@ export function CoupleImport({
         checkRows,
         checkRows.flatMap((row): PlanningImportDecision[] => {
           const action = actions[row.line];
-          const decision = updates[row.line];
+          const decision = rowDecisions[row.line];
           if (decision?.action === action && decision) return [decision];
           return action ? [{ rowNumber: row.line, action }] : [];
         }),
       );
       if (latestSignature.current !== source) return;
-      const next = importActions(value, { singleReceptionMode: true });
+      const next = importActions(value);
       // Preserve decisions only for rows whose candidates/diffs have not changed.
       const rowValues = Object.fromEntries(
         checkRows.map((row) => [row.line, JSON.stringify([row.values, row.people])]),
@@ -257,11 +257,11 @@ export function CoupleImport({
       )
         return;
       submitted.current = {
-        ...importBody(activeRows, undefined, undefined, true),
+        ...importBody(activeRows),
         previewToken: preview.previewToken,
         decisions: activeRows.flatMap((row) => {
           const action = actions[row.line];
-          const decision = updates[row.line];
+          const decision = rowDecisions[row.line];
           if (decision?.action === action && decision) return [decision];
           return action ? [{ rowNumber: row.line, action }] : [];
         }),
@@ -378,7 +378,7 @@ export function CoupleImport({
   const headerLabels: Record<string, string> = {
     "Tên người nhận": t("fields.recipientName"),
     "Danh xưng": t("fields.honorific"),
-    "Tổng người dự kiến": t("fields.expectedPeople"),
+    "Tổng người dự kiến": t("fields.guestCount"),
     "Phía khách mời": t("fields.side"),
     "Nhóm khách": t("fields.group"),
     SĐT: t("fields.phone"),
@@ -461,24 +461,6 @@ export function CoupleImport({
           `Mời ${item.guestCount} khách`,
         ),
       ),
-      ...(completed.updated ?? []).flatMap((item) =>
-        expandRow(
-          item.rowNumber,
-          "Đã cập nhật",
-          "bg-sky-50 text-sky-700",
-          true,
-          `Cập nhật ${item.guestCount} khách`,
-        ),
-      ),
-      ...(completed.noChange ?? []).flatMap((item) =>
-        expandRow(
-          item.rowNumber,
-          "Giữ nguyên",
-          "bg-stone-100 text-stone-600",
-          true,
-          "Không thay đổi",
-        ),
-      ),
       ...completed.skipped.flatMap((item) =>
         expandRow(
           item.rowNumber,
@@ -505,18 +487,10 @@ export function CoupleImport({
       })),
     ].sort((a, b) => a.line - b.line);
     const totalSkipped = entries.filter((e) => !e.ok).length;
-    const totalUpdated = completed.updatedGuestCount ?? 0;
-    const totalNoChange = completed.noChangeCount ?? 0;
     const succeededEntries = entries.filter((e) => e.ok).length;
     const successPct =
       entries.length > 0 ? Math.round((succeededEntries / entries.length) * 100) : 100;
-    const extraNotes = [
-      totalUpdated > 0 ? `${totalUpdated} cập nhật` : "",
-      totalNoChange > 0 ? `${totalNoChange} giữ nguyên` : "",
-      totalSkipped > 0 ? `${totalSkipped} bỏ qua` : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    const extraNotes = totalSkipped > 0 ? `${totalSkipped} bỏ qua` : "";
     return (
       <section
         data-guest-import
@@ -683,7 +657,7 @@ export function CoupleImport({
           filename={filename}
           preview={preview}
           actions={actions}
-          updates={updates}
+          rowDecisions={rowDecisions}
           receptionId={fixedReceptionId}
           receptions={receptions}
           upgradeHref={upgradeHref}
@@ -712,7 +686,7 @@ export function CoupleImport({
               delete next[line];
               return next;
             });
-            setUpdates((previous) => {
+            setRowDecisions((previous) => {
               const next = { ...previous };
               delete next[line];
               return next;
@@ -743,7 +717,7 @@ export function CoupleImport({
               delete next[revised.line];
               return next;
             });
-            setUpdates((previous) => {
+            setRowDecisions((previous) => {
               const next = { ...previous };
               delete next[line];
               delete next[revised.line];
@@ -751,13 +725,13 @@ export function CoupleImport({
             });
             setServerErrors((previous) => ({ ...previous, [line]: [], [revised.line]: [] }));
           }}
-          onUpdate={async (decision) => {
+          onDecision={async (decision) => {
             if (!onCheck) return ["Không thể kiểm tra thay đổi lúc này."];
-            const nextUpdates = { ...updates, [decision.rowNumber]: decision };
+            const nextDecisions = { ...rowDecisions, [decision.rowNumber]: decision };
             const nextActions = { ...actions, [decision.rowNumber]: decision.action };
             const decisions = checkRows.flatMap((row): PlanningImportDecision[] => {
               const action = nextActions[row.line];
-              const update = nextUpdates[row.line];
+              const update = nextDecisions[row.line];
               if (update?.action === action && update) return [update];
               return action ? [{ rowNumber: row.line, action }] : [];
             });
@@ -769,10 +743,10 @@ export function CoupleImport({
               .map((issue) => issue.message);
             if (errors.length) return [...new Set(errors)];
             if (!value.previewToken) return ["Không thể kiểm tra thay đổi. Vui lòng thử lại."];
-            setUpdates(nextUpdates);
+            setRowDecisions(nextDecisions);
             setActions(nextActions);
             setChecked({
-              signature: signatureFor(nextActions, nextUpdates),
+              signature: signatureFor(nextActions, nextDecisions),
               value,
             });
             setServerErrors({});
@@ -874,7 +848,7 @@ export function CoupleImport({
             setChecked(null);
             setExcluded(new Set());
             setActions({});
-            setUpdates({});
+            setRowDecisions({});
             setServerErrors({});
             setFailedCheck(null);
             setError("");

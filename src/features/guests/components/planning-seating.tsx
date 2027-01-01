@@ -418,7 +418,7 @@ export function PlanningSeating({
   const [publicationError, setPublicationError] = useState("");
   const [guestPreviewOpen, setGuestPreviewOpen] = useState(false);
   const [previewCanvas, setPreviewCanvas] = useState<CanvasLayout | null>(null);
-  const [previewGuestId, setPreviewGuestId] = useState("");
+  const [previewReceptionInvitationId, setPreviewReceptionInvitationId] = useState("");
   async function togglePublication() {
     if (!canPublishSeating || !publication.data) return;
     setPublicationError("");
@@ -468,25 +468,25 @@ export function PlanningSeating({
   const [message, setMessage] = useState("");
   const [failure, setFailure] = useState(false);
   const [selection, setSelection] = useState<string[]>([]);
-  const [placeId, setPlaceId] = useState<string | null>(null);
+  const [guestId, setGuestId] = useState<string | null>(null);
   const [tableId, setTableId] = useState<string | null>(null);
   const [seat, setSeat] = useState<number | null>(null);
   const detailsRef = useRef<HTMLDialogElement>(null);
   function closeDetails() {
     setTableId(null);
-    setPlaceId(null);
+    setGuestId(null);
     setSeat(null);
   }
   useEffect(() => {
     const dialog = detailsRef.current;
     if (!dialog) return;
-    if (tableId || placeId) {
+    if (tableId || guestId) {
       if (!dialog.open) dialog.showModal();
       dialog.querySelector<HTMLElement>("[data-drawer-heading]")?.focus({ preventScroll: true });
     } else if (dialog.open) {
       dialog.close();
     }
-  }, [tableId, placeId]);
+  }, [tableId, guestId]);
   const [dragIds, setDragIds] = useState<string[]>([]);
   const [dragTarget, setDragTarget] = useState<DropPosition | null>(null);
   const [dragEpoch, setDragEpoch] = useState(0);
@@ -706,7 +706,7 @@ export function PlanningSeating({
         return;
       }
       const newly = diffNewlyArrivedPlaces(seenCheckedInRef.current, latestPlan);
-      for (const item of newly) seenCheckedInRef.current.add(item.placeId);
+      for (const item of newly) seenCheckedInRef.current.add(item.guestId);
       if (newly.length > 0) {
         setRecentArrivals((current) => [...newly, ...current].slice(0, 5));
       }
@@ -809,7 +809,7 @@ export function PlanningSeating({
       const computedUndo = buildUndoAction(source, input);
       const latest =
         input.action === "MOVE_PLACES"
-          ? await collaboration.run(input.placeIds, (token) =>
+          ? await collaboration.run(input.guestIds, (token) =>
               moveSeatingWithRetry(
                 api,
                 weddingId,
@@ -850,8 +850,8 @@ export function PlanningSeating({
       if (input.action === "MOVE_PLACES") {
         const destination = latest.tables.find((t) => t.id === input.tableId);
         const notice = destination
-          ? t("seating.assigned", { count: input.placeIds.length, table: destination.name })
-          : t("seating.unassigned", { count: input.placeIds.length });
+          ? t("seating.assigned", { count: input.guestIds.length, table: destination.name })
+          : t("seating.unassigned", { count: input.guestIds.length });
         setMessage(notice);
         setUndoAction(computedUndo);
       } else if (input.action === "SWAP_PLACES") {
@@ -976,14 +976,14 @@ export function PlanningSeating({
       await cache.invalidateQueries({ queryKey: key });
     }
   }
-  function swapPlaces(firstPlaceId: string, secondPlaceId: string) {
+  function swapPlaces(firstGuestId: string, secondGuestId: string) {
     if (!plan || !editable || savingRef.current || generationDraft) return;
-    if (firstPlaceId === secondPlaceId) {
+    if (firstGuestId === secondGuestId) {
       setSwapSourceId(null);
       return;
     }
     setSwapSourceId(null);
-    void change({ action: "SWAP_PLACES", placeIds: [firstPlaceId, secondPlaceId] });
+    void change({ action: "SWAP_PLACES", guestIds: [firstGuestId, secondGuestId] });
   }
   async function mergeTables(sourceTableId: string, targetTableId: string, arrivedOnly = false) {
     if (!plan || !editable || savingRef.current || generationDraft) return;
@@ -1001,14 +1001,14 @@ export function PlanningSeating({
     target: string | null,
     seatNumber?: number,
     splitConfirmed = false,
-    releasePlaceIds?: string[],
+    releaseGuestIds?: string[],
   ) {
     if (!plan || !editable || savingRef.current) return;
-    const lockedIds = releasePlaceIds?.length ? [...ids, ...releasePlaceIds] : ids;
+    const lockedIds = releaseGuestIds?.length ? [...ids, ...releaseGuestIds] : ids;
     const lock = collaboration.leases.find(
       (lease) =>
         lease.connectionId !== collaboration.connectionId &&
-        lockedIds.some((id) => lease.placeIds.includes(id)),
+        lockedIds.some((id) => lease.guestIds.includes(id)),
     );
     if (lock && !generationDraft) {
       collaboration.cancel(false);
@@ -1017,10 +1017,10 @@ export function PlanningSeating({
       return;
     }
     const basePlan =
-      releasePlaceIds?.length && target
+      releaseGuestIds?.length && target
         ? {
             ...plan,
-            assignments: plan.assignments.filter((a) => !releasePlaceIds.includes(a.placeId)),
+            assignments: plan.assignments.filter((a) => !releaseGuestIds.includes(a.guestId)),
           }
         : plan;
     const next = previewSeatMove(basePlan, ids, target, seatNumber);
@@ -1029,7 +1029,7 @@ export function PlanningSeating({
       setFailure(true);
       const table = plan.tables.find((t) => t.id === target);
       const occupied =
-        basePlan.assignments.filter((a) => a.tableId === target && !ids.includes(a.placeId))
+        basePlan.assignments.filter((a) => a.tableId === target && !ids.includes(a.guestId))
           .length + (plan.arrivalSeats ?? []).filter((a) => a.tableId === target).length;
       const shortage = table ? ids.length - (table.capacity - occupied) : 0;
       setMessage(
@@ -1047,10 +1047,10 @@ export function PlanningSeating({
     void change(
       {
         action: "MOVE_PLACES",
-        placeIds: ids,
+        guestIds: ids,
         tableId: target,
         ...(seatNumber ? { seatNumber } : {}),
-        ...(releasePlaceIds?.length ? { releasePlaceIds } : {}),
+        ...(releaseGuestIds?.length ? { releaseGuestIds } : {}),
       },
       next,
     );
@@ -1064,33 +1064,33 @@ export function PlanningSeating({
   );
   const sortedPreviewGuests = useMemo(() => {
     if (!plan) return [];
-    const assignedPlaceIds = new Set(plan.assignments.map((item) => item.placeId));
-    const seatedGuestIds = new Set(
+    const assignedGuestIds = new Set(plan.assignments.map((item) => item.guestId));
+    const seatedReceptionInvitationIds = new Set(
       plan.places
-        .filter((place) => !place.isDeclined && assignedPlaceIds.has(place.id))
-        .map((place) => place.guestId),
+        .filter((place) => !place.isDeclined && assignedGuestIds.has(place.id))
+        .map((place) => place.receptionInvitationId),
     );
     return [...plan.guests].sort((a, b) => {
-      const aSeated = seatedGuestIds.has(a.id) ? 0 : 1;
-      const bSeated = seatedGuestIds.has(b.id) ? 0 : 1;
+      const aSeated = seatedReceptionInvitationIds.has(a.id) ? 0 : 1;
+      const bSeated = seatedReceptionInvitationIds.has(b.id) ? 0 : 1;
       if (aSeated !== bSeated) return aSeated - bSeated;
       return a.recipientName.localeCompare(b.recipientName, "vi");
     });
   }, [plan]);
   const selectedPreviewGuest = useMemo(
     () =>
-      sortedPreviewGuests.find((guest) => guest.id === previewGuestId) ??
+      sortedPreviewGuests.find((guest) => guest.id === previewReceptionInvitationId) ??
       sortedPreviewGuests[0] ??
       null,
-    [sortedPreviewGuests, previewGuestId],
+    [sortedPreviewGuests, previewReceptionInvitationId],
   );
   const hostPreviewReceptions = useMemo<GuestMapReception[]>(() => {
     if (!guestPreviewOpen || !plan) return [];
-    const assignmentByPlace = new Map(plan.assignments.map((item) => [item.placeId, item]));
+    const assignmentByPlace = new Map(plan.assignments.map((item) => [item.guestId, item]));
     const tableById = new Map(plan.tables.map((item) => [item.id, item]));
     const guestPlaces = selectedPreviewGuest
       ? plan.places
-          .filter((place) => place.guestId === selectedPreviewGuest.id)
+          .filter((place) => place.receptionInvitationId === selectedPreviewGuest.id)
           .sort((a, b) => a.position - b.position)
       : [];
 
@@ -1193,10 +1193,10 @@ export function PlanningSeating({
       </div>
     );
   const guests = new Map(plan.guests.map((g) => [g.id, g]));
-  const inspectedPlace = plan.places.find((p) => p.id === placeId);
-  const inspectedGuest = inspectedPlace ? guests.get(inspectedPlace.guestId) : undefined;
+  const inspectedPlace = plan.places.find((p) => p.id === guestId);
+  const inspectedGuest = inspectedPlace ? guests.get(inspectedPlace.receptionInvitationId) : undefined;
   const inspectedTable = plan.tables.find((t) => t.id === tableId);
-  const assignedPlaces = new Set(plan.assignments.map((item) => item.placeId));
+  const assignedPlaces = new Set(plan.assignments.map((item) => item.guestId));
   const seatsNeedingAttention = plan.places.filter((place) => {
     if (!assignedPlaces.has(place.id)) return false;
     const status = place.person?.attendanceStatus ?? "";
@@ -1206,7 +1206,7 @@ export function PlanningSeating({
   function locateInsightTable(id: string, openDrawer = true) {
     selectView("floor");
     if (openDrawer) setTableId(id);
-    setPlaceId(null);
+    setGuestId(null);
     setSeat(null);
     requestAnimationFrame(() =>
       document
@@ -1224,11 +1224,11 @@ export function PlanningSeating({
     );
   }
   const placesById = new Map(plan.places.map((place) => [place.id, place]));
-  const attentionPlaceIds = new Set(seatsNeedingAttention.map((item) => item.id));
+  const attentionGuestIds = new Set(seatsNeedingAttention.map((item) => item.id));
   const dragFeedback = seatingDropFeedback(plan, dragIds, dragTarget);
   const placeName = (id: string) => {
     const p = placesById.get(id),
-      g = p ? guests.get(p.guestId) : undefined;
+      g = p ? guests.get(p.receptionInvitationId) : undefined;
     return (
       p?.person?.fullName ??
       t("seating.plannedPlace", {
@@ -1238,19 +1238,19 @@ export function PlanningSeating({
     );
   };
   const swapSourceAssignment = swapSourceId
-    ? plan.assignments.find((a) => a.placeId === swapSourceId)
+    ? plan.assignments.find((a) => a.guestId === swapSourceId)
     : undefined;
   const swapSourceTable = swapSourceAssignment
     ? tablesById.get(swapSourceAssignment.tableId)
     : undefined;
   const swapTargets = swapSourceId
     ? plan.assignments
-        .filter((a) => a.placeId !== swapSourceId)
+        .filter((a) => a.guestId !== swapSourceId)
         .map((a) => ({
-          placeId: a.placeId,
+          guestId: a.guestId,
           tableName: tablesById.get(a.tableId)?.name ?? "",
           seatNumber: a.seatNumber,
-          label: placeName(a.placeId),
+          label: placeName(a.guestId),
         }))
         .sort(
           (a, b) =>
@@ -1540,8 +1540,8 @@ export function PlanningSeating({
                 onLocate={locateInsightTable}
                 editable={editable && !generationDraft}
                 saving={saving}
-                onReleaseDeclined={(placeIds) => {
-                  if (placeIds.length > 0) move(placeIds, null, undefined, true);
+                onReleaseDeclined={(guestIds) => {
+                  if (guestIds.length > 0) move(guestIds, null, undefined, true);
                 }}
                 onOpenArrange={
                   hasMainTables(plan) &&
@@ -1850,7 +1850,7 @@ export function PlanningSeating({
                   >
                     <DraggingLabel presence={lease} />
                     <span>
-                      {t("seating.people", { count: lease.placeIds.length })}
+                      {t("seating.people", { count: lease.guestIds.length })}
                       {lease.tableId
                         ? ` → ${plan.tables.find((table) => table.id === lease.tableId)?.name ?? t("seating.table")}`
                         : ""}
@@ -1912,13 +1912,13 @@ export function PlanningSeating({
                       }}
                       onQuickAssign={
                         editable && !generationDraft
-                          ? (ids, targetTableId, releasePlaceIds) =>
+                          ? (ids, targetTableId, releaseGuestIds) =>
                               move(
                                 ids,
                                 targetTableId,
                                 undefined,
-                                Boolean(releasePlaceIds?.length),
-                                releasePlaceIds,
+                                Boolean(releaseGuestIds?.length),
+                                releaseGuestIds,
                               )
                           : undefined
                       }
@@ -1926,7 +1926,7 @@ export function PlanningSeating({
                         setSelection([]);
                         setTableId(id);
                         setSeat(null);
-                        setPlaceId(null);
+                        setGuestId(null);
                         document
                           .getElementById("seating-table-" + id)
                           ?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -2263,7 +2263,7 @@ export function PlanningSeating({
                     >
                       <option value="">{t("seating.swapQuickSelectPlaceholder")}</option>
                       {swapTargets.map((item) => (
-                        <option key={item.placeId} value={item.placeId}>
+                        <option key={item.guestId} value={item.guestId}>
                           {item.tableName} · #{item.seatNumber} — {item.label}
                         </option>
                       ))}
@@ -2389,7 +2389,7 @@ export function PlanningSeating({
                                     onClick={() => {
                                       setTableId(table.id);
                                       setSeat(null);
-                                      setPlaceId(null);
+                                      setGuestId(null);
                                     }}
                                   >
                                     <Pencil className="size-4" />
@@ -2425,7 +2425,7 @@ export function PlanningSeating({
                                     const arrivalSeat = tableArrivals.find(
                                       (a) => a.seatNumber === number,
                                     );
-                                    const id = assignment?.placeId;
+                                    const id = assignment?.guestId;
                                     const isHighlighted =
                                       highlightedSeat?.tableId === table.id &&
                                       highlightedSeat.seatNumber === number;
@@ -2483,7 +2483,7 @@ export function PlanningSeating({
                                               }
                                               setTableId(table.id);
                                               setSeat(number);
-                                              setPlaceId(id ?? null);
+                                              setGuestId(id ?? null);
                                             }}
                                           >
                                             <span className="w-5 shrink-0 text-stone-700">
@@ -2532,7 +2532,7 @@ export function PlanningSeating({
                         }}
                         onEditTable={(table) => {
                           setTableId(table.id);
-                          setPlaceId(null);
+                          setGuestId(null);
                           setSeat(null);
                         }}
                         onDeleteTable={(table) => {
@@ -2620,7 +2620,7 @@ export function PlanningSeating({
                               lease.tableId === table.id,
                           );
                           const ghostSeats = remote.flatMap((lease) => {
-                            const feedback = seatingDropFeedback(plan, lease.placeIds, {
+                            const feedback = seatingDropFeedback(plan, lease.guestIds, {
                               tableId: table.id,
                               ...(lease.seatNumber ? { seatNumber: lease.seatNumber } : {}),
                             });
@@ -2628,7 +2628,7 @@ export function PlanningSeating({
                           });
                           const moving = dragIds.length ? dragIds : selection;
                           const occupied =
-                            members.filter((a) => !moving.includes(a.placeId)).length +
+                            members.filter((a) => !moving.includes(a.guestId)).length +
                             tableArrivals.length;
                           const shortage = Math.max(0, moving.length - (table.capacity - occupied));
                           const tableLive = liveProgress?.byTable.get(table.id);
@@ -2699,13 +2699,13 @@ export function PlanningSeating({
                                     )
                                       return;
                                     setTableId(table.id);
-                                    setPlaceId(null);
+                                    setGuestId(null);
                                     setSeat(null);
                                   }}
                                   onDoubleClick={() => {
                                     if (selection.length) return;
                                     setTableId(table.id);
-                                    setPlaceId(null);
+                                    setGuestId(null);
                                     setSeat(null);
                                   }}
                                 >
@@ -2768,7 +2768,7 @@ export function PlanningSeating({
                                   const n = i + 1;
                                   const seatPoint = tableSeatPoint(shape, i, table.capacity);
                                   const a = members.find((x) => x.seatNumber === n),
-                                    p = a ? placesById.get(a.placeId) : undefined,
+                                    p = a ? placesById.get(a.guestId) : undefined,
                                     arrivalSeat = tableArrivals.find((x) => x.seatNumber === n);
                                   return (
                                     <DropTarget
@@ -2780,7 +2780,7 @@ export function PlanningSeating({
                                         moving.length > 0 &&
                                         (shortage > 0 ||
                                           Boolean(arrivalSeat) ||
-                                          (!!a && !moving.includes(a.placeId)))
+                                          (!!a && !moving.includes(a.guestId)))
                                       }
                                       className={`absolute h-10 w-9 rounded-lg ${ghostSeats.includes(n) ? "border-2 border-dashed border-primary bg-primary/10" : ""} ${dragTarget?.tableId === table.id && dragFeedback?.valid && dragFeedback.seats.includes(n) ? "bg-primary/20 ring-2 ring-primary" : ""}`}
                                       label={
@@ -2827,7 +2827,7 @@ export function PlanningSeating({
                                           }
                                           setTableId(table.id);
                                           setSeat(n);
-                                          setPlaceId(p?.id ?? null);
+                                          setGuestId(p?.id ?? null);
                                         }}
                                         className={`relative size-full rounded focus-visible:outline-2 focus-visible:outline-primary ${
                                           highlightedSeat?.tableId === table.id &&
@@ -2835,7 +2835,7 @@ export function PlanningSeating({
                                             ? "ring-4 ring-sky-500 animate-pulse"
                                             : p && swapSourceId === p.id
                                               ? "ring-2 ring-sky-600"
-                                              : p && attentionPlaceIds.has(p.id)
+                                              : p && attentionGuestIds.has(p.id)
                                                 ? "ring-2 ring-amber-500"
                                                 : ""
                                         }`}
@@ -2899,7 +2899,7 @@ export function PlanningSeating({
                   saving={saving}
                   onClose={closeDetails}
                   onView={(id, number) => {
-                    setPlaceId(id);
+                    setGuestId(id);
                     setSeat(number);
                   }}
                   onMove={(id) => {
@@ -3141,7 +3141,7 @@ export function PlanningSeating({
               <select
                 id="host-seating-preview-guest"
                 value={selectedPreviewGuest?.id ?? ""}
-                onChange={(event) => setPreviewGuestId(event.target.value)}
+                onChange={(event) => setPreviewReceptionInvitationId(event.target.value)}
                 disabled={sortedPreviewGuests.length === 0}
                 className="h-8 max-w-xs rounded-lg border border-amber-300 bg-white px-2.5 text-xs font-medium text-foreground"
               >

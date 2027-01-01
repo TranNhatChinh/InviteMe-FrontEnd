@@ -93,7 +93,7 @@ export function generationIssues(plan: SeatingPlan, capacity: number, excludeDec
       if (excludeDeclined) continue;
     }
     activePlaces++;
-    sizes.set(place.guestId, (sizes.get(place.guestId) ?? 0) + 1);
+    sizes.set(place.receptionInvitationId, (sizes.get(place.receptionInvitationId) ?? 0) + 1);
   }
   return {
     oversized: plan.guests.filter((g) => (sizes.get(g.id) ?? 0) > capacity),
@@ -104,12 +104,12 @@ export function generationIssues(plan: SeatingPlan, capacity: number, excludeDec
 }
 export function wouldSplitParty(plan: SeatingPlan, ids: string[], target: string | null) {
   const moving = new Set(ids);
-  const guests = new Set(plan.places.filter((p) => moving.has(p.id)).map((p) => p.guestId));
+  const guests = new Set(plan.places.filter((p) => moving.has(p.id)).map((p) => p.receptionInvitationId));
   return [...guests].some((guest) => {
-    const places = new Set(plan.places.filter((p) => p.guestId === guest).map((p) => p.id));
+    const places = new Set(plan.places.filter((p) => p.receptionInvitationId === guest).map((p) => p.id));
     const destinations = new Set(
       plan.assignments
-        .filter((a) => places.has(a.placeId) && !moving.has(a.placeId))
+        .filter((a) => places.has(a.guestId) && !moving.has(a.guestId))
         .map((a) => a.tableId),
     );
     if (target) destinations.add(target);

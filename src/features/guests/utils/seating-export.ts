@@ -79,8 +79,8 @@ export function buildSeatingTableGroups(
     .map((table) => {
       const regular: PrintableSeatEntry[] = [];
       for (const assignment of assignmentsByTable.get(table.id) ?? []) {
-        const place = placesById.get(assignment.placeId);
-        const guest = place ? guestsById.get(place.guestId) : undefined;
+        const place = placesById.get(assignment.guestId);
+        const guest = place ? guestsById.get(place.receptionInvitationId) : undefined;
         const declined = Boolean(
           place &&
           !place.isCheckedIn &&

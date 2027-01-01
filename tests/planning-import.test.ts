@@ -33,7 +33,6 @@ test("import maps expected places including primary, explicit side and family wi
         recipientName: "Nguyễn Văn An",
         honorific: "Bác",
 
-        expectedPeople: 4,
         side: "BRIDE",
         group: "RELATIVES",
         phone: null,
@@ -71,17 +70,17 @@ test("missing side stays unspecified, group optional, count includes representat
   const rows = validateCoupleRows([{ line: 2, values: ["Hoa", "", "", "", "", "", ""] }]);
   const row = importBody(rows).rows[0];
   assert.equal(row?.side, null);
-  assert.equal(row?.expectedPeople, null);
+  assert.equal("expectedPeople" in row!, false);
   assert.equal(row?.group, null);
 });
 test("row errors preserve only allowed row and field metadata, never backend message", () => {
   const error = normalizeHttpError(422, {
     errors: [
-      { rowNumber: 8, field: "expectedPeople", message: "secret database detail" },
+      { rowNumber: 8, field: "members", message: "secret database detail" },
       { rowNumber: 9, field: "unexpectedField" },
     ],
   });
-  assert.deepEqual(Object.keys(error.fieldErrors), ["rows.8.expectedPeople"]);
+  assert.deepEqual(Object.keys(error.fieldErrors), ["rows.8.members"]);
   assert.doesNotMatch(JSON.stringify(error.fieldErrors), /secret/);
 });
 

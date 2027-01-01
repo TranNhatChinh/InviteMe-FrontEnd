@@ -56,10 +56,10 @@ export function SeatingTableDrawer({
   editable: boolean;
   saving: boolean;
   onClose: () => void;
-  onView: (placeId: string, seatNumber: number) => void;
-  onMove: (placeId: string) => void;
-  onSwap?: (placeId: string) => void;
-  onUnassign: (placeId: string) => void;
+  onView: (guestId: string, seatNumber: number) => void;
+  onMove: (guestId: string) => void;
+  onSwap?: (guestId: string) => void;
+  onUnassign: (guestId: string) => void;
   onAssign: (seatNumber: number) => void;
   onSave: (name: string, capacity: number, side?: "BRIDE" | "GROOM" | "UNSPECIFIED") => void;
   onDelete: () => void;
@@ -126,8 +126,8 @@ export function SeatingTableDrawer({
   const rows = Array.from({ length: table.capacity }, (_, index) => {
     const seatNumber = index + 1;
     const assignment = members.find((a) => a.seatNumber === seatNumber);
-    const place = plan.places.find((p) => p.id === assignment?.placeId);
-    const guest = plan.guests.find((g) => g.id === place?.guestId);
+    const place = plan.places.find((p) => p.id === assignment?.guestId);
+    const guest = plan.guests.find((g) => g.id === place?.receptionInvitationId);
     const arrival = arrivals.find((person) => person.seatNumber === seatNumber);
     return { seatNumber, place, guest, arrival };
   });
@@ -418,7 +418,7 @@ export function SeatingTableDrawer({
               ? (attendanceLabels[place.person?.attendanceStatus ?? "PENDING"] ?? "Chưa xác nhận")
               : "";
             const household =
-              assigned && plan.places.filter((p) => p.guestId === guest.id).length > 1
+              assigned && plan.places.filter((p) => p.receptionInvitationId === guest.id).length > 1
                 ? `${guest.honorific ? guest.honorific.toLocaleLowerCase("vi") + " " : ""}${guest.recipientName}`
                 : guest?.group?.name;
             const adjacent =

@@ -3,8 +3,8 @@ import type { SeatingArrangementPreview, SeatingPlan } from "../api/planning-sea
 export type SeatChange = {
   tableId: string;
   seatNumber: number;
-  releasedPlaceId?: string;
-  addedPlaceId?: string;
+  releasedGuestId?: string;
+  addedGuestId?: string;
 };
 
 export function seatChangeKey(tableId: string, seatNumber: number) {
@@ -12,20 +12,20 @@ export function seatChangeKey(tableId: string, seatNumber: number) {
 }
 
 export function seatingArrangementChanges(plan: SeatingPlan, proposal: SeatingArrangementPreview) {
-  const previousPlaces = new Set(plan.assignments.map(({ placeId }) => placeId));
+  const previousPlaces = new Set(plan.assignments.map(({ guestId }) => guestId));
   const bySeat = new Map<string, SeatChange>();
 
-  for (const { tableId, seatNumber, placeId } of proposal.releasedAssignments) {
+  for (const { tableId, seatNumber, guestId } of proposal.releasedAssignments) {
     bySeat.set(seatChangeKey(tableId, seatNumber), {
       tableId,
       seatNumber,
-      releasedPlaceId: placeId,
+      releasedGuestId: guestId,
     });
   }
-  for (const { tableId, seatNumber, placeId } of proposal.assignments) {
-    if (previousPlaces.has(placeId)) continue;
+  for (const { tableId, seatNumber, guestId } of proposal.assignments) {
+    if (previousPlaces.has(guestId)) continue;
     const key = seatChangeKey(tableId, seatNumber);
-    bySeat.set(key, { ...bySeat.get(key), tableId, seatNumber, addedPlaceId: placeId });
+    bySeat.set(key, { ...bySeat.get(key), tableId, seatNumber, addedGuestId: guestId });
   }
 
   return bySeat;

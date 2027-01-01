@@ -32,11 +32,10 @@ export function PlanningImportDuplicate({
   row,
   check,
   currentAction,
-  receptionId,
   targetReceptionName,
   onEdit,
   onEditGroup,
-  allocationError,
+  decisionError,
   onCreate,
   onSkip,
   busy = false,
@@ -44,17 +43,16 @@ export function PlanningImportDuplicate({
   row: CoupleRow;
   check: PlanningImportPreview["rows"][number];
   currentAction?: string;
-  receptionId: string;
   targetReceptionName?: string;
   onEdit?: (line: number, values: string[]) => void;
   onEditGroup?: (line: number, people: ImportPerson[]) => void;
-  allocationError?: string;
+  decisionError?: string;
   onCreate: () => void;
   onSkip: () => void;
   busy?: boolean;
 }) {
   const conflictingContacts = check.reasons.includes("CONFLICTING_IMPORT_CONTACTS");
-  const context = importDuplicateContext(check, row, [receptionId], true);
+  const context = importDuplicateContext(check, row);
   const guest = context.target?.guest;
 
   const sameMemberConflict = (() => {
@@ -554,12 +552,12 @@ export function PlanningImportDuplicate({
         </div>
       )}
 
-      {allocationError && (
+      {decisionError && (
         <p
           role="alert"
           className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-700"
         >
-          {allocationError}
+          {decisionError}
         </p>
       )}
 

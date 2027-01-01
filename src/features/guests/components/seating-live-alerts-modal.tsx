@@ -219,7 +219,7 @@ export function SeatingLiveAlertsModal({
             <ul className="space-y-2">
               {alerts.missingVipGuests.map((guest) => (
                 <li
-                  key={guest.guestId}
+                  key={guest.receptionInvitationId}
                   className="flex items-center justify-between gap-3 rounded-xl border bg-card p-3"
                 >
                   <div className="min-w-0">

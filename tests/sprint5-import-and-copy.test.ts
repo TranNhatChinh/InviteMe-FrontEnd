@@ -79,7 +79,7 @@ test("single-reception import defaults intra-file duplicates to SKIP while keepi
     ],
   };
 
-  const actions = importActions(preview, { singleReceptionMode: true });
+  const actions = importActions(preview);
   assert.equal(actions[2], "CREATE_SEPARATE");
   assert.equal(actions[3], "SKIP");
   assert.equal(actions[4], undefined);
@@ -90,8 +90,8 @@ test("single-reception import defaults intra-file duplicates to SKIP while keepi
       values: ["Nguyễn Văn Minh", "Anh", "2", "Nhà trai", "Bạn bè", "0901234567", "", ""],
     },
   ]);
-  const ctx = importDuplicateContext(preview.rows[2]!, row!, ["rec-a"], true);
-  assert.equal(ctx.isCrossReceptionInvite, false);
+  const ctx = importDuplicateContext(preview.rows[2]!, row!);
+  assert.equal("isCrossReceptionInvite" in ctx, false);
   assert.match(ctx.candidates[0]!.message, /Chọn Bỏ qua hoặc Vẫn tạo riêng/);
 });
 
@@ -111,7 +111,7 @@ test("reception-scoped import API helpers hit /receptions/{receptionId}/guest-pl
     },
   ]);
 
-  await checkImportGuests(api, "w-1", rows, undefined, undefined, undefined, "rec-a");
+  await checkImportGuests(api, "w-1", rows, undefined, "rec-a");
   assert.equal(calls[0]?.path, "/weddings/w-1/receptions/rec-a/guest-planning/imports/check");
 
   await importGuests(
@@ -215,9 +215,7 @@ test("importSummary counts named guests rather than legacy expectedPeople so sub
     rows: [{ rowNumber: 2, status: "NEW", reasons: [], matchCount: 0, matches: [] }],
     errors: [],
   };
-  const summary = importSummary(rows, preview, { 2: "CREATE_SEPARATE" }, {
-    2: [{ receptionId: "r1", expectedPeople: 3 }],
-  });
+  const summary = importSummary(rows, preview, { 2: "CREATE_SEPARATE" });
   assert.equal(summary.places, 1);
   assert.equal(summary.overQuota, false);
   assert.equal(summary.overCapacity, false);

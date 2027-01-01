@@ -42,7 +42,7 @@ function makePlan(): SeatingPlan {
     places: [
       {
         id: "p1",
-        guestId: "g1",
+        receptionInvitationId: "g1",
         position: 1,
         isCheckedIn: false,
         isDeclined: false,
@@ -50,7 +50,7 @@ function makePlan(): SeatingPlan {
       },
       {
         id: "p2",
-        guestId: "g1",
+        receptionInvitationId: "g1",
         position: 2,
         isCheckedIn: true,
         isDeclined: false,
@@ -58,7 +58,7 @@ function makePlan(): SeatingPlan {
       },
       {
         id: "p3",
-        guestId: "g2",
+        receptionInvitationId: "g2",
         position: 1,
         isCheckedIn: false,
         isDeclined: false,
@@ -66,8 +66,8 @@ function makePlan(): SeatingPlan {
       },
     ],
     assignments: [
-      { placeId: "p1", tableId: "t1", seatNumber: 4 },
-      { placeId: "p3", tableId: "t2", seatNumber: 7 },
+      { guestId: "p1", tableId: "t1", seatNumber: 4 },
+      { guestId: "p3", tableId: "t2", seatNumber: 7 },
     ],
     arrivalSeats: [{ arrivalId: "arr-1", tableId: "t1", seatNumber: 9, guestName: "Chú Tư Vãng Lai" }],
   };
@@ -76,12 +76,12 @@ function makePlan(): SeatingPlan {
 test("searchSeatedGuests folds Vietnamese accents and finds regular guests, phone numbers, tables, and walk-ins", () => {
   const plan = makePlan();
   const byName = searchSeatedGuests(plan, "dang minh");
-  assert.equal(byName[0]?.placeId, "p1");
+  assert.equal(byName[0]?.guestId, "p1");
   assert.equal(byName[0]?.tableName, "T01");
   assert.equal(byName[0]?.seatNumber, 4);
 
   const byPhone = searchSeatedGuests(plan, "090123");
-  assert.equal(byPhone[0]?.placeId, "p1");
+  assert.equal(byPhone[0]?.guestId, "p1");
 
   const byWalkIn = searchSeatedGuests(plan, "chu tu");
   assert.equal(byWalkIn[0]?.isWalkIn, true);
@@ -95,36 +95,36 @@ test("buildUndoAction builds inverse actions for SWAP_PLACES and single-table MO
   const plan = makePlan();
 
   // Swap is its own inverse
-  assert.deepEqual(buildUndoAction(plan, { action: "SWAP_PLACES", placeIds: ["p1", "p3"] }), {
+  assert.deepEqual(buildUndoAction(plan, { action: "SWAP_PLACES", guestIds: ["p1", "p3"] }), {
     action: "SWAP_PLACES",
-    placeIds: ["p1", "p3"],
+    guestIds: ["p1", "p3"],
   });
 
   // Single seated guest moved to another table -> restores exact table & seatNumber
   assert.deepEqual(
-    buildUndoAction(plan, { action: "MOVE_PLACES", placeIds: ["p1"], tableId: "t2", seatNumber: 1 }),
-    { action: "MOVE_PLACES", placeIds: ["p1"], tableId: "t1", seatNumber: 4 },
+    buildUndoAction(plan, { action: "MOVE_PLACES", guestIds: ["p1"], tableId: "t2", seatNumber: 1 }),
+    { action: "MOVE_PLACES", guestIds: ["p1"], tableId: "t1", seatNumber: 4 },
   );
 
   // Checked-in previously unassigned guest -> cannot undo to null (BE forbids unassigning checked-in guests)
   assert.equal(
-    buildUndoAction(plan, { action: "MOVE_PLACES", placeIds: ["p2"], tableId: "t1" }),
+    buildUndoAction(plan, { action: "MOVE_PLACES", guestIds: ["p2"], tableId: "t1" }),
     null,
   );
 
   // Move across two different origin tables -> no single-call undo
   assert.equal(
-    buildUndoAction(plan, { action: "MOVE_PLACES", placeIds: ["p1", "p3"], tableId: null }),
+    buildUndoAction(plan, { action: "MOVE_PLACES", guestIds: ["p1", "p3"], tableId: null }),
     null,
   );
 
-  // Move with releasePlaceIds -> not safely undoable in one call
+  // Move with releaseGuestIds -> not safely undoable in one call
   assert.equal(
     buildUndoAction(plan, {
       action: "MOVE_PLACES",
-      placeIds: ["p1"],
+      guestIds: ["p1"],
       tableId: "t2",
-      releasePlaceIds: ["p3"],
+      releaseGuestIds: ["p3"],
     }),
     null,
   );

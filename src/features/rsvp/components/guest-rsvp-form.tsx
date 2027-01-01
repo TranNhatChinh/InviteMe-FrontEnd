@@ -229,7 +229,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
       guestId: newIdentityId(),
       fullName: "",
       isPersisted: false,
-      participantIdByGuest: {},
+      namedGuestIdByInvitation: {},
     };
     setMembers((prev) => [...prev, nextMember]);
     setDecisions((prev) => {
@@ -263,7 +263,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
     const nextErrors: Record<number, string> = {};
     members.forEach((m, idx) => {
       if (m.isPersisted) return;
-      if (!m.fullName.trim() && !Object.values(m.participantIdByGuest).some(Boolean)) {
+      if (!m.fullName.trim() && !Object.values(m.namedGuestIdByInvitation).some(Boolean)) {
         nextErrors[idx] = t("rsvp.wizard.validation.missingNameOrRemove");
       }
       if (
@@ -397,7 +397,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
           if (decision === "NOT_REGISTERED" || decision === "PENDING") return [];
           return [
             {
-              participantId: member.participantIdByGuest[rec.receptionInvitationId] ?? null,
+              namedGuestId: member.namedGuestIdByInvitation[rec.receptionInvitationId] ?? null,
               fullName: member.isPersisted ? null : member.fullName.trim() || null,
               decision,
               guestId: member.guestId ? (identityIds.get(member.guestId) ?? null) : null,
@@ -436,14 +436,14 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
         let responseIndex = 0;
         const updatedMembers = workingMembers.map((member, idx) => {
           const decision = recDecisions[idx] ?? "NOT_REGISTERED";
-          const slotId = member.participantIdByGuest[rec.receptionInvitationId];
+          const slotId = member.namedGuestIdByInvitation[rec.receptionInvitationId];
           const sent = decision !== "NOT_REGISTERED" && decision !== "PENDING";
           const byPosition = sent ? received[responseIndex++] : undefined;
           const receivedPerson =
             received.find((person) =>
               person.guestId
                 ? person.guestId === member.guestId
-                : slotId && person.participantId === slotId,
+                : slotId && person.namedGuestId === slotId,
             ) ??
             (submitNamesWithResponse &&
             !member.isPersisted &&
@@ -457,13 +457,13 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
             ...member,
             guestId: personId ?? member.guestId,
             isPersisted: member.isPersisted || Boolean(personId),
-            participantIdByGuest: {
-              ...member.participantIdByGuest,
+            namedGuestIdByInvitation: {
+              ...member.namedGuestIdByInvitation,
               [rec.receptionInvitationId]:
                 decision === "NOT_REGISTERED"
                   ? null
-                  : (receivedPerson?.participantId ??
-                    member.participantIdByGuest[rec.receptionInvitationId] ??
+                  : (receivedPerson?.namedGuestId ??
+                    member.namedGuestIdByInvitation[rec.receptionInvitationId] ??
                     null),
             },
           };
@@ -491,46 +491,50 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
 
   return (
     <div className="rounded-3xl border border-rose-100 bg-white/95 p-5 shadow-[0_12px_40px_-16px_rgba(166,43,76,0.18)] sm:p-7">
-      {!editing && (() => {
-        const thankYouMessages = effectiveReceptions
-          .map((rec) => ({
-            type: rec.receptionType,
-            text: rec.rsvp.thankYouMessage?.trim() ?? "",
-          }))
-          .filter((item) => item.text.length > 0);
-        const uniqueThankYous = [...new Set(thankYouMessages.map((item) => item.text))];
-        const hasExtraPending = effectiveReceptions.some(
-          (rec) => rec.rsvp.pendingRequest?.reason === "EXTRA_PEOPLE",
-        );
+      {!editing &&
+        (() => {
+          const thankYouMessages = effectiveReceptions
+            .map((rec) => ({
+              type: rec.receptionType,
+              text: rec.rsvp.thankYouMessage?.trim() ?? "",
+            }))
+            .filter((item) => item.text.length > 0);
+          const uniqueThankYous = [...new Set(thankYouMessages.map((item) => item.text))];
+          const hasExtraPending = effectiveReceptions.some(
+            (rec) => rec.rsvp.pendingRequest?.reason === "EXTRA_PEOPLE",
+          );
 
-        return (
-          <div
-            role="status"
-            className="mb-5 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3.5 text-sm text-emerald-950"
-          >
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden="true" />
-            <div className="space-y-1">
-              {uniqueThankYous.length === 1 ? (
-                <p className="font-medium leading-relaxed">{uniqueThankYous[0]}</p>
-              ) : thankYouMessages.length > 1 ? (
-                thankYouMessages.map((item, idx) => (
-                  <p key={`${item.type}-${idx}`} className="leading-relaxed">
-                    <span className="font-semibold">{receptionTitle(item.type)}: </span>
-                    {item.text}
+          return (
+            <div
+              role="status"
+              className="mb-5 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3.5 text-sm text-emerald-950"
+            >
+              <CheckCircle2
+                className="mt-0.5 size-4 shrink-0 text-emerald-600"
+                aria-hidden="true"
+              />
+              <div className="space-y-1">
+                {uniqueThankYous.length === 1 ? (
+                  <p className="font-medium leading-relaxed">{uniqueThankYous[0]}</p>
+                ) : thankYouMessages.length > 1 ? (
+                  thankYouMessages.map((item, idx) => (
+                    <p key={`${item.type}-${idx}`} className="leading-relaxed">
+                      <span className="font-semibold">{receptionTitle(item.type)}: </span>
+                      {item.text}
+                    </p>
+                  ))
+                ) : (
+                  <p className="font-medium">{t("rsvp.wizard.receivedDefault")}</p>
+                )}
+                {hasExtraPending && (
+                  <p className="text-xs text-emerald-900/80">
+                    {t("rsvp.wizard.extraPendingSummary")}
                   </p>
-                ))
-              ) : (
-                <p className="font-medium">{t("rsvp.wizard.receivedDefault")}</p>
-              )}
-              {hasExtraPending && (
-                <p className="text-xs text-emerald-900/80">
-                  {t("rsvp.wizard.extraPendingSummary")}
-                </p>
-              )}
+                )}
+              </div>
             </div>
-          </div>
-        );
-      })()}
+          );
+        })()}
       {effectiveReceptions
         .filter((rec) => rec.rsvp.changeRejected && rec.rsvp.receiptNotice)
         .map((rec) => (
@@ -582,15 +586,15 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
               );
               const pendingWithoutRosterEntry = pendingAttendees?.filter((attendee) => {
                 // Names without an identity are already in the list above.
-                if (!attendee.guestId && !attendee.participantId) return false;
+                if (!attendee.guestId && !attendee.namedGuestId) return false;
                 const index = memberIndexes.find((memberIndex) => {
                   const member = initial.members[memberIndex];
                   if (!member) return false;
                   return attendee.guestId
                     ? attendee.guestId === member.guestId
-                    : attendee.participantId &&
-                        attendee.participantId ===
-                          member.participantIdByGuest[rec.receptionInvitationId];
+                    : attendee.namedGuestId &&
+                        attendee.namedGuestId ===
+                          member.namedGuestIdByInvitation[rec.receptionInvitationId];
                 });
                 return index === undefined;
               });
@@ -668,7 +672,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                     })}
                     {pendingWithoutRosterEntry?.map((attendee, index) => (
                       <li
-                        key={attendee.guestId ?? attendee.participantId ?? `pending-${index}`}
+                        key={attendee.guestId ?? attendee.namedGuestId ?? `pending-${index}`}
                         className="flex items-center justify-between gap-3 py-1.5 text-[#5e2333]"
                       >
                         <span>{attendee.fullName || t("rsvp.wizard.unnamedSlot")}</span>
@@ -683,11 +687,13 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                       role="status"
                       className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-amber-950"
                     >
-                      <Clock className="mt-0.5 size-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                      <Clock
+                        className="mt-0.5 size-3.5 shrink-0 text-amber-700"
+                        aria-hidden="true"
+                      />
                       <span>
                         {pending?.reason === "EXTRA_PEOPLE"
-                          ? rec.rsvp.receiptNotice?.trim() ||
-                            t("rsvp.wizard.extraPendingFallback")
+                          ? rec.rsvp.receiptNotice?.trim() || t("rsvp.wizard.extraPendingFallback")
                           : rec.rsvp.receiptNotice?.trim() ||
                             t("rsvp.wizard.pendingUpdateFallback")}
                       </span>
@@ -744,7 +750,8 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                       <strong className="font-semibold text-[#5e2333]">
                         {invitedCapacity} khách
                       </strong>
-                      . Nếu gia đình cần thêm người đi cùng, anh/chị có thể điền thêm để cô dâu chú rể sắp xếp bàn nhé.
+                      . Nếu gia đình cần thêm người đi cùng, anh/chị có thể điền thêm để cô dâu chú
+                      rể sắp xếp bàn nhé.
                     </div>
                   );
                 })()}
@@ -988,7 +995,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   ).filter(
                     (index) =>
                       members[index]?.fullName.trim() ||
-                      members[index]?.participantIdByGuest[rec.receptionInvitationId],
+                      members[index]?.namedGuestIdByInvitation[rec.receptionInvitationId],
                   );
                   const readOnly =
                     saving || rec.rsvp.phase === "NOT_OPEN" || rec.rsvp.phase === "CLOSED";
@@ -1087,7 +1094,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                   )}
                                 </span>
                                 {(receptions.length > 1 ||
-                                  !member.participantIdByGuest[rec.receptionInvitationId]) && (
+                                  !member.namedGuestIdByInvitation[rec.receptionInvitationId]) && (
                                   <button
                                     type="button"
                                     disabled={readOnly}
@@ -1137,7 +1144,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                               </div>
                               {(currentDecision === "ATTENDING" || currentDecision === "MAYBE") && (
                                 <label className="mt-1 flex items-center gap-2 text-xs text-[#7d5862]">
-                                  <Utensils className="size-3.5 shrink-0 text-[#c8647c]" aria-hidden="true" />
+                                  <Utensils
+                                    className="size-3.5 shrink-0 text-[#c8647c]"
+                                    aria-hidden="true"
+                                  />
                                   <input
                                     type="text"
                                     disabled={readOnly}
@@ -1210,7 +1220,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                                 className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-rose-100 bg-white px-3 py-2 text-left text-sm text-[#5e2333] transition hover:bg-rose-50 disabled:opacity-40"
                               >
                                 <span>{label}</span>
-                                <Plus className="size-4 shrink-0 text-[#c8647c]" aria-hidden="true" />
+                                <Plus
+                                  className="size-4 shrink-0 text-[#c8647c]"
+                                  aria-hidden="true"
+                                />
                               </button>
                             );
                           })}

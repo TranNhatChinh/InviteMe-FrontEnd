@@ -95,7 +95,7 @@ async function fetchToolMetrics(
         getSeatingPlan(api, weddingId, signal, receptionId),
         getSeatingPublication(api, weddingId, signal, receptionId),
       ]);
-      const assignedIds = new Set(plan.assignments.map(({ placeId }) => placeId));
+      const assignedIds = new Set(plan.assignments.map(({ guestId }) => guestId));
       const assigned = plan.places.filter(({ id }) => assignedIds.has(id)).length;
       return {
         counts: [

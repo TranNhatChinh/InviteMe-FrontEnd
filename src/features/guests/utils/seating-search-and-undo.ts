@@ -3,7 +3,7 @@ import { queuePlaceName } from "../components/seating-queue";
 
 export type SeatedSearchHit = {
   key: string;
-  placeId: string | null;
+  guestId: string | null;
   guestName: string;
   invitationName: string;
   tableId: string;
@@ -45,8 +45,8 @@ export function searchSeatedGuests(
   for (const assignment of plan.assignments) {
     const table = tablesById.get(assignment.tableId);
     if (!table) continue;
-    const place = placesById.get(assignment.placeId);
-    const guest = place ? guestsById.get(place.guestId) : undefined;
+    const place = placesById.get(assignment.guestId);
+    const guest = place ? guestsById.get(place.receptionInvitationId) : undefined;
     const guestName =
       place && guest ? queuePlaceName(place, guest) : place?.person?.fullName || "";
     const invitationName = guest
@@ -69,8 +69,8 @@ export function searchSeatedGuests(
     scored.push({
       score,
       hit: {
-        key: `place:${assignment.placeId}`,
-        placeId: assignment.placeId,
+        key: `place:${assignment.guestId}`,
+        guestId: assignment.guestId,
         guestName: guestName || invitationName || "Chưa có tên",
         invitationName,
         tableId: table.id,
@@ -98,7 +98,7 @@ export function searchSeatedGuests(
       score,
       hit: {
         key: `arrival:${arrival.arrivalId}:${arrival.seatNumber}`,
-        placeId: null,
+        guestId: null,
         guestName: arrival.guestName,
         invitationName: "",
         tableId: table.id,
@@ -132,21 +132,21 @@ export function buildUndoAction(
   applied: SeatingChange,
 ): SeatingChange | null {
   if (applied.action === "SWAP_PLACES") {
-    return { action: "SWAP_PLACES", placeIds: [applied.placeIds[0], applied.placeIds[1]] };
+    return { action: "SWAP_PLACES", guestIds: [applied.guestIds[0], applied.guestIds[1]] };
   }
   if (applied.action !== "MOVE_PLACES") return null;
-  if (applied.releasePlaceIds?.length || applied.placeIds.length === 0) return null;
+  if (applied.releaseGuestIds?.length || applied.guestIds.length === 0) return null;
 
-  const assignmentsByPlace = new Map(planBefore.assignments.map((a) => [a.placeId, a]));
+  const assignmentsByPlace = new Map(planBefore.assignments.map((a) => [a.guestId, a]));
   const placesById = new Map(planBefore.places.map((p) => [p.id, p]));
 
-  const previous = applied.placeIds.map((id) => assignmentsByPlace.get(id) ?? null);
+  const previous = applied.guestIds.map((id) => assignmentsByPlace.get(id) ?? null);
   const allUnassignedBefore = previous.every((a) => a === null);
   if (allUnassignedBefore) {
     // BE rejects unassigning checked-in guests; don't offer an undo that would fail.
-    if (applied.placeIds.some((id) => placesById.get(id)?.isCheckedIn)) return null;
+    if (applied.guestIds.some((id) => placesById.get(id)?.isCheckedIn)) return null;
     if (applied.tableId === null) return null;
-    return { action: "MOVE_PLACES", placeIds: [...applied.placeIds], tableId: null };
+    return { action: "MOVE_PLACES", guestIds: [...applied.guestIds], tableId: null };
   }
 
   const settled = previous.filter((a): a is NonNullable<typeof a> => a !== null);
@@ -157,17 +157,17 @@ export function buildUndoAction(
   if (distinctTables.size !== 1) return null;
 
   const prevTableId = first.tableId;
-  if (applied.placeIds.length === 1) {
+  if (applied.guestIds.length === 1) {
     return {
       action: "MOVE_PLACES",
-      placeIds: [...applied.placeIds],
+      guestIds: [...applied.guestIds],
       tableId: prevTableId,
       seatNumber: first.seatNumber,
     };
   }
   return {
     action: "MOVE_PLACES",
-    placeIds: [...applied.placeIds],
+    guestIds: [...applied.guestIds],
     tableId: prevTableId,
   };
 }

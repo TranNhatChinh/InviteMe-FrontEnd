@@ -13,7 +13,7 @@ export type UnderfilledTableAlert = {
 };
 
 export type MissingVipAlert = {
-  guestId: string;
+  receptionInvitationId: string;
   displayName: string;
   group: "VIP" | "FAMILY";
   missingCount: number;
@@ -66,10 +66,10 @@ export function computeOperationalSeatingAlerts(
 
   const progress = computeSeatingLiveProgress(plan);
   const tableById = new Map(plan.tables.map((t) => [t.id, t]));
-  const tableByPlaceId = new Map<string, string>();
+  const tableByGuestId = new Map<string, string>();
   for (const assignment of plan.assignments) {
     const table = tableById.get(assignment.tableId);
-    if (table) tableByPlaceId.set(assignment.placeId, table.name);
+    if (table) tableByGuestId.set(assignment.guestId, table.name);
   }
 
   const underfilledTables: UnderfilledTableAlert[] = [];
@@ -102,7 +102,7 @@ export function computeOperationalSeatingAlerts(
     plan.places.filter((p) => p.isDeclined && !p.isCheckedIn).map((p) => p.id),
   );
   for (const { tableId } of [
-    ...plan.assignments.filter((a) => !declinedIds.has(a.placeId)),
+    ...plan.assignments.filter((a) => !declinedIds.has(a.guestId)),
     ...(plan.arrivalSeats ?? []),
   ]) {
     keepingSeat.set(tableId, (keepingSeat.get(tableId) ?? 0) + 1);
@@ -146,9 +146,9 @@ export function computeOperationalSeatingAlerts(
   const placesByGuest = new Map<string, SeatingPlan["places"]>();
   for (const place of plan.places) {
     if (place.isDeclined) continue;
-    const list = placesByGuest.get(place.guestId) ?? [];
+    const list = placesByGuest.get(place.receptionInvitationId) ?? [];
     list.push(place);
-    placesByGuest.set(place.guestId, list);
+    placesByGuest.set(place.receptionInvitationId, list);
   }
 
   const missingVipGuests: MissingVipAlert[] = [];
@@ -162,7 +162,7 @@ export function computeOperationalSeatingAlerts(
     const tableNames = [
       ...new Set(
         places
-          .map((p) => tableByPlaceId.get(p.id))
+          .map((p) => tableByGuestId.get(p.id))
           .filter((name): name is string => Boolean(name)),
       ),
     ];
@@ -170,7 +170,7 @@ export function computeOperationalSeatingAlerts(
       ? `${guest.honorific.trim()} ${guest.recipientName}`
       : guest.recipientName;
     missingVipGuests.push({
-      guestId: guest.id,
+      receptionInvitationId: guest.id,
       displayName,
       group: groupId as "VIP" | "FAMILY",
       missingCount: missing.length,

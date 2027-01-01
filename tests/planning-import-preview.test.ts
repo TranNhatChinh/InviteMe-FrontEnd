@@ -56,27 +56,14 @@ const preview: PlanningImportPreview = {
   ],
 };
 
-test("V2 UPDATE status, delta quota and error priority", () => {
+test("creates use named guest counts, respect quota and surface preview errors", () => {
   const rows = validateCoupleRows([row(), row(8, "2")]);
-  const value = {
-    ...preview,
-    updates: [
-      {
-        rowNumber: 2,
-        guestId: "guest",
-        fields: ["expectedPeople"],
-        noChange: false,
-        guestCountDelta: 2,
-        errors: [],
-        warnings: [],
-      },
-    ],
-  };
-  const actions = { 2: "UPDATE", 8: "CREATE_SEPARATE" } as const;
-  assert.equal(importRowStatus(rows[0]!, value, actions, new Set()), "UPDATE");
-  assert.equal(importSummary(rows, value, actions).updated, 1);
-  assert.equal(importSummary(rows, value, actions).places, 3);
-  assert.equal(importSummary(rows, { ...value, quotaRemaining: 2 }, actions).overQuota, true);
+  const value = preview;
+  const actions = { 2: "CREATE_SEPARATE", 8: "CREATE_SEPARATE" } as const;
+  assert.equal(importRowStatus(rows[0]!, value, actions, new Set()), "WARNING");
+  assert.equal(importSummary(rows, value, actions).created, 2);
+  assert.equal(importSummary(rows, value, actions).places, 2);
+  assert.equal(importSummary(rows, { ...value, quotaRemaining: 1 }, actions).overQuota, true);
   assert.equal(importSummary(rows, value, { ...actions, 2: "SKIP" }).places, 1);
   assert.equal(
     importRowStatus(
@@ -94,19 +81,19 @@ test("V2 UPDATE status, delta quota and error priority", () => {
   );
 });
 
-test("V2 blank Excel preserves absence; explicit one and OTHER remain updateable", () => {
+test("V2 blank Excel preserves absence; explicit one and OTHER remain explicit", () => {
   const blank = validateCoupleRows([{ line: 2, values: ["An", "", "", "", "", "", "", ""] }]);
   const missing = importBody(blank).rows[0]!;
   assert.equal(missing.side, null);
   assert.equal(missing.group, null);
-  assert.equal(missing.expectedPeople, null);
+  assert.equal("expectedPeople" in missing, false);
   const explicit = validateCoupleRows([
     { line: 2, values: ["An", "", "1", "Chung", "Khác", "", "", ""] },
   ]);
   const values = importBody(explicit).rows[0]!;
   assert.equal(values.side, "MUTUAL");
   assert.equal(values.group, "OTHER");
-  assert.equal(values.expectedPeople, 1);
+  assert.equal("expectedPeople" in values, false);
 });
 test("BR01 at most 500 nonblank rows are accepted", () => {
   const data = Array.from({ length: 500 }, (_, index) => row(index + 2).values);
@@ -171,8 +158,7 @@ test("BR09 BR14 unresolved rows block confirmation and skip changes only new quo
   const skip = importSummary(rows, preview, { ...actions, 2: "SKIP" });
   assert.deepEqual(skip, {
     created: 1,
-    updated: 0,
-    unchanged: 0,
+
     skipped: 1,
     unresolved: 0,
     places: 1,
@@ -300,10 +286,10 @@ test("duplicate context distinguishes DB, Excel and conflicting contacts without
   };
   const context = importDuplicateContext(check, item);
   assert.equal(context.label, "Cần xác minh");
-  assert.equal(context.canUpdate, false);
+  assert.equal("canUpdate" in context, false);
   assert.equal(context.target, undefined);
-  assert.match(context.candidates[0]!.message, /SĐT trùng với Khách A trong hệ thống/);
-  assert.match(context.candidates[1]!.message, /Email trùng với Khách B trong hệ thống/);
+  assert.match(context.candidates[0]!.message, /SĐT trùng với Khách A trong tiệc này/);
+  assert.match(context.candidates[1]!.message, /Email trùng với Khách B trong tiệc này/);
   const file = importDuplicateContext(
     { ...check, matches: [{ ...phone, guestId: null, sourceRowNumber: 7 }], matchCount: 1 },
     item,
@@ -316,7 +302,7 @@ test("duplicate context distinguishes DB, Excel and conflicting contacts without
     item,
   );
   assert.equal(missingSnapshot.target, undefined);
-  assert.equal(missingSnapshot.canUpdate, false);
+  assert.equal("canUpdate" in missingSnapshot, false);
   const empty = importDuplicateContext({ ...check, matches: [], matchCount: 1 }, item);
   assert.equal(empty.label, "Cần xác minh");
 });
@@ -330,12 +316,7 @@ test("single-reception imports send only the names even when a total and allocat
       { line: 3, values: ["Lan", "", "", "", "", "", "", ""] },
     ],
   };
-  const body = importBody(
-    [group],
-    { 2: [{ receptionId: "bride", expectedPeople: 4 }] },
-    ["bride"],
-    true,
-  );
+  const body = importBody([group]);
   assert.ok(!("defaultReceptionIds" in body));
   assert.ok(!("expectedPeople" in body.rows[0]!));
   assert.ok(!("receptionAllocations" in body.rows[0]!));
@@ -345,7 +326,7 @@ test("single-reception imports send only the names even when a total and allocat
   );
 });
 
-test("an existing party is marked as cross-reception only when the target lacks its invitation", () => {
+test("duplicate review never offers cross-reception allocation", () => {
   const [item] = validateCoupleRows([row()]);
   const check: PlanningImportPreview["rows"][number] = {
     rowNumber: 2,
@@ -387,8 +368,7 @@ test("an existing party is marked as cross-reception only when the target lacks 
       },
     ],
   };
-  assert.equal(importDuplicateContext(check, item!, ["bride"]).label, "Đã có ở tiệc khác");
-  assert.equal(importDuplicateContext(check, item!, ["groom"]).label, "Trùng khách đã có");
+  assert.equal(importDuplicateContext(check, item!).label, "Trùng khách đã có");
   const unallocatedCheck: PlanningImportPreview["rows"][number] = {
     ...check,
     matches: [
@@ -401,20 +381,17 @@ test("an existing party is marked as cross-reception only when the target lacks 
       },
     ],
   };
-  const unallocatedCtx = importDuplicateContext(unallocatedCheck, item!, ["bride"]);
-  assert.equal(unallocatedCtx.isCrossReceptionInvite, true);
-  assert.equal(unallocatedCtx.label, "Chưa mời tiệc này");
-  assert.equal(
-    importDuplicateContext({ ...check, matchCount: 2 }, item!, ["bride"]).isCrossReceptionInvite,
-    false,
-  );
+  const unallocatedCtx = importDuplicateContext(unallocatedCheck, item!);
+  assert.equal(unallocatedCtx.label, "Trùng khách đã có");
+  assert.equal("isCrossReceptionInvite" in unallocatedCtx, false);
+  assert.equal(importDuplicateContext({ ...check, matchCount: 2 }, item!).ambiguous, true);
 });
 
-test("four summary cards count validated creates and updates while keeping warnings non-blocking", () => {
+test("four summary cards count validated creates while keeping warnings non-blocking", () => {
   const counts = importReviewTotals([
     "VALID",
     "WARNING",
-    "UPDATE",
+    "VALID",
     "DECISION",
     "ERROR",
     "SKIPPED",
@@ -427,26 +404,25 @@ test("four summary cards count validated creates and updates while keeping warni
   );
   assert.equal(importRowChip.VALID, "Sẽ tạo mới");
   assert.equal(importRowChip.WARNING, "Sẽ tạo mới");
-  assert.equal(importRowChip.UPDATE, "Sẽ cập nhật khách cũ");
+  assert.equal("UPDATE" in importRowChip, false);
 });
 
-test("skipping a broken row removes it from errors; an update without preview stays pending", () => {
+test("skipping a broken row removes it from errors; a create without preview stays pending", () => {
   const item = validateCoupleRows([row()])[0]!;
-  assert.equal(importRowStatus(item, null, { 2: "UPDATE" }, new Set()), "PENDING");
+  assert.equal(importRowStatus(item, null, { 2: "CREATE_SEPARATE" }, new Set()), "PENDING");
   const broken = { ...item, errors: ["Sai dữ liệu"] };
   assert.equal(importRowStatus(broken, preview, { 2: "SKIP" }, new Set()), "SKIPPED");
-  assert.equal(importRowStatus(broken, preview, { 2: "UPDATE" }, new Set()), "ERROR");
+  assert.equal(importRowStatus(broken, preview, { 2: "CREATE_SEPARATE" }, new Set()), "ERROR");
 });
 
 test("detail filters overlap by action and warning without inflating the ready total", () => {
-  assert.equal(matchesImportFilter("READY", "UPDATE", "UPDATE", true), true);
-  assert.equal(matchesImportFilter("WARNING", "UPDATE", "UPDATE", true), true);
-  assert.equal(matchesImportFilter("UPDATE", "UPDATE", "UPDATE", true), true);
-  // A rejected update is still discoverable by the chosen action but never ready.
-  assert.equal(matchesImportFilter("UPDATE", "ERROR", "UPDATE", false), true);
-  assert.equal(matchesImportFilter("READY", "ERROR", "UPDATE", false), false);
-  assert.equal(matchesImportFilter("WARNING", "SKIPPED", "SKIP", true), false);
-  assert.equal(matchesImportFilter("UPDATE", "SKIPPED", "UPDATE", true), false);
+  assert.equal(matchesImportFilter("READY", "WARNING", true), true);
+  assert.equal(matchesImportFilter("WARNING", "WARNING", true), true);
+  assert.equal(matchesImportFilter("ERROR", "ERROR", true), true);
+  assert.equal(matchesImportFilter("NEEDS_REVIEW", "ERROR", false), true);
+  assert.equal(matchesImportFilter("READY", "ERROR", false), false);
+  assert.equal(matchesImportFilter("WARNING", "SKIPPED", true), false);
+  assert.equal(matchesImportFilter("READY", "SKIPPED", true), false);
   assert.deepEqual(importReviewTotals(["SKIPPED", "SKIPPED"]), {
     total: 2,
     ready: 0,
@@ -457,7 +433,7 @@ test("detail filters overlap by action and warning without inflating the ready t
   });
 });
 
-test("reception capacity uses the net CREATE/UPDATE/SKIP change", () => {
+test("reception capacity uses the net CREATE/SKIP change", () => {
   const rows = validateCoupleRows([row(2, "4"), row(3, "2"), row(4, "9")]);
   rows[0] = {
     ...rows[0]!,
@@ -474,27 +450,16 @@ test("reception capacity uses the net CREATE/UPDATE/SKIP change", () => {
     previewToken: "demo",
     expiresAt: null,
     quotaRemaining: 100,
-    capacityRemaining: 3,
+    capacityRemaining: 4,
     proposedGuestCount: 15,
-    updates: [
-      {
-        rowNumber: 3,
-        guestId: "existing",
-        fields: ["expectedPeople"],
-        noChange: false,
-        guestCountDelta: -1,
-        errors: [],
-        warnings: [],
-      },
-    ],
   } as PlanningImportPreview;
-  const exact = importSummary(rows, preview, { 2: "CREATE_SEPARATE", 3: "UPDATE", 4: "SKIP" });
-  assert.equal(exact.places, 3);
+  const exact = importSummary(rows, preview, { 2: "CREATE_SEPARATE", 3: "SKIP", 4: "SKIP" });
+  assert.equal(exact.places, 4);
   assert.equal(exact.overCapacity, false);
   const over = importSummary(
     rows,
     { ...preview, capacityRemaining: 2 },
-    { 2: "CREATE_SEPARATE", 3: "UPDATE", 4: "SKIP" },
+    { 2: "CREATE_SEPARATE", 3: "SKIP", 4: "SKIP" },
   );
   assert.equal(over.overCapacity, true);
   assert.equal(over.overQuota, false);

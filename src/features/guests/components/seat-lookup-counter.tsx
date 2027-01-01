@@ -38,7 +38,7 @@ import { CheckInGuestCard } from "./check-in-guest-card";
 import { CheckInResultBanner, type CounterDisplayResult } from "./check-in-result-banner";
 import {
   playCheckInBeep,
-  undecidedPlaceIds,
+  undecidedGuestIds,
   type RecentCheckInEntry,
 } from "../utils/check-in-counter";
 
@@ -174,7 +174,9 @@ export function SeatLookupCounter({
   const [searchPending, setSearchPending] = useState(false);
   const [activeSearchQuery, setActiveSearchQuery] = useState<string | null>(null);
 
-  const [walkInGuestId, setWalkInGuestId] = useState<string | null>(null);
+  const [walkInReceptionInvitationId, setWalkInReceptionInvitationId] = useState<string | null>(
+    null,
+  );
   const [walkInName, setWalkInName] = useState("");
   const [walkInHonorific, setWalkInHonorific] = useState("");
   const [walkInSide, setWalkInSide] = useState<NonNullable<WalkInInput["side"]>>("UNSPECIFIED");
@@ -184,15 +186,15 @@ export function SeatLookupCounter({
   const walkInAttempt = useRef<{ signature: string; key: string } | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [absentMark, setAbsentMark] = useState<{ guestId: string; ids: string[] }>();
-  const undecidedIds = undecidedPlaceIds(guest, selectedIds, receiving);
+  const [absentMark, setAbsentMark] = useState<{ receptionInvitationId: string; ids: string[] }>();
+  const undecidedIds = undecidedGuestIds(guest, selectedIds, receiving);
   const absentIds =
-    absentMark && absentMark.guestId === guest?.guestId
+    absentMark && absentMark.receptionInvitationId === guest?.receptionInvitationId
       ? absentMark.ids.filter((id) => undecidedIds.includes(id))
       : [];
   const [outcomes, setOutcomes] = useState<Record<string, CheckInOutcome>>({});
   const [voidReason, setVoidReason] = useState("");
-  const [voidingPlaceId, setVoidingPlaceId] = useState<string | null>(null);
+  const [voidingGuestId, setVoidingGuestId] = useState<string | null>(null);
   const [voidPending, setVoidPending] = useState(false);
   const [lookupPending, setLookupPending] = useState(false);
   const [checkInPending, setCheckInPending] = useState(false);
@@ -206,7 +208,10 @@ export function SeatLookupCounter({
     details: ApiError["capacity"];
   }>();
   const [capacityReason, setCapacityReason] = useState("");
-  const selectionSignature = JSON.stringify([guest?.guestId, [...selectedIds].sort()]);
+  const selectionSignature = JSON.stringify([
+    guest?.receptionInvitationId,
+    [...selectedIds].sort(),
+  ]);
   const capacityReview =
     capacityAttempt?.signature === selectionSignature ? capacityAttempt.details : undefined;
 
@@ -234,11 +239,11 @@ export function SeatLookupCounter({
     setSearchQuery("");
     setSearchResults([]);
     setActiveSearchQuery(null);
-    setWalkInGuestId(null);
+    setWalkInReceptionInvitationId(null);
     setSelectedIds([]);
     setOutcomes({});
     setVoidReason("");
-    setVoidingPlaceId(null);
+    setVoidingGuestId(null);
     setError("");
     setMessage("");
     setForbidden(false);
@@ -266,12 +271,12 @@ export function SeatLookupCounter({
         ? await lookupGuestSeats(api, weddingId, lookupCode)
         : activeSearchQuery
           ? (await searchReceptionGuests(api, weddingId, activeSearchQuery)).find(
-              (item) => item.guestId === guest.guestId,
+              (item) => item.receptionInvitationId === guest.receptionInvitationId,
             )
           : undefined;
-      if (!latest || latest.guestId !== guest.guestId) return;
+      if (!latest || latest.receptionInvitationId !== guest.receptionInvitationId) return;
       const checkedInIds = new Set(
-        latest.seats.filter((seat) => seat.checkedInAt).map((seat) => seat.placeId),
+        latest.seats.filter((seat) => seat.checkedInAt).map((seat) => seat.guestId),
       );
       const staleSelectionCount = selectedIds.filter((id) => checkedInIds.has(id)).length;
       setGuest(latest);
@@ -289,7 +294,7 @@ export function SeatLookupCounter({
     const unsubscribe = realtime.onPlanningChange((change) => {
       if (
         (change.type === "GuestCheckedIn" || change.type === "GuestCheckInVoided") &&
-        change.entityId === guest?.guestId
+        change.entityId === guest?.receptionInvitationId
       ) {
         void reloadCurrentGuestSnapshot();
       }
@@ -299,7 +304,7 @@ export function SeatLookupCounter({
       unsubscribe();
       unsubscribeResync();
     };
-  }, [guest?.guestId, realtime, reloadCurrentGuestSnapshot]);
+  }, [guest?.receptionInvitationId, realtime, reloadCurrentGuestSnapshot]);
 
   // Debounced auto-search when typing >= 2 chars in SEARCH mode.
   const runSearchQuery = useCallback(
@@ -382,8 +387,8 @@ export function SeatLookupCounter({
     void findGuest(code);
   }
 
-  function togglePlace(placeId: string, checked: boolean) {
-    const seat = guest?.seats.find((item) => item.placeId === placeId);
+  function togglePlace(guestId: string, checked: boolean) {
+    const seat = guest?.seats.find((item) => item.guestId === guestId);
     if (
       !seat ||
       seat.status === "UNUSED" ||
@@ -391,7 +396,7 @@ export function SeatLookupCounter({
     )
       return;
     setSelectedIds((current) =>
-      checked ? [...new Set([...current, placeId])] : current.filter((item) => item !== placeId),
+      checked ? [...new Set([...current, guestId])] : current.filter((item) => item !== guestId),
     );
   }
 
@@ -399,7 +404,7 @@ export function SeatLookupCounter({
     const tables = [...new Set(result.places.map((p) => p.table).filter(Boolean) as string[])];
     setRecentFeed((prev) => [
       {
-        id: `${result.guestId}-${Date.now()}`,
+        id: `${result.receptionInvitationId}-${Date.now()}`,
         recipientName: result.recipientName,
         honorific: result.honorific,
         count: result.places.length,
@@ -411,16 +416,19 @@ export function SeatLookupCounter({
     ]);
   }
 
-  function markAbsent(placeId: string, absent: boolean) {
+  function markAbsent(guestId: string, absent: boolean) {
     if (!guest) return;
-    const others = absentIds.filter((id) => id !== placeId);
-    setAbsentMark({ guestId: guest.guestId, ids: absent ? [...others, placeId] : others });
+    const others = absentIds.filter((id) => id !== guestId);
+    setAbsentMark({
+      receptionInvitationId: guest.receptionInvitationId,
+      ids: absent ? [...others, guestId] : others,
+    });
   }
 
   // Arrivals first: seats are only given up once the people who came are recorded.
   async function confirmHeadCount() {
     if (!guest || checkInPending) return;
-    const { guestId } = guest;
+    const { receptionInvitationId } = guest;
     const released = absentIds;
     const arrived = selectedIds.length;
     if (arrived > 0 && !(await confirmCheckIn())) return;
@@ -428,9 +436,11 @@ export function SeatLookupCounter({
     setCheckInPending(true);
     setError("");
     try {
-      const result = await releaseAbsentSeats(api, weddingId, guestId, released);
+      const result = await releaseAbsentSeats(api, weddingId, receptionInvitationId, released);
       setGuest((current) =>
-        current?.guestId === guestId ? { ...current, seats: result.seats } : current,
+        current?.receptionInvitationId === receptionInvitationId
+          ? { ...current, seats: result.seats }
+          : current,
       );
       setAbsentMark(undefined);
       setMessage(
@@ -455,7 +465,7 @@ export function SeatLookupCounter({
   async function confirmCheckIn() {
     if (
       !guest ||
-      (!lookupCode && !("guestId" in guest)) ||
+      (!lookupCode && !("receptionInvitationId" in guest)) ||
       selectedIds.length === 0 ||
       (capacityReview?.canOverride === true && !capacityReason.trim()) ||
       checkInPending
@@ -469,7 +479,7 @@ export function SeatLookupCounter({
       const result = await checkInGuestPlaces(
         api,
         weddingId,
-        lookupCode ? { code: lookupCode } : { receptionInvitationId: guest.guestId },
+        lookupCode ? { code: lookupCode } : { receptionInvitationId: guest.receptionInvitationId },
         selectedIds,
         capacityReview?.canOverride ? capacityReason.trim() : undefined,
       );
@@ -485,7 +495,7 @@ export function SeatLookupCounter({
       setReturnCountdown(COUNTER_DISPLAY_SECONDS);
       setReturnPaused(false);
       const resultById = Object.fromEntries(
-        result.places.map((place) => [place.placeId, place.result]),
+        result.places.map((place) => [place.guestId, place.result]),
       ) as Record<string, CheckInOutcome>;
       setOutcomes((current) => ({ ...current, ...resultById }));
       setGuest((current) =>
@@ -493,7 +503,7 @@ export function SeatLookupCounter({
           ? {
               ...current,
               seats: current.seats.map((seat) => {
-                const place = result.places.find((item) => item.placeId === seat.placeId);
+                const place = result.places.find((item) => item.guestId === seat.guestId);
                 return place
                   ? {
                       ...seat,
@@ -552,24 +562,26 @@ export function SeatLookupCounter({
     window.setTimeout(() => guestHeading.current?.focus(), 0);
   }
 
-  async function confirmVoidCheckIn(placeId: string) {
+  async function confirmVoidCheckIn(guestId: string) {
     const reason = voidReason.trim();
     if (!reason || voidPending) return;
     setVoidPending(true);
     setError("");
     setMessage("");
     try {
-      const result = await voidCheckInPlace(api, weddingId, placeId, reason);
+      const result = await voidCheckInPlace(api, weddingId, guestId, reason);
       setGuest((current) =>
-        current?.guestId === result.guestId ? { ...current, seats: result.seats } : current,
+        current?.receptionInvitationId === result.receptionInvitationId
+          ? { ...current, seats: result.seats }
+          : current,
       );
       setOutcomes((current) => {
         const next = { ...current };
-        delete next[placeId];
+        delete next[guestId];
         return next;
       });
-      setSelectedIds((current) => current.filter((id) => id !== placeId));
-      setVoidingPlaceId(null);
+      setSelectedIds((current) => current.filter((id) => id !== guestId));
+      setVoidingGuestId(null);
       setVoidReason("");
       setMessage(t("reception.undoSuccess"));
     } catch (cause) {
@@ -596,7 +608,7 @@ export function SeatLookupCounter({
       );
       return;
     }
-    setWalkInGuestId(result.guestId);
+    setWalkInReceptionInvitationId(result.receptionInvitationId);
     setWalkInName("");
     setWalkInHonorific("");
     setWalkInSide("UNSPECIFIED");
@@ -608,7 +620,7 @@ export function SeatLookupCounter({
 
   async function submitWalkIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!walkInGuestId && !canCreateWalkIn) {
+    if (!walkInReceptionInvitationId && !canCreateWalkIn) {
       setError(walkInGateMessage);
       return;
     }
@@ -622,11 +634,11 @@ export function SeatLookupCounter({
       setError(t("reception.errors.walkInCount"));
       return;
     }
-    if (!walkInGuestId && !recipientName) {
+    if (!walkInReceptionInvitationId && !recipientName) {
       setError(t("reception.errors.walkInName"));
       return;
     }
-    if (!walkInOnly && !walkInGuestId && recipientName.length >= 2) {
+    if (!walkInOnly && !walkInReceptionInvitationId && recipientName.length >= 2) {
       try {
         const candidates = await searchReceptionGuests(api, weddingId, recipientName);
         const candidateName = normalizeGuestName(recipientName);
@@ -653,20 +665,20 @@ export function SeatLookupCounter({
         return;
       }
     }
-    if (names.length > (walkInGuestId ? people : people - 1)) {
+    if (names.length > (walkInReceptionInvitationId ? people : people - 1)) {
       setError(
-        walkInGuestId
+        walkInReceptionInvitationId
           ? t("reception.errors.companionNameCount")
           : t("reception.errors.walkInNameCount"),
       );
       return;
     }
     const input: WalkInInput = {
-      guestId: walkInGuestId,
-      recipientName: walkInGuestId ? null : recipientName,
+      receptionInvitationId: walkInReceptionInvitationId,
+      recipientName: walkInReceptionInvitationId ? null : recipientName,
       people,
-      honorific: walkInGuestId ? null : walkInHonorific.trim() || null,
-      side: walkInGuestId ? null : walkInSide,
+      honorific: walkInReceptionInvitationId ? null : walkInHonorific.trim() || null,
+      side: walkInReceptionInvitationId ? null : walkInSide,
       names: names.length ? names : null,
     };
     const signature = JSON.stringify(input);
@@ -693,7 +705,7 @@ export function SeatLookupCounter({
       setReturnCountdown(COUNTER_DISPLAY_SECONDS);
       setReturnPaused(false);
       setSelectedIds([]);
-      setOutcomes(Object.fromEntries(result.places.map((place) => [place.placeId, place.result])));
+      setOutcomes(Object.fromEntries(result.places.map((place) => [place.guestId, place.result])));
       setMessage(
         result.newGuest
           ? t("reception.walkInCreated", { count: result.places.length })
@@ -938,11 +950,12 @@ export function SeatLookupCounter({
                       className="max-h-[460px] space-y-2 overflow-y-auto pr-1"
                     >
                       {searchResults.map((result) => {
-                        const isSelected = guest?.guestId === result.guestId;
+                        const isSelected =
+                          guest?.receptionInvitationId === result.receptionInvitationId;
                         const allArrived = result.places > 0 && result.checkedIn >= result.places;
                         return (
                           <li
-                            key={result.guestId}
+                            key={result.receptionInvitationId}
                             className={`rounded-2xl border p-3 transition ${
                               isSelected
                                 ? "border-primary bg-primary/5 ring-2 ring-primary/15"
@@ -1030,7 +1043,7 @@ export function SeatLookupCounter({
                         size="sm"
                         className="mt-3 rounded-full"
                         onClick={() => {
-                          setWalkInGuestId(null);
+                          setWalkInReceptionInvitationId(null);
                           setMode("WALK_IN");
                         }}
                       >
@@ -1062,26 +1075,27 @@ export function SeatLookupCounter({
                   </p>
                 </div>
 
-                {!walkInGuestId && !canCreateWalkIn && (
+                {!walkInReceptionInvitationId && !canCreateWalkIn && (
                   <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
                     {walkInGateMessage}
                   </p>
                 )}
 
-                {walkInGuestId ? (
+                {walkInReceptionInvitationId ? (
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs">
                     <p>
                       {t("reception.addCompanionFor")}{" "}
                       <strong>
-                        {searchResults.find((item) => item.guestId === walkInGuestId)
-                          ?.recipientName ?? t("reception.selectedGuest")}
+                        {searchResults.find(
+                          (item) => item.receptionInvitationId === walkInReceptionInvitationId,
+                        )?.recipientName ?? t("reception.selectedGuest")}
                       </strong>
                     </p>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => setWalkInGuestId(null)}
+                      onClick={() => setWalkInReceptionInvitationId(null)}
                     >
                       {t("reception.createNewGuest")}
                     </Button>
@@ -1133,7 +1147,9 @@ export function SeatLookupCounter({
 
                 <label className="grid gap-1 text-sm">
                   <span className="font-medium">
-                    {walkInGuestId ? t("reception.companionCount") : t("reception.totalPeople")}
+                    {walkInReceptionInvitationId
+                      ? t("reception.companionCount")
+                      : t("reception.totalPeople")}
                   </span>
                   <Input
                     type="number"
@@ -1160,12 +1176,16 @@ export function SeatLookupCounter({
                 <Button
                   type="submit"
                   className="h-11 w-full gap-2 rounded-xl"
-                  disabled={walkInPending || checkInPending || (!walkInGuestId && !canCreateWalkIn)}
+                  disabled={
+                    walkInPending ||
+                    checkInPending ||
+                    (!walkInReceptionInvitationId && !canCreateWalkIn)
+                  }
                 >
                   <UserPlus className="size-4" aria-hidden="true" />
                   {walkInPending
                     ? t("reception.creatingAndCheckingIn")
-                    : walkInGuestId
+                    : walkInReceptionInvitationId
                       ? t("reception.addAndCheckInCompanions")
                       : t("reception.createAndCheckInWalkIn")}
                 </Button>
@@ -1199,7 +1219,7 @@ export function SeatLookupCounter({
                 capacityReview={capacityReview}
                 capacityReason={capacityReason}
                 checkInPending={checkInPending}
-                voidingPlaceId={voidingPlaceId}
+                voidingGuestId={voidingGuestId}
                 voidReason={voidReason}
                 voidPending={voidPending}
                 onReturnToResults={() => {
@@ -1217,16 +1237,16 @@ export function SeatLookupCounter({
                 onSelectAllEligible={setSelectedIds}
                 onClearSelection={() => setSelectedIds([])}
                 onConfirmCheckIn={() => void confirmHeadCount()}
-                onStartVoid={(placeId) => {
-                  setVoidingPlaceId(placeId);
+                onStartVoid={(guestId) => {
+                  setVoidingGuestId(guestId);
                   setVoidReason("");
                 }}
                 onCancelVoid={() => {
-                  setVoidingPlaceId(null);
+                  setVoidingGuestId(null);
                   setVoidReason("");
                 }}
                 onVoidReasonChange={setVoidReason}
-                onConfirmVoid={(placeId) => void confirmVoidCheckIn(placeId)}
+                onConfirmVoid={(guestId) => void confirmVoidCheckIn(guestId)}
               />
             ) : (
               /* Idle Desk State: Reception Policy Summary + Recent Session Check-ins */

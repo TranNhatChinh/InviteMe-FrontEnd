@@ -42,28 +42,28 @@ function makePlan(): SeatingPlan {
     ],
     places: [
       // Table 1: 4 of 5 arrived -> 80% -> READY!
-      { id: "p1", guestId: "g1", position: 1, isCheckedIn: true, isDeclined: false, person: { id: "u1", fullName: "Nguyễn Văn An", role: "PRIMARY", attendanceStatus: "ATTENDING" } },
-      { id: "p2", guestId: "g1", position: 2, isCheckedIn: true, isDeclined: false, person: null },
-      { id: "p3", guestId: "g1", position: 3, isCheckedIn: true, isDeclined: false, person: null },
-      { id: "p4", guestId: "g1", position: 4, isCheckedIn: true, isDeclined: false, person: null },
-      { id: "p5", guestId: "g1", position: 5, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p1", receptionInvitationId: "g1", position: 1, isCheckedIn: true, isDeclined: false, person: { id: "u1", fullName: "Nguyễn Văn An", role: "PRIMARY", attendanceStatus: "ATTENDING" } },
+      { id: "p2", receptionInvitationId: "g1", position: 2, isCheckedIn: true, isDeclined: false, person: null },
+      { id: "p3", receptionInvitationId: "g1", position: 3, isCheckedIn: true, isDeclined: false, person: null },
+      { id: "p4", receptionInvitationId: "g1", position: 4, isCheckedIn: true, isDeclined: false, person: null },
+      { id: "p5", receptionInvitationId: "g1", position: 5, isCheckedIn: false, isDeclined: false, person: null },
       // Table 2: 1 of 2 arrived -> 50% -> FILLING
-      { id: "p6", guestId: "g2", position: 1, isCheckedIn: true, isDeclined: false, person: { id: "u6", fullName: "Trần Thị Bình", role: "PRIMARY", attendanceStatus: "ATTENDING" } },
-      { id: "p7", guestId: "g2", position: 2, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p6", receptionInvitationId: "g2", position: 1, isCheckedIn: true, isDeclined: false, person: { id: "u6", fullName: "Trần Thị Bình", role: "PRIMARY", attendanceStatus: "ATTENDING" } },
+      { id: "p7", receptionInvitationId: "g2", position: 2, isCheckedIn: false, isDeclined: false, person: null },
       // Table 3: 0 of 1 arrived -> EMPTY
-      { id: "p8", guestId: "g2", position: 3, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p8", receptionInvitationId: "g2", position: 3, isCheckedIn: false, isDeclined: false, person: null },
       // Checked in but no seat -> arrivedUnseated = 1
-      { id: "p9", guestId: "g2", position: 4, isCheckedIn: true, isDeclined: false, person: { id: "u9", fullName: "Lê Minh", role: "COMPANION", attendanceStatus: "ATTENDING" } },
+      { id: "p9", receptionInvitationId: "g2", position: 4, isCheckedIn: true, isDeclined: false, person: { id: "u9", fullName: "Lê Minh", role: "COMPANION", attendanceStatus: "ATTENDING" } },
     ],
     assignments: [
-      { placeId: "p1", tableId: "t-ready", seatNumber: 1 },
-      { placeId: "p2", tableId: "t-ready", seatNumber: 2 },
-      { placeId: "p3", tableId: "t-ready", seatNumber: 3 },
-      { placeId: "p4", tableId: "t-ready", seatNumber: 4 },
-      { placeId: "p5", tableId: "t-ready", seatNumber: 5 },
-      { placeId: "p6", tableId: "t-filling", seatNumber: 1 },
-      { placeId: "p7", tableId: "t-filling", seatNumber: 2 },
-      { placeId: "p8", tableId: "t-empty", seatNumber: 1 },
+      { guestId: "p1", tableId: "t-ready", seatNumber: 1 },
+      { guestId: "p2", tableId: "t-ready", seatNumber: 2 },
+      { guestId: "p3", tableId: "t-ready", seatNumber: 3 },
+      { guestId: "p4", tableId: "t-ready", seatNumber: 4 },
+      { guestId: "p5", tableId: "t-ready", seatNumber: 5 },
+      { guestId: "p6", tableId: "t-filling", seatNumber: 1 },
+      { guestId: "p7", tableId: "t-filling", seatNumber: 2 },
+      { guestId: "p8", tableId: "t-empty", seatNumber: 1 },
     ],
     arrivalSeats: [
       // Walk-in seated on t-unassigned counts as both assigned & arrived (1/1 = 100% ready!)
@@ -112,10 +112,10 @@ test("diffNewlyArrivedPlaces reports only newly checked-in guests with their tab
   const newly = diffNewlyArrivedPlaces(prev, plan);
 
   assert.deepEqual(
-    newly.map((x) => ({ placeId: x.placeId, guestName: x.guestName, tableName: x.tableName })),
+    newly.map((x) => ({ guestId: x.guestId, guestName: x.guestName, tableName: x.tableName })),
     [
-      { placeId: "p6", guestName: "Trần Thị Bình", tableName: "Bàn 2" },
-      { placeId: "p9", guestName: "Lê Minh", tableName: null },
+      { guestId: "p6", guestName: "Trần Thị Bình", tableName: "Bàn 2" },
+      { guestId: "p9", guestName: "Lê Minh", tableName: null },
     ],
   );
 });

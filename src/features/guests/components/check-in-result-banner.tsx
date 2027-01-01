@@ -200,7 +200,7 @@ export function CheckInResultBanner({
               const alreadyCheckedIn = place.result === "ALREADY_CHECKED_IN";
               return (
                 <li
-                  key={place.placeId}
+                  key={place.guestId}
                   className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs"
                 >
                   <div className="flex min-w-0 items-center gap-3">

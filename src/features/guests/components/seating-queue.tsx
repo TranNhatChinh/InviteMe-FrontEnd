@@ -24,7 +24,7 @@ type QueueProps = {
   initialFilter?: SeatingQueueFilter;
   onSelect: (ids: string[]) => void;
   onTable: (id: string) => void;
-  onQuickAssign?: (placeIds: string[], tableId: string, releasePlaceIds?: string[]) => void;
+  onQuickAssign?: (guestIds: string[], tableId: string, releaseGuestIds?: string[]) => void;
 };
 
 export function queuePlaceName(
@@ -128,22 +128,22 @@ function TableChip({ table, onTable }: { table?: Table; onTable: QueueProps["onT
 
 function QuickAssignSuggestions({
   plan,
-  placeIds,
+  guestIds,
   name,
   disabled,
   onQuickAssign,
 }: {
   plan: SeatingPlan;
-  placeIds: string[];
+  guestIds: string[];
   name: string;
   disabled: boolean;
-  onQuickAssign?: (placeIds: string[], tableId: string, releasePlaceIds?: string[]) => void;
+  onQuickAssign?: (guestIds: string[], tableId: string, releaseGuestIds?: string[]) => void;
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "seating.queue" });
   const { language } = useLanguage();
   const suggestions = useMemo(
-    () => (disabled || !onQuickAssign ? [] : suggestTablesForArrivedPlaces(plan, placeIds, 3)),
-    [disabled, onQuickAssign, plan, placeIds],
+    () => (disabled || !onQuickAssign ? [] : suggestTablesForArrivedPlaces(plan, guestIds, 3)),
+    [disabled, onQuickAssign, plan, guestIds],
   );
   if (!onQuickAssign || disabled || suggestions.length === 0) return null;
   return (
@@ -156,12 +156,12 @@ function QuickAssignSuggestions({
         {t("quickAssignLabel")}
       </span>
       {suggestions.map((s) => {
-        const replaceCount = s.releaseDeclinedPlaceIds?.length ?? 0;
+        const replaceCount = s.releaseDeclinedGuestIds?.length ?? 0;
         return (
           <button
             key={s.table.id}
             type="button"
-            onClick={() => onQuickAssign(placeIds, s.table.id, s.releaseDeclinedPlaceIds)}
+            onClick={() => onQuickAssign(guestIds, s.table.id, s.releaseDeclinedGuestIds)}
             aria-label={
               replaceCount > 0
                 ? t("quickReplaceAria", { name, table: s.table.name, count: replaceCount })
@@ -230,7 +230,7 @@ function GuestRow({
   const name = queuePlaceName(place, guest, (position) => t("companion", { position }));
   const placeholder = !place.person && place.position > 1;
   const arrivedUnseated = Boolean(place.isCheckedIn && !place.isDeclined && !table);
-  const singlePlaceIds = useMemo(() => [place.id], [place.id]);
+  const singleGuestIds = useMemo(() => [place.id], [place.id]);
   return (
     <div
       className={cn(
@@ -246,7 +246,7 @@ function GuestRow({
         <div className="min-w-0 flex-1">
           <QueueDrag
             id={`queue:${place.id}`}
-            ids={singlePlaceIds}
+            ids={singleGuestIds}
             disabled={disabled}
             outOfScope={outOfScope}
             selected={selected}
@@ -300,7 +300,7 @@ function GuestRow({
       {arrivedUnseated && (
         <QuickAssignSuggestions
           plan={plan}
-          placeIds={singlePlaceIds}
+          guestIds={singleGuestIds}
           name={name}
           disabled={disabled || outOfScope}
           onQuickAssign={onQuickAssign}
@@ -476,7 +476,7 @@ function GroupCard({
         <div className="mt-1.5">
           <QuickAssignSuggestions
             plan={plan}
-            placeIds={arrivedUnseatedIds}
+            guestIds={arrivedUnseatedIds}
             name={name}
             disabled={unavailable}
             onQuickAssign={onQuickAssign}
@@ -532,15 +532,15 @@ export function SeatingQueue({
   const { entries, tablesByPlace } = useMemo(() => {
     const byGuest = new Map<string, Place[]>();
     for (const place of plan.places) {
-      const list = byGuest.get(place.guestId) ?? [];
+      const list = byGuest.get(place.receptionInvitationId) ?? [];
       list.push(place);
-      byGuest.set(place.guestId, list);
+      byGuest.set(place.receptionInvitationId, list);
     }
     const tables = new Map(plan.tables.map((t) => [t.id, t]));
     const tablesByPlace = new Map<string, Table>();
     for (const a of plan.assignments) {
       const table = tables.get(a.tableId);
-      if (table) tablesByPlace.set(a.placeId, table);
+      if (table) tablesByPlace.set(a.guestId, table);
     }
     return {
       entries: plan.guests.map((guest) => ({

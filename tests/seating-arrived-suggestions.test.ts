@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { SeatingPlan } from "../src/features/guests/api/planning-seating.api";
 import {
-  getArrivedUnseatedPlaceIds,
+  getArrivedUnseatedGuestIds,
   suggestTablesForArrivedPlaces,
 } from "../src/features/guests/utils/seating-arrived-suggestions";
 
@@ -45,7 +45,7 @@ function makePlan(overrides: Partial<SeatingPlan> = {}): SeatingPlan {
     places: [
       {
         id: "p1",
-        guestId: "g1",
+        receptionInvitationId: "g1",
         position: 1,
         isCheckedIn: true,
         isDeclined: false,
@@ -53,7 +53,7 @@ function makePlan(overrides: Partial<SeatingPlan> = {}): SeatingPlan {
       },
       {
         id: "p2",
-        guestId: "g1",
+        receptionInvitationId: "g1",
         position: 2,
         isCheckedIn: true,
         isDeclined: false,
@@ -66,23 +66,23 @@ function makePlan(overrides: Partial<SeatingPlan> = {}): SeatingPlan {
   };
 }
 
-test("getArrivedUnseatedPlaceIds returns only checked-in, non-declined, unassigned places", () => {
+test("getArrivedUnseatedGuestIds returns only checked-in, non-declined, unassigned places", () => {
   const plan = makePlan({
     places: [
-      { id: "p-arrived-unseated", guestId: "g1", position: 1, isCheckedIn: true, isDeclined: false, person: null },
-      { id: "p-arrived-seated", guestId: "g1", position: 2, isCheckedIn: true, isDeclined: false, person: null },
-      { id: "p-not-arrived", guestId: "g1", position: 3, isCheckedIn: false, isDeclined: false, person: null },
-      { id: "p-declined", guestId: "g1", position: 4, isCheckedIn: true, isDeclined: true, person: null },
+      { id: "p-arrived-unseated", receptionInvitationId: "g1", position: 1, isCheckedIn: true, isDeclined: false, person: null },
+      { id: "p-arrived-seated", receptionInvitationId: "g1", position: 2, isCheckedIn: true, isDeclined: false, person: null },
+      { id: "p-not-arrived", receptionInvitationId: "g1", position: 3, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p-declined", receptionInvitationId: "g1", position: 4, isCheckedIn: true, isDeclined: true, person: null },
     ],
-    assignments: [{ placeId: "p-arrived-seated", tableId: "t-groom-friends", seatNumber: 1 }],
+    assignments: [{ guestId: "p-arrived-seated", tableId: "t-groom-friends", seatNumber: 1 }],
   });
 
-  assert.deepEqual(getArrivedUnseatedPlaceIds(plan), ["p-arrived-unseated"]);
+  assert.deepEqual(getArrivedUnseatedGuestIds(plan), ["p-arrived-unseated"]);
 });
 
 test("suggestTablesForArrivedPlaces ranks same-party table first, then side+group, then open reserve, never closed reserve", () => {
   const plan = makePlan({
-    assignments: [{ placeId: "p1", tableId: "t-bride-friends", seatNumber: 1 }],
+    assignments: [{ guestId: "p1", tableId: "t-bride-friends", seatNumber: 1 }],
   });
 
   // p2 belongs to g1 whose companion p1 is already on t-bride-friends
@@ -104,7 +104,7 @@ test("suggestTablesForArrivedPlaces caps at 3 suggestions by default and respect
       { id: "t-other", name: "Bàn khác", capacity: 10, side: "BRIDE", groupId: "OTHER" },
       { id: "t-extra", name: "Bàn phụ", capacity: 10, side: "BRIDE", groupId: "OTHER" },
     ],
-    assignments: [{ placeId: "other-p", tableId: "t-full", seatNumber: 1 }],
+    assignments: [{ guestId: "other-p", tableId: "t-full", seatNumber: 1 }],
     arrivalSeats: [{ arrivalId: "a1", tableId: "t-full", seatNumber: 2, guestName: "Walk-in" }],
   });
 
@@ -116,7 +116,7 @@ test("suggestTablesForArrivedPlaces caps at 3 suggestions by default and respect
   assert.equal(suggestions[0]?.freeSeats, 4);
 });
 
-test("suggestTablesForArrivedPlaces returns empty array when no table can fit the party or placeIds is empty", () => {
+test("suggestTablesForArrivedPlaces returns empty array when no table can fit the party or guestIds is empty", () => {
   const plan = makePlan({
     tables: [{ id: "t-small", name: "Bàn nhỏ", capacity: 1, side: "GROOM", groupId: "FRIENDS" }],
   });
@@ -134,7 +134,7 @@ test("suggestTablesForArrivedPlaces suggests replacing non-checked-in declined s
     places: [
       {
         id: "p1",
-        guestId: "g1",
+        receptionInvitationId: "g1",
         position: 1,
         isCheckedIn: true,
         isDeclined: false,
@@ -142,7 +142,7 @@ test("suggestTablesForArrivedPlaces suggests replacing non-checked-in declined s
       },
       {
         id: "p-declined",
-        guestId: "g1",
+        receptionInvitationId: "g1",
         position: 2,
         isCheckedIn: false,
         isDeclined: true,
@@ -150,7 +150,7 @@ test("suggestTablesForArrivedPlaces suggests replacing non-checked-in declined s
       },
       {
         id: "p2",
-        guestId: "g1",
+        receptionInvitationId: "g1",
         position: 3,
         isCheckedIn: true,
         isDeclined: false,
@@ -158,17 +158,17 @@ test("suggestTablesForArrivedPlaces suggests replacing non-checked-in declined s
       },
     ],
     assignments: [
-      { placeId: "p1", tableId: "t-party", seatNumber: 1 },
-      { placeId: "p-declined", tableId: "t-party", seatNumber: 2 },
+      { guestId: "p1", tableId: "t-party", seatNumber: 1 },
+      { guestId: "p-declined", tableId: "t-party", seatNumber: 2 },
     ],
   });
 
   const suggestions = suggestTablesForArrivedPlaces(plan, ["p2"], 3);
   assert.equal(suggestions[0]?.table.id, "t-party");
   assert.equal(suggestions[0]?.reason, "sameParty");
-  assert.deepEqual(suggestions[0]?.releaseDeclinedPlaceIds, ["p-declined"]);
+  assert.deepEqual(suggestions[0]?.releaseDeclinedGuestIds, ["p-declined"]);
   assert.equal(suggestions[1]?.table.id, "t-other");
-  assert.equal(suggestions[1]?.releaseDeclinedPlaceIds, undefined);
+  assert.equal(suggestions[1]?.releaseDeclinedGuestIds, undefined);
 });
 
 test("suggestTablesForArrivedPlaces never replaces a declined guest who has already checked in", () => {
@@ -177,7 +177,7 @@ test("suggestTablesForArrivedPlaces never replaces a declined guest who has alre
     places: [
       {
         id: "p-declined-arrived",
-        guestId: "g1",
+        receptionInvitationId: "g1",
         position: 1,
         isCheckedIn: true,
         isDeclined: true,
@@ -185,14 +185,14 @@ test("suggestTablesForArrivedPlaces never replaces a declined guest who has alre
       },
       {
         id: "p2",
-        guestId: "g1",
+        receptionInvitationId: "g1",
         position: 2,
         isCheckedIn: true,
         isDeclined: false,
         person: { id: "per2", fullName: "Người mới", role: "COMPANION", attendanceStatus: "ATTENDING" },
       },
     ],
-    assignments: [{ placeId: "p-declined-arrived", tableId: "t-full", seatNumber: 1 }],
+    assignments: [{ guestId: "p-declined-arrived", tableId: "t-full", seatNumber: 1 }],
   });
 
   assert.deepEqual(suggestTablesForArrivedPlaces(plan, ["p2"]), []);

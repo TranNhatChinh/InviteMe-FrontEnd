@@ -28,19 +28,19 @@ function request(status: string, reason: string) {
       decision: "ATTENDING",
       attendees: [
         {
-          participantId: "33333333-3333-4333-8333-333333333333",
+          namedGuestId: "33333333-3333-4333-8333-333333333333",
           fullName: "Khách có tên",
           decision: "ATTENDING",
         },
-        { participantId: null, fullName: "Minh", decision: "ATTENDING" },
-        { participantId: null, fullName: "Minh", decision: "MAYBE" },
+        { namedGuestId: null, fullName: "Minh", decision: "ATTENDING" },
+        { namedGuestId: null, fullName: "Minh", decision: "MAYBE" },
       ],
     },
     extraAttendees:
       reason === "EXTRA_PEOPLE"
         ? [
-            { participantId: null, fullName: "Minh", decision: "ATTENDING" },
-            { participantId: null, fullName: "Minh", decision: "MAYBE" },
+            { namedGuestId: null, fullName: "Minh", decision: "ATTENDING" },
+            { namedGuestId: null, fullName: "Minh", decision: "MAYBE" },
           ]
         : null,
     requestedAt: "2026-12-25T05:25:00Z",

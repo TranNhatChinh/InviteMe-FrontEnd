@@ -50,7 +50,7 @@ before(async () => {
 
 function place(position: number, personName: string, result: "CHECKED_IN" | "ALREADY_CHECKED_IN") {
   return {
-    placeId: `place-${position}`,
+    guestId: `place-${position}`,
     position,
     personName,
     result,
@@ -508,7 +508,7 @@ test("phones keep the finish button away from the demo button", () => {
 
 function guestCard(selectedIds: string[], absentIds: string[] = []) {
   const guest = {
-    guestId: "guest-1",
+    receptionInvitationId: "guest-1",
     recipientName: "Nguyễn Thị Hồng Nhung",
     honorific: "Chị",
     side: "BRIDE",
@@ -519,9 +519,8 @@ function guestCard(selectedIds: string[], absentIds: string[] = []) {
     tables: ["Bàn 5"],
     seats: [
       {
-        placeId: "place-1",
+        guestId: "place-1",
         position: 1,
-        participantId: null,
         personName: "Nguyễn Thị Hồng Nhung",
         status: "PENDING",
         table: "Bàn 5",
@@ -546,7 +545,7 @@ function guestCard(selectedIds: string[], absentIds: string[] = []) {
       activeSearchQuery: null,
       capacityReason: "",
       checkInPending: false,
-      voidingPlaceId: null,
+      voidingGuestId: null,
       voidReason: "",
       voidPending: false,
       onReturnToResults: noop,

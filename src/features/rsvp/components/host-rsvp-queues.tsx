@@ -425,7 +425,7 @@ export function HostRsvpQueues({
                       {attendees.map((person, index) => {
                         return (
                           <li
-                            key={person.participantId ?? person.guestId ?? index}
+                            key={person.namedGuestId ?? person.guestId ?? index}
                             className="flex items-center justify-between gap-2 rounded-xl border bg-muted/20 px-3 py-2 text-sm"
                           >
                             <div className="flex min-w-0 items-center gap-1.5">

@@ -338,7 +338,7 @@
     "honorificPlaceholder": "Anh, Chị, Bác…",
     "email": "Email",
     "phone": "Số điện thoại",
-    "expectedPeople": "Số khách trong danh sách",
+    "guestCount": "Số khách trong danh sách",
     "side": "Phía khách mời",
     "group": "Mối quan hệ",
     "noGroup": "Khác",

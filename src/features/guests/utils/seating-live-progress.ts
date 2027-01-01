@@ -24,7 +24,7 @@ export type SeatingLiveSummary = {
 };
 
 export type LiveArrivalItem = {
-  placeId: string;
+  guestId: string;
   guestName: string;
   tableName: string | null;
 };
@@ -32,14 +32,14 @@ export type LiveArrivalItem = {
 /** Computes per-table and hall-wide live check-in progress from the current SeatingPlan snapshot. */
 export function computeSeatingLiveProgress(plan: SeatingPlan): SeatingLiveSummary {
   const placeById = new Map(plan.places.map((p) => [p.id, p]));
-  const assignedPlaceIds = new Set(plan.assignments.map((a) => a.placeId));
+  const assignedGuestIds = new Set(plan.assignments.map((a) => a.guestId));
 
   const assignedByTable = new Map<string, number>();
   const arrivedByTable = new Map<string, number>();
 
   for (const assignment of plan.assignments) {
     assignedByTable.set(assignment.tableId, (assignedByTable.get(assignment.tableId) ?? 0) + 1);
-    const place = placeById.get(assignment.placeId);
+    const place = placeById.get(assignment.guestId);
     if (place?.isCheckedIn && !place.isDeclined) {
       arrivedByTable.set(assignment.tableId, (arrivedByTable.get(assignment.tableId) ?? 0) + 1);
     }
@@ -88,7 +88,7 @@ export function computeSeatingLiveProgress(plan: SeatingPlan): SeatingLiveSummar
   for (const place of plan.places) {
     if (place.isCheckedIn && !place.isDeclined) {
       checkedInPlaces++;
-      if (!assignedPlaceIds.has(place.id)) arrivedUnseated++;
+      if (!assignedGuestIds.has(place.id)) arrivedUnseated++;
     }
   }
 
@@ -111,23 +111,23 @@ export function diffNewlyArrivedPlaces(
 ): LiveArrivalItem[] {
   const guestById = new Map(plan.guests.map((g) => [g.id, g]));
   const tableById = new Map(plan.tables.map((t) => [t.id, t]));
-  const tableByPlaceId = new Map<string, string>();
+  const tableByGuestId = new Map<string, string>();
   for (const assignment of plan.assignments) {
     const table = tableById.get(assignment.tableId);
-    if (table) tableByPlaceId.set(assignment.placeId, table.name);
+    if (table) tableByGuestId.set(assignment.guestId, table.name);
   }
 
   const newly: LiveArrivalItem[] = [];
   for (const place of plan.places) {
     if (!place.isCheckedIn || place.isDeclined) continue;
     if (previousCheckedInIds.has(place.id)) continue;
-    const guest = guestById.get(place.guestId);
+    const guest = guestById.get(place.receptionInvitationId);
     const guestName = place.person?.fullName || guest?.recipientName || "";
     if (!guestName) continue;
     newly.push({
-      placeId: place.id,
+      guestId: place.id,
       guestName,
-      tableName: tableByPlaceId.get(place.id) ?? null,
+      tableName: tableByGuestId.get(place.id) ?? null,
     });
   }
   return newly;

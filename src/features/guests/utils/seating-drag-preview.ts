@@ -45,7 +45,7 @@ export function seatingDropFeedback(
   target: SeatingDropPosition | null,
 ) {
   if (!ids.length || !target) return null;
-  if (target.tableId === null && !plan.assignments.some((a) => ids.includes(a.placeId)))
+  if (target.tableId === null && !plan.assignments.some((a) => ids.includes(a.guestId)))
     return null;
   if (target.tableId === null)
     return {
@@ -66,7 +66,7 @@ export function seatingDropFeedback(
     };
   const arrivalCount = (plan.arrivalSeats ?? []).filter((a) => a.tableId === table.id).length;
   const occupied =
-    plan.assignments.filter((a) => a.tableId === table.id && !ids.includes(a.placeId)).length +
+    plan.assignments.filter((a) => a.tableId === table.id && !ids.includes(a.guestId)).length +
     arrivalCount;
   const shortage = Math.max(0, ids.length - (table.capacity - occupied));
   const next = previewSeatMove(plan, ids, table.id, target.seatNumber);
@@ -96,7 +96,7 @@ export function seatingDropFeedback(
     messageKey: "seating.feedback.capacity",
     messageValues: { count: ids.length, remaining: table.capacity - afterCount },
     seats: next.assignments
-      .filter((a) => a.tableId === table.id && ids.includes(a.placeId))
+      .filter((a) => a.tableId === table.id && ids.includes(a.guestId))
       .map((a) => a.seatNumber),
   };
 }

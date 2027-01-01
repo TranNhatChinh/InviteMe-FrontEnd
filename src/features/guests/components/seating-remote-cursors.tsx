@@ -57,7 +57,7 @@ function RemoteCursor({
     };
   }, [realtime, weddingId, presence.connectionId, presence.dragId]);
   const feedback = presence.tableId
-    ? seatingDropFeedback(plan, presence.placeIds, {
+    ? seatingDropFeedback(plan, presence.guestIds, {
         tableId: presence.tableId,
         ...(presence.seatNumber ? { seatNumber: presence.seatNumber } : {}),
       })
@@ -83,7 +83,7 @@ function RemoteCursor({
               ? "Sơ đồ"
               : (plan.tables.find((table) => `table:${table.id}` === anchorName)?.name ?? "Bàn")}
         </p>
-        <SeatingDragPreview plan={plan} ids={presence.placeIds} feedback={feedback} />
+        <SeatingDragPreview plan={plan} ids={presence.guestIds} feedback={feedback} />
       </div>
     </div>
   );

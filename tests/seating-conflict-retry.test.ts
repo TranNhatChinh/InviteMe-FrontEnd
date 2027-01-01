@@ -31,20 +31,20 @@ function plan(): SeatingPlan {
     ],
     places: [1, 2].map((position) => ({
       id: `p${position}`,
-      guestId: "g",
+      receptionInvitationId: "g",
       position,
       person: null,
     })),
-    assignments: [{ placeId: "p1", tableId: "a", seatNumber: 1 }],
+    assignments: [{ guestId: "p1", tableId: "a", seatNumber: 1 }],
   };
 }
-const move = { action: "MOVE_PLACES" as const, placeIds: ["p1"], tableId: "b", seatNumber: 1 };
+const move = { action: "MOVE_PLACES" as const, guestIds: ["p1"], tableId: "b", seatNumber: 1 };
 
 test("retry accepts unrelated changes but refuses changed sources, identities, parties or occupied destinations", () => {
   const source = plan();
   const latest = plan();
   latest.version = 2;
-  latest.assignments.push({ placeId: "p2", tableId: "b", seatNumber: 2 });
+  latest.assignments.push({ guestId: "p2", tableId: "b", seatNumber: 2 });
   assert.equal(canRetrySeatingMove(source, latest, move), true);
   const changedSource = structuredClone(latest);
   changedSource.assignments[0]!.seatNumber = 2;

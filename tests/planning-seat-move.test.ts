@@ -12,8 +12,8 @@ function plan(): SeatingPlan {
       { id: "a", name: "A", capacity: 4 },
       { id: "b", name: "B", capacity: 2 },
     ],
-    places: [1, 2, 3, 4].map((n) => ({ id: `p${n}`, guestId: "g", position: n, person: null })),
-    assignments: [1, 2, 3, 4].map((n) => ({ placeId: `p${n}`, tableId: "a", seatNumber: n })),
+    places: [1, 2, 3, 4].map((n) => ({ id: `p${n}`, receptionInvitationId: "g", position: n, person: null })),
+    assignments: [1, 2, 3, 4].map((n) => ({ guestId: `p${n}`, tableId: "a", seatNumber: n })),
   };
 }
 test("whole family moves atomically, oversized target never previews a partial move", () => {
@@ -23,7 +23,7 @@ test("whole family moves atomically, oversized target never previews a partial m
 });
 test("split one unnamed place preserves identity, expected total and existing seats", () => {
   const next = previewSeatMove(plan(), ["p3"], "b", 2);
-  assert.equal(next?.assignments.find((x) => x.placeId === "p3")?.seatNumber, 2);
+  assert.equal(next?.assignments.find((x) => x.guestId === "p3")?.seatNumber, 2);
   assert.equal(next?.assignments.filter((x) => x.tableId === "a").length, 3);
   assert.equal(next?.places.length, 4);
   assert.equal(next?.version, 3);
@@ -43,7 +43,7 @@ test("the entire party follows the hovered seat, skipping occupied seats and wra
   source.tables[1]!.capacity = 10;
   const seats = (hover?: number) =>
     previewSeatMove(source, ["p1", "p2"], "b", hover)
-      ?.assignments.filter((a) => a.tableId === "b" && ["p1", "p2"].includes(a.placeId))
+      ?.assignments.filter((a) => a.tableId === "b" && ["p1", "p2"].includes(a.guestId))
       .map((a) => a.seatNumber);
   assert.deepEqual(seats(4), [4, 5]);
   assert.deepEqual(seats(6), [6, 7]);
@@ -52,8 +52,8 @@ test("the entire party follows the hovered seat, skipping occupied seats and wra
   const original = JSON.stringify(source);
   seats(8);
   assert.equal(JSON.stringify(source), original);
-  source.assignments.push({ placeId: "p3", tableId: "b", seatNumber: 5 });
-  source.assignments = source.assignments.filter((a) => !(a.placeId === "p3" && a.tableId === "a"));
+  source.assignments.push({ guestId: "p3", tableId: "b", seatNumber: 5 });
+  source.assignments = source.assignments.filter((a) => !(a.guestId === "p3" && a.tableId === "a"));
   assert.deepEqual(seats(4), [4, 6]);
   assert.equal(seats(5), undefined); // Explicitly targeting an occupied seat remains invalid.
   assert.equal(seats(11), undefined);
@@ -68,12 +68,12 @@ test("reordering a party releases its own old seats and preserves everyone else"
   );
   const partial = previewSeatMove(source, ["p2", "p3"], "a", 3);
   assert.deepEqual(
-    partial?.assignments.filter((a) => ["p2", "p3"].includes(a.placeId)).map((a) => a.seatNumber),
+    partial?.assignments.filter((a) => ["p2", "p3"].includes(a.guestId)).map((a) => a.seatNumber),
     [3, 2],
   );
   assert.deepEqual(
-    partial?.assignments.filter((a) => ["p1", "p4"].includes(a.placeId)),
-    source.assignments.filter((a) => ["p1", "p4"].includes(a.placeId)),
+    partial?.assignments.filter((a) => ["p1", "p4"].includes(a.guestId)),
+    source.assignments.filter((a) => ["p1", "p4"].includes(a.guestId)),
   );
 });
 
@@ -88,5 +88,5 @@ test("previewSeatMove respects walk-in arrivalSeats and never overwrites them", 
   assert.equal(previewSeatMove(source, ["p1", "p2"], "b"), null);
   // One person automatically gets seat 2
   const moved = previewSeatMove(source, ["p1"], "b");
-  assert.equal(moved?.assignments.find((a) => a.placeId === "p1")?.seatNumber, 2);
+  assert.equal(moved?.assignments.find((a) => a.guestId === "p1")?.seatNumber, 2);
 });

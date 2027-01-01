@@ -5,7 +5,6 @@ import { CoupleImport, validateCoupleRows } from "@/features/guests";
 import {
   importBody,
   type PlanningImportCommit,
-  type PlanningImportDecision,
   type PlanningImportPreview,
   type PlanningImportResult,
 } from "@/features/guests";
@@ -104,10 +103,7 @@ const existing = importBody(mockRows.slice(0, 5)).rows.map((row, i) => ({
 }));
 
 // Development-only fixture. No API writes: all decisions are previewed in memory.
-async function handleCheck(
-  rows: CoupleRow[],
-  decisions: PlanningImportDecision[] = [],
-): Promise<PlanningImportPreview> {
+async function handleCheck(rows: CoupleRow[]): Promise<PlanningImportPreview> {
   const checks = importBody(rows).rows.map((row) => {
     const matches: Candidate[] = existing
       .filter(
@@ -163,24 +159,10 @@ async function handleCheck(
     proposedGuestCount: 10,
     errors: [],
     rows: checks,
-    updates: decisions
-      .filter((decision) => decision.action === "UPDATE")
-      .map((decision) => {
-        return {
-          rowNumber: decision.rowNumber,
-          guestId: decision.targetGuestId ?? "",
-          fields: decision.selectedFields ?? [],
-          noChange: false,
-          guestCountDelta: 0,
-          errors: [],
-          warnings: [],
-        };
-      }),
   };
 }
 async function handleImport(input: PlanningImportCommit): Promise<PlanningImportResult> {
   const created = input.decisions.filter((decision) => decision.action === "CREATE_SEPARATE");
-  const updated = input.decisions.filter((decision) => decision.action === "UPDATE");
   const createdRows = input.rows.filter((row) =>
     created.some((decision) => decision.rowNumber === row.rowNumber),
   );
@@ -202,15 +184,6 @@ async function handleImport(input: PlanningImportCommit): Promise<PlanningImport
         action: "CREATE_SEPARATE",
       };
     }),
-    updatedGuestCount: updated.length,
-    updated: updated.map((decision) => ({
-      rowNumber: decision.rowNumber,
-      guestId: decision.targetGuestId ?? "",
-      guestCount: existing.find((guest) => guest.id === decision.targetGuestId)?.guestCount ?? 1,
-      action: "UPDATE",
-    })),
-    noChangeCount: 0,
-    noChange: [],
     tasks: [],
     warnings: [],
     skippedCount: input.decisions.filter((decision) => decision.action === "SKIP").length,
