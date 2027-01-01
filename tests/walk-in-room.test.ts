@@ -41,7 +41,7 @@ const waiting = arrivalSchema.parse({
   status: "WAITING",
   recordedBy: "44444444-4444-4444-8444-444444444444",
   note: null,
-  linkedGuestId: null,
+  linkedReceptionInvitationId: null,
   officialCheckedIn: 0,
   version: 1,
   decidedBy: null,

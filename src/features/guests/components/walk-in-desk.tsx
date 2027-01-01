@@ -191,7 +191,7 @@ export function WalkInDesk({ weddingId, receptionId }: { weddingId: string; rece
         api,
         weddingId,
         row,
-        row.linkedGuestId,
+        row.linkedReceptionInvitationId,
         false,
         undefined,
         options,

@@ -337,7 +337,7 @@ export const adminAuditLogSchema = z.object({
   actorUserId: z.string().nullable(),
   actorEmail: z.string().nullable(),
   actorName: z.string().nullable(),
-  actorGuestId: z.string().nullable(),
+  legacyActorGuestId: z.string().nullable(),
   action: z.string(),
   entityType: z.string(),
   entityId: z.string().nullable(),
