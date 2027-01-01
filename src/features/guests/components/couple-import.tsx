@@ -155,14 +155,19 @@ export function CoupleImport({
               : rec.name === "Tiệc chung"
                 ? "JOINT"
                 : undefined;
-        const override = legacyOverrideKey ? row.receptionPeople?.[legacyOverrideKey] : undefined;
+        const override =
+          !singleReceptionMode && legacyOverrideKey
+            ? row.receptionPeople?.[legacyOverrideKey]
+            : undefined;
         if (override !== undefined) {
           if (override !== null && override > 0)
             list.push({ receptionId: rec.id, expectedPeople: override });
         } else if (defaults.includes(rec.id)) {
           list.push({
             receptionId: rec.id,
-            expectedPeople: importPeopleCount(row, 1),
+            expectedPeople: singleReceptionMode
+              ? Math.max(1, row.people?.length ?? 1)
+              : importPeopleCount(row, 1),
             ...(row.people ? { memberRowNumbers: row.people.map((person) => person.line) } : {}),
           });
         }
@@ -334,7 +339,7 @@ export function CoupleImport({
       )
         return;
       submitted.current = {
-        ...importBody(activeRows, rowAllocations, defaultReceptionIds),
+        ...importBody(activeRows, rowAllocations, defaultReceptionIds, singleReceptionMode),
         previewToken: preview.previewToken,
         decisions: activeRows.flatMap((row) => {
           const action = actions[row.line];

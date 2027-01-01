@@ -321,6 +321,30 @@ test("duplicate context distinguishes DB, Excel and conflicting contacts without
   assert.equal(empty.label, "Cần xác minh");
 });
 
+test("single-reception imports send only the names even when a total and allocations are present", () => {
+  const [item] = validateCoupleRows([row(2, "4")]);
+  const group = {
+    ...item!,
+    people: [
+      { line: 2, values: item!.values },
+      { line: 3, values: ["Lan", "", "", "", "", "", "", ""] },
+    ],
+  };
+  const body = importBody(
+    [group],
+    { 2: [{ receptionId: "bride", expectedPeople: 4 }] },
+    ["bride"],
+    true,
+  );
+  assert.ok(!("defaultReceptionIds" in body));
+  assert.ok(!("expectedPeople" in body.rows[0]!));
+  assert.ok(!("receptionAllocations" in body.rows[0]!));
+  assert.deepEqual(
+    body.rows[0]!.members?.map((person) => person.fullName),
+    ["Lan"],
+  );
+});
+
 test("an existing party is marked as cross-reception only when the target lacks its invitation", () => {
   const [item] = validateCoupleRows([row()]);
   const check: PlanningImportPreview["rows"][number] = {
@@ -339,7 +363,8 @@ test("an existing party is marked as cross-reception only when the target lacks 
           version: 1,
           recipientName: "Nguyễn Văn An",
           honorific: "Bác",
-          expectedPeople: 4,
+          guestCount: 1,
+          additionalGuestAllowance: 3,
           side: "GROOM",
           group: "FAMILY",
           phone: "0912345678",
@@ -350,7 +375,14 @@ test("an existing party is marked as cross-reception only when the target lacks 
           hasRsvp: false,
           confirmedPeople: 0,
           protectedGuestCount: 0,
-          existingReceptions: [{ receptionId: "groom", receptionType: "GROOM", guestCount: 4 }],
+          existingReceptions: [
+            {
+              receptionId: "groom",
+              receptionType: "GROOM",
+              guestCount: 1,
+              additionalGuestAllowance: 3,
+            },
+          ],
         },
       },
     ],

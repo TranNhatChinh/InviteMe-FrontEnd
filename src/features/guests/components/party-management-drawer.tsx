@@ -28,7 +28,7 @@ import {
   updateParty,
   renameParty,
   removePartyMember,
-  setWeddingGuestReceptions,
+  setAdditionalGuestAllowance,
   setPartyRsvpLock,
   toggleMemberReception,
   groupLabels,
@@ -38,7 +38,6 @@ import {
 } from "../api/planning.api";
 import {
   defaultPartyName,
-  allocationEditReason,
   memberEditReason,
   phaseLabels,
   phaseTone,
@@ -101,11 +100,6 @@ function profileOf(row: WeddingGuestRow, memberId?: string): Omit<PartyUpdate, "
     dietaryNote: member?.dietaryNote ?? null,
   };
 }
-function countsOf(row: WeddingGuestRow) {
-  return Object.fromEntries(
-    row.receptions.map((r) => [r.receptionId, r.guestCount + (r.additionalGuestAllowance ?? 0)]),
-  );
-}
 export function PartyManagementDrawer({
   weddingId,
   initialMemberId,
@@ -157,7 +151,6 @@ export function PartyManagementDrawer({
   const [profile, setProfile] = useState(() =>
     profileOf(guest, initialMemberId ?? guest.members[0]?.key),
   );
-  const [counts, setCounts] = useState(() => countsOf(guest));
   const [selectedReception, setSelectedReception] = useState(
     initialReceptionId ?? scopedReceptionId ?? receptions[0]?.id ?? "",
   );
@@ -196,32 +189,25 @@ export function PartyManagementDrawer({
   const effectivePath = info?.invitationPath ?? base.invitationPath;
   const hasOpenRsvp = base.receptions.some((r) => r.phase === "OPEN");
   const nameReadOnly = !canEdit || hasOpenRsvp;
-  const dirty =
-    nameChanged ||
-    JSON.stringify(profile) !== JSON.stringify(savedProfile) ||
-    JSON.stringify(counts) !== JSON.stringify(countsOf(base));
-  const unnamedCount = info?.additionalGuestAllowance ?? 0;
+  const dirty = nameChanged || JSON.stringify(profile) !== JSON.stringify(savedProfile);
+  const remainingAllowance = info?.additionalGuestAllowance ?? 0;
   function changeCompanionAllowance(delta: number) {
     if (!editable() || !info?.receptionInvitationId || !selectedReception) return;
-    const nextAllowance = unnamedCount + delta;
+    const nextAllowance = remainingAllowance + delta;
     if (nextAllowance < 0) return;
     if (base.members.length + nextAllowance > PARTY_RECEPTION_PLACES_LIMIT) {
       setError(PARTY_RECEPTION_PLACES_MESSAGE);
       return;
     }
-    void run(
-      () =>
-        setWeddingGuestReceptions(
-          api,
-          weddingId,
-          guest.id,
-          undefined,
-          base.version,
-          Object.fromEntries(base.receptions.map((r) => [r.receptionId, r.version])),
-          scopedReceptionId,
-          nextAllowance,
-        ),
-      "allocations",
+    void run(() =>
+      setAdditionalGuestAllowance(
+        api,
+        weddingId,
+        guest.id,
+        nextAllowance,
+        base.version,
+        scopedReceptionId,
+      ),
     );
   }
   useEffect(() => {
@@ -255,10 +241,7 @@ export function PartyManagementDrawer({
         action: onClose,
       });
   }
-  async function run(
-    action: () => Promise<WeddingGuestRow>,
-    section?: "profile" | "allocations" | "partyName",
-  ) {
+  async function run(action: () => Promise<WeddingGuestRow>, section?: "profile" | "partyName") {
     if (busy) return;
     setBusy(true);
     setError("");
@@ -276,7 +259,6 @@ export function PartyManagementDrawer({
         setProfile(profileOf(row, nextMemberId));
       }
       if (section === "partyName") setPartyName(row.partyName ?? "");
-      if (section === "allocations") setCounts(countsOf(row));
       onChanged(row);
       setSaved("Đã lưu thay đổi.");
     } catch (cause) {
@@ -370,7 +352,6 @@ export function PartyManagementDrawer({
         const row = await getParty(api, weddingId, guest.id, undefined, scopedReceptionId);
         setPartyName(row.partyName ?? "");
         setProfile(profileOf(row, memberId));
-        setCounts(countsOf(row));
         return row;
       });
     };
@@ -415,23 +396,6 @@ export function PartyManagementDrawer({
         ? { actionLabel: "Khóa riêng nhóm tại tiệc này", action: () => lock(true) }
         : {}),
     });
-  }
-  function countChanged(id: string, next: number) {
-    if (!editable()) return;
-    const previous = base.receptions.find((r) => r.receptionId === id)?.guestCount ?? 0;
-    if (!Number.isInteger(next) || next < 0) return;
-    if (next > Math.max(PARTY_RECEPTION_PLACES_LIMIT, previous)) {
-      setError(PARTY_RECEPTION_PLACES_MESSAGE);
-      return;
-    }
-    const current = guest.receptions.find((r) => r.receptionId === id);
-    const reason = allocationEditReason(current?.phase ?? "NOT_INVITED", previous, next);
-    if (reason) {
-      explain("Không thể thay đổi số khách", reason);
-      return;
-    }
-    setCounts((prev) => ({ ...prev, [id]: next }));
-    setError("");
   }
   const fieldClass =
     "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm transition-colors focus:border-primary focus:outline-none";
@@ -798,7 +762,9 @@ export function PartyManagementDrawer({
                     </p>
                     <p className="text-muted-foreground">
                       {base.members.length} thành viên
-                      {unnamedCount > 0 ? ` · Được thêm ${unnamedCount} người đi cùng` : ""}
+                      {remainingAllowance > 0
+                        ? ` · Được thêm ${remainingAllowance} người đi cùng`
+                        : ""}
                     </p>
                   </div>
                   <button
@@ -1053,11 +1019,11 @@ export function PartyManagementDrawer({
                 <div className="flex items-center justify-between gap-3 rounded-xl border bg-background px-3.5 py-2.5">
                   <div>
                     <p className="text-xs font-semibold">
-                      Quyền thêm người khi RSVP (+{unnamedCount})
+                      Quyền thêm người khi RSVP (+{remainingAllowance})
                     </p>
                     <p className="text-xs text-muted-foreground">
                       Hiện có {base.members.length} khách trong danh sách · còn được thêm{" "}
-                      {unnamedCount} người (chỉ tính sức chứa khi có khách thực tế)
+                      {remainingAllowance} người (chỉ tính sức chứa khi có khách thực tế)
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1066,14 +1032,16 @@ export function PartyManagementDrawer({
                       variant="outline"
                       size="icon"
                       className="size-7"
-                      disabled={busy || !canEdit || unnamedCount <= 0 || info.phase === "CLOSED"}
+                      disabled={
+                        busy || !canEdit || remainingAllowance <= 0 || info.phase === "CLOSED"
+                      }
                       aria-label="Giảm quyền thêm người"
                       onClick={() => changeCompanionAllowance(-1)}
                     >
                       <Minus className="size-3.5" />
                     </Button>
                     <span className="w-5 text-center text-sm font-semibold tabular-nums">
-                      {unnamedCount}
+                      {remainingAllowance}
                     </span>
                     <Button
                       type="button"
@@ -1084,7 +1052,7 @@ export function PartyManagementDrawer({
                         busy ||
                         !canEdit ||
                         info.phase === "CLOSED" ||
-                        base.members.length + unnamedCount >= PARTY_RECEPTION_PLACES_LIMIT
+                        base.members.length + remainingAllowance >= PARTY_RECEPTION_PLACES_LIMIT
                       }
                       aria-label="Tăng quyền thêm người"
                       onClick={() => changeCompanionAllowance(1)}
@@ -1155,116 +1123,6 @@ export function PartyManagementDrawer({
                 </div>
               )}
 
-              <section className="space-y-3">
-                <h3 className="text-sm font-semibold">Phân bổ tiệc mời</h3>
-                {receptions.map((reception) => {
-                  const current = guest.receptions.find((r) => r.receptionId === reception.id);
-                  const value = counts[reception.id] ?? 0;
-                  const storedRec = base.receptions.find((r) => r.receptionId === reception.id);
-                  const stored =
-                    (storedRec?.guestCount ?? 0) + (storedRec?.additionalGuestAllowance ?? 0);
-                  const max = Math.max(PARTY_RECEPTION_PLACES_LIMIT, stored);
-                  return (
-                    <div
-                      key={reception.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border p-3"
-                    >
-                      <div>
-                        <p className="text-sm font-medium">{reception.name}</p>
-                        <p className="text-[11px] text-muted-foreground">
-                          Số khách có tên &amp; quyền thêm khi RSVP (tối đa{" "}
-                          {PARTY_RECEPTION_PLACES_LIMIT})
-                        </p>
-                        <p
-                          className={`mt-1 text-xs ${current?.phase === "OPEN" ? "text-emerald-700" : "text-muted-foreground"}`}
-                        >
-                          {phaseLabels[current?.phase ?? "NOT_INVITED"]}
-                        </p>
-                        {stored > PARTY_RECEPTION_PLACES_LIMIT && (
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Vượt giới hạn {PARTY_RECEPTION_PLACES_LIMIT} người/nhóm. Có thể giảm
-                            xuống.
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          disabled={busy || !canEdit}
-                          aria-label={`Giảm số khách ${reception.name}`}
-                          onClick={() => countChanged(reception.id, value - 1)}
-                        >
-                          <Minus className="size-4" />
-                        </Button>
-                        <input
-                          type="number"
-                          min={0}
-                          max={max}
-                          aria-label={`Số khách ${reception.name}`}
-                          value={value}
-                          readOnly={!canEdit || busy}
-                          onChange={(e) => countChanged(reception.id, Number(e.target.value))}
-                          className="w-16 rounded-lg border bg-background p-2 text-center text-sm"
-                        />
-                        <Button
-                          variant="ghost"
-                          disabled={busy || !canEdit || value >= max}
-                          aria-label={`Tăng số khách ${reception.name}`}
-                          onClick={() =>
-                            countChanged(
-                              reception.id,
-                              value === 0 ? 1 : value + 1,
-                            )
-                          }
-                        >
-                          <Plus className="size-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-                <p className="text-xs text-muted-foreground">
-                  Chỉ có thể thu hồi chỗ chưa sử dụng.
-                </p>
-                <p className="text-xs text-muted-foreground">{PARTY_RECEPTION_PLACES_MESSAGE}</p>
-                <Button
-                  hidden={!canEdit}
-                  disabled={busy}
-                  onClick={() => {
-                    if (editable())
-                      void run(
-                        () =>
-                          setWeddingGuestReceptions(
-                            api,
-                            weddingId,
-                            guest.id,
-                            Object.entries(counts)
-                              .filter(
-                                ([id, n]) =>
-                                  n > 0 ||
-                                  (guest.published &&
-                                    Boolean(
-                                      base.receptions.find((r) => r.receptionId === id)
-                                        ?.receptionInvitationId,
-                                    )),
-                              )
-                              .map(([receptionId, expectedPeople]) => ({
-                                receptionId,
-                                expectedPeople,
-                              })),
-                            base.version,
-                            Object.fromEntries(
-                              base.receptions.map((r) => [r.receptionId, r.version]),
-                            ),
-                            scopedReceptionId,
-                          ),
-                        "allocations",
-                      );
-                  }}
-                >
-                  Lưu phân bổ tiệc
-                </Button>
-              </section>
               <section className="divide-y border-t pt-2">
                 {receptions.map((r) => {
                   const isOpen = selectedReception === r.id;

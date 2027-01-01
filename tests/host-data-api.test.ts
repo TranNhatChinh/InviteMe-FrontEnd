@@ -61,19 +61,20 @@ test("guest planning list sends side, group, and archivedOnly filters to the ser
 
 test("check-in summary uses the wedding-scoped reception endpoint", async () => {
   const { api, requests } = captureApi({
-    expectedGuestCount: 12,
+    confirmedGuestCount: 12,
+    confirmedGuestsCheckedIn: 2,
     checkedIn: 3,
     checkedInConfirmed: 2,
     checkedInWithoutRsvp: 1,
     checkedInExceptions: 0,
     checkedInWalkIns: 0,
-    bySide: [{ side: "BRIDE", expectedGuestCount: 7, checkedIn: 2 }],
+    bySide: [{ side: "BRIDE", confirmedGuestCount: 7, confirmedGuestsCheckedIn: 2, checkedIn: 2 }],
   });
 
   const summary = await getCheckInSummary(api, "wedding-1");
 
   assert.equal(requests[0]?.path, "/weddings/wedding-1/guest-planning/check-ins/summary");
-  assert.equal(summary.expectedGuestCount, 12);
+  assert.equal(summary.confirmedGuestCount, 12);
 });
 
 test("audit API encodes owner-scoped filters and pagination", async () => {

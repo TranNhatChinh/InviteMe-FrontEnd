@@ -326,21 +326,23 @@ test("a counted amount still shows in the gift list", () => {
   );
 });
 
-test("the numbers tab says once how many are missing and gives no rate for guests without a side", () => {
+test("the numbers tab separates all arrivals from confirmed progress and hides rates without confirmations", () => {
   const data = {
-    expectedGuestCount: 42,
+    confirmedGuestCount: 42,
     checkedIn: 38,
-    checkedInExpected: 28,
+    confirmedGuestsCheckedIn: 28,
     checkedInConfirmed: 28,
     checkedInInvitedCompanions: 0,
-    checkedInWalkIns: 10,
+    checkedInWalkIns: 7,
     checkedInCounterVerified: 0,
     checkedInExceptions: 0,
-    checkedInUnconfirmed: 0,
-    unassigned: 2,
+    checkedInWithoutRsvp: 3,
+    checkedInUnassigned: 2,
     bySide: [
-      { side: "GROOM", expectedGuestCount: 12, checkedIn: 8 },
-      { side: "UNSPECIFIED", expectedGuestCount: 18, checkedIn: 21 },
+      { side: "GROOM", confirmedGuestCount: 12, confirmedGuestsCheckedIn: 8, checkedIn: 9 },
+      { side: "UNSPECIFIED", confirmedGuestCount: 18, confirmedGuestsCheckedIn: 18, checkedIn: 21 },
+      { side: "BRIDE", confirmedGuestCount: 0, confirmedGuestsCheckedIn: 0, checkedIn: 2 },
+      { side: "MUTUAL", confirmedGuestCount: 12, confirmedGuestsCheckedIn: 2, checkedIn: 6 },
     ],
   };
   const text = plain(
@@ -351,9 +353,32 @@ test("the numbers tab says once how many are missing and gives no rate for guest
   assert.match(text, /Chưa đến 14/);
   assert.doesNotMatch(text, /chỗ dự kiến chưa đến/);
   assert.match(text, /8 \/ 12 \( ?67 ?%\)/);
-  // Walk-ins land here without being expected, so a rate would read 117%.
-  assert.match(text, /Chưa xác định 21 người/);
-  assert.doesNotMatch(text, /117|\/ 18/);
+  assert.match(text, /Chưa xác định 18 \/ 18 \( ?100 ?%\)/);
+  assert.match(text, /Tổng đã đến 21 người/);
+  assert.match(text, /Tổng đã đến 9 người/);
+  assert.doesNotMatch(text, /117%|NaN|Infinity/);
+  assert.match(text, /Nhà gái 2 người/);
+  assert.match(text, /Đã đến 38/);
+  const noConfirmations = plain(
+    renderDesk(createElement(CheckInOverview, { weddingId } as never), "Tiệc nhà trai", [
+      [
+        ["check-in-summary", weddingId],
+        {
+          ...data,
+          confirmedGuestCount: 0,
+          confirmedGuestsCheckedIn: 0,
+          checkedIn: 2,
+          checkedInConfirmed: 0,
+          checkedInWithoutRsvp: 0,
+          checkedInWalkIns: 2,
+          bySide: [data.bySide[2]],
+        },
+      ],
+    ]),
+  );
+  assert.match(noConfirmations, /Chưa có khách xác nhận/);
+  assert.match(noConfirmations, /Đã đến 2 /);
+  assert.doesNotMatch(noConfirmations, /\/ 0|NaN|Infinity/);
 });
 
 test("the gift list is split into pages of ten and has no pager when it fits on one", () => {
@@ -410,7 +435,10 @@ function checkInDesk(child: ReactNode, receptionStartedAt: string | null = "2026
           receptionStartedAt,
         },
       ],
-      [["check-in-summary", weddingId], { expectedGuestCount: 260, checkedIn: 168 }],
+      [
+        ["check-in-summary", weddingId],
+        { confirmedGuestCount: 260, confirmedGuestsCheckedIn: 168, checkedIn: 168 },
+      ],
       [demoCheckInKey(weddingId, receptionId), demoStatus],
       [
         ["host-rsvp", weddingId, "settings"],

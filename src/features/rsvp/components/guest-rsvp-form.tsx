@@ -575,12 +575,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
               const pendingReception =
                 pending?.reason === "LOCKED" || pending?.reason === "DEADLINE_PASSED";
               const pendingAttendees =
-                pending?.reason === "EXTRA_PEOPLE"
-                  ? (pending.extraAttendees ??
-                    pending.change.attendees
-                      ?.filter((attendee) => attendee.decision !== "DECLINED")
-                      .slice(rec.rsvp.maxAllowedGuests))
-                  : undefined;
+                pending?.reason === "EXTRA_PEOPLE" ? pending.extraAttendees : undefined;
               const memberIndexes = receptionMemberIndexes(
                 initial.members,
                 initial.decisions[rec.receptionInvitationId],
@@ -605,9 +600,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   : rec.rsvp.status === "MAYBE"
                     ? "bg-amber-100 text-amber-800"
                     : "bg-stone-100 text-stone-700";
-              const pendingExtraCount =
-                pendingAttendees?.filter((attendee) => attendee.decision !== "DECLINED").length ??
-                0;
+              const pendingExtraCount = pendingAttendees?.length ?? 0;
               const statusText =
                 rec.rsvp.response?.attendees?.length === 0 && rec.rsvp.rsvpId
                   ? t("rsvp.wizard.statusNoMembers")

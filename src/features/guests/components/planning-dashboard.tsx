@@ -20,7 +20,7 @@ import { useWeddingPlan } from "@/features/plans";
 import { PlanningImportTasks } from "./planning-import-tasks";
 import { CoupleImport } from "./couple-import";
 import {
-  setWeddingGuestReceptions,
+  setAdditionalGuestAllowance,
   setPartyRsvpLock,
   toggleMemberReception,
   archivePlanningGuest,
@@ -1447,24 +1447,20 @@ function PlanningDashboardContent({
                     <WeddingGuestTable
                       items={weddingList.data.items}
                       scopedReceptionId={receptionId}
-                      savePlaces={
+                      saveAllowance={
                         canManageLocalParty && receptionId
                           ? (party, allowance) =>
-                              setWeddingGuestReceptions(
+                              setAdditionalGuestAllowance(
                                 api,
                                 weddingId,
                                 party.id,
-                                undefined,
-                                party.version,
-                                Object.fromEntries(
-                                  party.receptions.map((r) => [r.receptionId, r.version]),
-                                ),
-                                receptionId,
                                 allowance,
+                                party.version,
+                                receptionId,
                               )
                           : undefined
                       }
-                      refreshPlaces={refreshGuestRows}
+                      refreshGuestRows={refreshGuestRows}
                       rsvpActions={
                         canEditReception
                           ? {

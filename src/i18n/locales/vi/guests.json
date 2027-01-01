@@ -399,7 +399,7 @@
     "arrivalProgress": "Khách đã xác nhận & đã đến",
     "attendanceRate": "{{percent}}%",
     "remainingLabel": "Chưa đến",
-    "overExpectedSummary": "Vượt {{count}} khách so với danh sách đã xác nhận",
+    "totalArrivals": "Tổng đã đến {{count}} người",
     "noExpectedSummary": "Chưa có khách xác nhận cho buổi tiệc này",
     "checkedInSub": "{{count}} khách đã xác nhận trước",
     "walkInsWithCompanionsSub": "+{{count}} người đi cùng được thêm",

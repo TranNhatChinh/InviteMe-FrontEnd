@@ -78,6 +78,7 @@ export function HostRsvpDetailDrawer({
     queryKey: detailKey,
     queryFn: ({ signal }) => getHostRsvp(api, weddingId, guest.guestId, signal),
   });
+  const extraAttendees = detail.data?.pendingRequest?.extraAttendees ?? [];
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -367,21 +368,13 @@ export function HostRsvpDetailDrawer({
                 <h3 className="font-semibold">{t("hostRsvp.extraApproval.cardTitle")}</h3>
                 <div className="mt-4 grid grid-cols-2 gap-3">
                   {[
-                    [t("hostRsvp.extraApproval.statInvited"), detail.data.maxAllowedGuests],
+                    [t("hostRsvp.extraApproval.statInvited"), detail.data.participants.length],
                     [
                       t("hostRsvp.extraApproval.statRequested"),
                       detail.data.pendingRequest.change.partySize ?? 0,
                     ],
                     [t("hostRsvp.extraApproval.statConfirmed"), detail.data.partySize],
-                    [
-                      t("hostRsvp.extraApproval.statPendingExtra"),
-                      Math.max(
-                        0,
-                        (detail.data.pendingRequest.change.attendees?.length ??
-                          detail.data.pendingRequest.change.partySize ??
-                          0) - detail.data.maxAllowedGuests,
-                      ),
-                    ],
+                    [t("hostRsvp.extraApproval.statPendingExtra"), extraAttendees.length],
                   ].map(([label, count]) => (
                     <div key={String(label)} className="rounded-xl bg-white/70 p-3">
                       <p className="text-xs">{label}</p>
@@ -390,16 +383,14 @@ export function HostRsvpDetailDrawer({
                   ))}
                 </div>
                 <p className="mt-3 text-sm">{t("hostRsvp.extraApproval.cardHint")}</p>
-                {detail.data.pendingRequest.change.attendees && (
+                {extraAttendees.length > 0 && (
                   <ul className="mt-3 space-y-1 text-sm">
-                    {detail.data.pendingRequest.change.attendees.map((person, index) => (
-                      <li key={person.participantId ?? index}>
+                    {extraAttendees.map((person, index) => (
+                      <li key={person.guestId ?? person.participantId ?? index}>
                         {person.fullName ||
                           t("hostRsvp.extraApproval.personFallback", { number: index + 1 })}{" "}
                         · {t(`rsvp.ux.choice.${person.decision}`)}
-                        {index >= (detail.data?.maxAllowedGuests ?? 0)
-                          ? t("hostRsvp.extraApproval.extraSlotTag")
-                          : ""}
+                        {t("hostRsvp.extraApproval.extraSlotTag")}
                       </li>
                     ))}
                   </ul>
@@ -411,12 +402,7 @@ export function HostRsvpDetailDrawer({
                       onClick={() => void decideExtra("approve")}
                     >
                       {t("hostRsvp.extraApproval.approveButton", {
-                        count: Math.max(
-                          0,
-                          (detail.data.pendingRequest.change.attendees?.length ??
-                            detail.data.pendingRequest.change.partySize ??
-                            0) - detail.data.maxAllowedGuests,
-                        ),
+                        count: extraAttendees.length,
                       })}
                     </Button>
                     <Button

@@ -399,7 +399,7 @@
     "arrivalProgress": "Confirmed guests arrived",
     "attendanceRate": "{{percent}}%",
     "remainingLabel": "Not here yet",
-    "overExpectedSummary": "{{count}} guests over confirmed count",
+    "totalArrivals": "Total arrivals {{count}}",
     "noExpectedSummary": "No confirmed guests recorded yet",
     "checkedInSub": "{{count}} confirmed RSVP",
     "walkInsWithCompanionsSub": "+{{count}} added companions",

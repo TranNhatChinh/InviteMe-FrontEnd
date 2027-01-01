@@ -42,17 +42,25 @@ const submitRsvpSchema = z.object({
 // The guest link determines the source. Strip it from public requests even if a caller supplies it.
 export const guestRsvpInputSchema = submitRsvpSchema.omit({ source: true });
 
-export const rsvpRequestSchema = z.object({
-  id: z.string(),
-  guestId: z.string(),
-  recipientName: z.string(),
-  reason: z.enum(["DEADLINE_PASSED", "LOCKED", "EXTRA_PEOPLE"]),
-  status: requestStatusSchema,
-  change: submitRsvpSchema,
-  extraAttendees: z.array(attendeeSchema).nullable().optional(),
-  requestedAt: z.string(),
-  resolvedAt: z.string().nullable(),
-});
+export const rsvpRequestSchema = z
+  .object({
+    id: z.string(),
+    guestId: z.string(),
+    recipientName: z.string(),
+    reason: z.enum(["DEADLINE_PASSED", "LOCKED", "EXTRA_PEOPLE"]),
+    status: requestStatusSchema,
+    change: submitRsvpSchema,
+    extraAttendees: z.array(attendeeSchema).nullable().optional(),
+    requestedAt: z.string(),
+    resolvedAt: z.string().nullable(),
+  })
+  .refine(
+    (request) =>
+      request.status !== "PENDING" ||
+      request.reason !== "EXTRA_PEOPLE" ||
+      Array.isArray(request.extraAttendees),
+    { path: ["extraAttendees"], message: "Missing people awaiting approval" },
+  );
 
 export const rsvpSchema = z.object({
   guestId: z.string(),

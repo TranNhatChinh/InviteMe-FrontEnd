@@ -86,7 +86,7 @@ async function fetchToolMetrics(
       return {
         counts: [
           { label: "arrived", value: summary.checkedIn },
-          { label: "expected", value: summary.expectedGuestCount },
+          { label: "expected", value: summary.confirmedGuestCount },
         ],
       };
     }

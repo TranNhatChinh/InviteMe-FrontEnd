@@ -37,7 +37,7 @@ type Props = {
   ) => void;
   delivery: (party: WeddingGuestRow) => React.ReactNode;
   rsvpActions?: GuestRsvpActions;
-  onSave?: (party: WeddingGuestRow, total: number) => Promise<unknown>;
+  onSave?: (party: WeddingGuestRow, additionalGuestAllowance: number) => Promise<unknown>;
   refresh: () => Promise<void>;
   statusFilter?: string;
 };
@@ -227,6 +227,15 @@ function GuestRsvpBadge({
   );
 }
 
+function allowanceError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.backendCode === "PARTY_SIZE_LIMIT") return PARTY_RECEPTION_PLACES_MESSAGE;
+    if (error.backendCode === "RECEPTION_CLOSED") return "Tiệc đã kết thúc.";
+    if (error.status === 409) return "Dữ liệu đã thay đổi, hãy kiểm tra lại.";
+  }
+  return "Chưa lưu được quyền thêm người. Kiểm tra quyền sửa và trạng thái tiệc.";
+}
+
 export function ReceptionGuestList({
   items,
   receptionId,
@@ -296,14 +305,7 @@ export function ReceptionGuestList({
           await onSave(row.party, extra);
           done++;
         } catch (error) {
-          const message =
-            error instanceof ApiError && error.status === 409
-              ? "Dữ liệu đã thay đổi, hãy kiểm tra lại."
-              : error instanceof ApiError && error.backendCode === "PEOPLE_CONFLICT"
-                ? "Không thể giảm dưới số khách đã có tên hoặc đã xếp ghế."
-                : error instanceof ApiError && error.backendCode?.includes("CAPACITY")
-                  ? "Không đủ sức chứa trong tiệc."
-                  : "Chưa lưu được. Kiểm tra sức chứa, quyền sửa và trạng thái RSVP.";
+          const message = allowanceError(error);
           failures.push(row.party.recipientName + " · " + message);
           setDialog({
             title: "Không thể cập nhật quyền thêm người",
@@ -357,14 +359,7 @@ export function ReceptionGuestList({
           await onSave?.(row.party, nextExtra);
           done++;
         } catch (error) {
-          const message =
-            error instanceof ApiError && error.status === 409
-              ? "Dữ liệu đã thay đổi, hãy kiểm tra lại."
-              : error instanceof ApiError && error.backendCode === "PEOPLE_CONFLICT"
-                ? "Không thể giảm dưới số khách đã có tên hoặc đã xếp ghế."
-                : error instanceof ApiError && error.backendCode?.includes("CAPACITY")
-                  ? "Không đủ sức chứa trong tiệc."
-                  : "Chưa lưu được. Kiểm tra sức chứa, quyền sửa và trạng thái RSVP.";
+          const message = allowanceError(error);
           failures.push(row.party.recipientName + " · " + message);
         }
       }

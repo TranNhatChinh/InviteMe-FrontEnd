@@ -118,8 +118,8 @@ export function rsvpGuestsOnPage(items: WeddingGuestRow[], status: string, recep
 
 export function WeddingGuestTable({
   scopedReceptionId,
-  savePlaces,
-  refreshPlaces,
+  saveAllowance,
+  refreshGuestRows,
   rsvpActions,
   items,
   receptions,
@@ -135,8 +135,8 @@ export function WeddingGuestTable({
   pendingHandDeliveryId = null,
 }: {
   scopedReceptionId?: string;
-  savePlaces?: (party: WeddingGuestRow, total: number) => Promise<unknown>;
-  refreshPlaces?: () => Promise<void>;
+  saveAllowance?: (party: WeddingGuestRow, additionalGuestAllowance: number) => Promise<unknown>;
+  refreshGuestRows?: () => Promise<void>;
   rsvpActions?: GuestRsvpActions;
   items: WeddingGuestRow[];
   receptions: Reception[];
@@ -166,7 +166,7 @@ export function WeddingGuestTable({
   });
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const scope = scopedReceptionId || selectedReceptionId;
-  if (scopedReceptionId && refreshPlaces)
+  if (scopedReceptionId && refreshGuestRows)
     return (
       <ReceptionGuestList
         key={scopedReceptionId + ":" + statusFilter + ":" + items.map((p) => p.id).join(",")}
@@ -176,9 +176,9 @@ export function WeddingGuestTable({
         onManage={onManage}
         onCopyLink={onCopyLink}
         onDelete={onDelete}
-        onSave={savePlaces}
+        onSave={saveAllowance}
         rsvpActions={rsvpActions}
-        refresh={refreshPlaces}
+        refresh={refreshGuestRows}
         delivery={(party) => (
           <GuestDeliveryCell
             party={party}

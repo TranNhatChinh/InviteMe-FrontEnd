@@ -128,7 +128,7 @@ test("RSVP filter shows just matching guests, preserves the unfiltered party and
         selectedReceptionId,
         onManage() {},
         onCopyLink() {},
-        async refreshPlaces() {},
+        async refreshGuestRows() {},
       }),
     );
   }

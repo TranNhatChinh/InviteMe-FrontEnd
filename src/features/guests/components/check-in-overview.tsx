@@ -89,11 +89,10 @@ export function CheckInOverview({
     return <ErrorState error={summary.error} retry={() => void summary.refetch()} />;
 
   const data = summary.data;
-  const progressArrived = data.checkedInExpected ?? data.checkedIn;
-  const arrivalPct = computePercent(progressArrived, data.expectedGuestCount);
+  const progressArrived = data.confirmedGuestsCheckedIn;
+  const arrivalPct = computePercent(progressArrived, data.confirmedGuestCount);
   const progressBarWidth = Math.min(100, Math.max(0, arrivalPct));
-  const remainingPlaces = Math.max(0, data.expectedGuestCount - progressArrived);
-  const overExpectedPlaces = Math.max(0, progressArrived - data.expectedGuestCount);
+  const remainingPlaces = Math.max(0, data.confirmedGuestCount - progressArrived);
   const lastUpdatedLabel = summary.dataUpdatedAt
     ? new Intl.DateTimeFormat(language === "vi" ? "vi-VN" : "en-US", {
         hour: "2-digit",
@@ -101,15 +100,6 @@ export function CheckInOverview({
         second: "2-digit",
       }).format(new Date(summary.dataUpdatedAt))
     : null;
-
-  const progressSummaryText =
-    data.expectedGuestCount === 0
-      ? t("checkIn.noExpectedSummary")
-      : overExpectedPlaces > 0
-        ? t("checkIn.overExpectedSummary", {
-            count: formatNumber(overExpectedPlaces, language),
-          })
-        : null;
 
   const breakdownItems = [
     {
@@ -220,43 +210,45 @@ export function CheckInOverview({
         </div>
 
         <div className="mt-5 space-y-3">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                {t("checkIn.arrivalProgress")}
-              </p>
-              <div className="mt-1.5 flex items-baseline gap-2">
-                <span className="text-3xl font-bold tracking-tight text-foreground tabular-nums sm:text-4xl">
-                  {formatNumber(progressArrived, language)}
-                </span>
-                <span className="text-base font-medium text-muted-foreground tabular-nums sm:text-lg">
-                  / {formatNumber(data.expectedGuestCount, language)}
-                </span>
+          {data.confirmedGuestCount > 0 ? (
+            <>
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    {t("checkIn.arrivalProgress")}
+                  </p>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="text-3xl font-bold tracking-tight text-foreground tabular-nums sm:text-4xl">
+                      {formatNumber(progressArrived, language)}
+                    </span>
+                    <span className="text-base font-medium text-muted-foreground tabular-nums sm:text-lg">
+                      / {formatNumber(data.confirmedGuestCount, language)}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <span className="inline-flex items-baseline rounded-full bg-primary/10 px-3 py-1 text-base font-semibold text-primary-hover tabular-nums">
+                    {t("checkIn.attendanceRate", { percent: formatNumber(arrivalPct, language) })}
+                  </span>
+                </div>
               </div>
-            </div>
-            <div className="text-right">
-              <span className="inline-flex items-baseline rounded-full bg-primary/10 px-3 py-1 text-base font-semibold text-primary-hover tabular-nums">
-                {t("checkIn.attendanceRate", { percent: formatNumber(arrivalPct, language) })}
-              </span>
-            </div>
-          </div>
 
-          <div
-            role="progressbar"
-            aria-label={t("checkIn.arrivalProgress")}
-            aria-valuemin={0}
-            aria-valuemax={Math.max(100, arrivalPct)}
-            aria-valuenow={arrivalPct}
-            className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-all duration-300"
-              style={{ width: `${progressBarWidth}%` }}
-            />
-          </div>
-
-          {progressSummaryText && (
-            <p className="text-sm text-muted-foreground">{progressSummaryText}</p>
+              <div
+                role="progressbar"
+                aria-label={t("checkIn.arrivalProgress")}
+                aria-valuemin={0}
+                aria-valuemax={Math.max(100, arrivalPct)}
+                aria-valuenow={arrivalPct}
+                className="h-2.5 w-full overflow-hidden rounded-full bg-muted"
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-all duration-300"
+                  style={{ width: `${progressBarWidth}%` }}
+                />
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">{t("checkIn.noExpectedSummary")}</p>
           )}
         </div>
       </div>
@@ -341,9 +333,11 @@ export function CheckInOverview({
           ) : (
             <ul className="mt-4 space-y-4">
               {data.bySide.map((item) => {
-                const sidePct = computePercent(item.checkedIn, item.expectedGuestCount);
-                // Walk-ins have no side and were never expected, so a rate here would pass 100%.
-                const hasTarget = item.side !== "UNSPECIFIED";
+                const hasTarget = item.confirmedGuestCount > 0;
+                const sidePct = computePercent(
+                  item.confirmedGuestsCheckedIn,
+                  item.confirmedGuestCount,
+                );
                 const style = sideVisualStyles[item.side] ?? defaultSideStyle;
 
                 return (
@@ -357,7 +351,7 @@ export function CheckInOverview({
                       <div className="flex items-baseline gap-2 text-sm">
                         <span className="font-semibold text-foreground tabular-nums">
                           {hasTarget
-                            ? formatNumber(item.checkedIn, language)
+                            ? formatNumber(item.confirmedGuestsCheckedIn, language)
                             : t("checkIn.sidePeople", {
                                 count: formatNumber(item.checkedIn, language),
                               })}
@@ -365,7 +359,7 @@ export function CheckInOverview({
                         {hasTarget && (
                           <>
                             <span className="text-muted-foreground tabular-nums">
-                              / {formatNumber(item.expectedGuestCount, language)}
+                              / {formatNumber(item.confirmedGuestCount, language)}
                             </span>
                             <span className="min-w-[3ch] text-right text-xs font-semibold text-muted-foreground tabular-nums">
                               ({formatNumber(sidePct, language)}%)
@@ -374,6 +368,13 @@ export function CheckInOverview({
                         )}
                       </div>
                     </div>
+                    {hasTarget && item.checkedIn !== item.confirmedGuestsCheckedIn && (
+                      <p className="text-right text-xs text-muted-foreground">
+                        {t("checkIn.totalArrivals", {
+                          count: formatNumber(item.checkedIn, language),
+                        })}
+                      </p>
+                    )}
                     {hasTarget && (
                       <div
                         className={`h-2 w-full overflow-hidden rounded-full ${style.track}`}

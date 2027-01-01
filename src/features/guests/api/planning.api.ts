@@ -100,7 +100,8 @@ const updateGuestSnapshot = z.object({
   version: z.number(),
   recipientName: z.string(),
   honorific: z.string().nullable(),
-  expectedPeople: z.number(),
+  guestCount: z.number(),
+  additionalGuestAllowance: z.number(),
   side: z.string(),
   group: groupKind,
   phone: z.string().nullable(),
@@ -118,6 +119,7 @@ const updateGuestSnapshot = z.object({
         receptionId: z.string(),
         receptionType: z.string(),
         guestCount: z.number(),
+        additionalGuestAllowance: z.number(),
       }),
     )
     .nullish(),
@@ -341,21 +343,22 @@ export function importBody(
   rows: CoupleRow[],
   rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
   defaultReceptionIds?: string[],
+  singleReceptionMode = false,
 ) {
   if (rows.some((row) => row.errors.length))
     throw new Error("Sửa hoặc loại các dòng lỗi trước khi kiểm tra.");
   return {
-    ...(defaultReceptionIds ? { defaultReceptionIds } : {}),
+    ...(!singleReceptionMode && defaultReceptionIds ? { defaultReceptionIds } : {}),
     rows: rows.map((r) => {
       const firstLine = r.people?.[0]?.line ?? r.line;
       const payloadLine = (line: number) =>
         line === firstLine ? r.line : line === r.line ? firstLine : line;
-      const allocations = rowAllocations?.[r.line];
+      const allocations = singleReceptionMode ? undefined : rowAllocations?.[r.line];
       return {
         rowNumber: r.line,
         recipientName: r.values[0],
         honorific: r.values[1] || null,
-        expectedPeople: r.defaulted ? null : r.expected,
+        ...(singleReceptionMode ? {} : { expectedPeople: r.defaulted ? null : r.expected }),
         side:
           ({ "Nhà gái": "BRIDE", "Nhà trai": "GROOM", Chung: "MUTUAL" } as Record<string, string>)[
             r.values[3] ?? ""
@@ -440,7 +443,10 @@ export function checkImportGuests(
 ) {
   return api.request(`${path(id, receptionId)}/imports/check`, {
     method: "POST",
-    body: { ...importBody(rows, rowAllocations, defaultReceptionIds), decisions },
+    body: {
+      ...importBody(rows, rowAllocations, defaultReceptionIds, Boolean(receptionId)),
+      decisions,
+    },
     schema: importPreviewSchema,
   });
 }
@@ -713,26 +719,19 @@ export function listWeddingGuests(
   });
 }
 
-export function setWeddingGuestReceptions(
+export function setAdditionalGuestAllowance(
   api: ApiClient,
   id: string,
   weddingGuestId: string,
-  allocations?: PlanningImportReceptionAllocation[],
-  expectedVersion?: number,
-  receptionVersions?: Record<string, number>,
+  additionalGuestAllowance: number,
+  expectedVersion: number,
   scopedReceptionId?: string,
-  additionalGuestAllowance?: number,
 ) {
   return api.request(
-    `${path(id, scopedReceptionId)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/receptions`,
+    `${path(id, scopedReceptionId)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/additional-guest-allowance`,
     {
       method: "PUT",
-      body: {
-        ...(allocations ? { allocations } : {}),
-        expectedVersion,
-        receptionVersions,
-        ...(additionalGuestAllowance !== undefined ? { additionalGuestAllowance } : {}),
-      },
+      body: { additionalGuestAllowance, expectedVersion },
       schema: weddingGuestRowSchema,
     },
   );

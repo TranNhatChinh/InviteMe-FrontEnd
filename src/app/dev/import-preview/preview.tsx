@@ -92,7 +92,8 @@ const existing = importBody(mockRows.slice(0, 5)).rows.map((row, i) => ({
   version: 1,
   recipientName: row.recipientName ?? "",
   honorific: row.honorific ?? null,
-  expectedPeople: i === 0 ? 2 : (row.expectedPeople ?? 1),
+  guestCount: 1 + (row.members?.length ?? 0),
+  additionalGuestAllowance: i === 0 ? 1 : 0,
   side: row.side ?? "UNSPECIFIED",
   group: row.group ?? "OTHER",
   seated: false,
@@ -121,16 +122,7 @@ async function handleCheck(
         recipientName: guest.recipientName,
         guest,
         differences: (
-          [
-            "recipientName",
-            "honorific",
-            "expectedPeople",
-            "side",
-            "group",
-            "phone",
-            "email",
-            "note",
-          ] as const
+          ["recipientName", "honorific", "side", "group", "phone", "email", "note"] as const
         )
           .filter((field) => (guest[field] ?? "") !== (row[field] ?? ""))
           .map((field) => ({
@@ -174,16 +166,12 @@ async function handleCheck(
     updates: decisions
       .filter((decision) => decision.action === "UPDATE")
       .map((decision) => {
-        const guest = existing.find((item) => item.id === decision.targetGuestId);
-        const count = decision.selectedFields?.includes("expectedPeople")
-          ? decision.updateValues?.expectedPeople
-          : guest?.expectedPeople;
         return {
           rowNumber: decision.rowNumber,
           guestId: decision.targetGuestId ?? "",
           fields: decision.selectedFields ?? [],
           noChange: false,
-          guestCountDelta: (count ?? 0) - (guest?.expectedPeople ?? 0),
+          guestCountDelta: 0,
           errors: [],
           warnings: [],
         };
@@ -197,11 +185,7 @@ async function handleImport(input: PlanningImportCommit): Promise<PlanningImport
     created.some((decision) => decision.rowNumber === row.rowNumber),
   );
   const createdGuestCount = createdRows.reduce(
-    (sum, row) =>
-      sum +
-      (row.receptionAllocations
-        ? row.receptionAllocations.reduce((s, a) => s + a.expectedPeople, 0)
-        : (row.expectedPeople ?? 1)),
+    (sum, row) => sum + 1 + (row.members?.length ?? 0),
     0,
   );
   return {
@@ -210,9 +194,7 @@ async function handleImport(input: PlanningImportCommit): Promise<PlanningImport
     createdGuestCount,
     items: created.map((decision) => {
       const row = input.rows.find((r) => r.rowNumber === decision.rowNumber);
-      const guestCount = row?.receptionAllocations
-        ? row.receptionAllocations.reduce((s, a) => s + a.expectedPeople, 0)
-        : (row?.expectedPeople ?? 1);
+      const guestCount = 1 + (row?.members?.length ?? 0);
       return {
         rowNumber: decision.rowNumber,
         guestId: `new-${decision.rowNumber}`,
@@ -224,10 +206,7 @@ async function handleImport(input: PlanningImportCommit): Promise<PlanningImport
     updated: updated.map((decision) => ({
       rowNumber: decision.rowNumber,
       guestId: decision.targetGuestId ?? "",
-      guestCount:
-        decision.updateValues?.expectedPeople ??
-        existing.find((guest) => guest.id === decision.targetGuestId)?.expectedPeople ??
-        1,
+      guestCount: existing.find((guest) => guest.id === decision.targetGuestId)?.guestCount ?? 1,
       action: "UPDATE",
     })),
     noChangeCount: 0,
