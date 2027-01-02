@@ -12,7 +12,7 @@
         "reception": "Tiệc cưới & Đón tiếp khách"
       },
       "rows": {
-        "guestPlaces": "Số lượng khách mời",
+        "guests": "Số lượng khách mời",
         "photos": "Số lượng ảnh album cưới",
         "retention": "Thời gian lưu giữ website",
         "customSlug": "Tùy chỉnh đường dẫn website riêng (theo tên hai bạn)",
@@ -88,7 +88,7 @@
       "freePrice": "0 đ",
       "perWedding": "/ trọn gói đám cưới",
       "unlimited": "Không giới hạn",
-      "guestPlaces": "<strong>{{value}}</strong> khách mời",
+      "guests": "<strong>{{value}}</strong> khách mời",
       "receptions": "Tối đa <strong>{{count, number}} buổi tiệc</strong> (nhà trai, nhà gái, tiệc chung...)",
       "receptionsUnlimited": "<strong>Không giới hạn</strong> số buổi tiệc",
       "mediaImages": "<strong>{{value}}</strong> ảnh album cưới sắc nét",
@@ -144,7 +144,7 @@
     "websiteForever": "Website duy trì vĩnh viễn",
     "usageTitle": "Hạn mức đã sử dụng",
     "quota": {
-      "guestPlaces": "Khách mời",
+      "guests": "Khách mời",
       "receptions": "Số buổi tiệc",
       "mediaImages": "Ảnh kỷ niệm đã tải",
       "emailInvites": "Lượt gửi Email thiệp",
@@ -169,7 +169,7 @@
     "popular": "Phổ biến",
     "perWedding": "/ trọn gói đám cưới",
     "perk": {
-      "guestPlaces": "<strong>{{value}}</strong> khách mời",
+      "guests": "<strong>{{value}}</strong> khách mời",
       "receptions": "Tối đa <strong>{{count}} buổi tiệc</strong>",
       "receptionsUnlimited": "<strong>Không giới hạn</strong> số buổi tiệc",
       "emailSms": "<strong>{{email}}</strong> email & <strong>{{sms}}</strong> SMS gửi thiệp",
@@ -346,7 +346,7 @@
         "label": "Số tiệc",
         "hint": "Mỗi đám cưới có ít nhất 1 tiệc."
       },
-      "guestPlaces": {
+      "guests": {
         "label": "Số khách mời",
         "hint": "Tính chung cho mọi tiệc của đám cưới."
       },
@@ -456,7 +456,7 @@
       "giftExport": "xuất sổ quà mừng",
       "customSlug": "đổi đường dẫn website cưới",
       "publicSeatLookup": "công khai tra cứu chỗ ngồi",
-      "guestPlaces": "khách mời",
+      "guests": "khách mời",
       "mediaImages": "ảnh trong thư viện cưới",
       "emailInvites": "lượt gửi thiệp Email",
       "smsInvites": "lượt gửi thiệp SMS",

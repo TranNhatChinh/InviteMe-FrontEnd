@@ -318,7 +318,7 @@ test("the check-in result warns when the hall is over its capacity", () => {
           display: {
             recipientName: "An",
             honorific: null,
-            places: [],
+            guests: [],
             walkIn: false,
             overCapacityBy,
           },
@@ -334,7 +334,7 @@ test("the check-in result warns when the hall is over its capacity", () => {
   assert.match(banner(2), /overCapacityBy|vượt sức chứa 2 người/);
   assert.doesNotMatch(banner(0), /overCapacityBy|vượt sức chứa/);
   // The older server does not send the number.
-  const old = { receptionInvitationId: "g", recipientName: "An", honorific: null, places: [] };
+  const old = { receptionInvitationId: "g", recipientName: "An", honorific: null, guests: [] };
   assert.equal(checkInResultSchema.parse(old).overCapacityBy, undefined);
 });
 

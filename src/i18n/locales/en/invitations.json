@@ -644,7 +644,7 @@
     "targetsLoadFailed": "Couldn't load guests for this reception.",
     "noInvitedGuests": "No guests have been invited to this reception yet.",
     "noFilteredMatches": "No guests match the current filters.",
-    "expectedPlaces": "{{count}} guests",
+    "guestCount": "{{count}} guests",
     "sentOnlineBadge": "Sent online",
     "handDeliveredBadge": "Hand-delivered",
     "markHandDeliveredButton": "Mark as hand-delivered",

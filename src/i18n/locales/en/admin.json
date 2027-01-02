@@ -252,7 +252,7 @@
   "failedDeliveryCount": "Failed deliveries",
   "pendingDeliveryCount": "Pending deliveries",
   "planUsageTitle": "Plan usage",
-  "guestPlacesUsage": "Invited guests",
+  "guestsUsage": "Invited guests",
   "mediaImagesUsage": "Stored images",
   "emailInvitesUsage": "Email sends",
   "smsInvitesUsage": "SMS sends",

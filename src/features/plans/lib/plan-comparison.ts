@@ -22,7 +22,7 @@ export const COMPARISON_ROWS: { category: string; items: Row[] }[] = [
   {
     category: "scale",
     items: [
-      { name: "guestPlaces", cell: (l) => quota(l.guestPlaces, "guests") },
+      { name: "guests", cell: (l) => quota(l.guests, "guests") },
       {
         name: "receptions",
         cell: (l) => quota(l.receptions === undefined ? 1 : l.receptions, "receptions"),

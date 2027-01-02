@@ -69,7 +69,7 @@ export function filterArrivalsByTab(items: readonly Arrival[], tab: WalkInFilter
 
 export function buildCheckInSeatingMapReceptions(params: {
   plan: SeatingPlan;
-  places: CheckInResult["places"];
+  guests: CheckInResult["guests"];
   recipientName: string;
   receptionId?: string;
   receptionName?: string;
@@ -77,13 +77,13 @@ export function buildCheckInSeatingMapReceptions(params: {
   startsAt?: string | null;
   timezone?: string;
 }): GuestMapReception[] {
-  const { plan, places, recipientName, receptionId, receptionName, venueName, startsAt, timezone } =
+  const { plan, guests, recipientName, receptionId, receptionName, venueName, startsAt, timezone } =
     params;
 
   const tableByName = new Map(plan.tables.map((t) => [t.name.trim().toLowerCase(), t]));
   const mySeatNumbersByTable = new Map<string, number[]>();
 
-  const seats = places.map((place) => {
+  const seats = guests.map((place) => {
     const matchedTable = place.table
       ? tableByName.get(place.table.trim().toLowerCase())
       : undefined;

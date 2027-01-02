@@ -138,7 +138,7 @@ test("buildCheckInSeatingMapReceptions highlights checked-in guest table for flo
     recipientName: "Anh Minh",
     receptionId: "r1",
     receptionName: "Tiệc nhà trai",
-    places: [
+    guests: [
       {
         guestId: "p1",
         position: 1,

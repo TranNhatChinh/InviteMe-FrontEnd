@@ -58,28 +58,28 @@ export type ReceptionCapacityState =
 export function resolveReceptionCapacityState(
   item: Pick<
     ReceptionOperationalMetrics,
-    "status" | "readyForGuests" | "invitedPlaces" | "maxCapacity"
+    "status" | "readyForGuests" | "invitedGuests" | "maxCapacity"
   >,
 ): ReceptionCapacityState {
   if (item.status === "FINALIZED") return "finalized";
   if (!item.readyForGuests || item.maxCapacity == null || item.maxCapacity <= 0) {
     return "missing_capacity";
   }
-  if (item.invitedPlaces != null && item.invitedPlaces > item.maxCapacity) {
+  if (item.invitedGuests != null && item.invitedGuests > item.maxCapacity) {
     return "over_capacity";
   }
-  if (item.invitedPlaces != null && item.invitedPlaces === item.maxCapacity) {
+  if (item.invitedGuests != null && item.invitedGuests === item.maxCapacity) {
     return "full";
   }
   return "ready";
 }
 
 export function calculateCapacityPercent(
-  invitedPlaces: number | null | undefined,
+  invitedGuests: number | null | undefined,
   maxCapacity: number | null | undefined,
 ): number | null {
-  if (invitedPlaces == null || maxCapacity == null || maxCapacity <= 0) return null;
-  return Math.round((invitedPlaces / maxCapacity) * 100);
+  if (invitedGuests == null || maxCapacity == null || maxCapacity <= 0) return null;
+  return Math.round((invitedGuests / maxCapacity) * 100);
 }
 
 export function OverviewAccessRestricted() {
@@ -148,7 +148,7 @@ export function ReceptionMetricsCard({
   const { t } = useTranslation("weddings");
   const baseHref = receptionPath(weddingId, item.receptionId);
   const capacityState = resolveReceptionCapacityState(item);
-  const percent = calculateCapacityPercent(item.invitedPlaces, item.maxCapacity);
+  const percent = calculateCapacityPercent(item.invitedGuests, item.maxCapacity);
   const barWidth = percent != null ? Math.min(100, Math.max(0, percent)) : 0;
   const barColor =
     capacityState === "over_capacity"
@@ -223,14 +223,14 @@ export function ReceptionMetricsCard({
               {t("overview.card.capacityLabel")}
             </span>
             <span className="font-semibold tabular-nums text-foreground">
-              {item.invitedPlaces != null && item.maxCapacity != null && item.maxCapacity > 0
+              {item.invitedGuests != null && item.maxCapacity != null && item.maxCapacity > 0
                 ? t("overview.card.capacityValue", {
-                    invited: formatNumber(item.invitedPlaces, language),
+                    invited: formatNumber(item.invitedGuests, language),
                     max: formatNumber(item.maxCapacity, language),
                   })
-                : item.invitedPlaces != null
+                : item.invitedGuests != null
                   ? t("overview.card.capacityOpen", {
-                      invited: formatNumber(item.invitedPlaces, language),
+                      invited: formatNumber(item.invitedGuests, language),
                     })
                   : "—"}
               {percent != null ? (
@@ -269,11 +269,11 @@ export function ReceptionMetricsCard({
             <p className="text-[11px] text-muted-foreground">{t("overview.card.unresponded")}</p>
             <p
               className={`mt-0.5 text-base font-bold tabular-nums ${
-                (item.unrespondedPlaces ?? 0) > 0 ? "text-amber-700" : "text-foreground"
+                (item.unrespondedGuests ?? 0) > 0 ? "text-amber-700" : "text-foreground"
               }`}
             >
-              {item.unrespondedPlaces != null
-                ? formatNumber(item.unrespondedPlaces, language)
+              {item.unrespondedGuests != null
+                ? formatNumber(item.unrespondedGuests, language)
                 : "—"}
             </p>
           </div>
@@ -577,7 +577,7 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
                   {t("overview.kpi.invitedLabel")}
                 </p>
                 <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
-                  {formatNumber(metricsData?.totalInvitedPlacesAcrossReceptions ?? 0, language)}
+                  {formatNumber(metricsData?.totalInvitedGuestsAcrossReceptions ?? 0, language)}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t("overview.kpi.invitedMeta", {
@@ -612,12 +612,12 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
                 </p>
                 <p
                   className={`mt-1.5 text-2xl font-bold tabular-nums ${
-                    (metricsData?.totalUnrespondedPlaces ?? 0) > 0
+                    (metricsData?.totalUnrespondedGuests ?? 0) > 0
                       ? "text-amber-700"
                       : "text-foreground"
                   }`}
                 >
-                  {formatNumber(metricsData?.totalUnrespondedPlaces ?? 0, language)}
+                  {formatNumber(metricsData?.totalUnrespondedGuests ?? 0, language)}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t("overview.kpi.unrespondedMeta", {
@@ -739,8 +739,8 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
                   <div className="space-y-2.5 pt-0.5">
                     <PlanQuotaBar
                       label={t("overview.shared.planGuests")}
-                      used={planQuery.data.usage.guestPlaces}
-                      limit={planQuery.data.limits.guestPlaces}
+                      used={planQuery.data.usage.guests}
+                      limit={planQuery.data.limits.guests}
                       unlimitedLabel={t("overview.shared.planUnlimited")}
                       language={language}
                     />

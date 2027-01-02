@@ -325,7 +325,7 @@ function WeddingOnboardingWizardBody({
     : null;
 
   const receptionQuota = plan.data?.limits.receptions ?? null;
-  const guestPlacesQuota = plan.data?.limits.guestPlaces ?? null;
+  const guestQuota = plan.data?.limits.guests ?? null;
   const dualReceptionLocked = receptionQuota !== null && receptionQuota < 2;
   const singleReceptionLocked = receptionQuota !== null && receptionQuota < 1;
 
@@ -456,8 +456,8 @@ function WeddingOnboardingWizardBody({
             setStepError(t("validation.capacityPositive"));
             return;
           }
-          if (guestPlacesQuota !== null && cap > guestPlacesQuota) {
-            setStepError(t("onboarding.validation.capacityPlanLimit", { limit: guestPlacesQuota }));
+          if (guestQuota !== null && cap > guestQuota) {
+            setStepError(t("onboarding.validation.capacityPlanLimit", { limit: guestQuota }));
             return;
           }
         }
@@ -1029,10 +1029,10 @@ function WeddingOnboardingWizardBody({
                           <label className="grid gap-1 text-sm">
                             <span className="flex items-center justify-between gap-2 font-medium">
                               <span>{t("onboarding.step3.capacity")}</span>
-                              {guestPlacesQuota !== null && (
+                              {guestQuota !== null && (
                                 <span className="text-xs font-normal text-muted-foreground">
                                   {t("onboarding.step3.capacityQuota", {
-                                    limit: guestPlacesQuota,
+                                    limit: guestQuota,
                                   })}
                                 </span>
                               )}
@@ -1040,7 +1040,7 @@ function WeddingOnboardingWizardBody({
                             <Input
                               type="number"
                               min={1}
-                              max={guestPlacesQuota ?? 2147483647}
+                              max={guestQuota ?? 2147483647}
                               step={1}
                               value={draft.maxCapacity}
                               placeholder="150"
@@ -1051,7 +1051,7 @@ function WeddingOnboardingWizardBody({
                           </label>
                           <div className="flex flex-wrap gap-1.5">
                             {CAPACITY_PRESETS.map((cap) => {
-                              const exceeds = guestPlacesQuota !== null && cap > guestPlacesQuota;
+                              const exceeds = guestQuota !== null && cap > guestQuota;
                               const active = draft.maxCapacity.trim() === String(cap);
                               return (
                                 <button

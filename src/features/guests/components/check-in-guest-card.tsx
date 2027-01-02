@@ -26,7 +26,7 @@ import {
   undecidedGuestIds,
 } from "../utils/check-in-counter";
 
-type CheckInOutcome = CheckInResult["places"][number]["result"];
+type CheckInOutcome = CheckInResult["guests"][number]["result"];
 
 function guestInitials(value: string) {
   return value

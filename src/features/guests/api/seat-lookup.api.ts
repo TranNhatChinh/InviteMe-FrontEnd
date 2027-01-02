@@ -45,7 +45,7 @@ export const receptionGuestSchema = z.object({
   recipientName: z.string(),
   honorific: z.string().nullable(),
   side: z.string(),
-  places: z.number().int().nonnegative(),
+  guestCount: z.number().int().nonnegative(),
   checkedIn: z.number().int().nonnegative(),
   rsvpCheckInPolicy: z.enum(["REQUIRED", "OPTIONAL"]),
   allowWalkIns: z.boolean(),
@@ -54,7 +54,7 @@ export const receptionGuestSchema = z.object({
 });
 export type ReceptionGuest = z.infer<typeof receptionGuestSchema>;
 
-const checkInPlaceResultSchema = z.object({
+const checkInGuestResultSchema = z.object({
   guestId: z.string(),
   position: z.number().int().positive(),
   personName: z.string().nullable(),
@@ -71,7 +71,7 @@ export const checkInResultSchema = z.object({
   receptionInvitationId: z.string(),
   recipientName: z.string(),
   honorific: z.string().nullable(),
-  places: z.array(checkInPlaceResultSchema),
+  guests: z.array(checkInGuestResultSchema),
   overCapacityBy: z.number().optional(),
 });
 export type CheckInResult = z.infer<typeof checkInResultSchema>;
@@ -82,7 +82,7 @@ export const walkInResultSchema = z.object({
   honorific: z.string().nullable(),
   newGuest: z.boolean(),
   overCapacity: z.boolean(),
-  places: z.array(checkInPlaceResultSchema),
+  guests: z.array(checkInGuestResultSchema),
 });
 export type WalkInResult = z.infer<typeof walkInResultSchema>;
 

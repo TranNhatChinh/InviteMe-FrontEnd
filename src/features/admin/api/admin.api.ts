@@ -258,7 +258,7 @@ export const adminWeddingDetailSchema = z.object({
     planName: z.string(),
     legacy: z.boolean(),
     usage: z.object({
-      guestPlaces: z.number(),
+      guests: z.number(),
       mediaImages: z.number(),
       emailInvites: z.number(),
       smsInvites: z.number(),
@@ -337,7 +337,6 @@ export const adminAuditLogSchema = z.object({
   actorUserId: z.string().nullable(),
   actorEmail: z.string().nullable(),
   actorName: z.string().nullable(),
-  legacyActorGuestId: z.string().nullable(),
   action: z.string(),
   entityType: z.string(),
   entityId: z.string().nullable(),
@@ -348,7 +347,7 @@ export const adminAuditLogsSchema = pageSchema(adminAuditLogSchema);
 
 export const planLimitsSchema = z.object({
   receptions: z.number().nullable().optional(),
-  guestPlaces: z.number().nullable().optional(),
+  guests: z.number().nullable().optional(),
   mediaImages: z.number().nullable().optional(),
   emailInvites: z.number().nullable().optional(),
   smsInvites: z.number().nullable().optional(),
