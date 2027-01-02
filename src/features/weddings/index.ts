@@ -6,7 +6,7 @@ export { WeddingOnboardingWizard } from "./components/wedding-onboarding-wizard"
 export { WeddingOnboardingGate } from "./components/wedding-onboarding-gate";
 export { WeddingNewEntry } from "./components/wedding-new-entry";
 export { WeddingSetupForm } from "./components/wedding-setup-form";
-export { WeddingOverview } from "./components/wedding-overview";
+export { OverviewAccessRestricted, WeddingOverview } from "./components/wedding-overview";
 export { WeddingNavigation } from "./components/wedding-navigation";
 export { ReceptionManagement, FinalizeReceptionModal } from "./components/reception-management";
 export { ReceptionSelector } from "./components/reception-selector";

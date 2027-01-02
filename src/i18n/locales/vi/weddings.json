@@ -635,5 +635,75 @@
       "errorAdminLocked": "Trang thông báo hỷ đang bị quản trị viên tạm khóa kiểm duyệt.",
       "errorForbidden": "Chỉ chủ tiệc mới có quyền chỉnh sửa hoặc xuất bản thông báo hỷ."
     }
+  },
+  "overview": {
+    "accessRestrictedTitle": "Không có quyền truy cập",
+    "accessRestrictedDescription": "Bạn không có quyền xem khu vực tổng quan của đám cưới này.",
+    "hero": {
+      "openSelectedReception": "Mở tiệc đang chọn",
+      "createFirstReception": "Tạo buổi tiệc đầu tiên"
+    },
+    "receptions": {
+      "title": "Các buổi tiệc & tiến độ vận hành",
+      "subtitle": "Theo dõi nhanh khách mời, phản hồi RSVP và check-in độc lập cho từng buổi tiệc.",
+      "manageList": "Quản lý danh sách tiệc",
+      "addReception": "Thêm tiệc",
+      "loading": "Đang tải số liệu vận hành theo từng buổi tiệc…",
+      "error": "Không thể tải số liệu các buổi tiệc.",
+      "retry": "Thử lại",
+      "emptyTitle": "Chưa có buổi tiệc nào trong không gian cưới",
+      "emptyDescription": "Bạn có thể chuẩn bị Website cưới và Mẫu thiệp chung trước, hoặc tạo buổi tiệc đầu tiên để bắt đầu thêm danh sách khách mời.",
+      "createFirst": "Tạo buổi tiệc đầu tiên"
+    },
+    "kpi": {
+      "invitedLabel": "Khách đã mời",
+      "invitedMeta": "{{parties}} nhóm mời · {{named}} có tên",
+      "attendingLabel": "Xác nhận đi",
+      "attendingMeta": "{{maybe}} phân vân · {{declined}} từ chối",
+      "unrespondedLabel": "Chưa phản hồi",
+      "unrespondedMeta": "Thuộc {{parties}} nhóm chưa gửi RSVP",
+      "checkedInLabel": "Đã check-in",
+      "checkedInMeta": "Tại {{count}} buổi tiệc"
+    },
+    "card": {
+      "statusFinalized": "Đã kết thúc",
+      "statusMissingCapacity": "Chưa đặt sức chứa",
+      "statusOverCapacity": "Vượt sức chứa",
+      "statusFull": "Đã đủ sức chứa",
+      "statusReady": "Sẵn sàng thêm khách",
+      "missingStart": "Chưa đặt ngày giờ tổ chức",
+      "missingVenue": "Chưa đặt địa điểm",
+      "capacityLabel": "Sức chứa",
+      "capacityValue": "{{invited}} / {{max}} khách",
+      "capacityOpen": "{{invited}} khách",
+      "capacityPrompt": "Đặt sức chứa tối đa để mở thêm khách mời",
+      "attending": "Xác nhận đi",
+      "unresponded": "Chưa phản hồi",
+      "checkedIn": "Check-in",
+      "footerSummary": "{{parties}} nhóm · {{named}} có tên",
+      "maybeInline": "{{count}} phân vân",
+      "declinedInline": "{{count}} từ chối",
+      "openReception": "Mở tiệc",
+      "guests": "Khách mời",
+      "seating": "Sơ đồ bàn"
+    },
+    "shared": {
+      "title": "Không gian dùng chung của đám cưới",
+      "subtitle": "Website công khai, mẫu thiệp mặc định và hạn mức gói áp dụng chung cho toàn bộ đám cưới.",
+      "templateEyebrow": "Mẫu thiệp chung",
+      "templateTitle": "Khung thiết kế thiệp mặc định",
+      "templateDescription": "Thiết kế một lần ở không gian cưới để dùng chung cho các buổi tiệc, hoặc tùy chỉnh riêng khi cần.",
+      "templatePublished": "Đã xuất bản",
+      "templateDraft": "Bản nháp",
+      "templateEmpty": "Chưa chọn mẫu",
+      "openTemplates": "Mở Mẫu thiệp",
+      "planEyebrow": "Gói dịch vụ",
+      "planTitle": "Hạn mức gói hiện tại",
+      "planFallback": "Theo dõi hạn mức khách mời, lượt gửi Email/SMS và số buổi tiệc của gói hiện tại.",
+      "planGuests": "Khách mời",
+      "planReceptions": "Buổi tiệc",
+      "planUnlimited": "Không giới hạn",
+      "managePlan": "Xem gói dịch vụ"
+    }
   }
 }

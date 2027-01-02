@@ -635,5 +635,75 @@
       "errorAdminLocked": "This wedding announcement is currently locked by an administrator.",
       "errorForbidden": "Only the wedding owner can edit or publish the announcement."
     }
+  },
+  "overview": {
+    "accessRestrictedTitle": "Access restricted",
+    "accessRestrictedDescription": "You do not have permission to view this wedding overview.",
+    "hero": {
+      "openSelectedReception": "Open selected reception",
+      "createFirstReception": "Create first reception"
+    },
+    "receptions": {
+      "title": "Receptions & operational progress",
+      "subtitle": "Track invited guests, RSVP responses, and check-ins independently for each reception.",
+      "manageList": "Manage receptions",
+      "addReception": "Add reception",
+      "loading": "Loading operational metrics for each reception…",
+      "error": "Could not load reception metrics.",
+      "retry": "Try again",
+      "emptyTitle": "No receptions yet in this wedding workspace",
+      "emptyDescription": "You can prepare your Wedding Website and shared Invitation Template first, or create your first reception to start adding guests.",
+      "createFirst": "Create first reception"
+    },
+    "kpi": {
+      "invitedLabel": "Invited guests",
+      "invitedMeta": "{{parties}} parties · {{named}} named",
+      "attendingLabel": "Attending",
+      "attendingMeta": "{{maybe}} maybe · {{declined}} declined",
+      "unrespondedLabel": "Awaiting RSVP",
+      "unrespondedMeta": "Across {{parties}} unresponded parties",
+      "checkedInLabel": "Checked in",
+      "checkedInMeta": "Across {{count}} receptions"
+    },
+    "card": {
+      "statusFinalized": "Finalized",
+      "statusMissingCapacity": "Capacity not set",
+      "statusOverCapacity": "Over capacity",
+      "statusFull": "At full capacity",
+      "statusReady": "Open for guests",
+      "missingStart": "Date & time not set",
+      "missingVenue": "Venue not set",
+      "capacityLabel": "Capacity",
+      "capacityValue": "{{invited}} / {{max}} guests",
+      "capacityOpen": "{{invited}} guests",
+      "capacityPrompt": "Set a max capacity to start adding guests",
+      "attending": "Attending",
+      "unresponded": "Awaiting",
+      "checkedIn": "Check-in",
+      "footerSummary": "{{parties}} parties · {{named}} named",
+      "maybeInline": "{{count}} maybe",
+      "declinedInline": "{{count}} declined",
+      "openReception": "Open reception",
+      "guests": "Guests",
+      "seating": "Seating"
+    },
+    "shared": {
+      "title": "Shared wedding workspace",
+      "subtitle": "Your public website, default invitation template, and plan limits apply across the entire wedding.",
+      "templateEyebrow": "Shared invitation template",
+      "templateTitle": "Default invitation design",
+      "templateDescription": "Design once at the wedding level to reuse across all receptions, or customize per reception anytime.",
+      "templatePublished": "Published",
+      "templateDraft": "Draft",
+      "templateEmpty": "Not selected",
+      "openTemplates": "Open templates",
+      "planEyebrow": "Service plan",
+      "planTitle": "Current plan usage",
+      "planFallback": "Track guest capacity, Email/SMS quotas, and reception limits for your current plan.",
+      "planGuests": "Guests",
+      "planReceptions": "Receptions",
+      "planUnlimited": "Unlimited",
+      "managePlan": "View plan details"
+    }
   }
 }

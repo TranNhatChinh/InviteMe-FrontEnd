@@ -65,32 +65,42 @@ export function OverviewReceptionHeader({ reception, weddingId, canEdit }: Props
       </div>
     );
   return (
-    <div className="space-y-3 border-l-2 border-primary/40 pl-4">
-      <label className="grid max-w-sm gap-1 text-xs font-medium text-muted-foreground">
-        {t("overviewSchedule.following")}
-        <select
-          className="min-h-11 min-w-0 rounded-lg border bg-card px-3 text-sm text-foreground"
-          value={row.id}
-          onChange={(event) => reception.choose(event.target.value)}
-        >
-          {reception.active.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="flex items-start gap-2 text-sm">
-        <CalendarDays size={16} className="mt-0.5 shrink-0 text-primary" />
-        <ReceptionDate row={row} />
-      </p>
-      <p className="flex items-start gap-2 text-sm">
-        <MapPin size={16} className="mt-0.5 shrink-0 text-primary" />
-        <span className="break-words">{row.venueName || t("overviewSchedule.missingVenue")}</span>
-      </p>
-      {row.venueAddress && (
-        <p className="pl-6 text-xs leading-5 text-muted-foreground">{row.venueAddress}</p>
+    <div className="space-y-3 rounded-2xl border border-border/80 bg-muted/25 p-4">
+      {reception.active.length > 1 ? (
+        <label className="grid max-w-sm gap-1.5 text-xs font-medium text-muted-foreground">
+          {t("overviewSchedule.following")}
+          <select
+            className="min-h-10 min-w-0 rounded-xl border border-border/80 bg-card px-3 text-sm font-medium text-foreground shadow-2xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            value={row.id}
+            onChange={(event) => reception.choose(event.target.value)}
+          >
+            {reception.active.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+            {row.name}
+          </span>
+        </div>
       )}
+      <div className="space-y-2 text-sm text-foreground">
+        <p className="flex items-start gap-2">
+          <CalendarDays size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+          <ReceptionDate row={row} />
+        </p>
+        <p className="flex items-start gap-2">
+          <MapPin size={16} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+          <span className="break-words">{row.venueName || t("overviewSchedule.missingVenue")}</span>
+        </p>
+        {row.venueAddress && (
+          <p className="pl-6 text-xs leading-5 text-muted-foreground">{row.venueAddress}</p>
+        )}
+      </div>
     </div>
   );
 }

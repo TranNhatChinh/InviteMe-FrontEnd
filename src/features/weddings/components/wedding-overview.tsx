@@ -7,21 +7,19 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   ArrowUpRight,
-  Armchair,
   BadgeDollarSign,
+  CalendarDays,
   CalendarHeart,
-  ClipboardList,
   Flower2,
   Mail,
+  MapPin,
   PencilLine,
   Plus,
-  ScanLine,
-  Send,
-  Users,
 } from "lucide-react";
 import { useRuntime } from "@/core/config/runtime";
 import { usePermission } from "@/shared/components/permission-guard";
 import { Button } from "@/shared/ui/button";
+import { EmptyState } from "@/shared/feedback/empty-state";
 import { ErrorState } from "@/shared/feedback/error-state";
 import { useLocale } from "@/i18n/language-context";
 import { formatDate, formatNumber } from "@/i18n/format";
@@ -54,6 +52,46 @@ const subscribeOverviewClock = (callback: () => void) => {
 };
 const getOverviewClock = () => Math.floor(Date.now() / 60_000) * 60_000;
 
+export type ReceptionCapacityState =
+  "finalized" | "missing_capacity" | "over_capacity" | "full" | "ready";
+
+export function resolveReceptionCapacityState(
+  item: Pick<
+    ReceptionOperationalMetrics,
+    "status" | "readyForGuests" | "invitedPlaces" | "maxCapacity"
+  >,
+): ReceptionCapacityState {
+  if (item.status === "FINALIZED") return "finalized";
+  if (!item.readyForGuests || item.maxCapacity == null || item.maxCapacity <= 0) {
+    return "missing_capacity";
+  }
+  if (item.invitedPlaces != null && item.invitedPlaces > item.maxCapacity) {
+    return "over_capacity";
+  }
+  if (item.invitedPlaces != null && item.invitedPlaces === item.maxCapacity) {
+    return "full";
+  }
+  return "ready";
+}
+
+export function calculateCapacityPercent(
+  invitedPlaces: number | null | undefined,
+  maxCapacity: number | null | undefined,
+): number | null {
+  if (invitedPlaces == null || maxCapacity == null || maxCapacity <= 0) return null;
+  return Math.round((invitedPlaces / maxCapacity) * 100);
+}
+
+export function OverviewAccessRestricted() {
+  const { t } = useTranslation("weddings");
+  return (
+    <EmptyState
+      title={t("overview.accessRestrictedTitle")}
+      description={t("overview.accessRestrictedDescription")}
+    />
+  );
+}
+
 function WeddingOverviewSkeleton() {
   const { t } = useTranslation("weddings");
   return (
@@ -65,24 +103,40 @@ function WeddingOverviewSkeleton() {
       <span className="sr-only">{t("loadingOverview")}</span>
       <div
         aria-hidden="true"
-        className="grid overflow-hidden rounded-3xl border border-[#e8ddd2] bg-white/80 lg:grid-cols-2"
+        className="grid overflow-hidden rounded-3xl border border-border/80 bg-card lg:grid-cols-2"
       >
         <div className="space-y-5 p-7 sm:p-10">
-          <div className="h-3 w-44 animate-pulse rounded bg-[#e8ddd2] motion-reduce:animate-none" />
-          <div className="h-12 w-4/5 animate-pulse rounded bg-[#e8ddd2] motion-reduce:animate-none" />
-          <div className="h-5 w-2/3 animate-pulse rounded bg-[#e8ddd2] motion-reduce:animate-none" />
-          <div className="h-11 w-48 animate-pulse rounded-xl bg-[#e8ddd2] motion-reduce:animate-none" />
+          <div className="h-3 w-44 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+          <div className="h-12 w-4/5 animate-pulse rounded bg-muted motion-reduce:animate-none" />
+          <div className="h-24 w-full animate-pulse rounded-2xl bg-muted/70 motion-reduce:animate-none" />
+          <div className="h-11 w-48 animate-pulse rounded-xl bg-muted motion-reduce:animate-none" />
         </div>
         <div
           aria-hidden="true"
-          className="min-h-64 animate-pulse bg-[#f4ece5] motion-reduce:animate-none sm:min-h-80"
+          className="min-h-64 animate-pulse bg-muted/50 motion-reduce:animate-none sm:min-h-80"
         />
       </div>
     </section>
   );
 }
 
-function ReceptionMetricsCard({
+const CAPACITY_BADGE_STYLES: Record<ReceptionCapacityState, string> = {
+  finalized: "bg-slate-100 text-slate-700",
+  missing_capacity: "bg-amber-50 text-amber-800",
+  over_capacity: "bg-rose-50 text-rose-700",
+  full: "bg-amber-50 text-amber-800",
+  ready: "bg-emerald-50 text-emerald-700",
+};
+
+const CAPACITY_BADGE_KEYS: Record<ReceptionCapacityState, string> = {
+  finalized: "overview.card.statusFinalized",
+  missing_capacity: "overview.card.statusMissingCapacity",
+  over_capacity: "overview.card.statusOverCapacity",
+  full: "overview.card.statusFull",
+  ready: "overview.card.statusReady",
+};
+
+export function ReceptionMetricsCard({
   weddingId,
   item,
   language,
@@ -91,122 +145,207 @@ function ReceptionMetricsCard({
   item: ReceptionOperationalMetrics;
   language: "vi" | "en";
 }) {
+  const { t } = useTranslation("weddings");
   const baseHref = receptionPath(weddingId, item.receptionId);
-  const capacityText =
-    item.invitedPlaces != null
-      ? item.maxCapacity != null
-        ? `${formatNumber(item.invitedPlaces, language)} / ${formatNumber(item.maxCapacity, language)} khách`
-        : `${formatNumber(item.invitedPlaces, language)} khách`
-      : "—";
+  const capacityState = resolveReceptionCapacityState(item);
+  const percent = calculateCapacityPercent(item.invitedPlaces, item.maxCapacity);
+  const barWidth = percent != null ? Math.min(100, Math.max(0, percent)) : 0;
+  const barColor =
+    capacityState === "over_capacity"
+      ? "bg-rose-500"
+      : capacityState === "full" || (percent != null && percent >= 90)
+        ? "bg-amber-500"
+        : "bg-emerald-500";
+
+  const secondaryParts: string[] = [];
+  if (item.invitedParties != null && item.namedGuests != null) {
+    secondaryParts.push(
+      t("overview.card.footerSummary", {
+        parties: formatNumber(item.invitedParties, language),
+        named: formatNumber(item.namedGuests, language),
+      }),
+    );
+  }
+  if (item.maybeRegistrations != null && item.maybeRegistrations > 0) {
+    secondaryParts.push(
+      t("overview.card.maybeInline", {
+        count: formatNumber(item.maybeRegistrations, language),
+      }),
+    );
+  }
+  if (item.declinedRegistrations != null && item.declinedRegistrations > 0) {
+    secondaryParts.push(
+      t("overview.card.declinedInline", {
+        count: formatNumber(item.declinedRegistrations, language),
+      }),
+    );
+  }
 
   return (
     <article
       data-overview-reception-card={item.receptionId}
-      className="flex flex-col justify-between rounded-2xl border border-[#e8ddd2] bg-card p-5 shadow-2xs"
+      className="flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 shadow-2xs transition hover:border-primary/30 hover:shadow-sm"
     >
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h3 className="font-display text-xl font-semibold text-foreground">{item.name}</h3>
-          </div>
+      <div className="space-y-4">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="min-w-0 font-display text-xl font-semibold text-foreground">
+            {item.name}
+          </h3>
           <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-              item.status === "FINALIZED"
-                ? "bg-slate-100 text-slate-700"
-                : item.readyForGuests
-                  ? "bg-emerald-50 text-emerald-800"
-                  : "bg-amber-50 text-amber-900"
-            }`}
+            className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${CAPACITY_BADGE_STYLES[capacityState]}`}
           >
-            {item.status === "FINALIZED"
-              ? "Đã kết thúc"
-              : item.readyForGuests
-                ? "Có thể thêm khách"
-                : "Chưa đặt sức chứa"}
+            {t(CAPACITY_BADGE_KEYS[capacityState])}
           </span>
         </div>
 
-        <div className="space-y-1 text-xs text-muted-foreground">
-          <p>
-            {item.startsAt
-              ? formatDate(item.startsAt, language, {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                  timeZone: item.timezone,
-                })
-              : "Chưa đặt ngày giờ tổ chức"}
+        <div className="space-y-1.5 text-xs text-muted-foreground">
+          <p className="flex items-center gap-1.5">
+            <CalendarDays className="size-3.5 shrink-0 text-primary/80" aria-hidden="true" />
+            <span className="truncate">
+              {item.startsAt
+                ? formatDate(item.startsAt, language, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: item.timezone,
+                  })
+                : t("overview.card.missingStart")}
+            </span>
           </p>
-          <p className="truncate">{item.venueName || "Chưa đặt địa điểm"}</p>
+          <p className="flex items-center gap-1.5">
+            <MapPin className="size-3.5 shrink-0 text-primary/80" aria-hidden="true" />
+            <span className="truncate">{item.venueName || t("overview.card.missingVenue")}</span>
+          </p>
         </div>
 
-        <dl className="grid grid-cols-2 gap-2 rounded-xl bg-muted/35 p-3 text-xs">
-          <div>
-            <dt className="text-muted-foreground">Nhóm mời</dt>
-            <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-              {item.invitedParties != null
-                ? `${formatNumber(item.invitedParties, language)} nhóm`
-                : "—"}
-            </dd>
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between gap-2 text-xs">
+            <span className="font-medium text-muted-foreground">
+              {t("overview.card.capacityLabel")}
+            </span>
+            <span className="font-semibold tabular-nums text-foreground">
+              {item.invitedPlaces != null && item.maxCapacity != null && item.maxCapacity > 0
+                ? t("overview.card.capacityValue", {
+                    invited: formatNumber(item.invitedPlaces, language),
+                    max: formatNumber(item.maxCapacity, language),
+                  })
+                : item.invitedPlaces != null
+                  ? t("overview.card.capacityOpen", {
+                      invited: formatNumber(item.invitedPlaces, language),
+                    })
+                  : "—"}
+              {percent != null ? (
+                <span className="ml-1.5 font-normal text-muted-foreground">({percent}%)</span>
+              ) : null}
+            </span>
           </div>
-          <div>
-            <dt className="text-muted-foreground">Khách đã mời</dt>
-            <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-              {capacityText}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Người có tên</dt>
-            <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-              {item.namedGuests != null ? `${formatNumber(item.namedGuests, language)} người` : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Lượt check-in</dt>
-            <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-              {item.checkedInCount != null
-                ? `${formatNumber(item.checkedInCount, language)} lượt`
-                : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Xác nhận đi / Phân vân</dt>
-            <dd className="mt-0.5 text-sm font-semibold tabular-nums text-emerald-700">
+          {percent != null ? (
+            <div
+              className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-valuenow={percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className={`h-full rounded-full transition-all ${barColor}`}
+                style={{ width: `${barWidth}%` }}
+              />
+            </div>
+          ) : (
+            <p className="text-[11px] text-amber-800">{t("overview.card.capacityPrompt")}</p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-3 divide-x divide-border/70 rounded-xl border border-border/70 bg-muted/20 py-2.5 text-center">
+          <div className="px-2">
+            <p className="text-[11px] text-muted-foreground">{t("overview.card.attending")}</p>
+            <p className="mt-0.5 text-base font-bold tabular-nums text-emerald-700">
               {item.attendingRegistrations != null
-                ? `${formatNumber(item.attendingRegistrations, language)} lượt`
+                ? formatNumber(item.attendingRegistrations, language)
                 : "—"}
-              {item.maybeRegistrations != null
-                ? ` · ${formatNumber(item.maybeRegistrations, language)} phân vân`
-                : ""}
-            </dd>
+            </p>
           </div>
-          <div>
-            <dt className="text-muted-foreground">Chưa phản hồi / Từ chối</dt>
-            <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-              {item.unrespondedParties != null && item.unrespondedPlaces != null
-                ? `${formatNumber(item.unrespondedParties, language)} nhóm (${formatNumber(item.unrespondedPlaces, language)} khách)`
+          <div className="px-2">
+            <p className="text-[11px] text-muted-foreground">{t("overview.card.unresponded")}</p>
+            <p
+              className={`mt-0.5 text-base font-bold tabular-nums ${
+                (item.unrespondedPlaces ?? 0) > 0 ? "text-amber-700" : "text-foreground"
+              }`}
+            >
+              {item.unrespondedPlaces != null
+                ? formatNumber(item.unrespondedPlaces, language)
                 : "—"}
-              {item.declinedRegistrations != null
-                ? ` · ${formatNumber(item.declinedRegistrations, language)} từ chối`
-                : ""}
-            </dd>
+            </p>
           </div>
-        </dl>
+          <div className="px-2">
+            <p className="text-[11px] text-muted-foreground">{t("overview.card.checkedIn")}</p>
+            <p className="mt-0.5 text-base font-bold tabular-nums text-foreground">
+              {item.checkedInCount != null ? formatNumber(item.checkedInCount, language) : "—"}
+            </p>
+          </div>
+        </div>
+
+        {secondaryParts.length > 0 && (
+          <p className="truncate text-xs text-muted-foreground">{secondaryParts.join(" · ")}</p>
+        )}
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2 border-t pt-3">
-        <Button asChild size="sm" variant="outline" className="rounded-lg">
-          <Link href={baseHref}>Thông tin tiệc</Link>
+      <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3.5">
+        <Button asChild size="sm" variant="outline" className="rounded-xl gap-1">
+          <Link href={baseHref}>
+            {t("overview.card.openReception")}
+            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+          </Link>
         </Button>
         {item.canViewGuests && (
-          <Button asChild size="sm" variant="outline" className="rounded-lg">
-            <Link href={`${baseHref}/guests`}>Khách mời</Link>
+          <Button asChild size="sm" variant="ghost" className="rounded-xl">
+            <Link href={`${baseHref}/guests`}>{t("overview.card.guests")}</Link>
           </Button>
         )}
-        <Button asChild size="sm" variant="ghost" className="rounded-lg">
-          <Link href={`${baseHref}/seating`}>Sơ đồ bàn</Link>
+        <Button asChild size="sm" variant="ghost" className="rounded-xl">
+          <Link href={`${baseHref}/seating`}>{t("overview.card.seating")}</Link>
         </Button>
       </div>
     </article>
+  );
+}
+
+function PlanQuotaBar({
+  label,
+  used,
+  limit,
+  unlimitedLabel,
+  language,
+}: {
+  label: string;
+  used: number;
+  limit: number | null | undefined;
+  unlimitedLabel: string;
+  language: "vi" | "en";
+}) {
+  const pct = limit != null && limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : null;
+  const barColor =
+    pct != null && pct >= 95
+      ? "bg-rose-500"
+      : pct != null && pct >= 80
+        ? "bg-amber-500"
+        : "bg-primary";
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-baseline justify-between gap-2 text-xs">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="font-semibold tabular-nums text-foreground">
+          {formatNumber(used, language)}
+          {limit != null ? ` / ${formatNumber(limit, language)}` : ` · ${unlimitedLabel}`}
+        </span>
+      </div>
+      {pct != null && (
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+          <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -218,7 +357,6 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
   const searchParams = useSearchParams();
   const { api } = useRuntime();
   const { can, access } = usePermission();
-  const { t: tCoHost } = useTranslation("cohost");
   const { user } = useCurrentUser();
   const now = useSyncExternalStore(subscribeOverviewClock, getOverviewClock, () => null);
   const reception = useDashboardReception(weddingId, user?.id ?? user?.email, now);
@@ -249,7 +387,7 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
     return <ErrorState error={wedding.error} retry={() => void wedding.refetch()} />;
   const data = wedding.data;
   const cover = resolveWeddingMediaUrl(data.coverImageUrl);
-  if (access && !access.isOwner)
+  if (access && !access.isOwner) {
     return (
       <CoHostWeddingWorkspace
         weddingId={weddingId}
@@ -258,126 +396,102 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
         coverImageUrl={cover}
       />
     );
-
-  const coHostWorkAreas = [
-    {
-      permission: "GUEST_VIEW" as const,
-      slug: "guests",
-      title: t("areaGuests"),
-      description: t("areaGuestsDescription"),
-      icon: Users,
-    },
-    {
-      permission: "INVITATION_SEND" as const,
-      slug: "invitations",
-      title: t("areaInvitations"),
-      description: t("areaInvitationsDescription"),
-      icon: Send,
-    },
-    {
-      permission: "RSVP_VIEW" as const,
-      slug: "rsvp",
-      title: t("areaRsvp"),
-      description: t("areaRsvpDescription"),
-      icon: ClipboardList,
-    },
-    {
-      permission: "SEATING_VIEW" as const,
-      slug: "seating",
-      title: t("areaSeating"),
-      description: can("SEATING_EDIT")
-        ? t("areaSeatingEditDescription")
-        : t("areaSeatingViewDescription"),
-      icon: Armchair,
-    },
-    {
-      permission: "CHECKIN_MANAGE" as const,
-      slug: "check-in",
-      title: t("areaCheckIn"),
-      description: t("areaCheckInDescription"),
-      icon: ScanLine,
-    },
-  ].filter((area) => can(area.permission));
+  }
 
   const metricsData = overviewMetrics.data;
   const receptionsList = metricsData?.receptions ?? [];
+  const hasNotice = Boolean(searchParams?.has("created") || searchParams?.has("updated"));
+  const isCreatedNotice = Boolean(searchParams?.has("created"));
+  const heroTargetReceptionId = reception.selected?.id ?? receptionsList[0]?.receptionId ?? null;
+
+  const templateStatus =
+    templateQuery.data?.status === "PUBLISHED"
+      ? "published"
+      : templateQuery.data?.document
+        ? "draft"
+        : "empty";
 
   return (
-    <section className="mx-auto max-w-6xl space-y-7 pb-10 sm:space-y-9">
-      {(searchParams.has("created") || searchParams.has("updated")) && (
+    <section className="mx-auto max-w-6xl space-y-8 pb-12 sm:space-y-10">
+      {hasNotice && (
         <p
           role="status"
-          className="rounded-2xl border border-[#c9d8c9] bg-[#f2f7f1] p-4 text-sm font-medium text-[#385e42]"
+          className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm font-medium text-emerald-900"
         >
-          {searchParams.has("created") ? t("createdSuccessfully") : t("weddingSaved")}
+          {isCreatedNotice ? t("createdSuccessfully") : t("weddingSaved")}
         </p>
       )}
 
-      <div className="overflow-hidden rounded-3xl border border-[#e8ddd2] bg-[#fffdfa] shadow-sm">
-        <div className="grid lg:grid-cols-[1.05fr_0.95fr]">
+      {/* Tier 1: Luxury White Hero */}
+      <div className="overflow-hidden rounded-3xl border border-border/80 bg-card shadow-sm">
+        <div className="grid lg:grid-cols-[1.08fr_0.92fr]">
           <div className="flex flex-col justify-center p-6 sm:p-9 lg:p-11">
-            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#8b5960]">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
               <Flower2 className="size-4" aria-hidden="true" />
               {t("workspaceEyebrow")}
             </p>
-            <h1 className="mt-5 break-words font-display text-3xl leading-tight tracking-tight text-[#49383a] sm:text-4xl lg:text-[2.75rem]">
+            <h1 className="mt-4 break-words font-display text-3xl leading-tight tracking-tight text-foreground sm:text-4xl lg:text-[2.65rem]">
               {data.name}
             </h1>
-            <div className="mt-6">
+            <div className="mt-5">
               <OverviewReceptionHeader
                 reception={reception}
                 weddingId={weddingId}
                 canEdit={canEditSetup}
               />
             </div>
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              {heroTargetReceptionId ? (
+                <Button asChild className="min-h-11 rounded-xl px-5 shadow-xs">
+                  <Link href={receptionPath(weddingId, heroTargetReceptionId)}>
+                    {t("overview.hero.openSelectedReception")}
+                    <ArrowUpRight className="size-4" aria-hidden="true" />
+                  </Link>
+                </Button>
+              ) : canEditSetup && !overviewMetrics.isPending ? (
+                <Button asChild className="min-h-11 rounded-xl px-5 shadow-xs">
+                  <Link href={`${receptionPath(weddingId)}?create=1`}>
+                    <Plus className="size-4" aria-hidden="true" />
+                    {t("overview.hero.createFirstReception")}
+                  </Link>
+                </Button>
+              ) : null}
               {canEditSetup && (
-                <>
-                  <Button asChild className="min-h-11 rounded-xl px-5 shadow-sm">
-                    <Link href={`${receptionPath(weddingId)}?create=1`}>
-                      <Plus aria-hidden="true" />
-                      Tạo buổi tiệc
-                    </Link>
-                  </Button>
-                  <Button asChild variant="outline" className="min-h-11 rounded-xl px-5">
-                    <Link href={`/weddings/${encodeURIComponent(weddingId)}/settings`}>
-                      <PencilLine aria-hidden="true" />
-                      {t("editWeddingDetails")}
-                    </Link>
-                  </Button>
-                </>
+                <Button asChild variant="outline" className="min-h-11 rounded-xl px-5">
+                  <Link href={`/weddings/${encodeURIComponent(weddingId)}/settings`}>
+                    <PencilLine className="size-4" aria-hidden="true" />
+                    {t("editWeddingDetails")}
+                  </Link>
+                </Button>
               )}
             </div>
           </div>
 
-          <div className="relative flex min-h-64 items-center justify-center overflow-hidden bg-[#f3ebe4] p-4 sm:min-h-80 sm:p-6 lg:min-h-[26rem]">
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_110%,rgba(195,151,132,0.24),transparent_62%)]"
-            />
+          <div className="relative flex min-h-64 items-center justify-center overflow-hidden bg-muted/25 sm:min-h-80 lg:min-h-[24rem]">
             {cover && !coverFailed ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={cover}
                 alt={t("coverFor", { name: data.name })}
                 onError={() => setCoverFailed(true)}
-                className="relative h-full max-h-[26rem] w-full rounded-2xl object-contain"
+                className="h-full w-full object-cover"
               />
             ) : (
-              <div className="relative flex h-full min-h-56 w-full flex-col items-center justify-center rounded-2xl border border-white/80 bg-white/35 px-6 text-center sm:min-h-72">
-                <span className="flex size-16 items-center justify-center rounded-full border border-[#d9cabe] bg-white/75 text-[#8b5960] shadow-sm">
-                  <Flower2 className="size-7" aria-hidden="true" />
+              <div className="flex h-full min-h-64 w-full flex-col items-center justify-center border-t border-border/60 bg-muted/20 px-6 py-10 text-center lg:border-l lg:border-t-0">
+                <span className="flex size-14 items-center justify-center rounded-full border border-border/80 bg-card text-primary shadow-2xs">
+                  <Flower2 className="size-6" aria-hidden="true" />
                 </span>
-                <p className="mt-4 font-display text-xl text-[#604448]">{t("memorableDay")}</p>
-                <p className="mt-2 max-w-xs text-sm leading-5 text-muted-foreground">
+                <p className="mt-4 font-display text-xl text-foreground">{t("memorableDay")}</p>
+                <p className="mt-1.5 max-w-xs text-sm leading-5 text-muted-foreground">
                   {coverFailed ? t("coverLoadFailedHint") : t("coverMissingHint")}
                 </p>
                 {canEditSetup && (
                   <Link
                     href={`/weddings/${encodeURIComponent(weddingId)}/settings`}
-                    className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-[#704b50] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="mt-4 inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-border/80 bg-card px-3.5 text-sm font-medium text-foreground transition hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    {t("addCover")} <ArrowUpRight className="size-4" aria-hidden="true" />
+                    {t("addCover")}
+                    <ArrowUpRight className="size-4" aria-hidden="true" />
                   </Link>
                 )}
               </div>
@@ -386,27 +500,29 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
         </div>
       </div>
 
-      {/* Per-reception operational cards & unit-accurate summary */}
-      <section className="space-y-4" aria-labelledby="overview-operational-receptions">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+      {/* Tier 2: Receptions & Operational Progress */}
+      <section className="space-y-5" aria-labelledby="overview-operational-receptions">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 id="overview-operational-receptions" className="font-display text-2xl">
-              Các buổi tiệc &amp; tiến độ vận hành
+            <h2
+              id="overview-operational-receptions"
+              className="font-display text-2xl font-semibold text-foreground"
+            >
+              {t("overview.receptions.title")}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Thống kê độc lập theo từng buổi tiệc (đơn vị theo nhóm mời, số khách và lượt phản hồi;
-              một khách dự nhiều tiệc được tính riêng ở mỗi tiệc).
+              {t("overview.receptions.subtitle")}
             </p>
           </div>
-          {canEditSetup && (
+          {canEditSetup && receptionsList.length > 0 && (
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="outline" size="sm" className="rounded-xl">
-                <Link href={receptionPath(weddingId)}>Quản lý danh sách tiệc</Link>
+                <Link href={receptionPath(weddingId)}>{t("overview.receptions.manageList")}</Link>
               </Button>
               <Button asChild size="sm" className="rounded-xl gap-1.5">
                 <Link href={`${receptionPath(weddingId)}?create=1`}>
                   <Plus className="size-4" aria-hidden="true" />
-                  Thêm tiệc
+                  {t("overview.receptions.addReception")}
                 </Link>
               </Button>
             </div>
@@ -414,87 +530,112 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
         </div>
 
         {overviewMetrics.isPending ? (
-          <p role="status" className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">
-            Đang tải số liệu vận hành theo từng buổi tiệc…
+          <p
+            role="status"
+            className="rounded-2xl border border-border/80 bg-card p-5 text-sm text-muted-foreground"
+          >
+            {t("overview.receptions.loading")}
           </p>
         ) : overviewMetrics.isError ? (
-          <div role="alert" className="rounded-2xl border bg-card p-5 text-sm">
-            <p>Không thể tải số liệu các buổi tiệc.</p>
+          <div role="alert" className="rounded-2xl border border-border/80 bg-card p-5 text-sm">
+            <p className="text-foreground">{t("overview.receptions.error")}</p>
             <Button
               variant="outline"
               size="sm"
-              className="mt-3"
+              className="mt-3 rounded-xl"
               onClick={() => void overviewMetrics.refetch()}
             >
-              Thử lại
+              {t("overview.receptions.retry")}
             </Button>
           </div>
         ) : receptionsList.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-primary/25 bg-card p-6 text-center">
+          <div className="rounded-2xl border border-dashed border-primary/30 bg-card p-8 text-center">
             <CalendarHeart className="mx-auto size-8 text-primary" aria-hidden="true" />
-            <h3 className="mt-3 font-display text-xl font-semibold">
-              Chưa có buổi tiệc nào trong không gian cưới
+            <h3 className="mt-3 font-display text-xl font-semibold text-foreground">
+              {t("overview.receptions.emptyTitle")}
             </h3>
             <p className="mx-auto mt-1.5 max-w-lg text-sm text-muted-foreground">
-              Bạn có thể chuẩn bị Website cưới và Mẫu thiệp chung trước, hoặc tạo buổi tiệc đầu tiên
-              để bắt đầu thêm danh sách khách mời.
+              {t("overview.receptions.emptyDescription")}
             </p>
             {canEditSetup && (
-              <Button asChild className="mt-4 rounded-xl gap-1.5">
+              <Button asChild className="mt-5 rounded-xl gap-1.5">
                 <Link href={`${receptionPath(weddingId)}?create=1`}>
                   <Plus className="size-4" aria-hidden="true" />
-                  Tạo tiệc đầu tiên
+                  {t("overview.receptions.createFirst")}
                 </Link>
               </Button>
             )}
           </div>
         ) : (
           <>
-            <div data-overview-totals className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border bg-card p-4">
-                <p className="text-xs text-muted-foreground">Tổng khách đã mời qua các tiệc</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-                  {formatNumber(metricsData?.totalInvitedPlacesAcrossReceptions ?? 0, language)}{" "}
-                  khách
+            <div
+              data-overview-totals
+              className="grid divide-y divide-border/70 rounded-2xl border border-border/80 bg-card shadow-2xs sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x"
+            >
+              <div className="p-4 sm:p-5">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {t("overview.kpi.invitedLabel")}
+                </p>
+                <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+                  {formatNumber(metricsData?.totalInvitedPlacesAcrossReceptions ?? 0, language)}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {formatNumber(metricsData?.totalInvitedPartiesAcrossReceptions ?? 0, language)}{" "}
-                  lượt nhóm mời ·{" "}
-                  {formatNumber(
-                    metricsData?.totalNamedRegistrationsAcrossReceptions ?? 0,
-                    language,
-                  )}{" "}
-                  lượt người có tên
+                  {t("overview.kpi.invitedMeta", {
+                    parties: formatNumber(
+                      metricsData?.totalInvitedPartiesAcrossReceptions ?? 0,
+                      language,
+                    ),
+                    named: formatNumber(
+                      metricsData?.totalNamedRegistrationsAcrossReceptions ?? 0,
+                      language,
+                    ),
+                  })}
                 </p>
               </div>
-              <div className="rounded-2xl border bg-card p-4">
-                <p className="text-xs text-muted-foreground">Lượt xác nhận tham dự</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-700">
-                  {formatNumber(metricsData?.totalAttendingRegistrations ?? 0, language)} lượt
+              <div className="p-4 sm:border-l sm:border-border/70 sm:p-5 lg:border-l-0">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {t("overview.kpi.attendingLabel")}
+                </p>
+                <p className="mt-1.5 text-2xl font-bold tabular-nums text-emerald-700">
+                  {formatNumber(metricsData?.totalAttendingRegistrations ?? 0, language)}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {formatNumber(metricsData?.totalMaybeRegistrations ?? 0, language)} lượt chưa chắc
-                  · {formatNumber(metricsData?.totalDeclinedRegistrations ?? 0, language)} lượt từ
-                  chối
+                  {t("overview.kpi.attendingMeta", {
+                    maybe: formatNumber(metricsData?.totalMaybeRegistrations ?? 0, language),
+                    declined: formatNumber(metricsData?.totalDeclinedRegistrations ?? 0, language),
+                  })}
                 </p>
               </div>
-              <div className="rounded-2xl border bg-card p-4">
-                <p className="text-xs text-muted-foreground">Khách thuộc nhóm chưa phản hồi</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-sky-700">
-                  {formatNumber(metricsData?.totalUnrespondedPlaces ?? 0, language)} khách
+              <div className="p-4 sm:border-t sm:border-border/70 sm:p-5 lg:border-t-0">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {t("overview.kpi.unrespondedLabel")}
+                </p>
+                <p
+                  className={`mt-1.5 text-2xl font-bold tabular-nums ${
+                    (metricsData?.totalUnrespondedPlaces ?? 0) > 0
+                      ? "text-amber-700"
+                      : "text-foreground"
+                  }`}
+                >
+                  {formatNumber(metricsData?.totalUnrespondedPlaces ?? 0, language)}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Thuộc {formatNumber(metricsData?.totalUnrespondedParties ?? 0, language)} lượt
-                  nhóm mời chưa gửi RSVP
+                  {t("overview.kpi.unrespondedMeta", {
+                    parties: formatNumber(metricsData?.totalUnrespondedParties ?? 0, language),
+                  })}
                 </p>
               </div>
-              <div className="rounded-2xl border bg-card p-4">
-                <p className="text-xs text-muted-foreground">Tổng lượt đã check-in</p>
-                <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-                  {formatNumber(metricsData?.totalCheckedInRegistrations ?? 0, language)} lượt
+              <div className="p-4 sm:border-l sm:border-t sm:border-border/70 sm:p-5 lg:border-l-0 lg:border-t-0">
+                <p className="text-xs font-medium text-muted-foreground">
+                  {t("overview.kpi.checkedInLabel")}
+                </p>
+                <p className="mt-1.5 text-2xl font-bold tabular-nums text-foreground">
+                  {formatNumber(metricsData?.totalCheckedInRegistrations ?? 0, language)}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Tại {formatNumber(receptionsList.length, language)} buổi tiệc trong phạm vi xem
+                  {t("overview.kpi.checkedInMeta", {
+                    count: formatNumber(receptionsList.length, language),
+                  })}
                 </p>
               </div>
             </div>
@@ -513,182 +654,119 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
         )}
       </section>
 
-      <OverviewWebsiteCard
-        key={weddingId}
-        weddingId={weddingId}
-        slug={data.slug}
-        isOwner={isOwner}
-      />
-
+      {/* Tier 3: Unified Shared Wedding Workspace (3 balanced columns) */}
       {isOwner && (
-        <div className="grid gap-4 md:grid-cols-2">
-          <section className="flex flex-col justify-between rounded-2xl border border-[#e8ddd2] bg-card p-5">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
-                  <Mail className="size-4" aria-hidden="true" />
-                  Mẫu thiệp chung
-                </span>
-                <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium">
-                  {templateQuery.data?.status === "PUBLISHED"
-                    ? "Đã xuất bản"
-                    : templateQuery.data?.document
-                      ? "Bản nháp"
-                      : "Chưa chọn mẫu"}
-                </span>
-              </div>
-              <h2 className="font-display text-xl font-semibold">Khung thiết kế thiệp mặc định</h2>
-              <p className="text-sm text-muted-foreground">
-                Thiết kế một lần ở không gian cưới để dùng chung cho các buổi tiệc, hoặc tùy chỉnh
-                riêng cho từng tiệc khi cần.
-              </p>
-            </div>
-            <div className="mt-4 pt-2">
-              <Button asChild variant="outline" size="sm" className="rounded-xl">
-                <Link href={`/weddings/${encodeURIComponent(weddingId)}/invitations`}>
-                  Mở Mẫu thiệp
-                </Link>
-              </Button>
-            </div>
-          </section>
-
-          <section className="flex flex-col justify-between rounded-2xl border border-[#e8ddd2] bg-card p-5">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
-                  <BadgeDollarSign className="size-4" aria-hidden="true" />
-                  Gói dịch vụ
-                </span>
-                {planQuery.data && (
-                  <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                    {planQuery.data.legacy ? tPlans("manager.legacy") : planQuery.data.planName}
-                  </span>
-                )}
-              </div>
-              <h2 className="font-display text-xl font-semibold">Mức sử dụng hạn mức đám cưới</h2>
-              <p className="text-sm text-muted-foreground">
-                {planQuery.data ? (
-                  <>
-                    Khách mời hiện tại:{" "}
-                    <strong className="text-foreground">
-                      {formatNumber(planQuery.data.usage.guestPlaces, language)}
-                      {planQuery.data.limits.guestPlaces != null
-                        ? ` / ${formatNumber(planQuery.data.limits.guestPlaces, language)} khách`
-                        : " khách (Không giới hạn)"}
-                    </strong>{" "}
-                    · Số buổi tiệc:{" "}
-                    <strong className="text-foreground">
-                      {formatNumber(receptionsList.length, language)}
-                      {planQuery.data.limits.receptions != null
-                        ? ` / ${formatNumber(planQuery.data.limits.receptions, language)} tiệc`
-                        : " tiệc"}
-                    </strong>
-                    .
-                  </>
-                ) : (
-                  "Theo dõi hạn mức khách mời, lượt gửi Email/SMS và số buổi tiệc của gói hiện tại."
-                )}
-              </p>
-            </div>
-            <div className="mt-4 pt-2">
-              <Button asChild variant="outline" size="sm" className="rounded-xl">
-                <Link href={`/weddings/${encodeURIComponent(weddingId)}/plan`}>
-                  Xem chi tiết gói dịch vụ
-                </Link>
-              </Button>
-            </div>
-          </section>
-        </div>
-      )}
-
-      {!access?.isOwner && access && (
-        <section className="space-y-5 rounded-2xl border border-[#e8ddd2] bg-white/80 p-5 sm:p-6">
+        <section
+          data-overview-shared-space
+          className="space-y-4"
+          aria-labelledby="overview-shared-space-heading"
+        >
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#8b5960]">
-              {t("cohostWorkspace")}
-            </p>
-            <h2 className="mt-1 font-display text-xl text-[#49383a]">{t("assignedWork")}</h2>
-            <p className="mt-1 text-sm text-muted-foreground">{t("assignedWorkDescription")}</p>
-          </div>
-          {coHostWorkAreas.length ? (
-            <>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {coHostWorkAreas.map((area) => {
-                  const Icon = area.icon;
-                  return (
-                    <Link
-                      key={area.slug}
-                      href={`${reception.base}/${area.slug}`}
-                      className="group rounded-xl border border-[#eee5de] bg-[#fffdfa] p-4 transition hover:border-[#cdb6a5] hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <span className="flex size-10 items-center justify-center rounded-lg bg-[#f6ece8] text-[#8b5960]">
-                        <Icon className="size-5" aria-hidden="true" />
-                      </span>
-                      <span className="mt-3 flex items-center gap-2 font-semibold text-[#49383a]">
-                        {area.title}
-                        <ArrowUpRight
-                          className="size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
-                          aria-hidden="true"
-                        />
-                      </span>
-                      <span className="mt-1 block text-sm leading-5 text-muted-foreground">
-                        {area.description}
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </>
-          ) : access.receptionIds ? (
-            <Link
-              className="text-sm font-medium text-primary underline"
-              href={"/weddings/" + encodeURIComponent(weddingId) + "/receptions"}
+            <h2
+              id="overview-shared-space-heading"
+              className="font-display text-2xl font-semibold text-foreground"
             >
-              {tCoHost("openAssignedReceptions")}
-            </Link>
-          ) : (
-            <p className="rounded-xl border border-dashed border-[#d9cabe] bg-[#fffdfa] p-4 text-sm leading-6 text-muted-foreground">
-              {t("noAssignedWork")}
-            </p>
-          )}
-          {can("SEATING_EDIT") && !can("SEATING_VIEW") && (
-            <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-              {t("seatingEditNeedsView")}
-            </p>
-          )}
-          {can("SEATING_VIEW") && !can("SEATING_EDIT") && (
-            <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
-              {t("seatingViewOnly")}
-            </p>
-          )}
-          <div>
-            <h3 className="font-semibold text-[#49383a]">{t("currentPermissionScope")}</h3>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {access.permissions.map((permission) => {
-                const scope = access.scopes?.find((item) => item.permission === permission);
-                const label = t(`permissions.${permission}`);
-                const scopeText =
-                  permission === "CHECKIN_MANAGE" || scope?.weddingWide
-                    ? t("wholeWedding")
-                    : scope?.groups.length
-                      ? scope.groups.map((group) => group.name).join(", ")
-                      : t("loadingPermissionScope");
-                return (
-                  <li
-                    key={permission}
-                    className="rounded-xl border border-[#eee5de] bg-[#fffdfa] p-3"
+              {t("overview.shared.title")}
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">{t("overview.shared.subtitle")}</p>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-3">
+            <OverviewWebsiteCard
+              key={weddingId}
+              weddingId={weddingId}
+              slug={data.slug}
+              isOwner={isOwner}
+            />
+
+            <section className="flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 shadow-2xs">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
+                    <Mail className="size-4" aria-hidden="true" />
+                    {t("overview.shared.templateEyebrow")}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      templateStatus === "published"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : templateStatus === "draft"
+                          ? "bg-amber-50 text-amber-800"
+                          : "bg-muted text-muted-foreground"
+                    }`}
                   >
-                    <p className="font-medium text-[#49383a]">{label}</p>
-                    <p className="mt-1 text-sm text-muted-foreground">{scopeText}</p>
-                  </li>
-                );
-              })}
-            </ul>
-            {!access.permissions.length && (
-              <p className="rounded-lg bg-[#f8f3ef] p-3 text-sm text-muted-foreground">
-                {t("noBusinessPermissions")}
-              </p>
-            )}
+                    {templateStatus === "published"
+                      ? t("overview.shared.templatePublished")
+                      : templateStatus === "draft"
+                        ? t("overview.shared.templateDraft")
+                        : t("overview.shared.templateEmpty")}
+                  </span>
+                </div>
+                <h3 className="font-display text-lg font-semibold text-foreground">
+                  {t("overview.shared.templateTitle")}
+                </h3>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {t("overview.shared.templateDescription")}
+                </p>
+              </div>
+              <div className="mt-5 border-t border-border/60 pt-3.5">
+                <Button asChild variant="outline" size="sm" className="rounded-xl gap-1">
+                  <Link href={`/weddings/${encodeURIComponent(weddingId)}/invitations`}>
+                    {t("overview.shared.openTemplates")}
+                    <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  </Link>
+                </Button>
+              </div>
+            </section>
+
+            <section className="flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 shadow-2xs">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
+                    <BadgeDollarSign className="size-4" aria-hidden="true" />
+                    {t("overview.shared.planEyebrow")}
+                  </span>
+                  {planQuery.data && (
+                    <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                      {planQuery.data.legacy ? tPlans("manager.legacy") : planQuery.data.planName}
+                    </span>
+                  )}
+                </div>
+                <h3 className="font-display text-lg font-semibold text-foreground">
+                  {t("overview.shared.planTitle")}
+                </h3>
+                {planQuery.data ? (
+                  <div className="space-y-2.5 pt-0.5">
+                    <PlanQuotaBar
+                      label={t("overview.shared.planGuests")}
+                      used={planQuery.data.usage.guestPlaces}
+                      limit={planQuery.data.limits.guestPlaces}
+                      unlimitedLabel={t("overview.shared.planUnlimited")}
+                      language={language}
+                    />
+                    <PlanQuotaBar
+                      label={t("overview.shared.planReceptions")}
+                      used={receptionsList.length}
+                      limit={planQuery.data.limits.receptions}
+                      unlimitedLabel={t("overview.shared.planUnlimited")}
+                      language={language}
+                    />
+                  </div>
+                ) : (
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {t("overview.shared.planFallback")}
+                  </p>
+                )}
+              </div>
+              <div className="mt-5 border-t border-border/60 pt-3.5">
+                <Button asChild variant="outline" size="sm" className="rounded-xl gap-1">
+                  <Link href={`/weddings/${encodeURIComponent(weddingId)}/plan`}>
+                    {t("overview.shared.managePlan")}
+                    <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  </Link>
+                </Button>
+              </div>
+            </section>
           </div>
         </section>
       )}
