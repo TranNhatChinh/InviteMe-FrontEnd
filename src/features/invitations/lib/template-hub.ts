@@ -1,10 +1,15 @@
 export type TemplateChannelFilter = "all" | "online" | "print";
+export type WeddingTemplateTab = "online" | "print";
 export type TemplatePickerMode = "online" | "print";
 export type PrintDesignState = "none" | "draft" | "changed" | "outdated" | "ready";
 
 export function parseTemplateChannelFilter(raw: string | null | undefined): TemplateChannelFilter {
   if (raw === "online" || raw === "print" || raw === "all") return raw;
   return "all";
+}
+
+export function parseWeddingTemplateTab(raw: string | null | undefined): WeddingTemplateTab {
+  return raw === "print" ? "print" : "online";
 }
 
 export function parseTemplatePickerMode(raw: string | null | undefined): TemplatePickerMode {

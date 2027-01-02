@@ -25,11 +25,11 @@ import {
   buildTemplatePickerHref,
   getInvitationDeliverySummary,
   InvitationMessaging,
-  parseTemplateChannelFilter,
+  parseWeddingTemplateTab,
   PrintedQrCardsPanel,
   type PrintedCardDeliveryFilter,
   type PrintedQrCardsWorkflowStep,
-  type TemplateChannelFilter,
+  type WeddingTemplateTab,
 } from "@/features/invitations";
 import {
   InvitationBindingReactContext,
@@ -71,8 +71,8 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
   const [activeTab, setActiveTab] = useState<InvitationHubTab>(() =>
     parseInvitationHubTab(requestedTab),
   );
-  const [channelFilter, setChannelFilter] = useState<TemplateChannelFilter>(() =>
-    parseTemplateChannelFilter(requestedChannel),
+  const [channelTab, setChannelTab] = useState<WeddingTemplateTab>(() =>
+    parseWeddingTemplateTab(requestedChannel),
   );
   const [printPanelTarget, setPrintPanelTarget] = useState<{
     key: number;
@@ -85,7 +85,7 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
     const syncFromUrl = () => {
       const params = new URLSearchParams(window.location.search);
       setActiveTab(parseInvitationHubTab(params.get("tab")));
-      setChannelFilter(parseTemplateChannelFilter(params.get("channel")));
+      setChannelTab(parseWeddingTemplateTab(params.get("channel")));
     };
     window.addEventListener("popstate", syncFromUrl);
     return () => window.removeEventListener("popstate", syncFromUrl);
@@ -104,11 +104,11 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
     }
   }
 
-  function selectChannelFilter(next: TemplateChannelFilter) {
-    setChannelFilter(next);
+  function selectChannelTab(next: WeddingTemplateTab) {
+    setChannelTab(next);
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      if (next === "all") {
+      if (next === "online") {
         url.searchParams.delete("channel");
       } else {
         url.searchParams.set("channel", next);
@@ -165,20 +165,33 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
   );
   const printedCardsDesignLoading = design.isPending;
 
-  // Wedding-level "Mẫu thiệp" hub: clearly separates 01 · Online Invitations and 02 · Printed Paper Cards
+  // Wedding-level "Mẫu thiệp" hub: clean Luxury White 2-tab workspace (Online | Paper)
   if (!scope) {
     const activeReceptions = (receptions.data ?? []).filter((r) => r.status === "ACTIVE");
     const statusRows = overview.data?.receptions ?? [];
     const weddingBase = `/weddings/${encodeURIComponent(weddingId)}`;
-    const showOnline = channelFilter === "all" || channelFilter === "online";
-    const showPrint = channelFilter === "all" || channelFilter === "print";
+    const hasOnlineDoc = Boolean(design.data?.document ?? design.data?.sharedDocument);
+    const onlineBadgeText = effectivePublished
+      ? t("templateHub.onlineTabReady")
+      : hasOnlineDoc
+        ? t("templateHub.onlineTabDraft")
+        : t("templateHub.onlineTabEmpty");
+    const onlineBadgeTone = effectivePublished
+      ? "bg-emerald-50 text-emerald-700"
+      : hasOnlineDoc
+        ? "bg-amber-50 text-amber-800"
+        : "bg-muted text-muted-foreground";
+    const printBadgeText =
+      activeReceptions.length > 0
+        ? t("templateHub.printTabReceptions", { count: activeReceptions.length })
+        : t("templateHub.printTabZero");
 
     return (
-      <div className="space-y-6 pb-8">
-        {/* Unified Channel Switcher Header */}
+      <div className="mx-auto max-w-6xl space-y-6 pb-10">
+        {/* Single Clean Page Header */}
         <header
           data-testid="wedding-template-channel-header"
-          className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-5 shadow-2xs sm:flex-row sm:items-center sm:justify-between sm:p-6"
+          className="flex flex-wrap items-end justify-between gap-4"
         >
           <div className="space-y-1">
             <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
@@ -187,19 +200,42 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
             <p className="max-w-2xl text-sm text-muted-foreground">{t("templateHub.subtitle")}</p>
           </div>
 
+          {channelTab === "online" && (
+            <Button asChild variant="outline" size="sm" className="h-9 gap-1.5 rounded-xl">
+              <Link href={buildTemplatePickerHref(weddingBase, "online")}>
+                <LayoutGrid className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                <span>{t("templateHub.online.browseCatalog")}</span>
+              </Link>
+            </Button>
+          )}
+        </header>
+
+        {/* Clean 2-Tab Underline Navigation */}
+        <div className="border-b border-border/80">
           <div
             role="tablist"
             aria-label={t("templateHub.filterAria")}
-            className="inline-flex shrink-0 flex-wrap gap-1 rounded-2xl bg-muted/70 p-1"
+            className="-mb-px flex flex-wrap gap-6"
           >
             {(
               [
-                { id: "all", label: t("templateHub.filters.all"), icon: LayoutGrid },
-                { id: "online", label: t("templateHub.filters.online"), icon: Smartphone },
-                { id: "print", label: t("templateHub.filters.print"), icon: Printer },
+                {
+                  id: "online",
+                  label: t("templateHub.filters.online"),
+                  icon: Smartphone,
+                  badge: onlineBadgeText,
+                  badgeTone: onlineBadgeTone,
+                },
+                {
+                  id: "print",
+                  label: t("templateHub.filters.print"),
+                  icon: Printer,
+                  badge: printBadgeText,
+                  badgeTone: "bg-muted text-muted-foreground",
+                },
               ] as const
-            ).map(({ id, label, icon: Icon }) => {
-              const active = channelFilter === id;
+            ).map(({ id, label, icon: Icon, badge, badgeTone }) => {
+              const active = channelTab === id;
               return (
                 <button
                   key={id}
@@ -207,75 +243,52 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
                   role="tab"
                   aria-selected={active}
                   data-testid={`template-channel-filter-${id}`}
-                  onClick={() => selectChannelFilter(id)}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                  onClick={() => selectChannelTab(id)}
+                  className={`inline-flex min-h-11 items-center gap-2 border-b-2 px-0.5 pb-2.5 text-sm transition ${
                     active
-                      ? id === "online"
-                        ? "bg-card text-sky-700 shadow-xs ring-1 ring-sky-200 dark:text-sky-300"
-                        : id === "print"
-                          ? "bg-card text-amber-800 shadow-xs ring-1 ring-amber-200 dark:text-amber-300"
-                          : "bg-card text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "border-primary font-semibold text-foreground"
+                      : "border-transparent font-medium text-muted-foreground hover:border-border hover:text-foreground"
                   }`}
                 >
-                  <Icon className="size-4 shrink-0" aria-hidden="true" />
+                  <Icon className="size-4 shrink-0 opacity-80" aria-hidden="true" />
                   <span>{label}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${badgeTone}`}>
+                    {badge}
+                  </span>
                 </button>
               );
             })}
           </div>
-        </header>
+        </div>
 
-        {/* SECTION 01: ONLINE INVITATION (SHARED + PER-RECEPTION STATUS) */}
-        {showOnline && (
+        {/* TAB 1: ONLINE INVITATION (SHARED CARD + PER-RECEPTION STATUS) */}
+        {channelTab === "online" && (
           <section
             data-testid="wedding-online-cards-section"
             aria-labelledby="template-hub-online-heading"
-            className="space-y-5 rounded-3xl border border-sky-200/80 bg-gradient-to-b from-sky-50/40 via-card to-card p-5 shadow-2xs sm:p-6 dark:border-sky-900/50 dark:from-sky-950/15"
+            className="space-y-8"
           >
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-sky-200/60 pb-5 dark:border-sky-900/40">
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-100/80 px-2.5 py-0.5 text-xs font-semibold text-sky-900 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-200">
-                  <Smartphone className="size-3.5" aria-hidden="true" />
-                  <span>{t("templateHub.online.badge")}</span>
-                </div>
-                <h2
-                  id="template-hub-online-heading"
-                  className="font-display text-xl font-semibold text-foreground sm:text-2xl"
-                >
-                  {t("templateHub.online.title")}
-                </h2>
-                <p className="max-w-2xl text-sm text-muted-foreground">
-                  {t("templateHub.online.description")}
-                </p>
-              </div>
+            <h2 id="template-hub-online-heading" className="sr-only">
+              {t("templateHub.online.title")}
+            </h2>
 
-              <Button asChild variant="outline" size="sm" className="h-9 gap-1.5 rounded-full">
-                <Link href={buildTemplatePickerHref(weddingBase, "online")}>
-                  <LayoutGrid className="size-3.5 text-sky-600" aria-hidden="true" />
-                  <span>{t("templateHub.online.browseCatalog")}</span>
-                </Link>
-              </Button>
+            <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xs">
+              <SavedInvitation weddingId={weddingId} plain />
             </div>
 
-            <SavedInvitation weddingId={weddingId} />
-
             {/* Per-Reception Online Application Status */}
-            <div
-              data-testid="wedding-template-receptions-overview"
-              className="rounded-2xl border border-border bg-card p-4 sm:p-5"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-4">
+            <div data-testid="wedding-template-receptions-overview" className="space-y-4">
+              <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="space-y-1">
-                  <h3 className="text-sm font-semibold text-foreground">
+                  <h3 className="font-display text-xl font-semibold text-foreground">
                     {t("templateHub.online.receptionsTitle")}
                   </h3>
-                  <p className="max-w-2xl text-xs text-muted-foreground">
+                  <p className="max-w-2xl text-sm text-muted-foreground">
                     {t("templateHub.online.receptionsDescription")}
                   </p>
                 </div>
                 {activeReceptions.length === 0 && (
-                  <Button asChild size="sm" className="h-9 gap-1.5 rounded-full">
+                  <Button asChild size="sm" className="h-9 gap-1.5 rounded-xl">
                     <Link href={`${receptionPath(weddingId)}?create=1`}>
                       <Plus className="size-4" aria-hidden="true" />
                       <span>{t("templateHub.createFirstReception")}</span>
@@ -285,21 +298,23 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
               </div>
 
               {statusRows.length > 0 ? (
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {statusRows.map((row) => (
-                    <div
+                    <article
                       key={row.receptionId}
                       data-overview-reception={row.receptionId}
-                      className="flex flex-col justify-between gap-3 rounded-xl border bg-muted/20 p-4"
+                      className="flex flex-col justify-between gap-4 rounded-2xl border border-border/80 bg-card p-4 shadow-2xs transition hover:border-primary/30"
                     >
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-foreground">{row.name}</span>
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-display text-lg font-semibold text-foreground">
+                            {row.name}
+                          </span>
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                               row.designMode === "CUSTOM"
-                                ? "bg-indigo-100 text-indigo-900"
-                                : "bg-sky-100 text-sky-900"
+                                ? "bg-primary/10 text-primary"
+                                : "bg-muted text-muted-foreground"
                             }`}
                           >
                             <Layers className="size-3" aria-hidden="true" />
@@ -312,24 +327,31 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
                                 })}
                           </span>
                         </div>
-                        <p className="text-xs text-muted-foreground">
-                          {t("templateHub.online.statusLabel")}{" "}
-                          <span className="font-medium text-foreground">
-                            {row.effectivePublished ? t("saved.published") : t("saved.unpublished")}
+                        <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <span
+                            className={`size-2 rounded-full ${
+                              row.effectivePublished ? "bg-emerald-500" : "bg-muted-foreground/40"
+                            }`}
+                            aria-hidden="true"
+                          />
+                          <span>
+                            {row.effectivePublished
+                              ? t("templateHub.online.statusLive")
+                              : t("templateHub.online.statusDraft")}
                           </span>
                         </p>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
                         <Button
                           asChild
                           variant="outline"
                           size="sm"
-                          className="h-8 gap-1.5 rounded-full text-xs"
+                          className="h-8 gap-1.5 rounded-xl text-xs"
                         >
                           <Link
                             href={`${receptionPath(weddingId, row.receptionId)}/invitations?tab=online`}
                           >
-                            <Send className="size-3.5 text-sky-600" aria-hidden="true" />
+                            <Send className="size-3.5 text-primary" aria-hidden="true" />
                             <span>{t("templateHub.online.openSendOnline")}</span>
                           </Link>
                         </Button>
@@ -337,7 +359,7 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
                           asChild
                           variant="ghost"
                           size="sm"
-                          className="h-8 gap-1 rounded-full px-2.5 text-xs text-muted-foreground hover:text-foreground"
+                          className="h-8 gap-1 rounded-xl px-2.5 text-xs text-muted-foreground hover:text-foreground"
                         >
                           <Link href={`${receptionPath(weddingId, row.receptionId)}/invitations`}>
                             <span>{t("templateHub.online.openReceptionHub")}</span>
@@ -345,22 +367,22 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
                           </Link>
                         </Button>
                       </div>
-                    </div>
+                    </article>
                   ))}
                 </div>
               ) : (
                 activeReceptions.length > 0 && (
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {activeReceptions.map((rec) => (
                       <Button
                         key={rec.id}
                         asChild
                         variant="outline"
                         size="sm"
-                        className="h-9 gap-2 rounded-full text-xs"
+                        className="h-9 gap-2 rounded-xl text-xs"
                       >
                         <Link href={`${receptionPath(weddingId, rec.id)}/invitations?tab=online`}>
-                          <CalendarHeart className="size-3.5 text-sky-600" aria-hidden="true" />
+                          <CalendarHeart className="size-3.5 text-primary" aria-hidden="true" />
                           <span>
                             {rec.name} · {t("templateHub.online.openSendOnline")}
                           </span>
@@ -374,8 +396,8 @@ export function InvitationManagement({ weddingId }: { weddingId: string }) {
           </section>
         )}
 
-        {/* SECTION 02: PRINTED PAPER CARDS (PER-RECEPTION STATUS + PAPER TEMPLATES) */}
-        {showPrint && (
+        {/* TAB 2: PRINTED PAPER CARDS */}
+        {channelTab === "print" && (
           <WeddingPrintCardsSection weddingId={weddingId} receptions={activeReceptions} />
         )}
       </div>
