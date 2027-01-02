@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Check, Copy, ExternalLink, Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useRuntime } from "@/core/config/runtime";
 import { Button } from "@/shared/ui/button";
@@ -37,6 +38,7 @@ export function OverviewWebsiteCard({
           : "published"
         : "draft";
   const path = `/wedding/${encodeURIComponent(slug)}`;
+
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(new URL(path, window.location.origin).href);
@@ -45,51 +47,96 @@ export function OverviewWebsiteCard({
       setCopyState("error");
     }
   }
+
   return (
     <section
-      className="rounded-2xl border bg-card p-5 sm:p-6"
+      className="flex flex-col justify-between rounded-2xl border border-border/80 bg-card p-5 shadow-2xs"
       aria-labelledby="overview-website-heading"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="overview-website-heading" className="font-display text-xl">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
+            <Globe className="size-4" aria-hidden="true" />
+            {t("overviewWebsite.title")}
+          </span>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+              state === "published"
+                ? "bg-emerald-50 text-emerald-700"
+                : state === "changes"
+                  ? "bg-amber-50 text-amber-800"
+                  : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {t(`overviewWebsite.${state}`)}
+          </span>
+        </div>
+
+        <h2
+          id="overview-website-heading"
+          className="font-display text-lg font-semibold text-foreground"
+        >
           {t("overviewWebsite.title")}
         </h2>
-        <span
-          className={`rounded-full px-3 py-1 text-xs ${state === "published" ? "bg-emerald-50 text-emerald-800" : state === "changes" ? "bg-amber-50 text-amber-900" : "bg-muted text-muted-foreground"}`}
-        >
-          {t(`overviewWebsite.${state}`)}
-        </span>
+
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-2">
+          <span className="truncate font-mono text-xs text-muted-foreground">{path}</span>
+          {published && (
+            <button
+              type="button"
+              onClick={() => void copyLink()}
+              aria-label={t("overviewWebsite.copy")}
+              title={t("overviewWebsite.copy")}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-foreground transition hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {copyState === "copied" ? (
+                <Check className="size-3.5 text-emerald-700" aria-hidden="true" />
+              ) : (
+                <Copy className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              )}
+              <span className="sr-only">{t("overviewWebsite.copy")}</span>
+            </button>
+          )}
+        </div>
+
+        {!published && !website.isError && !website.isPending && (
+          <p className="text-xs leading-5 text-muted-foreground">
+            {t("overviewWebsite.publishHint")}
+          </p>
+        )}
+
+        {copyState !== "idle" && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {t(`overviewWebsite.${copyState === "error" ? "copyError" : "copied"}`)}
+          </p>
+        )}
       </div>
-      <p className="mt-3 break-all text-sm text-muted-foreground">{path}</p>
-      {!published && !website.isError && !website.isPending && (
-        <p className="mt-2 text-sm text-muted-foreground">{t("overviewWebsite.publishHint")}</p>
-      )}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <Button asChild variant="outline">
-          <Link href={`/weddings/${weddingId}/website`}>{t("overviewWebsite.builder")}</Link>
+
+      <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3.5">
+        <Button asChild size="sm" variant="outline" className="rounded-xl">
+          <Link href={`/weddings/${encodeURIComponent(weddingId)}/website`}>
+            {t("overviewWebsite.builder")}
+          </Link>
         </Button>
         {website.isError && (
-          <Button variant="outline" onClick={() => void website.refetch()}>
+          <Button
+            size="sm"
+            variant="outline"
+            className="rounded-xl"
+            onClick={() => void website.refetch()}
+          >
             {t("overviewWebsite.retry")}
           </Button>
         )}
         {published && (
-          <>
-            <Button asChild>
-              <Link href={path} target="_blank" rel="noopener noreferrer">
-                {t("overviewWebsite.view")}
-              </Link>
-            </Button>
-            <Button variant="outline" onClick={() => void copyLink()}>
-              {t("overviewWebsite.copy")}
-            </Button>
-          </>
+          <Button asChild size="sm" className="rounded-xl gap-1.5">
+            <Link href={path} target="_blank" rel="noopener noreferrer">
+              {t("overviewWebsite.view")}
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+            </Link>
+          </Button>
         )}
       </div>
-      <p role="status" className="mt-2 text-sm text-muted-foreground">
-        {copyState !== "idle" &&
-          t(`overviewWebsite.${copyState === "error" ? "copyError" : "copied"}`)}
-      </p>
     </section>
   );
 }
