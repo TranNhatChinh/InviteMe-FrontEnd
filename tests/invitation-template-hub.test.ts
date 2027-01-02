@@ -176,7 +176,7 @@ test("WeddingPrintCardsSection renders empty-reception guidance and per-receptio
   };
 
   const emptyHtml = renderSection([], "vi");
-  assert.match(emptyHtml, /02 · Thiệp Giấy In/);
+  assert.match(emptyHtml, /Thiết kế thiệp giấy theo từng buổi tiệc/);
   assert.match(emptyHtml, /Chưa có buổi tiệc nào để gắn thiệp giấy/);
   assert.match(emptyHtml, /invitation-templates\?mode=print/);
 
@@ -201,6 +201,6 @@ test("WeddingPrintCardsSection renders empty-reception guidance and per-receptio
   );
 
   const withReceptionEn = renderSection([activeReception], "en");
-  assert.match(withReceptionEn, /02 · Printed Paper Cards/);
+  assert.match(withReceptionEn, /Paper card designs by reception/);
   assert.match(withReceptionEn, /Export PDF &amp; handover/);
 });

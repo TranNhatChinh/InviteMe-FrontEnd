@@ -68,9 +68,11 @@ export function PaperCategoryPreview() {
 export function PaperTemplateGallery({
   onUse,
   hideHeading = false,
+  maxItems,
 }: {
   onUse: (id: string) => void;
   hideHeading?: boolean;
+  maxItems?: number;
 }) {
   const { t } = useTranslation("ui", { keyPrefix: "catalog" });
   const templates = usePaperTemplates();
@@ -87,6 +89,10 @@ export function PaperTemplateGallery({
     );
   if (templates.data.length === 0)
     return <p className="mt-8 text-center text-sm text-muted-foreground">{t("noPaper")}</p>;
+  const visibleTemplates =
+    typeof maxItems === "number" && maxItems > 0
+      ? templates.data.slice(0, maxItems)
+      : templates.data;
   return (
     <section
       aria-labelledby={hideHeading ? undefined : "paper-templates"}
@@ -107,7 +113,7 @@ export function PaperTemplateGallery({
             : "mt-5 grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-4 lg:gap-x-6"
         }
       >
-        {templates.data.map((template) => (
+        {visibleTemplates.map((template) => (
           <li key={template.id} className="flex flex-col gap-3">
             <button
               type="button"

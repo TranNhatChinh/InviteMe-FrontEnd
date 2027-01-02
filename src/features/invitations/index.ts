@@ -41,8 +41,10 @@ export {
   formatCardSizeCm,
   parseTemplateChannelFilter,
   parseTemplatePickerMode,
+  parseWeddingTemplateTab,
   resolvePrintDesignState,
   type PrintDesignState,
   type TemplateChannelFilter,
   type TemplatePickerMode,
+  type WeddingTemplateTab,
 } from "./lib/template-hub";
