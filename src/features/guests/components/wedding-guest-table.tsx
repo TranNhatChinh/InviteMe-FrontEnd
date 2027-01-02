@@ -135,7 +135,10 @@ export function WeddingGuestTable({
   pendingHandDeliveryId = null,
 }: {
   scopedReceptionId?: string;
-  saveAllowance?: (party: WeddingGuestRow, additionalGuestAllowance: number) => Promise<unknown>;
+  saveAllowance?: (
+    party: WeddingGuestRow,
+    additionalGuestLimitOverride: number | null,
+  ) => Promise<unknown>;
   refreshGuestRows?: () => Promise<void>;
   rsvpActions?: GuestRsvpActions;
   items: WeddingGuestRow[];
@@ -294,7 +297,7 @@ export function WeddingGuestTable({
               const hasAdditionalAllowance = party.receptions.some(
                 (r) =>
                   (!selectedReceptionId || r.receptionId === selectedReceptionId) &&
-                  (r.additionalGuestAllowance ?? 0) > 0,
+                  (r.remainingAdditionalGuestCount ?? 0) > 0,
               );
 
               return (
@@ -475,8 +478,8 @@ export function WeddingGuestTable({
                             className="p-3 text-center text-xs text-muted-foreground"
                           >
                             {info?.receptionInvitationId ? (
-                              (info.additionalGuestAllowance ?? 0) > 0 ? (
-                                <>Còn được thêm {info.additionalGuestAllowance} người</>
+                              (info.remainingAdditionalGuestCount ?? 0) > 0 ? (
+                                <>Còn được thêm {info.remainingAdditionalGuestCount} người</>
                               ) : (
                                 "—"
                               )

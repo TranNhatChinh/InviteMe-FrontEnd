@@ -13,9 +13,9 @@ import {
 
 const sampleGuests: SeatingGuestComparison[] = [
   {
-    placeId: "p-1",
+    guestId: "p-1",
     arrivalId: null,
-    guestId: "g-1",
+    receptionInvitationId: "g-1",
     displayName: "Nguyễn Văn An",
     invitationName: "Anh Nguyễn Văn An",
     side: "GROOM",
@@ -31,9 +31,9 @@ const sampleGuests: SeatingGuestComparison[] = [
     changeKind: "UNCHANGED",
   },
   {
-    placeId: "p-2",
+    guestId: "p-2",
     arrivalId: null,
-    guestId: "g-2",
+    receptionInvitationId: "g-2",
     displayName: "Trần Thị Bình",
     invitationName: "Chị Trần Thị Bình",
     side: "BRIDE",
@@ -49,9 +49,9 @@ const sampleGuests: SeatingGuestComparison[] = [
     changeKind: "MOVED_TABLE",
   },
   {
-    placeId: null,
-    arrivalId: "a-1",
     guestId: null,
+    arrivalId: "a-1",
+    receptionInvitationId: null,
     displayName: "Khách Vãng Lai 1",
     invitationName: "Khách vãng lai",
     side: null,
@@ -67,9 +67,9 @@ const sampleGuests: SeatingGuestComparison[] = [
     changeKind: "ADDED_NEW",
   },
   {
-    placeId: "p-3",
+    guestId: "p-3",
     arrivalId: null,
-    guestId: "g-3",
+    receptionInvitationId: "g-3",
     displayName: "Lê Minh Cúc",
     invitationName: "Chị Lê Minh Cúc",
     side: "GROOM",
@@ -145,8 +145,8 @@ test("seatingBaselineSchema and seatingComparisonSchema validate BE API payloads
       ],
       assignments: [
         {
-          placeId: "p-1",
-          guestId: "g-1",
+          guestId: "p-1",
+          receptionInvitationId: "g-1",
           displayName: "Nguyễn Văn An",
           invitationName: "Anh Nguyễn Văn An",
           side: "GROOM",

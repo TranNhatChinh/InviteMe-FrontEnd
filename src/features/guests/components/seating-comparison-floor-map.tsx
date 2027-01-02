@@ -916,7 +916,7 @@ function TableDiffInspector({
               <ol className="space-y-1.5">
                 {diff.plannedSeats.map((s) => (
                   <li
-                    key={`${s.seatNumber}-${s.placeId ?? s.displayName}`}
+                    key={`${s.seatNumber}-${s.guestId ?? s.displayName}`}
                     className="flex items-center justify-between gap-2 rounded-lg bg-stone-50 px-2.5 py-1.5"
                   >
                     <span className="truncate font-medium text-foreground">
@@ -968,7 +968,7 @@ function TableDiffInspector({
                 </p>
                 {diff.arrivedFromOtherTables.map((g, i) => (
                   <div
-                    key={`in-${g.placeId ?? i}`}
+                    key={`in-${g.guestId ?? i}`}
                     className="flex items-center justify-between gap-2 rounded-lg border border-sky-200/80 bg-sky-50/70 px-2.5 py-1.5"
                   >
                     <button
@@ -1006,7 +1006,7 @@ function TableDiffInspector({
                 </p>
                 {diff.newlyAddedGuests.map((g, i) => (
                   <div
-                    key={`new-${g.placeId ?? g.arrivalId ?? i}`}
+                    key={`new-${g.guestId ?? g.arrivalId ?? i}`}
                     className="flex items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5"
                   >
                     <span className="truncate font-medium text-amber-950">
@@ -1031,7 +1031,7 @@ function TableDiffInspector({
                 </p>
                 {diff.departedGuests.map((g, i) => (
                   <div
-                    key={`out-${g.placeId ?? i}`}
+                    key={`out-${g.guestId ?? i}`}
                     className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-rose-200 bg-rose-50/60 px-2.5 py-1.5"
                   >
                     <button
@@ -1072,7 +1072,7 @@ function TableDiffInspector({
                 <div className="space-y-1">
                   {diff.stayedGuests.map((g, i) => (
                     <div
-                      key={`stay-${g.placeId ?? i}`}
+                      key={`stay-${g.guestId ?? i}`}
                       className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50/60 px-2.5 py-1.5"
                     >
                       <span className="truncate font-medium text-foreground">

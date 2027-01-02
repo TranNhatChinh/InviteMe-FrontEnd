@@ -25,7 +25,7 @@ export function SeatingInsights({
   onLocate: (tableId: string) => void;
   editable?: boolean;
   saving?: boolean;
-  onReleaseDeclined?: (placeIds: string[]) => void;
+  onReleaseDeclined?: (guestIds: string[]) => void;
   onOpenArrange?: () => void;
   compact?: boolean;
   menuItem?: boolean;
@@ -41,11 +41,11 @@ export function SeatingInsights({
   const assigned = new Map<string, string[]>();
   for (const assignment of plan.assignments) {
     const ids = assigned.get(assignment.tableId) ?? [];
-    ids.push(assignment.placeId);
+    ids.push(assignment.guestId);
     assigned.set(assignment.tableId, ids);
   }
   const declined = plan.assignments.filter((a) => {
-    const place = places.get(a.placeId);
+    const place = places.get(a.guestId);
     return (
       place &&
       !place.isCheckedIn &&
@@ -53,22 +53,22 @@ export function SeatingInsights({
     );
   });
   const maybe = plan.assignments.filter(
-    (a) => places.get(a.placeId)?.person?.attendanceStatus === "MAYBE",
+    (a) => places.get(a.guestId)?.person?.attendanceStatus === "MAYBE",
   );
   const waiting = plan.assignments.filter(
-    (a) => places.get(a.placeId)?.person?.attendanceStatus === "WAITLISTED",
+    (a) => places.get(a.guestId)?.person?.attendanceStatus === "WAITLISTED",
   );
   const attention = [...declined, ...maybe, ...waiting];
-  const unused = declined.filter((a) => !places.get(a.placeId)?.person);
+  const unused = declined.filter((a) => !places.get(a.guestId)?.person);
   const declinedGuests = declined.length - unused.length;
   const capacity = plan.tables.reduce((total, table) => total + table.capacity, 0);
   function groupNames(tableId: string) {
     return [
       ...new Set(
         (assigned.get(tableId) ?? [])
-          .map((placeId) => {
-            const place = places.get(placeId);
-            return place ? guests.get(place.guestId)?.group?.name : undefined;
+          .map((guestId) => {
+            const place = places.get(guestId);
+            return place ? guests.get(place.receptionInvitationId)?.group?.name : undefined;
           })
           .filter(Boolean),
       ),
@@ -153,7 +153,7 @@ export function SeatingInsights({
                     className="h-8 border-red-200 bg-red-50/70 px-2.5 text-xs text-red-800 hover:bg-red-100"
                     onClick={() => {
                       closePopover();
-                      onReleaseDeclined(declined.map((a) => a.placeId));
+                      onReleaseDeclined(declined.map((a) => a.guestId));
                     }}
                   >
                     Giải phóng ngay ({declined.length})

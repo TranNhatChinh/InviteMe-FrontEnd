@@ -1022,13 +1022,13 @@ test("CheckInWorkspaceClient renders full DemoCheckInPanel on overview tab and c
         planName: "Pro",
         legacy: false,
         limits: {
-          guestPlaces: 500,
+          guests: 500,
           checkin: true,
           giftQr: true,
           giftExport: true,
         },
         usage: {
-          guestPlaces: 40,
+          guests: 40,
         },
         publicLinkUntil: null,
       }),

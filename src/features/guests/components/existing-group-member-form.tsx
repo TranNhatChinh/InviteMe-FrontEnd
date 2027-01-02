@@ -140,7 +140,7 @@ export function ExistingGroupMemberForm({
   }
 
   function allowanceCount(row: WeddingGuestRow) {
-    return receptionInfo(row)?.additionalGuestAllowance ?? 0;
+    return receptionInfo(row)?.remainingAdditionalGuestCount ?? 0;
   }
 
   async function submit(keepOpen: boolean) {
@@ -215,7 +215,6 @@ export function ExistingGroupMemberForm({
       const label = displayGroupTitle(selected, receptionId);
       requestRef.current = null;
       const nextCount = count + 1;
-      const nextAllowance = Math.max(0, allowanceCount(selected) - 1);
       onSaved({ partyId: selected.id, fullName: trimmedName, groupLabel: label }, keepOpen);
       if (keepOpen) {
         setSelected((current) => {
@@ -228,6 +227,7 @@ export function ExistingGroupMemberForm({
                 key: crypto.randomUUID(),
                 fullName: trimmedName,
                 role: "MEMBER",
+                origin: "HOST_INVITED",
                 statusByReception: {},
                 honorific: details.honorific ?? null,
                 phone: details.phone ?? null,
@@ -237,11 +237,6 @@ export function ExistingGroupMemberForm({
                 note: details.note ?? null,
               },
             ],
-            receptions: current.receptions.map((rec) =>
-              rec.receptionId === receptionId
-                ? { ...rec, additionalGuestAllowance: nextAllowance }
-                : rec,
-            ),
           };
         });
         setHonorific("");
@@ -265,7 +260,7 @@ export function ExistingGroupMemberForm({
       if (cause instanceof ApiError && cause.backendCode === "PARTY_SIZE_LIMIT") {
         setError(`Mỗi nhóm tối đa ${PARTY_RECEPTION_PLACES_LIMIT} khách tại một tiệc.`);
       } else if (cause instanceof ApiError && cause.backendCode === "PARTY_MEMBER_LIMIT_REACHED") {
-        setError("Một nhóm tối đa 50 khách.");
+        setError(`Mỗi nhóm tối đa ${PARTY_RECEPTION_PLACES_LIMIT} khách tại một tiệc.`);
       } else if (cause instanceof ApiError && cause.backendCode === "RECEPTION_CLOSED") {
         setError("Tiệc đã kết thúc. Không thể thêm khách.");
       } else if (quotaError) {
@@ -624,16 +619,10 @@ export function ExistingGroupMemberForm({
                 ] ?? group}{" "}
                 · Phía: {sideLabels[side as keyof typeof sideLabels] ?? side}
               </p>
-              {allowanceCount(selected) > 0 ? (
-                <p className="text-primary-hover">
-                  Tự động trừ 1 quyền +1 có sẵn ({allowanceCount(selected)} →{" "}
-                  {Math.max(0, allowanceCount(selected) - 1)}).
-                </p>
-              ) : (
-                <p className="text-muted-foreground">
-                  Hệ thống tự kiểm tra sức chứa tiệc (+1 khách thực tế).
-                </p>
-              )}
+              <p className="text-muted-foreground">
+                Hệ thống tự kiểm tra sức chứa tiệc (+1 khách thực tế, tối đa{" "}
+                {PARTY_RECEPTION_PLACES_LIMIT} khách/nhóm).
+              </p>
             </div>
 
             {inlineNotice && (

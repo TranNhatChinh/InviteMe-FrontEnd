@@ -19,7 +19,7 @@ const plan: AdminPlan = {
   activeWeddings: 3,
   limits: {
     receptions: 2,
-    guestPlaces: 300,
+    guests: 300,
     mediaImages: 60,
     emailInvites: 600,
     smsInvites: 0,
@@ -56,14 +56,14 @@ test("zero and unlimited stay different, and changes know which way they go", ()
   assert.equal(draft.quotas.seatingTables.unlimited, true);
   draft.quotas.smsInvites = { unlimited: true, value: "0" };
   draft.quotas.seatingTables = { unlimited: false, value: "0" };
-  draft.quotas.guestPlaces.value = "200";
+  draft.quotas.guests.value = "200";
   draft.features.brandingBadge = true;
   const { limits } = planUpdate(plan, draft);
   assert.equal(limits.smsInvites, null);
   assert.equal(limits.seatingTables, 0);
   assert.deepEqual(
     Object.fromEntries(planLimitChanges(plan.limits, limits).map((c) => [c.key, c.tighter])),
-    { smsInvites: false, seatingTables: true, guestPlaces: true, brandingBadge: true },
+    { smsInvites: false, seatingTables: true, guests: true, brandingBadge: true },
   );
 });
 
@@ -72,13 +72,13 @@ test("plan drafts are checked before saving", () => {
   draft.name = " ";
   draft.price = "299.000";
   draft.quotas.receptions.value = "0";
-  draft.quotas.guestPlaces.value = "";
+  draft.quotas.guests.value = "";
   draft.quotas.mediaImages.value = "-1";
   assert.deepEqual(planDraftErrors(draft, "BASIC"), {
     name: "required",
     price: "wholeNumber",
     receptions: "atLeastOne",
-    guestPlaces: "required",
+    guests: "required",
     mediaImages: "wholeNumber",
   });
   const free = { ...planDraft(plan), price: "0" };
@@ -92,7 +92,7 @@ test("the public comparison follows the plan's own limits", () => {
     COMPARISON_ROWS.flatMap((group) => group.items)
       .find((row) => row.name === name)
       ?.cell(limits);
-  assert.deepEqual(cell("guestPlaces"), { key: "guests", count: 300 });
+  assert.deepEqual(cell("guests"), { key: "guests", count: 300 });
   assert.deepEqual(cell("smsInvites"), { key: "none" });
   assert.deepEqual(cell("seating"), { key: "unlimited" });
   assert.deepEqual(cell("retention"), { key: "months", count: 6 });

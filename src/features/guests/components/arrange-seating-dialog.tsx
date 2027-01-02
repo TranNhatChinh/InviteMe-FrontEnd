@@ -79,9 +79,9 @@ export function ArrangeSeatingDialog({
         numeric: true,
       }) || a.seatNumber - b.seatNumber,
   );
-  function placeName(placeId: string) {
-    const place = places.get(placeId);
-    return place?.person?.fullName ?? (place && guestNames.get(place.guestId)) ?? t("unnamed");
+  function placeName(guestId: string) {
+    const place = places.get(guestId);
+    return place?.person?.fullName ?? (place && guestNames.get(place.receptionInvitationId)) ?? t("unnamed");
   }
   async function load(crossGroup = allowCrossGroupFill) {
     request.current?.abort();
@@ -155,7 +155,7 @@ export function ArrangeSeatingDialog({
   }
 
   const remaining =
-    proposal?.unassigned.reduce((total, party) => total + party.placeIds.length, 0) ?? 0;
+    proposal?.unassigned.reduce((total, party) => total + party.guestIds.length, 0) ?? 0;
   const settled = !!proposal && !hasChanges && remaining === 0;
   const showDetails = hasChanges || remaining > 0 || !!proposal?.warnings.length;
   return (
@@ -257,7 +257,7 @@ export function ArrangeSeatingDialog({
                       <h3 className="mb-2 font-semibold">{t("changedSeats")}</h3>
                       <ul className="space-y-1.5">
                         {orderedChanges.map((change) => {
-                          const { tableId, seatNumber, releasedPlaceId, addedPlaceId } = change;
+                          const { tableId, seatNumber, releasedGuestId, addedGuestId } = change;
                           const key = seatChangeKey(tableId, seatNumber);
                           return (
                             <li key={key}>
@@ -282,14 +282,14 @@ export function ArrangeSeatingDialog({
                                       seat: seatNumber,
                                     })}
                                   </span>
-                                  {releasedPlaceId && (
+                                  {releasedGuestId && (
                                     <span className="block text-xs">
-                                      {t("releaseGuest", { name: placeName(releasedPlaceId) })}
+                                      {t("releaseGuest", { name: placeName(releasedGuestId) })}
                                     </span>
                                   )}
-                                  {addedPlaceId && (
+                                  {addedGuestId && (
                                     <span className="block text-xs">
-                                      {t("assignGuest", { name: placeName(addedPlaceId) })}
+                                      {t("assignGuest", { name: placeName(addedGuestId) })}
                                     </span>
                                   )}
                                 </span>
@@ -305,8 +305,8 @@ export function ArrangeSeatingDialog({
                       <h3 className="font-semibold">{t("unassigned")}</h3>
                       <ul className="mt-1 space-y-1.5 text-xs">
                         {proposal.unassigned.map((party) => (
-                          <li key={party.guestId}>
-                            {guestNames.get(party.guestId)} ({party.placeIds.length}) ·{" "}
+                          <li key={party.receptionInvitationId}>
+                            {guestNames.get(party.receptionInvitationId)} ({party.guestIds.length}) ·{" "}
                             {t(`issues.${party.code}`)}
                           </li>
                         ))}

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
 
 export const seatLookupSchema = z.object({
-  guestId: z.string(),
+  receptionInvitationId: z.string(),
   recipientName: z.string(),
   honorific: z.string().nullable(),
   published: z.boolean(),
@@ -15,8 +15,7 @@ export const seatLookupSchema = z.object({
       status: z.enum(["PENDING", "USED", "UNUSED"]),
       table: z.string().nullable(),
       seatNumber: z.number().int().nullable(),
-      placeId: z.string(),
-      participantId: z.string().nullable(),
+      guestId: z.string(),
       checkedInAt: z.string().nullable(),
       checkInKind: z.enum(["INVITED", "INVITED_COMPANION", "WALK_IN"]).nullable(),
       checkInMethod: z.enum(["NORMAL", "COUNTER_VERIFIED"]).nullable(),
@@ -28,9 +27,8 @@ export const seatLookupSchema = z.object({
 export type SeatLookup = z.infer<typeof seatLookupSchema>;
 
 const receptionSeatSchema = z.object({
-  placeId: z.string(),
+  guestId: z.string(),
   position: z.number().int().positive(),
-  participantId: z.string().nullable(),
   personName: z.string().nullable(),
   status: z.enum(["PENDING", "USED", "UNUSED"]),
   table: z.string().nullable(),
@@ -43,11 +41,11 @@ const receptionSeatSchema = z.object({
 });
 
 export const receptionGuestSchema = z.object({
-  guestId: z.string(),
+  receptionInvitationId: z.string(),
   recipientName: z.string(),
   honorific: z.string().nullable(),
   side: z.string(),
-  places: z.number().int().nonnegative(),
+  guestCount: z.number().int().nonnegative(),
   checkedIn: z.number().int().nonnegative(),
   rsvpCheckInPolicy: z.enum(["REQUIRED", "OPTIONAL"]),
   allowWalkIns: z.boolean(),
@@ -56,8 +54,8 @@ export const receptionGuestSchema = z.object({
 });
 export type ReceptionGuest = z.infer<typeof receptionGuestSchema>;
 
-const checkInPlaceResultSchema = z.object({
-  placeId: z.string(),
+const checkInGuestResultSchema = z.object({
+  guestId: z.string(),
   position: z.number().int().positive(),
   personName: z.string().nullable(),
   status: z.enum(["PENDING", "USED", "UNUSED"]),
@@ -70,26 +68,26 @@ const checkInPlaceResultSchema = z.object({
   originalRsvpStatus: z.enum(["ATTENDING", "MAYBE", "DECLINED", "NOT_RESPONDED"]).nullable(),
 });
 export const checkInResultSchema = z.object({
-  guestId: z.string(),
+  receptionInvitationId: z.string(),
   recipientName: z.string(),
   honorific: z.string().nullable(),
-  places: z.array(checkInPlaceResultSchema),
+  guests: z.array(checkInGuestResultSchema),
   overCapacityBy: z.number().optional(),
 });
 export type CheckInResult = z.infer<typeof checkInResultSchema>;
 
 export const walkInResultSchema = z.object({
-  guestId: z.string(),
+  receptionInvitationId: z.string(),
   recipientName: z.string(),
   honorific: z.string().nullable(),
   newGuest: z.boolean(),
   overCapacity: z.boolean(),
-  places: z.array(checkInPlaceResultSchema),
+  guests: z.array(checkInGuestResultSchema),
 });
 export type WalkInResult = z.infer<typeof walkInResultSchema>;
 
 export type WalkInInput = {
-  guestId?: string | null;
+  receptionInvitationId?: string | null;
   recipientName?: string | null;
   people: number;
   honorific?: string | null;
@@ -116,16 +114,17 @@ export function lookupGuestSeats(api: ApiClient, weddingId: string, code: string
 export function checkInGuestPlaces(
   api: ApiClient,
   weddingId: string,
-  target: { code: string } | { guestId: string },
-  placeIds: string[],
+  target: { code: string } | { receptionInvitationId: string },
+  guestIds: string[],
   capacityOverrideReason?: string,
 ) {
   return api.request(`/weddings/${encodeURIComponent(weddingId)}/guest-planning/check-ins`, {
     method: "POST",
     body: {
       code: "code" in target ? target.code.trim() : null,
-      guestId: "guestId" in target ? target.guestId : null,
-      placeIds,
+      receptionInvitationId:
+        "receptionInvitationId" in target ? target.receptionInvitationId : null,
+      guestIds,
       ...(capacityOverrideReason ? { capacityOverrideReason } : {}),
     },
     schema: checkInResultSchema,
@@ -136,15 +135,15 @@ export function checkInGuestPlaces(
 export function releaseAbsentSeats(
   api: ApiClient,
   weddingId: string,
-  guestId: string,
-  placeIds: string[],
+  receptionInvitationId: string,
+  guestIds: string[],
 ) {
   return api.request(
-    `/weddings/${encodeURIComponent(weddingId)}/guest-planning/guests/${encodeURIComponent(guestId)}/release-seats`,
+    `/weddings/${encodeURIComponent(weddingId)}/guest-planning/guests/${encodeURIComponent(receptionInvitationId)}/release-seats`,
     {
       method: "POST",
-      body: { placeIds },
-      schema: z.object({ guestId: z.string(), seats: z.array(receptionSeatSchema) }),
+      body: { guestIds },
+      schema: z.object({ receptionInvitationId: z.string(), seats: z.array(receptionSeatSchema) }),
     },
   );
 }
@@ -152,17 +151,17 @@ export function releaseAbsentSeats(
 export function voidCheckInPlace(
   api: ApiClient,
   weddingId: string,
-  placeId: string,
+  guestId: string,
   reason: string,
 ) {
   return api.request(
-    `/weddings/${encodeURIComponent(weddingId)}/guest-planning/check-ins/${encodeURIComponent(placeId)}/void`,
+    `/weddings/${encodeURIComponent(weddingId)}/guest-planning/check-ins/${encodeURIComponent(guestId)}/void`,
     {
       method: "POST",
       body: { reason },
       schema: z.object({
+        receptionInvitationId: z.string(),
         guestId: z.string(),
-        placeId: z.string(),
         voidedAt: z.string(),
         seats: z.array(receptionSeatSchema),
       }),

@@ -111,7 +111,7 @@ function PlanningDashboardContent({
       ),
     );
   }
-  const canImportReception = receptionId ? can("GUEST_EDIT") : canEditParty;
+  const canImportReception = receptionId && can("GUEST_EDIT");
   const cache = useQueryClient();
   const [importing, setImporting] = useState(false);
   const [showReceptionRequired, setShowReceptionRequired] = useState(false);
@@ -196,14 +196,14 @@ function PlanningDashboardContent({
     refetchInterval: 10000,
   });
   const weddingPlan = useWeddingPlan(weddingId, !archivedOnly);
-  const guestLimit = weddingPlan.data?.limits.guestPlaces;
-  const usedGuests = weddingPlan.data?.usage.guestPlaces ?? 0;
+  const guestLimit = weddingPlan.data?.limits.guests;
+  const usedGuests = weddingPlan.data?.usage.guests ?? 0;
   const atSystemLimit = usedGuests >= MAX_WEDDING_GUESTS;
   const newGuestBlock = atSystemLimit
     ? systemGuestLimitMessage(language)
     : guestLimit != null && usedGuests >= guestLimit
       ? planLimitMessage(
-          { feature: "guestPlaces", used: usedGuests, limit: guestLimit, requested: 1 },
+          { feature: "guests", used: usedGuests, limit: guestLimit, requested: 1 },
           language,
         )
       : null;
@@ -306,13 +306,13 @@ function PlanningDashboardContent({
       receptionId: draftRecId,
       companions,
       memberDetails,
-      additionalGuestAllowance,
+      additionalGuestLimitOverride,
       confirmDuplicate,
     }: ManualGuestDraft & { key: string; keepOpen?: boolean }) =>
       createPlanningGuest(api, weddingId, profile, key, draftRecId, {
         companions,
         memberDetails,
-        additionalGuestAllowance,
+        additionalGuestLimitOverride,
         confirmDuplicate,
       }),
     onSuccess: async (guest, variables) => {
@@ -486,8 +486,7 @@ function PlanningDashboardContent({
       expectedVersion: number;
       targetReceptionId: string;
       label: string;
-    }) =>
-      removePartyMember(api, weddingId, partyId, memberId, expectedVersion, targetReceptionId),
+    }) => removePartyMember(api, weddingId, partyId, memberId, expectedVersion, targetReceptionId),
     onSuccess: async (_, variables) => {
       setJustArchived(false);
       setNotice(`Đã gỡ ${variables.label} khỏi nhóm.`);
@@ -505,9 +504,7 @@ function PlanningDashboardContent({
         return;
       }
       if (error instanceof ApiError && error.backendCode === "MEMBER_ALREADY_RESPONDED") {
-        setNotice(
-          "Thành viên đã phản hồi RSVP. Hãy mở quản lý nhóm để bỏ mời trước khi xóa.",
-        );
+        setNotice("Thành viên đã phản hồi RSVP. Hãy mở quản lý nhóm để bỏ mời trước khi xóa.");
         return;
       }
       if (error instanceof ApiError && error.backendCode === "SEATED_PLACE_LOCKED") {
@@ -701,7 +698,7 @@ function PlanningDashboardContent({
     setNotice(
       receptionId
         ? `${t("imported", { guests: formatNumber(result.createdGroupCount, language), people: formatNumber(result.createdGuestCount, language) })}${result.skippedCount ? ` Bỏ qua ${result.skippedCount} nhóm.` : ""}`
-        : `${t("imported", { guests: formatNumber(result.createdGroupCount, language), people: formatNumber(result.createdGuestCount, language) })} · Cập nhật ${result.updatedGuestCount} khách · Không thay đổi ${result.noChangeCount} dòng · Bỏ qua ${result.skippedCount} dòng · ${result.tasks.length} việc cần xử lý.`,
+        : `${t("imported", { guests: formatNumber(result.createdGroupCount, language), people: formatNumber(result.createdGuestCount, language) })} · Bỏ qua ${result.skippedCount} dòng · ${result.tasks.length} việc cần xử lý.`,
     );
     setPage(1);
     setSearch("");
@@ -768,22 +765,13 @@ function PlanningDashboardContent({
     return (
       <CoupleImport
         receptions={activeReceptions}
-        initialReceptionId={receptionFilter}
         fixedReceptionId={receptionId}
         upgradeHref={`/weddings/${encodeURIComponent(weddingId)}/plan`}
         weddingTitle={wedding?.id === weddingId ? wedding.name : undefined}
         onClose={() => setImporting(false)}
         onImport={save}
-        onCheck={(rows, decisions, rowAllocations, defaultReceptionIds) =>
-          checkImportGuests(
-            api,
-            weddingId,
-            rows,
-            decisions,
-            receptionId ? undefined : rowAllocations,
-            receptionId ? undefined : defaultReceptionIds,
-            receptionId,
-          )
+        onCheck={(rows, decisions) =>
+          checkImportGuests(api, weddingId, rows, decisions, receptionId)
         }
       />
     );
@@ -840,12 +828,12 @@ function PlanningDashboardContent({
             quotaUsed={
               receptionFilter
                 ? (receptionCapacity.data?.allocated ?? weddingList.data.summary.totalGuests)
-                : (weddingPlan.data?.usage.guestPlaces ?? weddingList.data.summary.totalGuests)
+                : (weddingPlan.data?.usage.guests ?? weddingList.data.summary.totalGuests)
             }
             quotaLimit={
               receptionFilter
                 ? (receptionCapacity.data?.limit ?? selectedReception?.maxCapacity ?? null)
-                : (weddingPlan.data?.limits.guestPlaces ?? null)
+                : (weddingPlan.data?.limits.guests ?? null)
             }
             onToggleStatus={(nextStatus) => {
               setStatusFilter(nextStatus);
@@ -1664,7 +1652,8 @@ function PlanningDashboardContent({
                               className={`${badgeStyle} ${sideBadgeStyles[g.side] ?? neutralBadgeStyle}`}
                             >
                               {t(`sideValues.${g.side}`, {
-                                defaultValue: sideLabels[g.side as keyof typeof sideLabels] ?? g.side,
+                                defaultValue:
+                                  sideLabels[g.side as keyof typeof sideLabels] ?? g.side,
                               })}
                             </span>
                           </td>

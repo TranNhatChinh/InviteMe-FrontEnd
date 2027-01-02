@@ -9,9 +9,9 @@ import type { SeatingCanvasObject } from "./seating-object-palette";
 import { SeatingSeatBadge } from "./seating-seat-badge";
 
 export function SeatChangeIcon({ change }: { change: SeatChange }) {
-  const Icon = change.releasedPlaceId ? (change.addedPlaceId ? ArrowRightLeft : Minus) : Plus;
-  const color = change.releasedPlaceId
-    ? change.addedPlaceId
+  const Icon = change.releasedGuestId ? (change.addedGuestId ? ArrowRightLeft : Minus) : Plus;
+  const color = change.releasedGuestId
+    ? change.addedGuestId
       ? "bg-violet-100 text-violet-900"
       : "bg-amber-100 text-amber-950"
     : "bg-emerald-100 text-emerald-950";
@@ -31,7 +31,7 @@ export function SeatingArrangementFloor({
   objects: SeatingCanvasObject[];
   changes: ReadonlyMap<string, SeatChange>;
   selected: string | null;
-  placeName: (placeId: string) => string;
+  placeName: (guestId: string) => string;
   onSelect: (key: string) => void;
   registerSeat: (key: string, element: HTMLButtonElement | null) => void;
 }) {
@@ -39,9 +39,9 @@ export function SeatingArrangementFloor({
   const highlightedTables = new Set([...changes.values()].map(({ tableId }) => tableId));
   const places = new Map(plan.places.map((place) => [place.id, place]));
   const assignments = new Map(
-    plan.assignments.map(({ tableId, seatNumber, placeId }) => [
+    plan.assignments.map(({ tableId, seatNumber, guestId }) => [
       seatChangeKey(tableId, seatNumber),
-      placeId,
+      guestId,
     ]),
   );
 
@@ -68,7 +68,7 @@ export function SeatingArrangementFloor({
                 const seatNumber = index + 1;
                 const key = seatChangeKey(table.id, seatNumber);
                 const change = changes.get(key);
-                const placeId = assignments.get(key);
+                const guestId = assignments.get(key);
                 const point = tableSeatPoint(shape, index, table.capacity);
                 const position = { left: `${point.x}%`, top: `${point.y}%` };
                 const positionClass = "absolute h-10 w-9 -translate-x-1/2 -translate-y-1/2";
@@ -76,9 +76,9 @@ export function SeatingArrangementFloor({
                   return (
                     <div key={key} style={position} className={positionClass}>
                       <SeatingSeatBadge
-                        name={placeId ? placeName(placeId) : undefined}
-                        status={placeId ? places.get(placeId)?.person?.attendanceStatus : undefined}
-                        checkedIn={placeId ? places.get(placeId)?.isCheckedIn : undefined}
+                        name={guestId ? placeName(guestId) : undefined}
+                        status={guestId ? places.get(guestId)?.person?.attendanceStatus : undefined}
+                        checkedIn={guestId ? places.get(guestId)?.isCheckedIn : undefined}
                       />
                     </div>
                   );

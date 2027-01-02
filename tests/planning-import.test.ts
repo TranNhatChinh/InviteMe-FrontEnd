@@ -1,9 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  importBody,
-  planningGuestCreateSchema,
-} from "../src/features/guests/api/planning.api";
+import { importBody, planningGuestCreateSchema } from "../src/features/guests/api/planning.api";
 import { validateCoupleRows } from "../src/features/guests/utils/couple-import";
 import { normalizeHttpError } from "../src/core/api/api-error";
 test("contact columns are mapped to backend and email errors retain spreadsheet row", () => {
@@ -36,7 +33,6 @@ test("import maps expected places including primary, explicit side and family wi
         recipientName: "Nguyễn Văn An",
         honorific: "Bác",
 
-        expectedPeople: 4,
         side: "BRIDE",
         group: "RELATIVES",
         phone: null,
@@ -67,27 +63,24 @@ test("import and manual guest forms accept family and VIP groups", () => {
       note: null,
       email: null,
     };
-    assert.equal(
-      planningGuestCreateSchema.safeParse({ ...fields, expectedPeople: 1 }).success,
-      true,
-    );
+    assert.equal(planningGuestCreateSchema.safeParse(fields).success, true);
   }
 });
 test("missing side stays unspecified, group optional, count includes representative", () => {
   const rows = validateCoupleRows([{ line: 2, values: ["Hoa", "", "", "", "", "", ""] }]);
   const row = importBody(rows).rows[0];
   assert.equal(row?.side, null);
-  assert.equal(row?.expectedPeople, null);
+  assert.equal("expectedPeople" in row!, false);
   assert.equal(row?.group, null);
 });
 test("row errors preserve only allowed row and field metadata, never backend message", () => {
   const error = normalizeHttpError(422, {
     errors: [
-      { rowNumber: 8, field: "expectedPeople", message: "secret database detail" },
+      { rowNumber: 8, field: "members", message: "secret database detail" },
       { rowNumber: 9, field: "unexpectedField" },
     ],
   });
-  assert.deepEqual(Object.keys(error.fieldErrors), ["rows.8.expectedPeople"]);
+  assert.deepEqual(Object.keys(error.fieldErrors), ["rows.8.members"]);
   assert.doesNotMatch(JSON.stringify(error.fieldErrors), /secret/);
 });
 
@@ -96,7 +89,6 @@ test("manual create and edit share the backend phone validation rules", () => {
     recipientName: "Khách",
     honorific: null,
 
-    expectedPeople: 1,
     side: "UNSPECIFIED" as const,
     groupId: null,
     phone: "+84 (900) 123-456",

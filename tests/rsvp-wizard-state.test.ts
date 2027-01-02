@@ -28,18 +28,16 @@ test("each reception shows only its selected people and retains original roster 
 });
 
 test("removing a person from one reception preserves identity, slot binding for undo and other receptions", () => {
-  const state = buildInitialWizardState(
-    [
-      reception("groom", [
-        ["g1", "an", "An", "PRIMARY"],
-        ["g2", "nhi", "Nhi", "COMPANION"],
-      ]),
-      reception("bride", [
-        ["b1", "an", "An", "PRIMARY"],
-        ["b2", "nhi", "Nhi", "COMPANION"],
-      ]),
-    ],
-  );
+  const state = buildInitialWizardState([
+    reception("groom", [
+      ["g1", "an", "An", "PRIMARY"],
+      ["g2", "nhi", "Nhi", "COMPANION"],
+    ]),
+    reception("bride", [
+      ["b1", "an", "An", "PRIMARY"],
+      ["b2", "nhi", "Nhi", "COMPANION"],
+    ]),
+  ]);
   const rosterBefore = structuredClone(state.members);
   state.decisions.groom![1] = "NOT_REGISTERED";
   assert.deepEqual(receptionMemberIndexes(state.members, state.decisions.groom), [0]);
@@ -47,11 +45,14 @@ test("removing a person from one reception preserves identity, slot binding for 
   assert.deepEqual(state.members, rosterBefore);
   state.decisions.groom![1] = "PENDING";
   assert.deepEqual(receptionMemberIndexes(state.members, state.decisions.groom), [0, 1]);
-  assert.equal(state.members[1]!.participantIdByGuest.groom, "g2");
+  assert.equal(state.members[1]!.namedGuestIdByInvitation.groom, "g2");
 });
 
 test("unselected roster and missing decisions never automatically add people to a reception", () => {
-  const state = buildInitialWizardState([reception("groom", [])], [{guestId:"an",fullName:"An",sourceReceptionType:""}]);
+  const state = buildInitialWizardState(
+    [reception("groom", [])],
+    [{ guestId: "an", fullName: "An", sourceReceptionType: "" }],
+  );
   assert.deepEqual(receptionMemberIndexes(state.members, []), []);
   assert.deepEqual(receptionMemberIndexes(state.members), []);
   assert.deepEqual(receptionMemberIndexes(state.members, [], false), [0]);
@@ -76,36 +77,32 @@ function reception(id: string, people: Array<[string, string | null, string, str
 }
 
 test("wizard joins receptions by real identity while retaining distinct people with identical names", () => {
-  const state = buildInitialWizardState(
-    [
-      reception("groom", [
-        ["g1", "an", "An", "PRIMARY"],
-        ["g2", "nhi", "Nhi", "COMPANION"],
-      ]),
-      reception("bride", [
-        ["b1", "an", "An", "PRIMARY"],
-        ["b2", "nhi", "Nhi", "COMPANION"],
-        ["b3", "other", "Nhi", "COMPANION"],
-      ]),
-    ],
-  );
+  const state = buildInitialWizardState([
+    reception("groom", [
+      ["g1", "an", "An", "PRIMARY"],
+      ["g2", "nhi", "Nhi", "COMPANION"],
+    ]),
+    reception("bride", [
+      ["b1", "an", "An", "PRIMARY"],
+      ["b2", "nhi", "Nhi", "COMPANION"],
+      ["b3", "other", "Nhi", "COMPANION"],
+    ]),
+  ]);
   assert.equal(state.members.length, 3);
   assert.equal(state.members[0]?.fullName, "An");
-  assert.deepEqual(state.members[1]?.participantIdByGuest, { groom: "g2", bride: "b2" });
+  assert.deepEqual(state.members[1]?.namedGuestIdByInvitation, { groom: "g2", bride: "b2" });
   assert.equal(state.decisions.groom?.[2], "NOT_REGISTERED");
   assert.equal(state.decisions.bride?.[2], "PENDING");
 });
 
 test("wizard does not infer anonymous people across receptions or invite an absent leader", () => {
-  const state = buildInitialWizardState(
-    [
-      reception("groom", [["g1", null, "", "COMPANION"]]),
-      reception("bride", [["b1", null, "", "COMPANION"]]),
-    ],
-  );
+  const state = buildInitialWizardState([
+    reception("groom", [["g1", null, "", "COMPANION"]]),
+    reception("bride", [["b1", null, "", "COMPANION"]]),
+  ]);
   assert.equal(state.members.length, 2);
-  assert.equal(state.members[0]?.participantIdByGuest.groom, "g1");
-  assert.equal(state.members[1]?.participantIdByGuest.bride, "b1");
+  assert.equal(state.members[0]?.namedGuestIdByInvitation.groom, "g1");
+  assert.equal(state.members[1]?.namedGuestIdByInvitation.bride, "b1");
   assert.equal(state.decisions.groom?.[1], "NOT_REGISTERED");
   assert.equal(state.decisions.bride?.[0], "NOT_REGISTERED");
 });
@@ -132,10 +129,13 @@ test("reserved anonymous capacity does not create draft Guest identities", () =>
 test("an explicit empty receipt reopens as no selection while keeping the entire saved roster", () => {
   const rec = reception("groom", []);
   rec.rsvp.response = { expectedVersion: 0, decision: "DECLINED", attendees: [] };
-  const state = buildInitialWizardState([rec], [
-    {guestId:"an",fullName:"An",sourceReceptionType:""},
-    { guestId: "nhi", fullName: "Nhi", sourceReceptionType: "" },
-  ]);
+  const state = buildInitialWizardState(
+    [rec],
+    [
+      { guestId: "an", fullName: "An", sourceReceptionType: "" },
+      { guestId: "nhi", fullName: "Nhi", sourceReceptionType: "" },
+    ],
+  );
   assert.equal(state.members.length, 2);
   assert.deepEqual(state.decisions.groom, ["NOT_REGISTERED", "NOT_REGISTERED"]);
   assert.ok(state.members.every((person) => person.isPersisted));
@@ -146,11 +146,12 @@ test("pending extra people retain their submitted choices by Guest ID", () => {
   rec.rsvp.response = {
     expectedVersion: 0,
     decision: "ATTENDING",
-    attendees: [{ participantId: null, guestId: "nhi", fullName: "Nhi", decision: "MAYBE" }],
+    attendees: [{ namedGuestId: null, guestId: "nhi", fullName: "Nhi", decision: "MAYBE" }],
   };
-  const state = buildInitialWizardState([rec], [
-    { guestId: "nhi", fullName: "Nhi", sourceReceptionType: "" },
-  ]);
+  const state = buildInitialWizardState(
+    [rec],
+    [{ guestId: "nhi", fullName: "Nhi", sourceReceptionType: "" }],
+  );
   assert.deepEqual(state.decisions.groom, ["NOT_REGISTERED", "MAYBE"]);
 });
 
@@ -159,7 +160,7 @@ test("duplicate names suggest existing people without merging distinct identitie
     guestId: "one",
     fullName: "Nhi",
     isPersisted: true,
-    participantIdByGuest: {},
+    namedGuestIdByInvitation: {},
   };
   const draft: WizardMember = {
     ...saved,
@@ -178,7 +179,7 @@ test("locked or expired receptions stay untouched when the guest only edits an o
   lockedBride.rsvp.response = {
     expectedVersion: 1,
     decision: "ATTENDING",
-    attendees: [{ participantId: "b1", guestId: "an", fullName: "An", decision: "ATTENDING" }],
+    attendees: [{ namedGuestId: "b1", guestId: "an", fullName: "An", decision: "ATTENDING" }],
   };
   const openGroom = reception("groom", [["g1", "an", "An", "PRIMARY"]]);
   const initial = buildInitialWizardState([lockedBride, openGroom]);
@@ -189,7 +190,7 @@ test("locked or expired receptions stay untouched when the guest only edits an o
       guestId: "draft-lan",
       fullName: "Lan",
       isPersisted: false,
-      participantIdByGuest: {},
+      namedGuestIdByInvitation: {},
     },
   ];
   const nextDecisions = {
@@ -247,8 +248,8 @@ test("locked or expired receptions stay untouched when the guest only edits an o
 test("people waiting for the hosts come back when the guest edits the answer", () => {
   const rec = reception("groom", [["g1", "an", "An", "PRIMARY"]]);
   const attendees = [
-    { participantId: "g1", guestId: "an", fullName: "An", decision: "ATTENDING" as const },
-    { participantId: null, guestId: null, fullName: "Bạn Một", decision: "MAYBE" as const },
+    { namedGuestId: "g1", guestId: "an", fullName: "An", decision: "ATTENDING" as const },
+    { namedGuestId: null, guestId: null, fullName: "Bạn Một", decision: "MAYBE" as const },
   ];
   const change = { expectedVersion: 0, decision: "ATTENDING" as const, attendees };
   rec.rsvp.response = change;
@@ -293,7 +294,7 @@ test("only names still waiting come back: not rejected ones, nor people who alre
   rejected.rsvp.response = {
     expectedVersion: 0,
     decision: "ATTENDING",
-    attendees: [{ participantId: null, guestId: null, fullName: "Bạn Một", decision: "ATTENDING" }],
+    attendees: [{ namedGuestId: null, guestId: null, fullName: "Bạn Một", decision: "ATTENDING" }],
   };
   assert.deepEqual(
     buildInitialWizardState([rejected]).members.map((member) => member.fullName),
@@ -305,9 +306,14 @@ test("only names still waiting come back: not rejected ones, nor people who alre
     expectedVersion: 0,
     decision: "ATTENDING" as const,
     attendees: [
-      { participantId: null, guestId: "nhi", fullName: "Nhi", decision: "ATTENDING" as const },
-      { participantId: null, guestId: "removed", fullName: "Đã Xóa", decision: "ATTENDING" as const },
-      { participantId: null, guestId: null, fullName: " ", decision: "ATTENDING" as const },
+      { namedGuestId: null, guestId: "nhi", fullName: "Nhi", decision: "ATTENDING" as const },
+      {
+        namedGuestId: null,
+        guestId: "removed",
+        fullName: "Đã Xóa",
+        decision: "ATTENDING" as const,
+      },
+      { namedGuestId: null, guestId: null, fullName: " ", decision: "ATTENDING" as const },
     ],
   };
   known.rsvp.response = change;

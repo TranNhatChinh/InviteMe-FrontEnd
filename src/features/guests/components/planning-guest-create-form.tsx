@@ -46,11 +46,11 @@ export type ManualGuestDraft = {
     email?: string;
     honorific?: string;
   }[];
-  additionalGuestAllowance?: number;
+  additionalGuestLimitOverride?: number | null;
   confirmDuplicate?: boolean;
 };
 
-type ReceptionDraft = { additionalGuestAllowance: number };
+type ReceptionDraft = { additionalGuestLimitOverride: number | null };
 
 const HONORIFIC_SUGGESTIONS = ["Anh", "Chị", "Cô", "Chú", "Bác", "Vợ chồng"] as const;
 const HONORIFIC_DATALIST = [
@@ -132,8 +132,6 @@ export function PlanningGuestCreateForm({
         noteMax: t("planning.validation.noteMax"),
         emailInvalid: t("planning.validation.emailInvalid"),
         versionInvalid: t("planning.validation.versionInvalid"),
-        expectedPeopleMin: t("planning.validation.expectedPeopleMin"),
-        expectedPeopleMax: t("planning.validation.expectedPeopleMax"),
       }),
     [t],
   );
@@ -151,7 +149,6 @@ export function PlanningGuestCreateForm({
     defaultValues: {
       recipientName: "",
       honorific: "",
-      expectedPeople: 1,
       side: initialSide,
       groupId: defaultGroupId,
       phone: "",
@@ -180,7 +177,7 @@ export function PlanningGuestCreateForm({
     return reception && isOpen(reception)
       ? {
           [reception.id]: {
-            additionalGuestAllowance: 0,
+            additionalGuestLimitOverride: null,
           },
         }
       : {};
@@ -206,15 +203,15 @@ export function PlanningGuestCreateForm({
   const namedCompanions = companions.filter((person) => person.name.trim());
   const orderedReceptions = [...receptions];
 
-  // Backend capacity & quota only count actual Guest rows (never AdditionalGuestAllowance).
+  // Backend capacity & quota only count actual Guest rows (never AdditionalGuestLimitOverride).
   const actualPlaces = Object.fromEntries(
     Object.keys(allocations).map((id) => [id, 1 + namedCompanions.length]),
   );
-  // Total party size including RSVP allowance is still capped at 12 per reception.
+  // Total party size including explicit RSVP override is capped at 10 per reception.
   const totalWithAllowance = Object.fromEntries(
     Object.entries(allocations).map(([id, allocation]) => [
       id,
-      (actualPlaces[id] ?? 1) + allocation.additionalGuestAllowance,
+      (actualPlaces[id] ?? 1) + (allocation.additionalGuestLimitOverride ?? 0),
     ]),
   );
 
@@ -252,7 +249,7 @@ export function PlanningGuestCreateForm({
     } else if (canAdd > 0) {
       setAllocations({
         [reception.id]: {
-          additionalGuestAllowance: 0,
+          additionalGuestLimitOverride: null,
         },
       });
     }
@@ -283,7 +280,6 @@ export function PlanningGuestCreateForm({
       groupid: "groupId",
       note: "note",
       dietarynote: "dietaryNote",
-      expectedpeople: "expectedPeople",
     };
     for (const [rawKey, messages] of Object.entries(saveFieldErrors)) {
       const target = fieldMap[rawKey.toLowerCase()];
@@ -361,14 +357,16 @@ export function PlanningGuestCreateForm({
     };
     const receptionId = Object.keys(allocations)[0];
     const namedCount = receptionId ? actualPlaces[receptionId] : undefined;
-    const allowance = receptionId ? (allocations[receptionId]?.additionalGuestAllowance ?? 0) : 0;
+    const limitOverride = receptionId
+      ? (allocations[receptionId]?.additionalGuestLimitOverride ?? null)
+      : null;
     if (!receptionId || !namedCount) return;
     const cleanedCompanions = namedCompanions.map((person) => person.name.trim());
     onSave(
       {
-        profile: { ...profile, expectedPeople: namedCount },
+        profile,
         receptionId,
-        additionalGuestAllowance: allowance,
+        additionalGuestLimitOverride: limitOverride,
         ...(cleanedCompanions.length
           ? {
               companions: cleanedCompanions,
@@ -858,53 +856,81 @@ export function PlanningGuestCreateForm({
 
         {lockedReception && singleReception && singleAllocation ? (
           <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3 rounded-xl border bg-background p-3">
-              <div className="min-w-0 text-xs">
-                <p className="text-sm font-medium">Cho phép thêm khi RSVP</p>
-                <p className="text-muted-foreground">
-                  Chỉ lưu hạn mức tối đa — <strong>chưa trừ sức chứa</strong> cho tới khi có tên
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
+            <div className="space-y-2.5 rounded-xl border bg-background p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 text-xs">
+                  <p className="text-sm font-medium">Hạn mức tự thêm người khi RSVP</p>
+                  <p className="text-muted-foreground">
+                    {singleAllocation.additionalGuestLimitOverride === null
+                      ? "Đang theo cài đặt chung của tiệc (chưa trừ sức chứa lúc tạo)."
+                      : "Thiết lập riêng cho thiệp này — đè mức chung của tiệc (chưa trừ sức chứa lúc tạo)."}
+                  </p>
+                </div>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="size-8 rounded-full p-0"
-                  aria-label="Bớt quyền thêm khi RSVP"
-                  disabled={singleAllocation.additionalGuestAllowance === 0}
                   onClick={() =>
                     changeAllocation(singleReception.id, {
-                      additionalGuestAllowance: singleAllocation.additionalGuestAllowance - 1,
+                      additionalGuestLimitOverride:
+                        singleAllocation.additionalGuestLimitOverride === null ? 1 : null,
                     })
                   }
                 >
-                  −
-                </Button>
-                <span className="min-w-4 text-center text-sm font-semibold tabular-nums">
-                  {singleAllocation.additionalGuestAllowance}
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="size-8 rounded-full p-0"
-                  aria-label="Tăng quyền thêm khi RSVP"
-                  disabled={
-                    !capacity ||
-                    capacityError ||
-                    !isOpen(singleReception) ||
-                    singleTotalWithAllowance >= PARTY_RECEPTION_PLACES_LIMIT
-                  }
-                  onClick={() =>
-                    changeAllocation(singleReception.id, {
-                      additionalGuestAllowance: singleAllocation.additionalGuestAllowance + 1,
-                    })
-                  }
-                >
-                  +
+                  {singleAllocation.additionalGuestLimitOverride === null
+                    ? "Thiết lập riêng"
+                    : "Dùng theo tiệc"}
                 </Button>
               </div>
+              {singleAllocation.additionalGuestLimitOverride !== null && (
+                <div className="flex items-center justify-between gap-2 border-t pt-2">
+                  <span className="text-xs text-muted-foreground">
+                    Số người tự thêm tối đa (tổng nhóm ≤ {PARTY_RECEPTION_PLACES_LIMIT})
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="size-8 rounded-full p-0"
+                      aria-label="Bớt quyền thêm khi RSVP"
+                      disabled={singleAllocation.additionalGuestLimitOverride === 0}
+                      onClick={() =>
+                        changeAllocation(singleReception.id, {
+                          additionalGuestLimitOverride:
+                            (singleAllocation.additionalGuestLimitOverride ?? 0) - 1,
+                        })
+                      }
+                    >
+                      −
+                    </Button>
+                    <span className="min-w-4 text-center text-sm font-semibold tabular-nums">
+                      {singleAllocation.additionalGuestLimitOverride}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="size-8 rounded-full p-0"
+                      aria-label="Tăng quyền thêm khi RSVP"
+                      disabled={
+                        !capacity ||
+                        capacityError ||
+                        !isOpen(singleReception) ||
+                        singleTotalWithAllowance >= PARTY_RECEPTION_PLACES_LIMIT
+                      }
+                      onClick={() =>
+                        changeAllocation(singleReception.id, {
+                          additionalGuestLimitOverride:
+                            (singleAllocation.additionalGuestLimitOverride ?? 0) + 1,
+                        })
+                      }
+                    >
+                      +
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {capacity && (
@@ -943,10 +969,10 @@ export function PlanningGuestCreateForm({
                     {showQuotaDetails ? "Thu gọn" : "Chi tiết"}
                   </button>
                 </div>
-                {singleAllocation.additionalGuestAllowance > 0 && (
+                {singleAllocation.additionalGuestLimitOverride !== null && (
                   <p className="text-xs text-muted-foreground">
-                    Quyền thêm khi RSVP: tối đa +{singleAllocation.additionalGuestAllowance} (chưa trừ vào sức
-                    chứa tiệc lúc tạo).
+                    Thiết lập riêng khi RSVP: tối đa +{singleAllocation.additionalGuestLimitOverride}{" "}
+                    người (chưa trừ vào sức chứa tiệc lúc tạo).
                   </p>
                 )}
                 {showQuotaDetails && (
@@ -1058,43 +1084,69 @@ export function PlanningGuestCreateForm({
                       ))}
                       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2">
                         <div className="text-xs">
-                          <p className="font-medium">Cho phép thêm khi RSVP</p>
-                          <p className="text-muted-foreground">Chưa trừ sức chứa lúc tạo</p>
+                          <p className="font-medium">Hạn mức tự thêm khi RSVP</p>
+                          <p className="text-muted-foreground">
+                            {allocation.additionalGuestLimitOverride === null
+                              ? "Theo cài đặt tiệc"
+                              : "Thiết lập riêng (chưa trừ sức chứa lúc tạo)"}
+                          </p>
                         </div>
                         <div className="flex items-center gap-2">
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
-                            className="size-6 rounded-full p-0"
-                            aria-label={`Bớt quyền thêm khi RSVP · ${reception.name}`}
-                            disabled={allocation.additionalGuestAllowance === 0}
+                            className="h-6 px-2 text-[11px]"
                             onClick={() =>
                               changeAllocation(reception.id, {
-                                additionalGuestAllowance: allocation.additionalGuestAllowance - 1,
+                                additionalGuestLimitOverride:
+                                  allocation.additionalGuestLimitOverride === null ? 1 : null,
                               })
                             }
                           >
-                            −
+                            {allocation.additionalGuestLimitOverride === null
+                              ? "Thiết lập riêng"
+                              : "Theo tiệc"}
                           </Button>
-                          <span className="min-w-2 text-center text-xs tabular-nums">
-                            {allocation.additionalGuestAllowance}
-                          </span>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="size-6 rounded-full p-0"
-                            aria-label={`Tăng quyền thêm khi RSVP · ${reception.name}`}
-                            disabled={!enabled || totalInRec >= PARTY_RECEPTION_PLACES_LIMIT}
-                            onClick={() =>
-                              changeAllocation(reception.id, {
-                                additionalGuestAllowance: allocation.additionalGuestAllowance + 1,
-                              })
-                            }
-                          >
-                            +
-                          </Button>
+                          {allocation.additionalGuestLimitOverride !== null && (
+                            <>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="size-6 rounded-full p-0"
+                                aria-label={`Bớt quyền thêm khi RSVP · ${reception.name}`}
+                                disabled={allocation.additionalGuestLimitOverride === 0}
+                                onClick={() =>
+                                  changeAllocation(reception.id, {
+                                    additionalGuestLimitOverride:
+                                      (allocation.additionalGuestLimitOverride ?? 0) - 1,
+                                  })
+                                }
+                              >
+                                −
+                              </Button>
+                              <span className="min-w-2 text-center text-xs tabular-nums">
+                                {allocation.additionalGuestLimitOverride}
+                              </span>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="size-6 rounded-full p-0"
+                                aria-label={`Tăng quyền thêm khi RSVP · ${reception.name}`}
+                                disabled={!enabled || totalInRec >= PARTY_RECEPTION_PLACES_LIMIT}
+                                onClick={() =>
+                                  changeAllocation(reception.id, {
+                                    additionalGuestLimitOverride:
+                                      (allocation.additionalGuestLimitOverride ?? 0) + 1,
+                                  })
+                                }
+                              >
+                                +
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>

@@ -31,7 +31,7 @@ test("changing draft table side finds a free slot without moving guests or canva
       { id: "a", name: "A", capacity: 10, side: "BRIDE", row: 1, column: 1 },
       { id: "b", name: "B", capacity: 10, side: "GROOM", row: 1, column: 1 },
     ],
-    assignments: [{ placeId: "p", tableId: "a", seatNumber: 5 }],
+    assignments: [{ guestId: "p", tableId: "a", seatNumber: 5 }],
     canvasLayout: {
       splitZones: false,
       zones: {},

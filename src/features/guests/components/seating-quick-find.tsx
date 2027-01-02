@@ -15,7 +15,7 @@ export function SeatingQuickFind({
   compact = false,
 }: {
   plan: SeatingPlan;
-  onLocateSeat: (tableId: string, seatNumber: number, placeId: string | null) => void;
+  onLocateSeat: (tableId: string, seatNumber: number, guestId: string | null) => void;
   compact?: boolean;
 }) {
   const { t } = useTranslation("guestPlanning", { keyPrefix: "seating.quickFind" });
@@ -48,7 +48,7 @@ export function SeatingQuickFind({
   function selectHit(hit: SeatedSearchHit) {
     setOpen(false);
     setQuery("");
-    onLocateSeat(hit.tableId, hit.seatNumber, hit.placeId);
+    onLocateSeat(hit.tableId, hit.seatNumber, hit.guestId);
   }
 
   return (

@@ -77,8 +77,8 @@ function makeBaseline(): SeatingBaseline {
       ],
       assignments: [
         {
-          placeId: "p-1",
-          guestId: "g-1",
+          guestId: "p-1",
+          receptionInvitationId: "g-1",
           displayName: "Nguyễn Văn An",
           invitationName: "Anh An",
           side: "BRIDE",
@@ -87,8 +87,8 @@ function makeBaseline(): SeatingBaseline {
           seatNumber: 1,
         },
         {
-          placeId: "p-2",
-          guestId: "g-2",
+          guestId: "p-2",
+          receptionInvitationId: "g-2",
           displayName: "Trần Thị Bình",
           invitationName: "Chị Bình",
           side: "BRIDE",
@@ -97,8 +97,8 @@ function makeBaseline(): SeatingBaseline {
           seatNumber: 3,
         },
         {
-          placeId: "p-3",
-          guestId: "g-2",
+          guestId: "p-3",
+          receptionInvitationId: "g-2",
           displayName: "Trần Minh Quân",
           invitationName: "Chị Bình",
           side: "BRIDE",
@@ -107,8 +107,8 @@ function makeBaseline(): SeatingBaseline {
           seatNumber: 4,
         },
         {
-          placeId: "p-4",
-          guestId: "g-3",
+          guestId: "p-4",
+          receptionInvitationId: "g-3",
           displayName: "Lê Hoàng Nam",
           invitationName: "Anh Nam",
           side: "BRIDE",
@@ -199,7 +199,7 @@ function makeComparison(): SeatingComparison {
     ],
     guests: [
       {
-        placeId: "p-1",
+        guestId: "p-1",
         displayName: "Nguyễn Văn An",
         invitationName: "Anh An",
         plannedTableId: "t-1",
@@ -213,7 +213,7 @@ function makeComparison(): SeatingComparison {
         changeKind: "UNCHANGED",
       },
       {
-        placeId: "p-2",
+        guestId: "p-2",
         displayName: "Trần Thị Bình",
         invitationName: "Chị Bình",
         plannedTableId: "t-2",
@@ -227,7 +227,7 @@ function makeComparison(): SeatingComparison {
         changeKind: "MOVED_TABLE",
       },
       {
-        placeId: "p-3",
+        guestId: "p-3",
         displayName: "Trần Minh Quân",
         invitationName: "Chị Bình",
         plannedTableId: "t-2",
@@ -241,7 +241,7 @@ function makeComparison(): SeatingComparison {
         changeKind: "MOVED_TABLE",
       },
       {
-        placeId: "p-4",
+        guestId: "p-4",
         displayName: "Lê Hoàng Nam",
         invitationName: "Anh Nam",
         plannedTableId: "t-old",

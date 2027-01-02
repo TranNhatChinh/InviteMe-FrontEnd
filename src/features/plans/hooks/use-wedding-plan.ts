@@ -13,7 +13,7 @@ export type PlanEntitlement =
   | "giftExport"
   | "customSlug"
   | "publicSeatLookup"
-  | "guestPlaces"
+  | "guests"
   | "mediaImages"
   | "emailInvites"
   | "smsInvites"

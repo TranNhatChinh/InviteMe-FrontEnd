@@ -644,7 +644,7 @@
     "targetsLoadFailed": "Không tải được danh sách khách của buổi tiệc.",
     "noInvitedGuests": "Chưa có khách nào được phân bổ vào buổi tiệc này.",
     "noFilteredMatches": "Không có khách nào khớp điều kiện lọc hiện tại.",
-    "expectedPlaces": "{{count}} khách",
+    "guestCount": "{{count}} khách",
     "sentOnlineBadge": "Đã gửi online",
     "handDeliveredBadge": "Đã trao thiệp",
     "markHandDeliveredButton": "Đánh dấu đã trao thiệp",

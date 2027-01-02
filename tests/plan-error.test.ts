@@ -24,7 +24,7 @@ const failure = (
 test("quota errors include validated usage and plan, never a permission error", () => {
   for (const feature of [
     "receptions",
-    "guestPlaces",
+    "guests",
     "seatingTables",
     "mediaImages",
     "coHosts",

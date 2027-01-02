@@ -163,6 +163,11 @@ export function PartyManagementDrawer({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState("");
   const [dialog, setDialog] = useState<GuestRuleNotice | null>(null);
+  const [lastHostRemoval, setLastHostRemoval] = useState<{
+    memberKey: string;
+    memberName: string;
+    plusOneNames: string[];
+  } | null>(null);
   const savedProfile = profileOf(base, memberId);
   function showMember(id?: string) {
     if (busy) return;
@@ -190,25 +195,35 @@ export function PartyManagementDrawer({
   const hasOpenRsvp = base.receptions.some((r) => r.phase === "OPEN");
   const nameReadOnly = !canEdit || hasOpenRsvp;
   const dirty = nameChanged || JSON.stringify(profile) !== JSON.stringify(savedProfile);
-  const remainingAllowance = info?.additionalGuestAllowance ?? 0;
-  function changeCompanionAllowance(delta: number) {
+  const limitOverride = info?.additionalGuestLimitOverride ?? null;
+  const effectiveLimit = info?.effectiveAdditionalGuestLimit ?? 0;
+  const usedAllowance = info?.usedAdditionalGuestCount ?? 0;
+  const remainingAllowance = info?.remainingAdditionalGuestCount ?? 0;
+  const nonPlusOneCount = base.members.filter((m) => m.origin !== "GUEST_PLUS_ONE").length;
+  const maxOverride = Math.max(0, PARTY_RECEPTION_PLACES_LIMIT - nonPlusOneCount);
+  function setCompanionLimitOverride(nextLimit: number | null) {
     if (!editable() || !info?.receptionInvitationId || !selectedReception) return;
-    const nextAllowance = remainingAllowance + delta;
-    if (nextAllowance < 0) return;
-    if (base.members.length + nextAllowance > PARTY_RECEPTION_PLACES_LIMIT) {
-      setError(PARTY_RECEPTION_PLACES_MESSAGE);
-      return;
+    if (nextLimit !== null) {
+      if (nextLimit < 0) return;
+      if (nonPlusOneCount + nextLimit > PARTY_RECEPTION_PLACES_LIMIT) {
+        setError(PARTY_RECEPTION_PLACES_MESSAGE);
+        return;
+      }
     }
     void run(() =>
       setAdditionalGuestAllowance(
         api,
         weddingId,
         guest.id,
-        nextAllowance,
+        nextLimit,
         base.version,
         scopedReceptionId,
       ),
     );
+  }
+  function changeCompanionAllowance(delta: number) {
+    const baseVal = limitOverride ?? effectiveLimit;
+    setCompanionLimitOverride(Math.max(0, baseVal + delta));
   }
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -923,8 +938,25 @@ export function PartyManagementDrawer({
                             {guestInitials(member.fullName)}
                           </span>
                           <span className="min-w-0">
-                            <span className="block truncate text-xs font-semibold">
-                              {[member.honorific, member.fullName].filter(Boolean).join(" ")}
+                            <span className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                              <span className="truncate">
+                                {[member.honorific, member.fullName].filter(Boolean).join(" ")}
+                              </span>
+                              {member.origin === "GUEST_PLUS_ONE" && (
+                                <span className="rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">
+                                  Khách tự thêm
+                                </span>
+                              )}
+                              {member.origin === "HOST_APPROVED_EXTRA" && (
+                                <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-800">
+                                  Đã duyệt thêm
+                                </span>
+                              )}
+                              {member.origin === "WALK_IN" && (
+                                <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                                  Tại quầy
+                                </span>
+                              )}
                             </span>
                             <span
                               className={`block text-xs ${
@@ -974,6 +1006,19 @@ export function PartyManagementDrawer({
                               );
                               return;
                             }
+                            const remainingAfter = base.members.filter((m) => m.key !== member.key);
+                            const removingLastHostInvited =
+                              member.origin === "HOST_INVITED" &&
+                              remainingAfter.length > 0 &&
+                              remainingAfter.every((m) => m.origin !== "HOST_INVITED");
+                            if (removingLastHostInvited) {
+                              setLastHostRemoval({
+                                memberKey: member.key,
+                                memberName: member.fullName,
+                                plusOneNames: remainingAfter.map((m) => m.fullName),
+                              });
+                              return;
+                            }
                             if (assignedReceptionIds.length > 0) {
                               explain(
                                 "Thành viên vẫn đang được chọn vào tiệc",
@@ -1016,50 +1061,85 @@ export function PartyManagementDrawer({
               </div>
 
               {info?.receptionInvitationId && (
-                <div className="flex items-center justify-between gap-3 rounded-xl border bg-background px-3.5 py-2.5">
-                  <div>
-                    <p className="text-xs font-semibold">
-                      Quyền thêm người khi RSVP (+{remainingAllowance})
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Hiện có {base.members.length} khách trong danh sách · còn được thêm{" "}
-                      {remainingAllowance} người (chỉ tính sức chứa khi có khách thực tế)
-                    </p>
+                <div className="space-y-2.5 rounded-xl border bg-background px-3.5 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="text-xs font-semibold">
+                          Quyền tự thêm người khi RSVP (+{effectiveLimit})
+                        </p>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            limitOverride === null
+                              ? "bg-muted text-muted-foreground"
+                              : "bg-amber-100 text-amber-900"
+                          }`}
+                        >
+                          {limitOverride === null ? "Theo tiệc" : "Thiết lập riêng"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {base.members.length}/{PARTY_RECEPTION_PLACES_LIMIT} khách · Đã dùng{" "}
+                        {usedAllowance} · Còn {remainingAllowance} suất tự thêm
+                      </p>
+                    </div>
+                    {canEdit && info.phase !== "CLOSED" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() =>
+                          setCompanionLimitOverride(
+                            limitOverride === null ? Math.min(effectiveLimit, maxOverride) : null,
+                          )
+                        }
+                      >
+                        {limitOverride === null ? "Thiết lập riêng" : "Dùng theo tiệc"}
+                      </Button>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="size-7"
-                      disabled={
-                        busy || !canEdit || remainingAllowance <= 0 || info.phase === "CLOSED"
-                      }
-                      aria-label="Giảm quyền thêm người"
-                      onClick={() => changeCompanionAllowance(-1)}
-                    >
-                      <Minus className="size-3.5" />
-                    </Button>
-                    <span className="w-5 text-center text-sm font-semibold tabular-nums">
-                      {remainingAllowance}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="size-7"
-                      disabled={
-                        busy ||
-                        !canEdit ||
-                        info.phase === "CLOSED" ||
-                        base.members.length + remainingAllowance >= PARTY_RECEPTION_PLACES_LIMIT
-                      }
-                      aria-label="Tăng quyền thêm người"
-                      onClick={() => changeCompanionAllowance(1)}
-                    >
-                      <Plus className="size-3.5" />
-                    </Button>
-                  </div>
+                  {limitOverride !== null && (
+                    <div className="flex items-center justify-between gap-2 border-t pt-2">
+                      <span className="text-xs text-muted-foreground">
+                        Hạn mức riêng của thiệp này (0–{maxOverride})
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="size-7"
+                          disabled={
+                            busy || !canEdit || limitOverride <= 0 || info.phase === "CLOSED"
+                          }
+                          aria-label="Giảm quyền thêm người"
+                          onClick={() => changeCompanionAllowance(-1)}
+                        >
+                          <Minus className="size-3.5" />
+                        </Button>
+                        <span className="w-5 text-center text-sm font-semibold tabular-nums">
+                          {limitOverride}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          className="size-7"
+                          disabled={
+                            busy ||
+                            !canEdit ||
+                            info.phase === "CLOSED" ||
+                            limitOverride >= maxOverride
+                          }
+                          aria-label="Tăng quyền thêm người"
+                          onClick={() => changeCompanionAllowance(1)}
+                        >
+                          <Plus className="size-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
@@ -1129,8 +1209,7 @@ export function PartyManagementDrawer({
                   const recInfo = guest.receptions.find((item) => item.receptionId === r.id);
                   const recAtLimit =
                     recInfo !== undefined &&
-                    base.members.length + (recInfo.additionalGuestAllowance ?? 0) >=
-                      PARTY_RECEPTION_PLACES_LIMIT;
+                    base.members.length >= PARTY_RECEPTION_PLACES_LIMIT;
                   const recInvited = guest.members.filter((m) => {
                     const st = m.statusByReception[r.id];
                     return st !== undefined && st !== "NOT_SELECTED";
@@ -1465,6 +1544,96 @@ export function PartyManagementDrawer({
         </footer>
       </dialog>
       <GuestRuleDialog notice={dialog} onClose={() => setDialog(null)} />
+      {lastHostRemoval && (
+        <>
+          <div
+            className="fixed inset-0 z-[70] bg-black/40"
+            onClick={() => !busy && setLastHostRemoval(null)}
+          />
+          <dialog
+            open
+            aria-modal="true"
+            className="fixed inset-0 z-[80] m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border bg-card p-5 shadow-2xl"
+          >
+            <h3 className="text-base font-semibold text-foreground">
+              Gỡ khách mời gốc cuối cùng ({lastHostRemoval.memberName})?
+            </h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Thiệp này vẫn còn người đi cùng:{" "}
+              <strong className="font-medium text-foreground">
+                {lastHostRemoval.plusOneNames.join(", ")}
+              </strong>
+              . Hãy chọn cách xử lý họ (lịch sử RSVP vẫn được giữ):
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const target = lastHostRemoval;
+                  setLastHostRemoval(null);
+                  void run(async () => {
+                    await removePartyMember(
+                      api,
+                      weddingId,
+                      guest.id,
+                      target.memberKey,
+                      base.version,
+                      scopedReceptionId,
+                      "PROMOTE",
+                    );
+                    return getParty(api, weddingId, guest.id, undefined, scopedReceptionId);
+                  });
+                }}
+              >
+                Giữ người đi cùng làm khách mời chính thức
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="border-destructive/40 text-destructive hover:bg-destructive/10"
+                disabled={busy}
+                onClick={() => {
+                  const target = lastHostRemoval;
+                  setLastHostRemoval(null);
+                  setBusy(true);
+                  setError("");
+                  void removePartyMember(
+                    api,
+                    weddingId,
+                    guest.id,
+                    target.memberKey,
+                    base.version,
+                    scopedReceptionId,
+                    "ARCHIVE_INVITATION",
+                  )
+                    .then(() => {
+                      onClose();
+                    })
+                    .catch((cause) => {
+                      setError(
+                        cause instanceof Error
+                          ? cause.message
+                          : "Không thể lưu trữ thiệp. Vui lòng thử lại.",
+                      );
+                    })
+                    .finally(() => setBusy(false));
+                }}
+              >
+                Lưu trữ cả thiệp (gỡ luôn người đi cùng)
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setLastHostRemoval(null)}
+              >
+                Hủy
+              </Button>
+            </div>
+          </dialog>
+        </>
+      )}
     </>
   );
 }

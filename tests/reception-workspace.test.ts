@@ -90,7 +90,7 @@ test("selector preserves operational screen and leaves shared Story on the same 
 test("shared quota failures explain trusted usage and never echo backend exception detail", () => {
   const error = normalizeHttpError(403, {
     code: "PLAN_LIMIT_REACHED",
-    feature: "guestPlaces",
+    feature: "guests",
     limit: 500,
     used: 499,
     requested: 2,
@@ -102,7 +102,7 @@ test("shared quota failures explain trusted usage and never echo backend excepti
   assert.doesNotMatch(message, /private provider/);
   const malformed = normalizeHttpError(403, {
     code: "PLAN_LIMIT_REACHED",
-    feature: "guestPlaces",
+    feature: "guests",
     limit: "secret",
     used: -1,
     requested: 2,

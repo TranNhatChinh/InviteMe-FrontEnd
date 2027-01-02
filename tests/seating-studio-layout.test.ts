@@ -65,7 +65,7 @@ function samplePlan(withBaseline = true): SeatingPlan {
     places: [
       {
         id: "p-1",
-        guestId: "g-1",
+        receptionInvitationId: "g-1",
         position: 1,
         person: {
           id: "per-1",
@@ -79,7 +79,7 @@ function samplePlan(withBaseline = true): SeatingPlan {
       },
       {
         id: "p-2",
-        guestId: "g-1",
+        receptionInvitationId: "g-1",
         position: 2,
         person: null,
         isDeclined: true,
@@ -87,8 +87,8 @@ function samplePlan(withBaseline = true): SeatingPlan {
       },
     ],
     assignments: [
-      { id: "a-1", tableId: "t-1", placeId: "p-1", seatNumber: 1 },
-      { id: "a-2", tableId: "t-1", placeId: "p-2", seatNumber: 2 },
+      { id: "a-1", tableId: "t-1", guestId: "p-1", seatNumber: 1 },
+      { id: "a-2", tableId: "t-1", guestId: "p-2", seatNumber: 2 },
     ],
     baseline: withBaseline
       ? {

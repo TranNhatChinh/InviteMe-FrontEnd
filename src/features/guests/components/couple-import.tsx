@@ -7,7 +7,6 @@ import { formatNumber } from "@/i18n/format";
 import { useLanguage } from "@/i18n/language-context";
 import {
   ArrowLeft,
-  CalendarHeart,
   Check,
   Download,
   FileSpreadsheet,
@@ -19,7 +18,6 @@ import { Button } from "@/shared/ui/button";
 import {
   coupleHeaders,
   groupImportRow,
-  importPeopleCount,
   validateCoupleRows,
   type CoupleRow,
   type ImportPerson,
@@ -37,7 +35,6 @@ import {
   type PlanningImportCommit,
   type PlanningImportDecision,
   type PlanningImportPreview,
-  type PlanningImportReceptionAllocation,
   type PlanningImportResult,
 } from "../api/planning.api";
 import { type Reception } from "@/shared/api/receptions";
@@ -73,7 +70,6 @@ const importGuide = [
 
 export function CoupleImport({
   receptions = [],
-  initialReceptionId,
   fixedReceptionId,
   onClose,
   onImport,
@@ -85,15 +81,12 @@ export function CoupleImport({
   initialFilename,
 }: {
   receptions?: Reception[];
-  initialReceptionId?: string;
-  fixedReceptionId?: string;
+  fixedReceptionId: string;
   onClose: () => void;
   onImport?: (input: PlanningImportCommit) => Promise<PlanningImportResult>;
   onCheck?: (
     rows: CoupleRow[],
     decisions?: PlanningImportDecision[],
-    rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
-    defaultReceptionIds?: string[],
   ) => Promise<PlanningImportPreview>;
   weddingTitle?: string;
   upgradeHref?: string;
@@ -129,103 +122,30 @@ export function CoupleImport({
   const [checking, setChecking] = useState(false);
   const [failedCheck, setFailedCheck] = useState<string | null>(null);
   const [actions, setActions] = useState<ImportActions>({});
-  const [updates, setUpdates] = useState<Record<number, PlanningImportDecision>>({});
-  const singleReceptionMode = Boolean(fixedReceptionId);
-  const initialTarget =
-    receptions.find((reception) => reception.id === (fixedReceptionId ?? initialReceptionId)) ??
-    (receptions.length === 1 ? receptions[0] : undefined);
-  const [defaultReceptionIds, setDefaultReceptionIds] = useState<string[]>(() =>
-    fixedReceptionId ? [fixedReceptionId] : initialTarget ? [initialTarget.id] : [],
-  );
-  const lockedReception = fixedReceptionId
-    ? receptions.find((reception) => reception.id === fixedReceptionId)
-    : undefined;
-  const needsReception =
-    !fixedReceptionId && receptions.length > 0 && defaultReceptionIds.length === 0;
-  const buildRowAllocations = (sourceRows: CoupleRow[], defaults: string[]) => {
-    const next: Record<number, PlanningImportReceptionAllocation[]> = {};
-    for (const row of sourceRows) {
-      const list: PlanningImportReceptionAllocation[] = [];
-      for (const rec of receptions) {
-        const legacyOverrideKey =
-          rec.name === "Tiệc nhà trai"
-            ? "GROOM"
-            : rec.name === "Tiệc nhà gái"
-              ? "BRIDE"
-              : rec.name === "Tiệc chung"
-                ? "JOINT"
-                : undefined;
-        const override =
-          !singleReceptionMode && legacyOverrideKey
-            ? row.receptionPeople?.[legacyOverrideKey]
-            : undefined;
-        if (override !== undefined) {
-          if (override !== null && override > 0)
-            list.push({ receptionId: rec.id, expectedPeople: override });
-        } else if (defaults.includes(rec.id)) {
-          list.push({
-            receptionId: rec.id,
-            expectedPeople: singleReceptionMode
-              ? Math.max(1, row.people?.length ?? 1)
-              : importPeopleCount(row, 1),
-            ...(row.people ? { memberRowNumbers: row.people.map((person) => person.line) } : {}),
-          });
-        }
-      }
-      next[row.line] = list;
-    }
-    return next;
-  };
-  const [editableAllocations, setRowAllocations] = useState<
-    Record<number, PlanningImportReceptionAllocation[]>
-  >(() => (initialRows ? buildRowAllocations(initialRows, defaultReceptionIds) : {}));
-  // In a single reception, edits must use the same count as the import request.
-  const rowAllocations =
-    lockedReception && rows ? buildRowAllocations(rows, [lockedReception.id]) : editableAllocations;
+  const [rowDecisions, setRowDecisions] = useState<Record<number, PlanningImportDecision>>({});
+  const lockedReception = receptions.find((reception) => reception.id === fixedReceptionId);
+  const activeRows = rows?.filter((row) => !excluded.has(row.line)) ?? [];
   const [completed, setCompleted] = useState<PlanningImportResult | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const submitted = useRef<PlanningImportCommit | null>(null);
-  const activeRows = (rows?.filter((row) => !excluded.has(row.line)) ?? []).map((row) => {
-    const overflow = rowAllocations[row.line]?.some(
-      (allocation) => (allocation.memberRowNumbers?.length ?? 0) > allocation.expectedPeople,
-    );
-    return overflow
-      ? {
-          ...row,
-          errors: [
-            ...row.errors,
-            "Số người đã chọn vượt giới hạn khách của tiệc. Sửa phân bổ tiệc để tiếp tục.",
-          ],
-        }
-      : row;
-  });
-  const reviewRows =
-    rows?.map((row) => activeRows.find((current) => current.line === row.line) ?? row) ?? [];
   const checkRows = activeRows.filter((row) => !row.errors.length);
-  const signatureFor = (
-    nextActions: typeof actions,
-    nextUpdates: typeof updates,
-    allocations = rowAllocations,
-  ) =>
+  const signatureFor = (nextActions: typeof actions, nextDecisions: typeof rowDecisions) =>
     JSON.stringify({
       rows: activeRows.map((row) => ({ line: row.line, values: row.values, people: row.people })),
-      allocations,
-      defaultReceptionIds,
+      fixedReceptionId,
       decisions: activeRows.map((row) =>
-        nextUpdates[row.line]?.action === nextActions[row.line]
-          ? nextUpdates[row.line]
+        nextDecisions[row.line]?.action === nextActions[row.line]
+          ? nextDecisions[row.line]
           : nextActions[row.line],
       ),
     });
-  const signature = signatureFor(actions, updates);
+  const signature = signatureFor(actions, rowDecisions);
   const latestSignature = useRef(signature);
   useEffect(() => {
     latestSignature.current = signature;
   }, [signature]);
   const preview = checked?.signature === signature ? checked.value : null;
-  const summary = preview
-    ? importSummary(activeRows, preview, actions, receptions.length ? rowAllocations : undefined)
-    : null;
+  const summary = preview ? importSummary(activeRows, preview, actions) : null;
   const canCheck = checkRows.length > 0;
   const hasLocalErrors = activeRows.some((row) => row.errors.length > 0);
   function rowStatus(row: CoupleRow) {
@@ -254,15 +174,13 @@ export function CoupleImport({
         checkRows,
         checkRows.flatMap((row): PlanningImportDecision[] => {
           const action = actions[row.line];
-          const decision = updates[row.line];
+          const decision = rowDecisions[row.line];
           if (decision?.action === action && decision) return [decision];
           return action ? [{ rowNumber: row.line, action }] : [];
         }),
-        rowAllocations,
-        defaultReceptionIds,
       );
       if (latestSignature.current !== source) return;
-      const next = importActions(value, { singleReceptionMode });
+      const next = importActions(value);
       // Preserve decisions only for rows whose candidates/diffs have not changed.
       const rowValues = Object.fromEntries(
         checkRows.map((row) => [row.line, JSON.stringify([row.values, row.people])]),
@@ -339,11 +257,11 @@ export function CoupleImport({
       )
         return;
       submitted.current = {
-        ...importBody(activeRows, rowAllocations, defaultReceptionIds, singleReceptionMode),
+        ...importBody(activeRows),
         previewToken: preview.previewToken,
         decisions: activeRows.flatMap((row) => {
           const action = actions[row.line];
-          const decision = updates[row.line];
+          const decision = rowDecisions[row.line];
           if (decision?.action === action && decision) return [decision];
           return action ? [{ rowNumber: row.line, action }] : [];
         }),
@@ -356,11 +274,7 @@ export function CoupleImport({
     try {
       const importResult = await onImport(submitted.current);
       setUncertain(false);
-      if (singleReceptionMode) {
-        setCompleted(importResult);
-      } else {
-        onClose();
-      }
+      setCompleted(importResult);
     } catch (e) {
       const issues: Record<number, string[]> = {};
       if (e instanceof ApiError)
@@ -401,10 +315,6 @@ export function CoupleImport({
   }
   async function choose(file?: File) {
     if (!file) return;
-    if (needsReception) {
-      setError("Vui lòng chọn tiệc mời khách trước khi import.");
-      return;
-    }
     setFailedCheck(null);
     setExcluded(new Set());
     setChecked(null);
@@ -427,10 +337,9 @@ export function CoupleImport({
     }
     setBusy(true);
     try {
-      const data = await readCoupleFile(file, { singleReceptionOnly: singleReceptionMode });
+      const data = await readCoupleFile(file, { singleReceptionOnly: true });
       if (id !== request.current) return;
       setRows(data);
-      setRowAllocations(buildRowAllocations(data, defaultReceptionIds));
     } catch (readError) {
       if (id === request.current)
         setError(
@@ -469,7 +378,7 @@ export function CoupleImport({
   const headerLabels: Record<string, string> = {
     "Tên người nhận": t("fields.recipientName"),
     "Danh xưng": t("fields.honorific"),
-    "Tổng người dự kiến": t("fields.expectedPeople"),
+    "Tổng người dự kiến": t("fields.guestCount"),
     "Phía khách mời": t("fields.side"),
     "Nhóm khách": t("fields.group"),
     SĐT: t("fields.phone"),
@@ -552,24 +461,6 @@ export function CoupleImport({
           `Mời ${item.guestCount} khách`,
         ),
       ),
-      ...(completed.updated ?? []).flatMap((item) =>
-        expandRow(
-          item.rowNumber,
-          "Đã cập nhật",
-          "bg-sky-50 text-sky-700",
-          true,
-          `Cập nhật ${item.guestCount} khách`,
-        ),
-      ),
-      ...(completed.noChange ?? []).flatMap((item) =>
-        expandRow(
-          item.rowNumber,
-          "Giữ nguyên",
-          "bg-stone-100 text-stone-600",
-          true,
-          "Không thay đổi",
-        ),
-      ),
       ...completed.skipped.flatMap((item) =>
         expandRow(
           item.rowNumber,
@@ -585,7 +476,8 @@ export function CoupleImport({
       ...excludedMembers.map((member) => ({
         key: `excluded-member-${member.line}`,
         line: member.line,
-        name: [member.values[1], member.values[0]].filter(Boolean).join(" ") || `Dòng ${member.line}`,
+        name:
+          [member.values[1], member.values[0]].filter(Boolean).join(" ") || `Dòng ${member.line}`,
         groupCode: member.groupCode,
         meta: [member.values[3], member.values[4], member.values[5]].filter(Boolean).join(" · "),
         note: member.values[6] ?? "",
@@ -595,18 +487,10 @@ export function CoupleImport({
       })),
     ].sort((a, b) => a.line - b.line);
     const totalSkipped = entries.filter((e) => !e.ok).length;
-    const totalUpdated = completed.updatedGuestCount ?? 0;
-    const totalNoChange = completed.noChangeCount ?? 0;
     const succeededEntries = entries.filter((e) => e.ok).length;
     const successPct =
       entries.length > 0 ? Math.round((succeededEntries / entries.length) * 100) : 100;
-    const extraNotes = [
-      totalUpdated > 0 ? `${totalUpdated} cập nhật` : "",
-      totalNoChange > 0 ? `${totalNoChange} giữ nguyên` : "",
-      totalSkipped > 0 ? `${totalSkipped} bỏ qua` : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    const extraNotes = totalSkipped > 0 ? `${totalSkipped} bỏ qua` : "";
     return (
       <section
         data-guest-import
@@ -769,43 +653,14 @@ export function CoupleImport({
     return (
       <fieldset data-guest-import disabled={saving} className="min-w-0">
         <PlanningImportReview
-          rows={reviewRows}
+          rows={rows}
           filename={filename}
           preview={preview}
           actions={actions}
-          updates={updates}
+          rowDecisions={rowDecisions}
+          receptionId={fixedReceptionId}
           receptions={receptions}
-          rowAllocations={rowAllocations}
-          defaultReceptionIds={defaultReceptionIds}
           upgradeHref={upgradeHref}
-          onChangeRowAllocation={(line, receptionId, expectedPeople) => {
-            setRowAllocations((prev) => {
-              const current = prev[line] ?? [];
-              const filtered = current.filter((a) => a.receptionId !== receptionId);
-              if (expectedPeople !== null && expectedPeople >= 1) {
-                const people = rows.find((row) => row.line === line)?.people;
-                const members =
-                  current.find((allocation) => allocation.receptionId === receptionId)
-                    ?.memberRowNumbers ?? people?.map((person) => person.line);
-                filtered.push({
-                  receptionId,
-                  expectedPeople: Math.min(12, expectedPeople),
-                  ...(members ? { memberRowNumbers: members } : {}),
-                });
-              }
-              return { ...prev, [line]: filtered };
-            });
-          }}
-          onChangeMembers={(line, receptionId, memberRowNumbers) =>
-            setRowAllocations((current) => ({
-              ...current,
-              [line]: (current[line] ?? []).map((allocation) =>
-                allocation.receptionId === receptionId
-                  ? { ...allocation, memberRowNumbers }
-                  : allocation,
-              ),
-            }))
-          }
           onEditGroup={(line, people: ImportPerson[]) => {
             const current = rows.find((row) => row.line === line);
             if (!current) return;
@@ -826,22 +681,12 @@ export function CoupleImport({
             );
             const revised = groupImportRow(line, current.groupCode, people, sourceErrors);
             setRows(rows.map((row) => (row.line === line ? revised : row)));
-            const validLines = new Set(people.map((person) => person.line));
-            setRowAllocations((previous) => ({
-              ...previous,
-              [line]: (previous[line] ?? []).map((allocation) => ({
-                ...allocation,
-                memberRowNumbers: allocation.memberRowNumbers?.filter((memberLine) =>
-                  validLines.has(memberLine),
-                ),
-              })),
-            }));
             setActions((previous) => {
               const next = { ...previous };
               delete next[line];
               return next;
             });
-            setUpdates((previous) => {
+            setRowDecisions((previous) => {
               const next = { ...previous };
               delete next[line];
               return next;
@@ -866,26 +711,13 @@ export function CoupleImport({
               item.line === revised.line ? [revised] : item.line === line ? [] : [item],
             );
             setRows(changed);
-            setRowAllocations((previous) => {
-              const old = previous[revised.line] ?? [];
-              const current = old.length
-                ? old.map((allocation) => ({
-                    ...allocation,
-                    memberRowNumbers:
-                      code === undefined
-                        ? undefined
-                        : [...(allocation.memberRowNumbers ?? []), person.line],
-                  }))
-                : (buildRowAllocations([revised], defaultReceptionIds)[revised.line] ?? []);
-              return { ...previous, [revised.line]: current };
-            });
             setActions((previous) => {
               const next = { ...previous };
               delete next[line];
               delete next[revised.line];
               return next;
             });
-            setUpdates((previous) => {
+            setRowDecisions((previous) => {
               const next = { ...previous };
               delete next[line];
               delete next[revised.line];
@@ -893,32 +725,17 @@ export function CoupleImport({
             });
             setServerErrors((previous) => ({ ...previous, [line]: [], [revised.line]: [] }));
           }}
-          onApplyDefaultReceptions={(nextDefaults) => {
-            setDefaultReceptionIds(nextDefaults);
-            if (rows) setRowAllocations(buildRowAllocations(rows, nextDefaults));
-          }}
-          onUpdate={async (decision, memberAllocation) => {
+          onDecision={async (decision) => {
             if (!onCheck) return ["Không thể kiểm tra thay đổi lúc này."];
-            const allocations = memberAllocation
-              ? {
-                  ...rowAllocations,
-                  [decision.rowNumber]: (rowAllocations[decision.rowNumber] ?? []).map(
-                    (allocation) =>
-                      allocation.receptionId === memberAllocation.receptionId
-                        ? { ...allocation, memberRowNumbers: memberAllocation.memberRowNumbers }
-                        : allocation,
-                  ),
-                }
-              : rowAllocations;
-            const nextUpdates = { ...updates, [decision.rowNumber]: decision };
+            const nextDecisions = { ...rowDecisions, [decision.rowNumber]: decision };
             const nextActions = { ...actions, [decision.rowNumber]: decision.action };
             const decisions = checkRows.flatMap((row): PlanningImportDecision[] => {
               const action = nextActions[row.line];
-              const update = nextUpdates[row.line];
+              const update = nextDecisions[row.line];
               if (update?.action === action && update) return [update];
               return action ? [{ rowNumber: row.line, action }] : [];
             });
-            const value = await onCheck(checkRows, decisions, allocations, defaultReceptionIds);
+            const value = await onCheck(checkRows, decisions);
             if (latestSignature.current !== signature)
               return ["Danh sách đã thay đổi. Vui lòng thử lại."];
             const errors = value.errors
@@ -926,42 +743,12 @@ export function CoupleImport({
               .map((issue) => issue.message);
             if (errors.length) return [...new Set(errors)];
             if (!value.previewToken) return ["Không thể kiểm tra thay đổi. Vui lòng thử lại."];
-            // Store the same allocation and decision that the server used to sign the preview.
-            if (memberAllocation) setRowAllocations(allocations);
-            setUpdates(nextUpdates);
+            setRowDecisions(nextDecisions);
             setActions(nextActions);
-            setChecked({ signature: signatureFor(nextActions, nextUpdates, allocations), value });
-            setServerErrors({});
-            setFailedCheck(null);
-            setError("");
-            return [];
-          }}
-          onUpdateBatch={async (batch) => {
-            if (!onCheck || !batch.length) return [];
-            const nextUpdates = { ...updates };
-            const nextActions = { ...actions };
-            for (const decision of batch) {
-              nextUpdates[decision.rowNumber] = decision;
-              nextActions[decision.rowNumber] = decision.action;
-            }
-            const decisions = checkRows.flatMap((row): PlanningImportDecision[] => {
-              const action = nextActions[row.line];
-              const update = nextUpdates[row.line];
-              if (update?.action === action && update) return [update];
-              return action ? [{ rowNumber: row.line, action }] : [];
+            setChecked({
+              signature: signatureFor(nextActions, nextDecisions),
+              value,
             });
-            const value = await onCheck(checkRows, decisions, rowAllocations, defaultReceptionIds);
-            if (latestSignature.current !== signature)
-              return ["Danh sách đã thay đổi. Vui lòng thử lại."];
-            const rowSet = new Set(batch.map((d) => d.rowNumber));
-            const errors = value.errors
-              .filter((issue) => rowSet.has(issue.rowNumber) || issue.rowNumber === 0)
-              .map((issue) => issue.message);
-            if (errors.length) return [...new Set(errors)];
-            if (!value.previewToken) return ["Không thể kiểm tra thay đổi. Vui lòng thử lại."];
-            setUpdates(nextUpdates);
-            setActions(nextActions);
-            setChecked({ signature: signatureFor(nextActions, nextUpdates), value });
             setServerErrors({});
             setFailedCheck(null);
             setError("");
@@ -975,7 +762,6 @@ export function CoupleImport({
           error={error}
           weddingTitle={weddingTitle}
           isMock={isMock}
-          singleReceptionMode={singleReceptionMode}
           targetReceptionName={lockedReception?.name}
           onEdit={(line, values) => {
             const old = rows.find((row) => row.line === line);
@@ -1062,7 +848,7 @@ export function CoupleImport({
             setChecked(null);
             setExcluded(new Set());
             setActions({});
-            setUpdates({});
+            setRowDecisions({});
             setServerErrors({});
             setFailedCheck(null);
             setError("");
@@ -1094,69 +880,6 @@ export function CoupleImport({
           Bạn có thể kiểm tra và sửa danh sách trước khi lưu.
         </p>
       </header>
-      {!singleReceptionMode && receptions.length > 0 && (
-        <section
-          className={`space-y-3 rounded-2xl border p-5 sm:p-6 ${
-            needsReception && error ? "border-red-300 bg-red-50/40" : "bg-card"
-          }`}
-        >
-          <div>
-            <h2 className="text-base font-semibold text-foreground">Chọn tiệc mời khách</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Chọn một tiệc để phân bổ khách từ file Excel.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            {receptions.map((rec) => {
-              const checked = defaultReceptionIds[0] === rec.id;
-              const label = rec.name;
-              return (
-                <label
-                  key={rec.id}
-                  className={`inline-flex cursor-pointer items-center gap-2.5 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
-                    checked
-                      ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-card text-foreground hover:border-primary/40"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="import-target-reception"
-                    className="sr-only"
-                    disabled={busy}
-                    checked={checked}
-                    onChange={() => {
-                      setDefaultReceptionIds([rec.id]);
-                      setError("");
-                    }}
-                  />
-                  <CalendarHeart
-                    className={`size-4 shrink-0 ${checked ? "text-primary" : "text-muted-foreground"}`}
-                    aria-hidden="true"
-                  />
-                  <span>{label}</span>
-                  <span
-                    aria-hidden="true"
-                    className={`ml-1 flex size-5 shrink-0 items-center justify-center rounded-full transition-colors ${
-                      checked ? "bg-primary text-white" : "bg-muted-foreground/25"
-                    }`}
-                  >
-                    {checked && <Check className="size-3 stroke-[3]" />}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {(() => {
-              const selectedRec = receptions.find((r) => r.id === defaultReceptionIds[0]);
-              if (!selectedRec) return "Chưa chọn tiệc · Cần chọn 1 tiệc để tiếp tục.";
-              const selectedLabel = selectedRec.name;
-              return `Đã chọn ${selectedLabel} · Có thể đổi lại trước khi nhập.`;
-            })()}
-          </p>
-        </section>
-      )}
       <div className="overflow-hidden rounded-2xl border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4 sm:px-6">
           <div className="flex items-start gap-3">
@@ -1206,10 +929,6 @@ export function CoupleImport({
               className="rounded-xl bg-[#a62b4c] px-5 text-white hover:bg-[#8f2441]"
               disabled={busy}
               onClick={() => {
-                if (needsReception) {
-                  setError("Vui lòng chọn tiệc mời khách trước khi import.");
-                  return;
-                }
                 input.current?.click();
               }}
             >

@@ -24,22 +24,35 @@ test("reception search encodes the search text and uses the wedding-scoped endpo
   );
 });
 
-test("a found guest is checked in by guest ID and selected place IDs", async () => {
+test("check-in sends selected guest IDs with either a reception invitation ID or QR code", async () => {
   const requests: { path: string; options: Record<string, unknown> }[] = [];
   const api = {
     request: async (path: string, options: Record<string, unknown>) => {
       requests.push({ path, options });
-      return { guestId: "guest-1", recipientName: "Khách", honorific: null, places: [] };
+      return {
+        receptionInvitationId: "guest-1",
+        recipientName: "Khách",
+        honorific: null,
+        places: [],
+      };
     },
   } as unknown as ApiClient;
 
-  await checkInGuestPlaces(api, "wedding-1", { guestId: "guest-1" }, ["place-1"]);
+  await checkInGuestPlaces(api, "wedding-1", { receptionInvitationId: "invitation-1" }, [
+    "guest-1",
+  ]);
 
   assert.equal(requests[0]?.path, "/weddings/wedding-1/guest-planning/check-ins");
   assert.deepEqual(requests[0]?.options.body, {
     code: null,
-    guestId: "guest-1",
-    placeIds: ["place-1"],
+    receptionInvitationId: "invitation-1",
+    guestIds: ["guest-1"],
+  });
+  await checkInGuestPlaces(api, "wedding-1", { code: " qr " }, ["guest-2"]);
+  assert.deepEqual(requests[1]?.options.body, {
+    code: "qr",
+    receptionInvitationId: null,
+    guestIds: ["guest-2"],
   });
 });
 
@@ -49,7 +62,7 @@ test("walk-ins send the server-required idempotency key with the new guest body"
     request: async (path: string, options: Record<string, unknown>) => {
       requests.push({ path, options });
       return {
-        guestId: "guest-2",
+        receptionInvitationId: "guest-2",
         recipientName: "Khách vãng lai",
         honorific: null,
         newGuest: true,
@@ -64,7 +77,7 @@ test("walk-ins send the server-required idempotency key with the new guest body"
     api,
     "wedding-1",
     {
-      guestId: null,
+      receptionInvitationId: null,
       recipientName: "Khách vãng lai",
       people: 1,
       side: "UNSPECIFIED",
@@ -75,7 +88,7 @@ test("walk-ins send the server-required idempotency key with the new guest body"
   assert.equal(requests[0]?.path, "/weddings/wedding-1/guest-planning/walk-ins");
   assert.deepEqual(requests[0]?.options.headers, { "Idempotency-Key": key });
   assert.deepEqual(requests[0]?.options.body, {
-    guestId: null,
+    receptionInvitationId: null,
     recipientName: "Khách vãng lai",
     people: 1,
     side: "UNSPECIFIED",

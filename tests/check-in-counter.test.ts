@@ -3,18 +3,18 @@ import test from "node:test";
 import {
   buildCheckInSeatingMapReceptions,
   declinedPeople,
-  eligibleUncheckedPlaceIds,
+  eligibleUncheckedGuestIds,
   filterArrivalsByTab,
   requiresExtraConfirmation,
-  undecidedPlaceIds,
+  undecidedGuestIds,
 } from "../src/features/guests/utils/check-in-counter";
 import type { SeatLookup } from "../src/features/guests/api/seat-lookup.api";
 import type { Arrival } from "../src/features/guests/api/reception-arrivals.api";
 import type { SeatingPlan } from "../src/features/guests/api/planning-seating.api";
 
-test("eligibleUncheckedPlaceIds respects RSVP policy and skips checked-in or declined places", () => {
+test("eligibleUncheckedGuestIds respects RSVP policy and skips checked-in or declined places", () => {
   const baseGuest: SeatLookup = {
-    guestId: "g1",
+    receptionInvitationId: "g1",
     recipientName: "Gia đình anh Minh",
     honorific: "Anh",
     published: true,
@@ -22,9 +22,8 @@ test("eligibleUncheckedPlaceIds respects RSVP policy and skips checked-in or dec
     allowWalkIns: true,
     seats: [
       {
-        placeId: "p1",
+        guestId: "p1",
         position: 1,
-        participantId: "part-1",
         personName: "Anh Minh",
         status: "USED",
         table: "Bàn 01",
@@ -35,9 +34,8 @@ test("eligibleUncheckedPlaceIds respects RSVP policy and skips checked-in or dec
         originalRsvpStatus: "ATTENDING",
       },
       {
-        placeId: "p2",
+        guestId: "p2",
         position: 2,
-        participantId: "part-2",
         personName: "Chị Lan",
         status: "USED",
         table: "Bàn 01",
@@ -48,9 +46,8 @@ test("eligibleUncheckedPlaceIds respects RSVP policy and skips checked-in or dec
         originalRsvpStatus: "ATTENDING",
       },
       {
-        placeId: "p3",
+        guestId: "p3",
         position: 3,
-        participantId: null,
         personName: "Bé An",
         status: "PENDING",
         table: "Bàn 01",
@@ -61,9 +58,8 @@ test("eligibleUncheckedPlaceIds respects RSVP policy and skips checked-in or dec
         originalRsvpStatus: "NOT_RESPONDED",
       },
       {
-        placeId: "p4",
+        guestId: "p4",
         position: 4,
-        participantId: null,
         personName: "Khách từ chối",
         status: "UNUSED",
         table: null,
@@ -76,8 +72,8 @@ test("eligibleUncheckedPlaceIds respects RSVP policy and skips checked-in or dec
     ],
   };
 
-  assert.deepEqual(eligibleUncheckedPlaceIds(baseGuest), ["p1"]);
-  assert.deepEqual(eligibleUncheckedPlaceIds({ ...baseGuest, rsvpCheckInPolicy: "OPTIONAL" }), [
+  assert.deepEqual(eligibleUncheckedGuestIds(baseGuest), ["p1"]);
+  assert.deepEqual(eligibleUncheckedGuestIds({ ...baseGuest, rsvpCheckInPolicy: "OPTIONAL" }), [
     "p1",
     "p3",
   ]);
@@ -99,7 +95,7 @@ test("filterArrivalsByTab filters waiting and admitted arrivals accurately", () 
       status: "WAITING",
       recordedBy: "Host",
       note: null,
-      linkedGuestId: null,
+      linkedReceptionInvitationId: null,
       officialCheckedIn: 0,
       version: 1,
       decidedBy: null,
@@ -113,7 +109,7 @@ test("filterArrivalsByTab filters waiting and admitted arrivals accurately", () 
       status: "OFFICIAL",
       recordedBy: "Host",
       note: null,
-      linkedGuestId: "g2",
+      linkedReceptionInvitationId: "g2",
       officialCheckedIn: 1,
       version: 1,
       decidedBy: "Host",
@@ -142,9 +138,9 @@ test("buildCheckInSeatingMapReceptions highlights checked-in guest table for flo
     recipientName: "Anh Minh",
     receptionId: "r1",
     receptionName: "Tiệc nhà trai",
-    places: [
+    guests: [
       {
-        placeId: "p1",
+        guestId: "p1",
         position: 1,
         personName: "Anh Minh",
         status: "USED",
@@ -167,15 +163,14 @@ test("buildCheckInSeatingMapReceptions highlights checked-in guest table for flo
   assert.deepEqual(rec.tables[0]?.mySeatNumbers, [3]);
 });
 
-test("undecidedPlaceIds offers late or not coming only for absent people of a group that is here", () => {
-  const seat = (placeId: string, more: Partial<SeatLookup["seats"][number]> = {}) => ({
-    placeId,
-    position: Number(placeId.slice(1)),
-    participantId: placeId,
-    personName: placeId,
+test("undecidedGuestIds offers late or not coming only for absent people of a group that is here", () => {
+  const seat = (guestId: string, more: Partial<SeatLookup["seats"][number]> = {}) => ({
+    guestId,
+    position: Number(guestId.slice(1)),
+    personName: guestId,
     status: "USED" as const,
     table: "Bàn 01",
-    seatNumber: Number(placeId.slice(1)),
+    seatNumber: Number(guestId.slice(1)),
     checkedInAt: null,
     checkInKind: null,
     checkInMethod: null,
@@ -183,7 +178,7 @@ test("undecidedPlaceIds offers late or not coming only for absent people of a gr
     ...more,
   });
   const guest = (seats: SeatLookup["seats"]): SeatLookup => ({
-    guestId: "g1",
+    receptionInvitationId: "g1",
     recipientName: "Gia đình bác An",
     honorific: "Bác",
     published: true,
@@ -193,11 +188,11 @@ test("undecidedPlaceIds offers late or not coming only for absent people of a gr
   });
   const four = guest([seat("p1"), seat("p2"), seat("p3"), seat("p4")]);
 
-  assert.deepEqual(undecidedPlaceIds(four, ["p1", "p2"], true), ["p3", "p4"]);
-  assert.deepEqual(undecidedPlaceIds(four, ["p1", "p2", "p3", "p4"], true), []);
-  assert.deepEqual(undecidedPlaceIds(four, [], true), []);
-  assert.deepEqual(undecidedPlaceIds(four, ["p1"], false), []);
-  assert.deepEqual(undecidedPlaceIds(null, [], true), []);
+  assert.deepEqual(undecidedGuestIds(four, ["p1", "p2"], true), ["p3", "p4"]);
+  assert.deepEqual(undecidedGuestIds(four, ["p1", "p2", "p3", "p4"], true), []);
+  assert.deepEqual(undecidedGuestIds(four, [], true), []);
+  assert.deepEqual(undecidedGuestIds(four, ["p1"], false), []);
+  assert.deepEqual(undecidedGuestIds(null, [], true), []);
 
   const partlyHere = guest([
     seat("p1", { checkedInAt: "2026-12-25T10:00:00Z" }),
@@ -205,7 +200,7 @@ test("undecidedPlaceIds offers late or not coming only for absent people of a gr
     seat("p3", { status: "UNUSED" }),
     seat("p4", { seatReleasedAt: "2026-12-25T10:05:00Z", table: null, seatNumber: null }),
   ]);
-  assert.deepEqual(undecidedPlaceIds(partlyHere, [], true), ["p2"]);
+  assert.deepEqual(undecidedGuestIds(partlyHere, [], true), ["p2"]);
 });
 
 test("declinedPeople tells one person who declined apart from a whole invitation that did", () => {
@@ -214,9 +209,8 @@ test("declinedPeople tells one person who declined apart from a whole invitation
     status: "USED" | "UNUSED",
     checkedInAt: string | null = null,
   ) => ({
-    placeId: `p${position}`,
+    guestId: `p${position}`,
     position,
-    participantId: null,
     personName: position === 3 ? null : `Người ${position}`,
     status,
     table: null,
@@ -230,7 +224,7 @@ test("declinedPeople tells one person who declined apart from a whole invitation
 
   const some = declinedPeople([seat(1, "USED"), seat(2, "UNUSED"), seat(3, "UNUSED")]);
   assert.deepEqual(
-    some.seats.map((item) => item.placeId),
+    some.seats.map((item) => item.guestId),
     ["p2", "p3"],
   );
   assert.equal(some.all, false);

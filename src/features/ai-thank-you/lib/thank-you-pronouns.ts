@@ -128,7 +128,10 @@ export function guestDisplayName(honorific: string | null | undefined, name: str
 }
 
 /** Guests a fixed "bạn" does not suit (only based on explicit honorific, never guessed from name). */
-export const isNotFriend = (honorific: string | null | undefined, _name?: string | null) => {
+export const isNotFriend: (
+  honorific: string | null | undefined,
+  name?: string | null,
+) => boolean = (honorific) => {
   const explicit = honorific?.trim().toLocaleLowerCase("vi") ?? "";
   return explicit !== "" && explicit !== "bạn";
 };

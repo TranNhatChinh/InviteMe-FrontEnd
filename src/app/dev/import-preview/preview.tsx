@@ -5,7 +5,6 @@ import { CoupleImport, validateCoupleRows } from "@/features/guests";
 import {
   importBody,
   type PlanningImportCommit,
-  type PlanningImportDecision,
   type PlanningImportPreview,
   type PlanningImportResult,
 } from "@/features/guests";
@@ -13,7 +12,7 @@ import type { CoupleRow } from "@/features/guests";
 
 import type { Reception } from "@/shared/api/receptions";
 
-const mockReceptions: Reception[] = [
+const mockReceptions: [Reception, ...Reception[]] = [
   {
     id: "11111111-1111-1111-1111-111111111111",
     weddingId: "00000000-0000-0000-0000-000000000000",
@@ -93,7 +92,9 @@ const existing = importBody(mockRows.slice(0, 5)).rows.map((row, i) => ({
   recipientName: row.recipientName ?? "",
   honorific: row.honorific ?? null,
   guestCount: 1 + (row.members?.length ?? 0),
-  additionalGuestAllowance: i === 0 ? 1 : 0,
+  additionalGuestLimitOverride: i === 0 ? 1 : null,
+  effectiveAdditionalGuestLimit: i === 0 ? 1 : 0,
+  remainingAdditionalGuestCount: i === 0 ? 1 : 0,
   side: row.side ?? "UNSPECIFIED",
   group: row.group ?? "OTHER",
   seated: false,
@@ -104,10 +105,7 @@ const existing = importBody(mockRows.slice(0, 5)).rows.map((row, i) => ({
 }));
 
 // Development-only fixture. No API writes: all decisions are previewed in memory.
-async function handleCheck(
-  rows: CoupleRow[],
-  decisions: PlanningImportDecision[] = [],
-): Promise<PlanningImportPreview> {
+async function handleCheck(rows: CoupleRow[]): Promise<PlanningImportPreview> {
   const checks = importBody(rows).rows.map((row) => {
     const matches: Candidate[] = existing
       .filter(
@@ -163,24 +161,10 @@ async function handleCheck(
     proposedGuestCount: 10,
     errors: [],
     rows: checks,
-    updates: decisions
-      .filter((decision) => decision.action === "UPDATE")
-      .map((decision) => {
-        return {
-          rowNumber: decision.rowNumber,
-          guestId: decision.targetGuestId ?? "",
-          fields: decision.selectedFields ?? [],
-          noChange: false,
-          guestCountDelta: 0,
-          errors: [],
-          warnings: [],
-        };
-      }),
   };
 }
 async function handleImport(input: PlanningImportCommit): Promise<PlanningImportResult> {
   const created = input.decisions.filter((decision) => decision.action === "CREATE_SEPARATE");
-  const updated = input.decisions.filter((decision) => decision.action === "UPDATE");
   const createdRows = input.rows.filter((row) =>
     created.some((decision) => decision.rowNumber === row.rowNumber),
   );
@@ -202,15 +186,6 @@ async function handleImport(input: PlanningImportCommit): Promise<PlanningImport
         action: "CREATE_SEPARATE",
       };
     }),
-    updatedGuestCount: updated.length,
-    updated: updated.map((decision) => ({
-      rowNumber: decision.rowNumber,
-      guestId: decision.targetGuestId ?? "",
-      guestCount: existing.find((guest) => guest.id === decision.targetGuestId)?.guestCount ?? 1,
-      action: "UPDATE",
-    })),
-    noChangeCount: 0,
-    noChange: [],
     tasks: [],
     warnings: [],
     skippedCount: input.decisions.filter((decision) => decision.action === "SKIP").length,
@@ -225,6 +200,7 @@ export function ImportPreview() {
     <main id="main-content" className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
       <CoupleImport
         receptions={mockReceptions}
+        fixedReceptionId={mockReceptions[0].id}
         onClose={() => router.push("/")}
         onCheck={handleCheck}
         onImport={handleImport}

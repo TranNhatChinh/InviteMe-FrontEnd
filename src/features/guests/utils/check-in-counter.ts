@@ -15,7 +15,7 @@ export type RecentCheckInEntry = {
   walkIn: boolean;
 };
 
-export function eligibleUncheckedPlaceIds(guest: SeatLookup | ReceptionGuest | null): string[] {
+export function eligibleUncheckedGuestIds(guest: SeatLookup | ReceptionGuest | null): string[] {
   if (!guest) return [];
   return guest.seats
     .filter(
@@ -24,7 +24,7 @@ export function eligibleUncheckedPlaceIds(guest: SeatLookup | ReceptionGuest | n
         seat.status !== "UNUSED" &&
         !(seat.status === "PENDING" && guest.rsvpCheckInPolicy === "REQUIRED"),
     )
-    .map((seat) => seat.placeId);
+    .map((seat) => seat.guestId);
 }
 
 /** "Bàn 1" already says it is a table; "DP 01" does not. */
@@ -39,7 +39,7 @@ export function declinedPeople(seats: SeatLookup["seats"]) {
 }
 
 /** People the desk may mark as late or not coming: only once part of the group is here or being checked in. */
-export function undecidedPlaceIds(
+export function undecidedGuestIds(
   guest: SeatLookup | ReceptionGuest | null,
   selectedIds: readonly string[],
   receiving: boolean,
@@ -47,9 +47,9 @@ export function undecidedPlaceIds(
   if (!guest || !receiving) return [];
   if (selectedIds.length === 0 && !guest.seats.some((seat) => seat.checkedInAt)) return [];
   const released = new Set(
-    guest.seats.filter((seat) => seat.seatReleasedAt).map((seat) => seat.placeId),
+    guest.seats.filter((seat) => seat.seatReleasedAt).map((seat) => seat.guestId),
   );
-  return eligibleUncheckedPlaceIds(guest).filter(
+  return eligibleUncheckedGuestIds(guest).filter(
     (id) => !selectedIds.includes(id) && !released.has(id),
   );
 }
@@ -64,14 +64,12 @@ export function requiresExtraConfirmation(input: {
 export function filterArrivalsByTab(items: readonly Arrival[], tab: WalkInFilterTab): Arrival[] {
   if (tab === "ALL") return [...items];
   if (tab === "WAITING") return items.filter((row) => row.status === "WAITING");
-  return items.filter(
-    (row) => row.status === "OFFICIAL" || row.status === "EXCEPTION_ENTRY",
-  );
+  return items.filter((row) => row.status === "OFFICIAL" || row.status === "EXCEPTION_ENTRY");
 }
 
 export function buildCheckInSeatingMapReceptions(params: {
   plan: SeatingPlan;
-  places: CheckInResult["places"];
+  guests: CheckInResult["guests"];
   recipientName: string;
   receptionId?: string;
   receptionName?: string;
@@ -79,13 +77,13 @@ export function buildCheckInSeatingMapReceptions(params: {
   startsAt?: string | null;
   timezone?: string;
 }): GuestMapReception[] {
-  const { plan, places, recipientName, receptionId, receptionName, venueName, startsAt, timezone } =
+  const { plan, guests, recipientName, receptionId, receptionName, venueName, startsAt, timezone } =
     params;
 
   const tableByName = new Map(plan.tables.map((t) => [t.name.trim().toLowerCase(), t]));
   const mySeatNumbersByTable = new Map<string, number[]>();
 
-  const seats = places.map((place) => {
+  const seats = guests.map((place) => {
     const matchedTable = place.table
       ? tableByName.get(place.table.trim().toLowerCase())
       : undefined;

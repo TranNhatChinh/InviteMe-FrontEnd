@@ -166,13 +166,13 @@ export function ReceptionDeletionPanel({
       {preview.data && (
         <div className="space-y-4">
           <p>
-            Sẽ xóa {preview.data.guests} nhóm khách ({preview.data.invitedPlaces} khách mời) và{" "}
+            Sẽ xóa {preview.data.guests} nhóm khách ({preview.data.invitedGuests} khách mời) và{" "}
             {preview.data.tables} bàn của tiệc này, cùng RSVP, check-in, thiệp và lịch sử gửi vận
             hành. Các liên kết mời cũ sẽ mất hiệu lực vĩnh viễn.
           </p>
           <p>
-            Quota khách: {preview.data.currentGuestPlaces} → {preview.data.projectedGuestPlaces}.
-            Quota bàn: {preview.data.currentTables} → {preview.data.projectedTables}.
+            Quota khách: {preview.data.currentGuests} → {preview.data.projectedGuests}. Quota bàn:{" "}
+            {preview.data.currentTables} → {preview.data.projectedTables}.
           </p>
           <p>
             Giữ nguyên Wedding, Story, tiệc khác, sổ mừng, ảnh chứng từ, tài khoản ngân hàng và mẫu

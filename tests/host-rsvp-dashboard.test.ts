@@ -41,7 +41,16 @@ function sampleDashboard(overrides?: Partial<RsvpDashboard>): RsvpDashboard {
       responseRate: 80,
     },
     needsAction: { invitations: 3, overLimit: 1, changeRequests: 2 },
-    people: { expected: 60, companions: 12, maybe: 8 },
+    people: {
+      expected: 60,
+      companions: 12,
+      maybe: 8,
+      confirmedInvitations: 30,
+      hostInvitedConfirmed: 48,
+      guestPlusOneConfirmed: 8,
+      hostApprovedExtraConfirmed: 4,
+      walkInConfirmed: 0,
+    },
     seats: null,
     lockedGuests: 2,
     notes: { invitationsWithDietaryNote: 1, invitationsWithNote: 2, topDietaryNotes: [] },
@@ -142,8 +151,10 @@ test("HostRsvpDashboard defaults to guest responses tab with KPIs, pending banne
     runtime.queryClient.setQueryData(hostRsvpKeys.settings(weddingId), {
       weddingId,
       receptionId: null,
-      autoApproveExtraLimit: 2,
+      defaultAdditionalGuestLimit: 2,
       allowAdditionalGuestRequests: true,
+      overrideInvitationCount: 0,
+      overrideSamples: [],
       version: 1,
       rsvpDeadline: "2026-12-30T11:00:00Z",
       rsvpCheckInPolicy: "REQUIRED",
@@ -235,11 +246,12 @@ test("HostRsvpDashboard defaults to guest responses tab with KPIs, pending banne
     assert.match(html, /Có 2 yêu cầu thêm người/);
     assert.match(html, /Duyệt ngay/);
     assert.match(html, /80% đã phản hồi/);
-    assert.match(html, /Tự duyệt \+2/);
+    assert.match(html, /Tự thêm \+2 · Vượt duyệt tay/);
+    assert.match(html, /Từ 30 thiệp · 48 mời gốc · 12 đi kèm/);
     assert.match(html, /Bác Nguyễn Văn An/);
     assert.match(html, /Ăn chay/);
     // Rules editor & demo simulator stay neatly tucked inside Tab 2
-    assert.doesNotMatch(html, /Ngưỡng tự động duyệt người đi cùng/);
+    assert.doesNotMatch(html, /Quy định người đi cùng \(\+1\) của tiệc/);
     assert.doesNotMatch(html, /Công cụ mô phỏng RSVP/);
   } finally {
     runtime.queryClient.clear();
@@ -249,7 +261,7 @@ test("HostRsvpDashboard defaults to guest responses tab with KPIs, pending banne
 test("HostRsvpDashboard badge respects allowAdditionalGuestRequests=false", () => {
   const weddingId = "22222222-2222-4222-8222-222222222222";
   const renderWithSettings = (settings: {
-    autoApproveExtraLimit: number;
+    defaultAdditionalGuestLimit: number;
     allowAdditionalGuestRequests: boolean;
   }) => {
     const runtime = createRuntime();
@@ -262,6 +274,8 @@ test("HostRsvpDashboard badge respects allowAdditionalGuestRequests=false", () =
         weddingId,
         receptionId: null,
         ...settings,
+        overrideInvitationCount: 0,
+        overrideSamples: [],
         version: 1,
         rsvpDeadline: null,
         rsvpCheckInPolicy: "REQUIRED",
@@ -321,16 +335,22 @@ test("HostRsvpDashboard badge respects allowAdditionalGuestRequests=false", () =
     }
   };
 
-  const disabledSwitchHtml = renderWithSettings({
-    autoApproveExtraLimit: 3,
+  const disabledZeroHtml = renderWithSettings({
+    defaultAdditionalGuestLimit: 0,
     allowAdditionalGuestRequests: false,
   });
-  assert.match(disabledSwitchHtml, /Tắt xin thêm người/);
-  assert.doesNotMatch(disabledSwitchHtml, /Tự duyệt \+3/);
+  assert.match(disabledZeroHtml, /Tắt xin thêm người/);
+
+  const selfAddCappedHtml = renderWithSettings({
+    defaultAdditionalGuestLimit: 3,
+    allowAdditionalGuestRequests: false,
+  });
+  assert.match(selfAddCappedHtml, /Tự thêm \+3 · Chặn vượt/);
 
   const zeroApproveHtml = renderWithSettings({
-    autoApproveExtraLimit: 0,
+    defaultAdditionalGuestLimit: 0,
     allowAdditionalGuestRequests: true,
   });
-  assert.doesNotMatch(zeroApproveHtml, /Tự duyệt \+/);
+  assert.match(zeroApproveHtml, /Duyệt tay/);
+  assert.doesNotMatch(zeroApproveHtml, /Tự thêm \+/);
 });

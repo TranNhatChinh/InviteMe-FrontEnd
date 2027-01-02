@@ -276,7 +276,7 @@ export function SeatingComparisonView({
                       <ol className="mt-2.5 space-y-1.5 text-xs">
                         {seats.map((seat) => (
                           <li
-                            key={seat.placeId}
+                            key={seat.guestId}
                             className="flex items-center justify-between gap-2 rounded-lg bg-stone-50 px-2.5 py-1.5"
                           >
                             <span className="truncate font-medium text-foreground">
@@ -443,10 +443,10 @@ export function SeatingComparisonView({
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className="font-medium text-muted-foreground">Soi nhanh khách đổi bàn:</span>
               {movedGuestsQuickList.slice(0, 5).map((g, i) => {
-                const active = highlightedGuest?.placeId && highlightedGuest.placeId === g.placeId;
+                const active = highlightedGuest?.guestId && highlightedGuest.guestId === g.guestId;
                 return (
                   <button
-                    key={`quick-moved-${g.placeId ?? i}`}
+                    key={`quick-moved-${g.guestId ?? i}`}
                     type="button"
                     onClick={() => setHighlightedGuest(active ? null : g)}
                     className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium transition-colors ${
@@ -637,7 +637,7 @@ export function SeatingComparisonView({
                     <tbody className="divide-y divide-border/50">
                       {filteredGuests.map((g, idx) => (
                         <tr
-                          key={`${g.placeId ?? g.arrivalId ?? g.displayName}-${idx}`}
+                          key={`${g.guestId ?? g.arrivalId ?? g.displayName}-${idx}`}
                           onClick={() => {
                             setHighlightedGuest(g);
                             setFocusedTableId(g.officialTableId ?? g.plannedTableId ?? null);

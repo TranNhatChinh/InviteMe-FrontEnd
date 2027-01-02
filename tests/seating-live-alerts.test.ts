@@ -62,42 +62,42 @@ function makePlan(): SeatingPlan {
     ],
     places: [
       // Table 1 (full): 2/2 arrived (100%)
-      { id: "p-fam-1", guestId: "g-family-arrived", position: 1, isCheckedIn: true, isDeclined: false, person: { id: "u1", fullName: "Cô Lan", role: "PRIMARY", attendanceStatus: "ATTENDING" } },
-      { id: "p-t1-2", guestId: "g-friends", position: 1, isCheckedIn: true, isDeclined: false, person: null },
+      { id: "p-fam-1", receptionInvitationId: "g-family-arrived", position: 1, isCheckedIn: true, isDeclined: false, person: { id: "u1", fullName: "Cô Lan", role: "PRIMARY", attendanceStatus: "ATTENDING" } },
+      { id: "p-t1-2", receptionInvitationId: "g-friends", position: 1, isCheckedIn: true, isDeclined: false, person: null },
       // Table 2 (GROOM, underfilled): 1/4 arrived (25%) — includes missing VIP Bác Hùng (2 places)
-      { id: "p-vip-1", guestId: "g-vip-absent", position: 1, isCheckedIn: false, isDeclined: false, person: { id: "u2", fullName: "Bác Hùng", role: "PRIMARY", attendanceStatus: "ATTENDING" } },
-      { id: "p-vip-2", guestId: "g-vip-absent", position: 2, isCheckedIn: false, isDeclined: false, person: { id: "u3", fullName: "Bác Gái", role: "COMPANION", attendanceStatus: "ATTENDING" } },
-      { id: "p-t2-3", guestId: "g-friends", position: 2, isCheckedIn: true, isDeclined: false, person: null },
-      { id: "p-t2-4", guestId: "g-friends", position: 3, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p-vip-1", receptionInvitationId: "g-vip-absent", position: 1, isCheckedIn: false, isDeclined: false, person: { id: "u2", fullName: "Bác Hùng", role: "PRIMARY", attendanceStatus: "ATTENDING" } },
+      { id: "p-vip-2", receptionInvitationId: "g-vip-absent", position: 2, isCheckedIn: false, isDeclined: false, person: { id: "u3", fullName: "Bác Gái", role: "COMPANION", attendanceStatus: "ATTENDING" } },
+      { id: "p-t2-3", receptionInvitationId: "g-friends", position: 2, isCheckedIn: true, isDeclined: false, person: null },
+      { id: "p-t2-4", receptionInvitationId: "g-friends", position: 3, isCheckedIn: false, isDeclined: false, person: null },
       // Table 3 (GROOM, underfilled): 1/4 arrived (25%)
-      { id: "p-t3-1", guestId: "g-friends", position: 4, isCheckedIn: true, isDeclined: false, person: null },
-      { id: "p-t3-2", guestId: "g-friends", position: 5, isCheckedIn: false, isDeclined: false, person: null },
-      { id: "p-t3-3", guestId: "g-friends", position: 6, isCheckedIn: false, isDeclined: false, person: null },
-      { id: "p-t3-4", guestId: "g-friends", position: 7, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p-t3-1", receptionInvitationId: "g-friends", position: 4, isCheckedIn: true, isDeclined: false, person: null },
+      { id: "p-t3-2", receptionInvitationId: "g-friends", position: 5, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p-t3-3", receptionInvitationId: "g-friends", position: 6, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p-t3-4", receptionInvitationId: "g-friends", position: 7, isCheckedIn: false, isDeclined: false, person: null },
       // Table 4 (BRIDE, underfilled): 1/4 arrived (25%)
-      { id: "p-t4-1", guestId: "g-bride-friends", position: 1, isCheckedIn: true, isDeclined: false, person: null },
-      { id: "p-t4-2", guestId: "g-bride-friends", position: 2, isCheckedIn: false, isDeclined: false, person: null },
-      { id: "p-t4-3", guestId: "g-bride-friends", position: 3, isCheckedIn: false, isDeclined: false, person: null },
-      { id: "p-t4-4", guestId: "g-bride-friends", position: 4, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p-t4-1", receptionInvitationId: "g-bride-friends", position: 1, isCheckedIn: true, isDeclined: false, person: null },
+      { id: "p-t4-2", receptionInvitationId: "g-bride-friends", position: 2, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p-t4-3", receptionInvitationId: "g-bride-friends", position: 3, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p-t4-4", receptionInvitationId: "g-bride-friends", position: 4, isCheckedIn: false, isDeclined: false, person: null },
       // Reserve table (should NOT appear in underfilled main tables)
-      { id: "p-res-1", guestId: "g-friends", position: 8, isCheckedIn: false, isDeclined: false, person: null },
+      { id: "p-res-1", receptionInvitationId: "g-friends", position: 8, isCheckedIn: false, isDeclined: false, person: null },
     ],
     assignments: [
-      { placeId: "p-fam-1", tableId: "t-full", seatNumber: 1 },
-      { placeId: "p-t1-2", tableId: "t-full", seatNumber: 2 },
-      { placeId: "p-vip-1", tableId: "t-low-a", seatNumber: 1 },
-      { placeId: "p-vip-2", tableId: "t-low-a", seatNumber: 2 },
-      { placeId: "p-t2-3", tableId: "t-low-a", seatNumber: 3 },
-      { placeId: "p-t2-4", tableId: "t-low-a", seatNumber: 4 },
-      { placeId: "p-t3-1", tableId: "t-low-b", seatNumber: 1 },
-      { placeId: "p-t3-2", tableId: "t-low-b", seatNumber: 2 },
-      { placeId: "p-t3-3", tableId: "t-low-b", seatNumber: 3 },
-      { placeId: "p-t3-4", tableId: "t-low-b", seatNumber: 4 },
-      { placeId: "p-t4-1", tableId: "t-low-bride", seatNumber: 1 },
-      { placeId: "p-t4-2", tableId: "t-low-bride", seatNumber: 2 },
-      { placeId: "p-t4-3", tableId: "t-low-bride", seatNumber: 3 },
-      { placeId: "p-t4-4", tableId: "t-low-bride", seatNumber: 4 },
-      { placeId: "p-res-1", tableId: "t-reserve", seatNumber: 1 },
+      { guestId: "p-fam-1", tableId: "t-full", seatNumber: 1 },
+      { guestId: "p-t1-2", tableId: "t-full", seatNumber: 2 },
+      { guestId: "p-vip-1", tableId: "t-low-a", seatNumber: 1 },
+      { guestId: "p-vip-2", tableId: "t-low-a", seatNumber: 2 },
+      { guestId: "p-t2-3", tableId: "t-low-a", seatNumber: 3 },
+      { guestId: "p-t2-4", tableId: "t-low-a", seatNumber: 4 },
+      { guestId: "p-t3-1", tableId: "t-low-b", seatNumber: 1 },
+      { guestId: "p-t3-2", tableId: "t-low-b", seatNumber: 2 },
+      { guestId: "p-t3-3", tableId: "t-low-b", seatNumber: 3 },
+      { guestId: "p-t3-4", tableId: "t-low-b", seatNumber: 4 },
+      { guestId: "p-t4-1", tableId: "t-low-bride", seatNumber: 1 },
+      { guestId: "p-t4-2", tableId: "t-low-bride", seatNumber: 2 },
+      { guestId: "p-t4-3", tableId: "t-low-bride", seatNumber: 3 },
+      { guestId: "p-t4-4", tableId: "t-low-bride", seatNumber: 4 },
+      { guestId: "p-res-1", tableId: "t-reserve", seatNumber: 1 },
     ],
     arrivalSeats: [],
   };
@@ -120,7 +120,7 @@ test("computeOperationalSeatingAlerts flags underfilled main tables (<50%), miss
 
   // Only missing VIP Bác Hùng (2 absent places on Bàn 2); Cô Lan already arrived
   assert.equal(alerts.missingVipGuests.length, 1);
-  assert.equal(alerts.missingVipGuests[0]?.guestId, "g-vip-absent");
+  assert.equal(alerts.missingVipGuests[0]?.receptionInvitationId, "g-vip-absent");
   assert.equal(alerts.missingVipGuests[0]?.missingCount, 2);
   assert.deepEqual(alerts.missingVipGuests[0]?.tableNames, ["Bàn 2"]);
 

@@ -1,14 +1,22 @@
 import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
 
-// Same limits as the backend SubmitRsvpValidator.
-export const RSVP_MAX_PARTY_SIZE = 50;
+// Same limits as the backend SubmitRsvpValidator (hard party cap = 10 guests).
+export const RSVP_MAX_PARTY_SIZE = 10;
 export const RSVP_NOTE_MAX = 500;
 export const RSVP_DIETARY_NOTE_MAX = 200;
 
+export const guestOriginSchema = z.enum([
+  "HOST_INVITED",
+  "GUEST_PLUS_ONE",
+  "HOST_APPROVED_EXTRA",
+  "WALK_IN",
+]);
+export type GuestOrigin = z.infer<typeof guestOriginSchema>;
+
 const decisionSchema = z.enum(["ATTENDING", "MAYBE", "DECLINED"]);
 const attendeeSchema = z.object({
-  participantId: z.string().uuid().nullable(),
+  namedGuestId: z.string().uuid().nullable(),
   fullName: z.string().trim().max(150).nullable(),
   decision: decisionSchema,
   guestId: z.string().uuid().nullable().optional(),
@@ -27,10 +35,11 @@ const submitRsvpSchema = z.object({
   dietaryNote: z.string().max(RSVP_DIETARY_NOTE_MAX).nullable().optional(),
   source: z.string().nullable().optional(),
   attendees: z.array(attendeeSchema).max(RSVP_MAX_PARTY_SIZE).nullable().optional(),
+  removeGuestIds: z.array(z.string().uuid()).max(RSVP_MAX_PARTY_SIZE).nullable().optional(),
   people: z
     .array(
       z.object({
-        participantId: z.string().uuid().nullable(),
+        namedGuestId: z.string().uuid().nullable(),
         fullName: z.string().trim().min(1).max(150),
       }),
     )
@@ -80,7 +89,6 @@ export const rsvpSchema = z.object({
       id: z.string(),
       position: z.number().int().positive(),
       status: placeStatusSchema,
-      participantId: z.string().nullable(),
     }),
   ),
   participants: z.array(
@@ -91,6 +99,10 @@ export const rsvpSchema = z.object({
       attendanceStatus: z.string(),
       guestId: z.string().uuid().nullable().optional(),
       dietaryNote: z.string().nullable().optional(),
+      origin: guestOriginSchema.optional().default("HOST_INVITED"),
+      canGuestEditName: z.boolean().optional().default(false),
+      canGuestRemove: z.boolean().optional().default(false),
+      guestRemoveBlockedReason: z.string().nullable().optional(),
     }),
   ),
   locked: z.boolean(),
@@ -105,7 +117,11 @@ export const rsvpSchema = z.object({
   // The last change was not accepted; receiptNotice explains it and the saved answer still stands.
   changeRejected: z.boolean().optional(),
   maybePartySize: z.number().int().nonnegative().optional(),
-  autoApproveExtraRemaining: z.number().int().nonnegative().optional(),
+  additionalGuestLimitOverride: z.number().int().nonnegative().nullable().optional(),
+  effectiveAdditionalGuestLimit: z.number().int().nonnegative().optional().default(0),
+  usedAdditionalGuestCount: z.number().int().nonnegative().optional().default(0),
+  remainingAdditionalGuestCount: z.number().int().nonnegative().optional().default(0),
+  pendingAdditionalGuestCount: z.number().int().nonnegative().optional().default(0),
   allowAdditionalGuestRequests: z.boolean().optional().default(true),
 });
 

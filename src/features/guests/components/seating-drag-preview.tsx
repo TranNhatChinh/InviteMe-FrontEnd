@@ -15,7 +15,7 @@ export function SeatingDragPreview({
   feedback: ReturnType<typeof seatingDropFeedback>;
 }) {
   const place = plan.places.find((p) => p.id === ids[0]);
-  const guest = plan.guests.find((g) => g.id === place?.guestId);
+  const guest = plan.guests.find((g) => g.id === place?.receptionInvitationId);
   if (!place || !guest) return null;
   const group = ids.length > 1;
   const title = group

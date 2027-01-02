@@ -1,16 +1,8 @@
 import { z } from "zod";
 import type { ApiClient } from "@/core/api/api-client";
-import {
-  hasFormulaPrefix,
-  isValidGuestEmail,
-  type CoupleRow,
-} from "../utils/couple-import";
+import { hasFormulaPrefix, isValidGuestEmail, type CoupleRow } from "../utils/couple-import";
 import { groupKind, groupLabels } from "@/shared/lib/planning-groups";
-import {
-  DIETARY_NOTE_MAX,
-  PARTY_RECEPTION_PLACES_LIMIT,
-  PARTY_RECEPTION_PLACES_MESSAGE,
-} from "../utils/party-limits";
+import { DIETARY_NOTE_MAX } from "../utils/party-limits";
 export { groupLabels };
 
 const group = groupKind.transform((id) => ({ id, name: groupLabels[id] }));
@@ -58,12 +50,6 @@ export const importTaskSchema = z.object({
   resolvedAt: z.string().nullable(),
 });
 export type PlanningImportTask = z.infer<typeof importTaskSchema>;
-const updatedRow = z.object({
-  rowNumber: z.number(),
-  guestId: z.string(),
-  guestCount: z.number(),
-  action: z.enum(["UPDATE", "NO_CHANGE"]),
-});
 export const importResultSchema = z.object({
   importId: z.string(),
   createdGroupCount: z.number(),
@@ -77,16 +63,6 @@ export const importResultSchema = z.object({
     }),
   ),
   warnings: z.array(issue),
-  updatedGuestCount: z.number().default(0),
-  noChangeCount: z.number().default(0),
-  updated: z
-    .array(updatedRow)
-    .nullish()
-    .transform((x) => x ?? []),
-  noChange: z
-    .array(updatedRow)
-    .nullish()
-    .transform((x) => x ?? []),
   tasks: z
     .array(importTaskSchema)
     .nullish()
@@ -95,13 +71,15 @@ export const importResultSchema = z.object({
   skipped: z.array(z.object({ rowNumber: z.number(), action: z.literal("SKIP") })),
 });
 export type PlanningImportResult = z.infer<typeof importResultSchema>;
-const updateGuestSnapshot = z.object({
+const importGuestSnapshot = z.object({
   id: z.string().nullable(),
   version: z.number(),
   recipientName: z.string(),
   honorific: z.string().nullable(),
   guestCount: z.number(),
-  additionalGuestAllowance: z.number(),
+  additionalGuestLimitOverride: z.number().int().nonnegative().nullable().optional(),
+  effectiveAdditionalGuestLimit: z.number().int().nonnegative().optional().default(0),
+  remainingAdditionalGuestCount: z.number().int().nonnegative().optional().default(0),
   side: z.string(),
   group: groupKind,
   phone: z.string().nullable(),
@@ -119,7 +97,9 @@ const updateGuestSnapshot = z.object({
         receptionId: z.string(),
         receptionType: z.string(),
         guestCount: z.number(),
-        additionalGuestAllowance: z.number(),
+        additionalGuestLimitOverride: z.number().int().nonnegative().nullable().optional(),
+        effectiveAdditionalGuestLimit: z.number().int().nonnegative().optional().default(0),
+        remainingAdditionalGuestCount: z.number().int().nonnegative().optional().default(0),
       }),
     )
     .nullish(),
@@ -136,21 +116,6 @@ const updateGuestSnapshot = z.object({
     .nullish(),
 });
 export const importPreviewSchema = z.object({
-  updates: z
-    .array(
-      z.object({
-        rowNumber: z.number(),
-        guestId: z.string(),
-        fields: z.array(z.string()),
-        noChange: z.boolean(),
-        guestCountDelta: z.number(),
-        receptionDeltas: z.record(z.string(), z.number()).nullable().optional(),
-        errors: z.array(issue),
-        warnings: z.array(issue),
-      }),
-    )
-    .nullish()
-    .transform((x) => x ?? []),
   previewToken: z.string().nullable(),
   expiresAt: z.string().nullable(),
   quotaRemaining: z.number().nullable(),
@@ -170,7 +135,7 @@ export const importPreviewSchema = z.object({
           sourceRowNumber: z.number().nullable(),
           recipientName: z.string(),
           matchedMemberId: z.string().nullish(),
-          guest: updateGuestSnapshot.nullish(),
+          guest: importGuestSnapshot.nullish(),
           differences: z.array(
             z.object({
               field: z.string(),
@@ -207,33 +172,11 @@ export const importPreviewSchema = z.object({
     }),
   ),
 });
-export type PlanningImportPreview = Omit<z.infer<typeof importPreviewSchema>, "updates"> & {
-  updates?: z.infer<typeof importPreviewSchema>["updates"];
-};
+export type PlanningImportPreview = z.infer<typeof importPreviewSchema>;
 export type PlanningImportDecision = {
   rowNumber: number;
-  action: "SKIP" | "CREATE_SEPARATE" | "UPDATE" | "ALLOCATE_EXISTING";
-  targetGuestId?: string;
-  targetMemberId?: string;
-  expectedVersion?: number;
-  selectedFields?: string[];
+  action: "SKIP" | "CREATE_SEPARATE";
   allowSharedContact?: boolean;
-  addMissingMembers?: boolean;
-  addMissingMemberRowNumbers?: number[];
-  includeExistingMemberIds?: string[];
-  memberUpdates?: {
-    guestId: string;
-    selectedFields: string[];
-    fullName?: string | null;
-    phone?: string | null;
-    email?: string | null;
-  }[];
-  updateValues?: ReturnType<typeof importBody>["rows"][number];
-};
-export type PlanningImportReceptionAllocation = {
-  receptionId: string;
-  expectedPeople: number;
-  memberRowNumbers?: number[];
 };
 export type PlanningImportCommit = ReturnType<typeof importBody> & {
   previewToken: string;
@@ -249,8 +192,6 @@ export type PlanningGuestValidationMessages = {
   noteMax: string;
   emailInvalid: string;
   versionInvalid: string;
-  expectedPeopleMin: string;
-  expectedPeopleMax: string;
 };
 
 function createPhoneSchema(messages: PlanningGuestValidationMessages) {
@@ -284,11 +225,6 @@ export function createPlanningGuestCreateSchema(messages: PlanningGuestValidatio
       .max(50, messages.honorificMax)
       .refine(noFormula, "Xưng hô không được bắt đầu bằng =, +, @ hoặc -.")
       .nullable(),
-    expectedPeople: z
-      .number()
-      .int()
-      .min(1, messages.expectedPeopleMin)
-      .max(PARTY_RECEPTION_PLACES_LIMIT, messages.expectedPeopleMax),
     side: z.enum(["BRIDE", "GROOM", "MUTUAL", "UNSPECIFIED"]),
     groupId: z
       .string()
@@ -325,8 +261,6 @@ const defaultGuestValidationMessages: PlanningGuestValidationMessages = {
   noteMax: "Ghi chú không được vượt quá 2.000 ký tự.",
   emailInvalid: "Email không hợp lệ.",
   versionInvalid: "Phiên bản thông tin không hợp lệ.",
-  expectedPeopleMin: "Cần có ít nhất một khách mời.",
-  expectedPeopleMax: PARTY_RECEPTION_PLACES_MESSAGE,
 };
 
 export const planningGuestCreateSchema = createPlanningGuestCreateSchema(
@@ -339,26 +273,18 @@ export const sideLabels = {
   MUTUAL: "Chung",
   UNSPECIFIED: "Chưa xác định",
 };
-export function importBody(
-  rows: CoupleRow[],
-  rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
-  defaultReceptionIds?: string[],
-  singleReceptionMode = false,
-) {
+export function importBody(rows: CoupleRow[]) {
   if (rows.some((row) => row.errors.length))
     throw new Error("Sửa hoặc loại các dòng lỗi trước khi kiểm tra.");
   return {
-    ...(!singleReceptionMode && defaultReceptionIds ? { defaultReceptionIds } : {}),
     rows: rows.map((r) => {
       const firstLine = r.people?.[0]?.line ?? r.line;
       const payloadLine = (line: number) =>
         line === firstLine ? r.line : line === r.line ? firstLine : line;
-      const allocations = singleReceptionMode ? undefined : rowAllocations?.[r.line];
       return {
         rowNumber: r.line,
         recipientName: r.values[0],
         honorific: r.values[1] || null,
-        ...(singleReceptionMode ? {} : { expectedPeople: r.defaulted ? null : r.expected }),
         side:
           ({ "Nhà gái": "BRIDE", "Nhà trai": "GROOM", Chung: "MUTUAL" } as Record<string, string>)[
             r.values[3] ?? ""
@@ -402,16 +328,6 @@ export function importBody(
                 })),
             }
           : {}),
-        ...(allocations
-          ? {
-              receptionAllocations: allocations.map((allocation) => ({
-                ...allocation,
-                ...(allocation.memberRowNumbers
-                  ? { memberRowNumbers: allocation.memberRowNumbers.map(payloadLine) }
-                  : {}),
-              })),
-            }
-          : {}),
       };
     }),
   };
@@ -437,14 +353,12 @@ export function checkImportGuests(
   id: string,
   rows: CoupleRow[],
   decisions?: PlanningImportDecision[],
-  rowAllocations?: Record<number, PlanningImportReceptionAllocation[]>,
-  defaultReceptionIds?: string[],
   receptionId?: string,
 ) {
   return api.request(`${path(id, receptionId)}/imports/check`, {
     method: "POST",
     body: {
-      ...importBody(rows, rowAllocations, defaultReceptionIds, Boolean(receptionId)),
+      ...importBody(rows),
       decisions,
     },
     schema: importPreviewSchema,
@@ -505,7 +419,7 @@ export function createPlanningGuest(
       honorific?: string;
     }[];
     confirmDuplicate?: boolean;
-    additionalGuestAllowance?: number;
+    additionalGuestLimitOverride?: number | null;
   },
 ) {
   return api.request(
@@ -521,8 +435,9 @@ export function createPlanningGuest(
         ...(options?.companions && options.companions.length > 0
           ? { companions: options.companions }
           : {}),
-        ...(options?.additionalGuestAllowance !== undefined
-          ? { additionalGuestAllowance: options.additionalGuestAllowance }
+        ...(options?.additionalGuestLimitOverride !== undefined &&
+        options?.additionalGuestLimitOverride !== null
+          ? { additionalGuestLimitOverride: options.additionalGuestLimitOverride }
           : {}),
         ...(options?.confirmDuplicate ? { confirmDuplicate: true } : {}),
       }))(planningGuestCreateSchema.parse(input)),
@@ -617,7 +532,10 @@ export const weddingGuestReceptionStatusSchema = z.object({
     .enum(["NOT_INVITED", "NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"])
     .default("NOT_OPEN"),
   rsvpDeadline: z.string().nullable().optional(),
-  additionalGuestAllowance: z.number().int().nonnegative().optional(),
+  additionalGuestLimitOverride: z.number().int().nonnegative().nullable().optional(),
+  effectiveAdditionalGuestLimit: z.number().int().nonnegative().optional().default(0),
+  usedAdditionalGuestCount: z.number().int().nonnegative().optional().default(0),
+  remainingAdditionalGuestCount: z.number().int().nonnegative().optional().default(0),
   version: z.number().default(0),
   lockedSeparately: z.boolean().default(false),
   declinedPartySize: z.number().default(0),
@@ -641,6 +559,10 @@ export const weddingGuestMemberSchema = z.object({
   group: groupKind.nullish(),
   note: z.string().nullish(),
   dietaryNote: z.string().nullish(),
+  origin: z
+    .enum(["HOST_INVITED", "GUEST_PLUS_ONE", "HOST_APPROVED_EXTRA", "WALK_IN"])
+    .optional()
+    .default("HOST_INVITED"),
   statusByReception: z.record(z.string(), z.string()),
 });
 export const weddingGuestRowSchema = z.object({
@@ -723,7 +645,7 @@ export function setAdditionalGuestAllowance(
   api: ApiClient,
   id: string,
   weddingGuestId: string,
-  additionalGuestAllowance: number,
+  additionalGuestLimitOverride: number | null,
   expectedVersion: number,
   scopedReceptionId?: string,
 ) {
@@ -731,7 +653,7 @@ export function setAdditionalGuestAllowance(
     `${path(id, scopedReceptionId)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/additional-guest-allowance`,
     {
       method: "PUT",
-      body: { additionalGuestAllowance, expectedVersion },
+      body: { additionalGuestLimitOverride, expectedVersion },
       schema: weddingGuestRowSchema,
     },
   );
@@ -865,9 +787,12 @@ export function removePartyMember(
   memberId: string,
   expectedVersion: number,
   receptionId?: string,
+  remainingPlusOneAction?: "PROMOTE" | "ARCHIVE_INVITATION",
 ) {
+  const params = new URLSearchParams({ expectedVersion: String(expectedVersion) });
+  if (remainingPlusOneAction) params.set("remainingPlusOneAction", remainingPlusOneAction);
   return api.request(
-    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}/members/${encodeURIComponent(memberId)}?expectedVersion=${expectedVersion}`,
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}/members/${encodeURIComponent(memberId)}?${params}`,
     { method: "DELETE", schema: z.unknown() },
   );
 }

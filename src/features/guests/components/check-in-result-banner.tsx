@@ -27,7 +27,7 @@ import { buildCheckInSeatingMapReceptions } from "../utils/check-in-counter";
 export type CounterDisplayResult = {
   recipientName: string;
   honorific: string | null;
-  places: CheckInResult["places"];
+  guests: CheckInResult["guests"];
   walkIn: boolean;
   overCapacityBy: number;
 };
@@ -70,10 +70,10 @@ export function CheckInResultBanner({
   const scope = useReceptionScope();
   const [mapOpen, setMapOpen] = useState(false);
 
-  const newlyCheckedIn = display.places.filter((place) => place.result === "CHECKED_IN").length;
-  const previouslyCheckedIn = display.places.length - newlyCheckedIn;
+  const newlyCheckedIn = display.guests.filter((place) => place.result === "CHECKED_IN").length;
+  const previouslyCheckedIn = display.guests.length - newlyCheckedIn;
   const allAlreadyCheckedIn = newlyCheckedIn === 0 && previouslyCheckedIn > 0;
-  const hasAnyTable = display.places.some((place) => Boolean(place.table));
+  const hasAnyTable = display.guests.some((place) => Boolean(place.table));
   const canOpenMap = can("SEATING_VIEW") && hasAnyTable;
 
   const seatingPlan = useQuery({
@@ -87,7 +87,7 @@ export function CheckInResultBanner({
     if (!mapOpen || !seatingPlan.data) return [];
     return buildCheckInSeatingMapReceptions({
       plan: seatingPlan.data,
-      places: display.places,
+      guests: display.guests,
       recipientName: display.recipientName,
       receptionId: scope?.receptionId,
       receptionName: scope?.name,
@@ -95,11 +95,11 @@ export function CheckInResultBanner({
       startsAt: scope?.startsAt,
       timezone: scope?.timezone,
     });
-  }, [display.places, display.recipientName, mapOpen, scope, seatingPlan.data]);
+  }, [display.guests, display.recipientName, mapOpen, scope, seatingPlan.data]);
 
   const uniqueTables = useMemo(
-    () => [...new Set(display.places.map((p) => p.table).filter(Boolean) as string[])],
-    [display.places],
+    () => [...new Set(display.guests.map((p) => p.table).filter(Boolean) as string[])],
+    [display.guests],
   );
 
   function openWayfindingMap() {
@@ -196,11 +196,11 @@ export function CheckInResultBanner({
 
           {/* Per-person Seat List */}
           <ul aria-label={t("reception.resultList")} className="grid gap-2.5 sm:grid-cols-2">
-            {display.places.map((place) => {
+            {display.guests.map((place) => {
               const alreadyCheckedIn = place.result === "ALREADY_CHECKED_IN";
               return (
                 <li
-                  key={place.placeId}
+                  key={place.guestId}
                   className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-2xs"
                 >
                   <div className="flex min-w-0 items-center gap-3">

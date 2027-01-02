@@ -15,8 +15,8 @@ const plan: SeatingPlan = {
     { id: "a", name: "Bàn 1", capacity: 4 },
     { id: "b", name: "Bàn 2", capacity: 2 },
   ],
-  places: [1, 2, 3, 4].map((n) => ({ id: `p${n}`, guestId: "g", position: n, person: null })),
-  assignments: [1, 2, 3, 4].map((n) => ({ placeId: `p${n}`, tableId: "a", seatNumber: n })),
+  places: [1, 2, 3, 4].map((n) => ({ id: `p${n}`, receptionInvitationId: "g", position: n, person: null })),
+  assignments: [1, 2, 3, 4].map((n) => ({ guestId: `p${n}`, tableId: "a", seatNumber: n })),
 };
 
 test("group hover shows actual destination seats and remaining capacity without changing the plan", () => {

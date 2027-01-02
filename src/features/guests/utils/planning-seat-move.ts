@@ -13,7 +13,7 @@ export function previewSeatMove(
     ids.some((id) => !plan.places.some((p) => p.id === id))
   )
     return null;
-  const remaining = plan.assignments.filter((a) => !ids.includes(a.placeId));
+  const remaining = plan.assignments.filter((a) => !ids.includes(a.guestId));
   if (tableId === null) return { ...plan, assignments: remaining };
   const table = plan.tables.find((t) => t.id === tableId);
   if (!table) return null;
@@ -37,12 +37,12 @@ export function previewSeatMove(
   if (free.length < ids.length) return null;
   const places = plan.places
     .filter((p) => ids.includes(p.id))
-    .sort((a, b) => a.guestId.localeCompare(b.guestId) || a.position - b.position);
+    .sort((a, b) => a.receptionInvitationId.localeCompare(b.receptionInvitationId) || a.position - b.position);
   return {
     ...plan,
     assignments: [
       ...remaining,
-      ...places.map((p, i) => ({ placeId: p.id, tableId, seatNumber: free[i] ?? 1 })),
+      ...places.map((p, i) => ({ guestId: p.id, tableId, seatNumber: free[i] ?? 1 })),
     ],
   };
 }

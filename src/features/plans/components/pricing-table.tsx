@@ -30,7 +30,7 @@ const FALLBACK_PLANS: PlanDto[] = [
     price: 0,
     currency: "VND",
     limits: {
-      guestPlaces: 50,
+      guests: 50,
       receptions: 1,
       mediaImages: 15,
       emailInvites: 50,
@@ -56,7 +56,7 @@ const FALLBACK_PLANS: PlanDto[] = [
     price: 299000,
     currency: "VND",
     limits: {
-      guestPlaces: null,
+      guests: null,
       receptions: 3,
       mediaImages: 80,
       emailInvites: 500,
@@ -82,7 +82,7 @@ const FALLBACK_PLANS: PlanDto[] = [
     price: 699000,
     currency: "VND",
     limits: {
-      guestPlaces: null,
+      guests: null,
       receptions: null,
       mediaImages: 250,
       emailInvites: 2000,
@@ -306,8 +306,8 @@ export function PricingTable({
                   <span>
                     <Trans
                       t={t}
-                      i18nKey="pricing.card.guestPlaces"
-                      values={{ value: plan.limits.guestPlaces ?? t("pricing.card.unlimited") }}
+                      i18nKey="pricing.card.guests"
+                      values={{ value: plan.limits.guests ?? t("pricing.card.unlimited") }}
                       components={{ strong: <strong /> }}
                     />
                   </span>

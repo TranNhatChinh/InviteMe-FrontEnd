@@ -21,11 +21,19 @@ const page = <T extends z.ZodType>(item: T) =>
     totalCount: count,
   });
 
+export const rsvpOverrideSampleSchema = z.object({
+  invitationId: z.string(),
+  recipientName: z.string(),
+  additionalGuestLimitOverride: count,
+});
+
 export const rsvpSettingsSchema = z.object({
   weddingId: z.string(),
   receptionId: z.uuid().nullable().optional(),
-  autoApproveExtraLimit: count.optional().default(0),
+  defaultAdditionalGuestLimit: count.optional().default(0),
   allowAdditionalGuestRequests: z.boolean().optional().default(true),
+  overrideInvitationCount: count.optional().default(0),
+  overrideSamples: z.array(rsvpOverrideSampleSchema).nullable().optional(),
   version: count,
   rsvpDeadline: z.string().nullable(),
   rsvpCheckInPolicy: z.enum(["REQUIRED", "OPTIONAL"]),
@@ -55,7 +63,16 @@ export const rsvpDashboardSchema = z.object({
     responseRate: z.number().nonnegative(),
   }),
   needsAction: z.object({ invitations: count, overLimit: count, changeRequests: count }),
-  people: z.object({ expected: count, companions: count, maybe: count }),
+  people: z.object({
+    expected: count,
+    companions: count,
+    maybe: count,
+    confirmedInvitations: count.optional().default(0),
+    hostInvitedConfirmed: count.optional().default(0),
+    guestPlusOneConfirmed: count.optional().default(0),
+    hostApprovedExtraConfirmed: count.optional().default(0),
+    walkInConfirmed: count.optional().default(0),
+  }),
   seats: z.object({
     invited: count,
     attending: count,
@@ -116,6 +133,10 @@ export const rsvpGuestRowSchema = z
           attendanceStatus: z.string(),
           dietaryNote: z.string().nullable().optional(),
           hasAssignedSeat: z.boolean().optional(),
+          origin: z
+            .enum(["HOST_INVITED", "GUEST_PLUS_ONE", "HOST_APPROVED_EXTRA", "WALK_IN"])
+            .optional()
+            .default("HOST_INVITED"),
         }),
       )
       .optional(),
@@ -233,11 +254,18 @@ export function saveRsvpSettings(
   expectedVersion: number,
   rsvpCheckInPolicy?: RsvpSettings["rsvpCheckInPolicy"],
   allowWalkIns?: boolean,
-  autoApproveExtraLimit?: number,
+  defaultAdditionalGuestLimit?: number,
+  allowAdditionalGuestRequests?: boolean,
 ) {
   return api.request(`${base(weddingId)}/rsvp-settings`, {
     method: "PUT",
-    body: { expectedVersion, rsvpCheckInPolicy, allowWalkIns, autoApproveExtraLimit },
+    body: {
+      expectedVersion,
+      rsvpCheckInPolicy,
+      allowWalkIns,
+      defaultAdditionalGuestLimit,
+      allowAdditionalGuestRequests,
+    },
     schema: rsvpSettingsSchema,
   });
 }

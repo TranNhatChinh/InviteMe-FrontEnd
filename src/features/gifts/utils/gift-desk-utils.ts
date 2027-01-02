@@ -119,14 +119,15 @@ function normalizeName(value: string): string {
 
 export function findDuplicateDeskGifts(
   gifts: readonly ReceptionGift[],
-  target: { guestId?: string | null; giverName?: string | null },
+  target: { receptionInvitationId?: string | null; giverName?: string | null },
 ): ReceptionGift[] {
   const normalizedTarget = target.giverName ? normalizeName(target.giverName) : "";
-  if (!target.guestId && normalizedTarget.length < 2) return [];
+  if (!target.receptionInvitationId && normalizedTarget.length < 2) return [];
 
   return gifts.filter((gift) => {
     if (gift.status === "CANCELLED" || isDeclaredPendingItem(gift)) return false;
-    if (target.guestId && gift.guestId === target.guestId) return true;
+    if (target.receptionInvitationId && gift.receptionInvitationId === target.receptionInvitationId)
+      return true;
     if (normalizedTarget.length >= 2 && normalizeName(gift.giverName) === normalizedTarget) {
       return true;
     }
@@ -137,8 +138,9 @@ export function findDuplicateDeskGifts(
 export function countActiveGiftsByGuest(gifts: readonly ReceptionGift[]): Map<string, number> {
   const counts = new Map<string, number>();
   for (const gift of gifts) {
-    if (!gift.guestId || gift.status === "CANCELLED" || isDeclaredPendingItem(gift)) continue;
-    counts.set(gift.guestId, (counts.get(gift.guestId) ?? 0) + 1);
+    if (!gift.receptionInvitationId || gift.status === "CANCELLED" || isDeclaredPendingItem(gift))
+      continue;
+    counts.set(gift.receptionInvitationId, (counts.get(gift.receptionInvitationId) ?? 0) + 1);
   }
   return counts;
 }

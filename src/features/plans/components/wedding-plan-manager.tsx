@@ -194,12 +194,7 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
         <div className="mt-6 space-y-4">
           <h3 className="font-semibold text-sm text-foreground">{t("manager.usageTitle")}</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {renderQuota(
-              t("manager.quota.guestPlaces"),
-              usage.guestPlaces,
-              limits.guestPlaces,
-              "guests",
-            )}
+            {renderQuota(t("manager.quota.guests"), usage.guests, limits.guests, "guests")}
             {renderQuota(
               t("manager.quota.receptions"),
               usage.receptions ?? 0,
@@ -252,9 +247,9 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
                 <span className="text-muted-foreground">
                   Tổng đám cưới:{" "}
                   <strong className="text-foreground">
-                    {usage.guestPlaces}
-                    {limits.guestPlaces !== null && limits.guestPlaces !== undefined
-                      ? ` / ${limits.guestPlaces}`
+                    {usage.guests}
+                    {limits.guests !== null && limits.guests !== undefined
+                      ? ` / ${limits.guests}`
                       : ""}{" "}
                     khách
                   </strong>
@@ -282,7 +277,7 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
                               : "Đang hoạt động"}
                         </td>
                         <td className="px-3 py-2 text-right font-medium tabular-nums">
-                          {item.guestPlaces}
+                          {item.guests}
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">{item.seatingTables}</td>
                       </tr>
@@ -402,9 +397,9 @@ export function WeddingPlanManager({ weddingId }: WeddingPlanManagerProps) {
                           <span>
                             <Trans
                               t={t}
-                              i18nKey="manager.perk.guestPlaces"
+                              i18nKey="manager.perk.guests"
                               values={{
-                                value: plan.limits.guestPlaces ?? t("manager.unlimited"),
+                                value: plan.limits.guests ?? t("manager.unlimited"),
                               }}
                               components={{ strong: <strong /> }}
                             />
