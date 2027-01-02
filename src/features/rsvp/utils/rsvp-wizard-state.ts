@@ -1,10 +1,14 @@
-import { type RsvpDecision, type RsvpHub } from "../api/rsvp.api";
+import { type GuestOrigin, type RsvpDecision, type RsvpHub } from "../api/rsvp.api";
 type RsvpHubReception = RsvpHub["receptions"][number];
 export type MemberDecision = RsvpDecision | "NOT_REGISTERED" | "PENDING";
 export interface WizardMember {
   guestId: string | null;
   fullName: string;
   isPersisted: boolean;
+  origin?: GuestOrigin;
+  canGuestEditName?: boolean;
+  canGuestRemove?: boolean;
+  guestRemoveBlockedReason?: string | null;
   duplicateConfirmedName?: string;
   dietaryNote?: string;
   /** Existing namedGuestId mapped by receptionInvitationId (when already persisted). */
@@ -48,7 +52,7 @@ export function hasReceptionRsvpChanged(
       const slotId = member.namedGuestIdByInvitation[receptionInvitationId] ?? "";
       const key =
         member.isPersisted && member.guestId ? `g:${member.guestId}` : `s:${slotId}:${index}`;
-      const name = member.isPersisted ? "" : member.fullName.trim();
+      const name = member.isPersisted && !member.canGuestEditName ? "" : member.fullName.trim();
       return [`${key}|${name}|${decision}`];
     });
   const before = snapshot(initialMembers, initialDecisions);
@@ -89,6 +93,10 @@ export function buildInitialWizardState(
           guestId: comp.guestId ?? newIdentityId(),
           fullName: comp.fullName,
           isPersisted: Boolean(comp.guestId),
+          origin: comp.origin,
+          canGuestEditName: comp.canGuestEditName,
+          canGuestRemove: comp.canGuestRemove,
+          guestRemoveBlockedReason: comp.guestRemoveBlockedReason ?? null,
           dietaryNote: comp.dietaryNote ?? "",
           namedGuestIdByInvitation: { [rec.receptionInvitationId]: comp.id },
         });

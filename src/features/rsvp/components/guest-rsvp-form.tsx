@@ -124,6 +124,10 @@ export function guestRsvpErrorKey(cause: unknown): RsvpWizardErrorKey {
       return "conflict";
     case "PARTY_SIZE_LIMIT":
       return "partySizeLimit";
+    case "RSVP_REMOVE_FORBIDDEN":
+      return "removeForbidden";
+    case "RSVP_GUEST_HAS_GIFT":
+      return "guestHasGift";
     case "CAPACITY_EXCEEDED":
     case "RECEPTION_CAPACITY_EXCEEDED":
     case "WEDDING_CAPACITY_EXCEEDED":
@@ -209,6 +213,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
   const [step, setStep] = useState<1 | 2>(1);
   const [memberPicker, setMemberPicker] = useState<string | null>(null);
   const [members, setMembers] = useState<WizardMember[]>(initial.members);
+  const [removedByInvitation, setRemovedByInvitation] = useState<Record<string, string[]>>({});
   const [decisions, setDecisions] = useState<Record<string, MemberDecision[]>>(initial.decisions);
   const [dietary] = useState(initial.dietary);
   const [note, setNote] = useState(initial.note);
@@ -246,7 +251,21 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
   }
 
   function removeCompanion(index: number) {
-    if (index < 0 || members.length <= 1 || members[index]?.isPersisted) return;
+    const target = members[index];
+    if (index < 0 || !target || members.length <= 1) return;
+    if (target.isPersisted && !target.canGuestRemove) return;
+    if (target.isPersisted && target.canGuestRemove) {
+      setRemovedByInvitation((prev) => {
+        const next = { ...prev };
+        for (const [invitationId, slotId] of Object.entries(target.namedGuestIdByInvitation)) {
+          const removeId = slotId ?? target.guestId;
+          if (!removeId) continue;
+          const existing = next[invitationId] ?? [];
+          if (!existing.includes(removeId)) next[invitationId] = [...existing, removeId];
+        }
+        return next;
+      });
+    }
     setMembers((prev) => prev.filter((_, i) => i !== index));
     setStep1Errors({});
     setDecisions((prev) => {
@@ -262,11 +281,12 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
   function validateStep1AndNext() {
     const nextErrors: Record<number, string> = {};
     members.forEach((m, idx) => {
-      if (m.isPersisted) return;
-      if (!m.fullName.trim() && !Object.values(m.namedGuestIdByInvitation).some(Boolean)) {
+      if (m.isPersisted && !m.canGuestEditName) return;
+      if (!m.fullName.trim()) {
         nextErrors[idx] = t("rsvp.wizard.validation.missingNameOrRemove");
       }
       if (
+        !m.isPersisted &&
         matchingMemberIndexes(members, idx).length &&
         m.duplicateConfirmedName !== normalizedMemberName(m.fullName)
       )
@@ -398,7 +418,10 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
           return [
             {
               namedGuestId: member.namedGuestIdByInvitation[rec.receptionInvitationId] ?? null,
-              fullName: member.isPersisted ? null : member.fullName.trim() || null,
+              fullName:
+                member.isPersisted && !member.canGuestEditName
+                  ? null
+                  : member.fullName.trim() || null,
               decision,
               guestId: member.guestId ? (identityIds.get(member.guestId) ?? null) : null,
               dietaryNote: decision === "DECLINED" ? "" : (member.dietaryNote ?? "").trim(),
@@ -413,11 +436,13 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
 
         const saved = savedResponses.current.get(rec.receptionInvitationId);
         const currentRsvp = saved && saved.version > rec.rsvp.version ? saved : rec.rsvp;
+        const recRemovedIds = removedByInvitation[rec.receptionInvitationId] ?? [];
         const input: GuestRsvpInput = {
           expectedVersion: currentRsvp.version,
           decision: overallDecision,
           partySize: attendingCount || maybeCount || null,
           attendees: attendeesPayload,
+          ...(recRemovedIds.length > 0 ? { removeGuestIds: recRemovedIds } : {}),
           note: note.trim(),
           dietaryNote: dietary.trim(),
         };
@@ -432,6 +457,13 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
 
         savedResponses.current.set(rec.receptionInvitationId, result.rsvp);
         setSavedByInvitation((prev) => ({ ...prev, [rec.receptionInvitationId]: result.rsvp }));
+        if (recRemovedIds.length > 0) {
+          setRemovedByInvitation((prev) => {
+            const copy = { ...prev };
+            delete copy[rec.receptionInvitationId];
+            return copy;
+          });
+        }
         const received = result.rsvp.response?.attendees ?? [];
         let responseIndex = 0;
         const updatedMembers = workingMembers.map((member, idx) => {
@@ -770,7 +802,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         >
                           {t("rsvp.wizard.memberLabel", { number: idx + 1 })}
                         </label>
-                        {!member.isPersisted && members.length > 1 && (
+                        {(!member.isPersisted || member.canGuestRemove) && members.length > 1 && (
                           <button
                             type="button"
                             onClick={() => removeCompanion(idx)}
@@ -794,7 +826,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           id={`companion-${idx}`}
                           type="text"
                           value={member.fullName}
-                          readOnly={member.isPersisted}
+                          readOnly={member.isPersisted && !member.canGuestEditName}
                           maxLength={150}
                           placeholder={t("rsvp.wizard.fullNamePlaceholder")}
                           aria-invalid={Boolean(fieldError)}
@@ -819,7 +851,22 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                           className="w-full bg-transparent outline-none placeholder:text-[#bfa3aa]"
                         />
                       </div>
-                      {member.isPersisted && (
+                      {member.isPersisted && member.canGuestEditName && (
+                        <p className="text-xs text-[#8d616d]">
+                          {t("rsvp.wizard.plusOneEditableBadge")}
+                        </p>
+                      )}
+                      {member.isPersisted &&
+                        member.origin === "GUEST_PLUS_ONE" &&
+                        !member.canGuestRemove &&
+                        member.guestRemoveBlockedReason && (
+                          <p className="text-xs text-amber-800">
+                            {member.guestRemoveBlockedReason === "CHECKED_IN"
+                              ? t("rsvp.wizard.plusOneRemoveBlockedCheckedIn")
+                              : t("rsvp.wizard.plusOneRemoveBlockedGift")}
+                          </p>
+                        )}
+                      {member.isPersisted && !member.canGuestEditName && (
                         <p className="text-xs text-[#8d616d]">{t("rsvp.wizard.savedNameBadge")}</p>
                       )}
                       {duplicates.length > 0 &&
@@ -892,28 +939,46 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                 const extraRequestsDisabled =
                   openReceptions.length > 0 &&
                   openReceptions.every((rec) => rec.rsvp.allowAdditionalGuestRequests === false);
-                const autoApproveLimit = openReceptions.length
+                const baseRemaining = openReceptions.length
                   ? Math.min(
                       ...openReceptions.map((rec) => rec.rsvp.remainingAdditionalGuestCount ?? 0),
                     )
                   : 0;
-                const canAddMore =
-                  members.length < RSVP_MAX_PARTY_SIZE &&
-                  (!extraRequestsDisabled || newlyAddedCount < autoApproveLimit);
+                const minRemoved = openReceptions.length
+                  ? Math.min(
+                      ...openReceptions.map(
+                        (rec) => (removedByInvitation[rec.receptionInvitationId] ?? []).length,
+                      ),
+                    )
+                  : 0;
+                const persistedCount = members.length - newlyAddedCount;
+                const effectiveRemaining = Math.min(
+                  Math.max(0, RSVP_MAX_PARTY_SIZE - persistedCount),
+                  baseRemaining + minRemoved,
+                );
+                const atPartyCap = members.length >= RSVP_MAX_PARTY_SIZE;
+                const hideAddButton = extraRequestsDisabled && newlyAddedCount >= effectiveRemaining;
+                const canAddMore = !atPartyCap && !hideAddButton;
+                const nextRequiresApproval =
+                  !extraRequestsDisabled && newlyAddedCount >= effectiveRemaining;
                 const exceedsAutoApprove =
-                  newlyAddedCount > autoApproveLimit || members.length > 12;
+                  newlyAddedCount > effectiveRemaining || members.length > RSVP_MAX_PARTY_SIZE;
 
                 return (
                   <>
-                    <button
-                      type="button"
-                      disabled={!canAddMore}
-                      onClick={addCompanion}
-                      className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-rose-200 bg-rose-50/30 text-sm font-medium text-[#7d4955] transition hover:border-[#d86c86] hover:bg-rose-50/70 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Plus className="size-4" aria-hidden="true" />
-                      {t("rsvp.wizard.addCompanion")}
-                    </button>
+                    {!hideAddButton && (
+                      <button
+                        type="button"
+                        disabled={!canAddMore}
+                        onClick={addCompanion}
+                        className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-rose-200 bg-rose-50/30 text-sm font-medium text-[#7d4955] transition hover:border-[#d86c86] hover:bg-rose-50/70 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Plus className="size-4" aria-hidden="true" />
+                        {nextRequiresApproval
+                          ? t("rsvp.wizard.requestExtraCompanion")
+                          : t("rsvp.wizard.addCompanion")}
+                      </button>
+                    )}
 
                     <div className="space-y-2.5">
                       <div className="flex justify-center">
@@ -923,14 +988,23 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                         </div>
                       </div>
 
-                      {extraRequestsDisabled && newlyAddedCount >= autoApproveLimit && (
+                      {atPartyCap && (
+                        <p
+                          role="status"
+                          className="rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-2 text-center text-xs text-[#6e3a48]"
+                        >
+                          {t("rsvp.wizard.partyCapReached", { max: RSVP_MAX_PARTY_SIZE })}
+                        </p>
+                      )}
+
+                      {extraRequestsDisabled && newlyAddedCount >= effectiveRemaining && (
                         <div
                           role="status"
                           className="rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-[#6e3a48]"
                         >
-                          {autoApproveLimit > 0
+                          {effectiveRemaining > 0
                             ? t("rsvp.wizard.extraDisabledWithRemaining", {
-                                limit: autoApproveLimit,
+                                limit: effectiveRemaining,
                               })
                             : t("rsvp.wizard.extraDisabledZero")}
                         </div>
@@ -956,7 +1030,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                             role="status"
                             className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2 text-center text-xs text-emerald-900"
                           >
-                            {t("rsvp.wizard.autoApproveNotice", { limit: autoApproveLimit })}
+                            {t("rsvp.wizard.autoApproveNotice", { limit: effectiveRemaining })}
                           </p>
                         ))}
                     </div>
