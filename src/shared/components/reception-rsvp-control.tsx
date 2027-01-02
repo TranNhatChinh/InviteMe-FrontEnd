@@ -311,7 +311,6 @@ export function RsvpWindowDialog({
     Boolean(row.rsvpOpensAt && new Date(row.rsvpOpensAt).getTime() <= Date.now()),
   );
   const [isOpen, setIsOpen] = useState(() => started && !row.rsvpLocked);
-  const [allowExtra, setAllowExtra] = useState(row.allowAdditionalGuestRequests ?? true);
   const [deadline, setDeadline] = useState(isoToLocalDateTime(row.rsvpDeadline, row.timezone));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -331,7 +330,6 @@ export function RsvpWindowDialog({
   })();
   const countdown = countdownParts(deadlineIso, nowMs);
   const dirty =
-    allowExtra !== (row.allowAdditionalGuestRequests ?? true) ||
     isOpen !== (started && !row.rsvpLocked) ||
     deadline !== isoToLocalDateTime(row.rsvpDeadline, row.timezone);
   const closed = row.rsvpPhase === "CLOSED";
@@ -377,7 +375,6 @@ export function RsvpWindowDialog({
         opensAt,
         deadline: due,
         locked: started ? !isOpen : Boolean(row.rsvpLocked && !isOpen),
-        allowAdditionalGuestRequests: allowExtra,
       });
       onClose();
     } catch (cause) {
@@ -547,15 +544,10 @@ export function RsvpWindowDialog({
               </span>
             </div>
           </fieldset>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={allowExtra}
-              disabled={!editable || closed || busy}
-              onChange={(event) => setAllowExtra(event.target.checked)}
-            />
-            Cho phép khách xin thêm người đi cùng (tự duyệt theo ngưỡng RSVP hoặc chờ bạn duyệt)
-          </label>
+          <p className="rounded-xl border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+            Quy định người đi cùng (+1) và duyệt yêu cầu vượt mức được quản lý tập trung tại{" "}
+            <strong className="font-medium text-foreground">Quản lý RSVP → Quy tắc &amp; Cài đặt</strong>.
+          </p>
 
           {started && !isOpen && (
             <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">

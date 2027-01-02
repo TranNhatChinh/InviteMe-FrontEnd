@@ -295,11 +295,13 @@ export function HostRsvpDashboard({
             <span>{activeTab === "rules" ? "← Danh sách phản hồi" : t("hostRsvp.tabRules")}</span>
             {activeTab !== "rules" && settings.data && (
               <span className="rounded-md bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                {!settings.data.allowAdditionalGuestRequests
-                  ? t("hostRsvp.extraRequestsDisabledBadge")
-                  : settings.data.autoApproveExtraLimit > 0
-                    ? t("hostRsvp.autoApproveBadge", { count: settings.data.autoApproveExtraLimit })
-                    : t("hostRsvp.autoApproveManualBadge")}
+                {settings.data.defaultAdditionalGuestLimit > 0
+                  ? settings.data.allowAdditionalGuestRequests
+                    ? `Tự thêm +${settings.data.defaultAdditionalGuestLimit} · Vượt duyệt tay`
+                    : `Tự thêm +${settings.data.defaultAdditionalGuestLimit} · Chặn vượt`
+                  : settings.data.allowAdditionalGuestRequests
+                    ? t("hostRsvp.autoApproveManualBadge")
+                    : t("hostRsvp.extraRequestsDisabledBadge")}
               </span>
             )}
           </button>
@@ -463,11 +465,12 @@ export function HostRsvpDashboard({
                 {formatNumber(stats.people.expected, language)} người
               </strong>
               <p className="mt-1 text-[11px] text-muted-foreground">
+                Từ {formatNumber(stats.people.confirmedInvitations ?? stats.invitations.attending, language)} thiệp ·{" "}
                 {formatNumber(
-                  Math.max(0, stats.people.expected - stats.people.companions),
+                  stats.people.hostInvitedConfirmed || Math.max(0, stats.people.expected - stats.people.companions),
                   language,
                 )}{" "}
-                khách mời · {formatNumber(stats.people.companions, language)} đi kèm
+                mời gốc · {formatNumber(stats.people.companions, language)} đi kèm
               </p>
             </button>
 
@@ -991,15 +994,26 @@ function SettingsEditor({
   const { language } = useLocale();
   const { api } = useRuntime();
   const cache = useQueryClient();
-  const [limit, setLimit] = useState(settings.autoApproveExtraLimit);
+  const [defaultLimit, setDefaultLimit] = useState(settings.defaultAdditionalGuestLimit);
+  const [allowRequests, setAllowRequests] = useState(settings.allowAdditionalGuestRequests);
   const [checkInPolicy, setCheckInPolicy] = useState(settings.rsvpCheckInPolicy);
   const [allowWalkIns, setAllowWalkIns] = useState(settings.allowWalkIns);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const hasChanges =
-    limit !== settings.autoApproveExtraLimit ||
+    defaultLimit !== settings.defaultAdditionalGuestLimit ||
+    allowRequests !== settings.allowAdditionalGuestRequests ||
     checkInPolicy !== settings.rsvpCheckInPolicy ||
     allowWalkIns !== settings.allowWalkIns;
+
+  const summaryText =
+    defaultLimit === 0 && !allowRequests
+      ? "Khách chỉ đi đúng danh sách đã mời (không nhận yêu cầu thêm người; trừ các thiệp được cấp hạn mức riêng)."
+      : defaultLimit === 0 && allowRequests
+        ? "Không tự thêm; mọi người đi cùng phát sinh ngoài danh sách đều chuyển về mục Chờ bạn duyệt."
+        : allowRequests
+          ? `Mỗi thiệp tự thêm tối đa ${defaultLimit} người (tổng nhóm tối đa 10 khách); từ người thứ ${defaultLimit + 1} chuyển sang Chờ bạn duyệt.`
+          : `Mỗi thiệp tự thêm tối đa ${defaultLimit} người (tổng nhóm tối đa 10 khách) rồi dừng hẳn, không nhận yêu cầu xin thêm vượt mức.`;
 
   return (
     <section className="space-y-5 rounded-3xl border bg-card p-5 shadow-2xs sm:p-6">
@@ -1035,7 +1049,8 @@ function SettingsEditor({
             settings.version,
             checkInPolicy,
             allowWalkIns,
-            limit,
+            defaultLimit,
+            allowRequests,
           )
             .then(() => cache.invalidateQueries({ queryKey: hostRsvpKeys.all(weddingId) }))
             .catch((cause) => setError(message(cause, t)))
@@ -1043,135 +1058,119 @@ function SettingsEditor({
         }}
       >
         <fieldset
-          className="space-y-3 rounded-2xl border bg-muted/20 p-4 sm:p-5"
+          className="space-y-4 rounded-2xl border bg-muted/20 p-4 sm:p-5"
           disabled={!editable || saving}
         >
           <legend className="px-1 text-sm font-semibold text-foreground">
-            {t("hostRsvp.extraApproval.legend")}
+            Quy định người đi cùng (+1) của tiệc
           </legend>
-          <div className="space-y-2">
-            <label
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
-                !settings.allowAdditionalGuestRequests
-                  ? "border-primary bg-primary/5"
-                  : "border-border bg-background/60 opacity-80"
-              }`}
-            >
-              <input
-                type="radio"
-                name="plusOneRuleSummary"
-                checked={!settings.allowAdditionalGuestRequests}
-                readOnly
-                disabled
-                className="mt-0.5 accent-primary"
-              />
-              <div className="space-y-0.5">
-                <p className="font-semibold text-foreground">Chỉ đi theo danh sách đã mời</p>
-                <p className="text-muted-foreground">
-                  Khách không gửi yêu cầu thêm người. Điều chỉnh công tắc nhận thêm người tại phần
-                  Thông tin tiệc.
-                </p>
-              </div>
-            </label>
 
-            <label
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
-                settings.allowAdditionalGuestRequests && limit === 0
-                  ? "border-primary bg-primary/5"
-                  : "border-border bg-background hover:bg-muted/40"
-              }`}
-            >
-              <input
-                type="radio"
-                name="plusOneRuleSummary"
-                checked={settings.allowAdditionalGuestRequests && limit === 0}
-                onChange={() => setLimit(0)}
-                className="mt-0.5 accent-primary"
-              />
-              <div className="space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-foreground">Cho xin thêm — duyệt tay</span>
+          {/* Control A: Default self-add limit per invitation (0..9) */}
+          <div className="space-y-2 rounded-xl border bg-background p-3.5">
+            <div className="space-y-0.5">
+              <p className="text-sm font-semibold text-foreground">
+                1. Mặc định mỗi thiệp được tự thêm tối đa (không cần duyệt)
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Áp dụng cho mọi thiệp không có thiết lập riêng. Tổng số khách trên một thiệp tối đa 10 người.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {([0, 1, 2, 3, 5] as const).map((preset) => {
+                const active = defaultLimit === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setDefaultLimit(preset)}
+                    className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-semibold transition ${
+                      active
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                    }`}
+                  >
+                    {preset === 0 ? "0 · Không tự thêm" : `+${preset} người`}
+                  </button>
+                );
+              })}
+              <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span>Khác:</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={9}
+                  aria-label="Mặc định số người tự thêm mỗi thiệp"
+                  value={defaultLimit}
+                  onChange={(event) => {
+                    const parsed = Number.parseInt(event.target.value, 10);
+                    if (Number.isNaN(parsed)) {
+                      setDefaultLimit(0);
+                      return;
+                    }
+                    setDefaultLimit(Math.max(0, Math.min(9, parsed)));
+                  }}
+                  className="h-8 w-14 rounded-lg border border-border bg-background px-2 text-center text-xs font-semibold text-foreground tabular-nums"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Control B: Allow extra requests beyond limit */}
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border bg-background p-3.5 text-sm transition hover:bg-muted/30">
+            <input
+              type="checkbox"
+              checked={allowRequests}
+              onChange={(event) => setAllowRequests(event.target.checked)}
+              className="mt-1 size-4 accent-primary"
+            />
+            <span className="space-y-0.5">
+              <span className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
+                <span>2. Cho phép khách gửi yêu cầu xin thêm vượt mức (chờ bạn duyệt)</span>
+                {defaultLimit === 0 && allowRequests && (
                   <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
                     Mặc định an toàn cưới VN
                   </span>
-                </div>
-                <p className="text-muted-foreground">{t("hostRsvp.extraApproval.helpZero")}</p>
-              </div>
-            </label>
+                )}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                Khi bật, khách muốn thêm vượt hạn mức sẽ gửi yêu cầu để bạn duyệt tay. Khi tắt, nút thêm người sẽ ẩn ngay khi thiệp hết suất.
+              </span>
+            </span>
+          </label>
 
-            <label
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-xs transition ${
-                settings.allowAdditionalGuestRequests && limit > 0
-                  ? "border-primary bg-primary/5"
-                  : "border-border bg-background hover:bg-muted/40"
-              }`}
+          {/* Live summary of active 2X combination */}
+          <div className="rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs text-foreground">
+            <strong className="font-semibold text-primary">Đang áp dụng: </strong>
+            <span>{summaryText}</span>
+          </div>
+
+          {/* Rule 1A Override Warning Banner */}
+          {(settings.overrideInvitationCount ?? 0) > 0 && (
+            <div
+              role="status"
+              className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950"
             >
-              <input
-                type="radio"
-                name="plusOneRuleSummary"
-                checked={settings.allowAdditionalGuestRequests && limit > 0}
-                onChange={() => {
-                  if (limit === 0) setLimit(2);
-                }}
-                className="mt-0.5 accent-primary"
-              />
-              <div className="flex-1 space-y-2">
-                <div className="space-y-0.5">
-                  <p className="font-semibold text-foreground">
-                    Tự duyệt tối đa một số người / thiệp
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-700" aria-hidden="true" />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  Lưu ý: Hiện có {settings.overrideInvitationCount} thiệp đang có hạn mức thêm người thiết lập riêng.
+                </p>
+                {settings.overrideSamples && settings.overrideSamples.length > 0 && (
+                  <p className="text-amber-900">
+                    Gồm:{" "}
+                    {settings.overrideSamples
+                      .map((s) => `${s.recipientName} (+${s.additionalGuestLimitOverride})`)
+                      .join(", ")}
+                    {settings.overrideInvitationCount > settings.overrideSamples.length
+                      ? ` và ${settings.overrideInvitationCount - settings.overrideSamples.length} thiệp khác`
+                      : ""}
+                    . Các thiệp này vẫn giữ hạn mức riêng, không bị ghi đè khi bạn đổi cài đặt chung của tiệc.
                   </p>
-                  <p className="text-muted-foreground">
-                    {limit > 0
-                      ? t("hostRsvp.extraApproval.helpLimit", { limit, next: limit + 1 })
-                      : "Chọn ngưỡng tự động duyệt mỗi thiệp; vượt ngưỡng vẫn chuyển sang chờ duyệt."}
-                  </p>
-                </div>
-                {limit > 0 && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {([1, 2, 3, 5] as const).map((preset) => {
-                      const active = limit === preset;
-                      return (
-                        <button
-                          key={preset}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setLimit(preset)}
-                          className={`inline-flex h-8 items-center rounded-full border px-3 text-xs font-semibold transition ${
-                            active
-                              ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-background text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-                          }`}
-                        >
-                          {preset === 2
-                            ? t("hostRsvp.extraApproval.presetRecommended")
-                            : t("hostRsvp.extraApproval.presetPeople", { count: preset })}
-                        </button>
-                      );
-                    })}
-                    <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <span>{t("hostRsvp.extraApproval.customLabel")}</span>
-                      <input
-                        type="number"
-                        min={1}
-                        max={20}
-                        aria-label={t("hostRsvp.extraApproval.legend")}
-                        value={limit}
-                        onChange={(event) => {
-                          const parsed = Number.parseInt(event.target.value, 10);
-                          if (Number.isNaN(parsed)) {
-                            setLimit(1);
-                            return;
-                          }
-                          setLimit(Math.max(1, Math.min(20, parsed)));
-                        }}
-                        className="h-8 w-14 rounded-lg border border-border bg-background px-2 text-center text-xs font-semibold text-foreground tabular-nums"
-                      />
-                    </label>
-                  </div>
                 )}
               </div>
-            </label>
-          </div>
+            </div>
+          )}
         </fieldset>
 
         <fieldset className="space-y-3" disabled={!editable || saving}>

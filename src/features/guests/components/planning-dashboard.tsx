@@ -306,13 +306,13 @@ function PlanningDashboardContent({
       receptionId: draftRecId,
       companions,
       memberDetails,
-      additionalGuestAllowance,
+      additionalGuestLimitOverride,
       confirmDuplicate,
     }: ManualGuestDraft & { key: string; keepOpen?: boolean }) =>
       createPlanningGuest(api, weddingId, profile, key, draftRecId, {
         companions,
         memberDetails,
-        additionalGuestAllowance,
+        additionalGuestLimitOverride,
         confirmDuplicate,
       }),
     onSuccess: async (guest, variables) => {

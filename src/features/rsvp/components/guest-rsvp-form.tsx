@@ -894,7 +894,7 @@ export function RsvpForm({ token, hub, fallbackRsvp, refresh }: WizardProps) {
                   openReceptions.every((rec) => rec.rsvp.allowAdditionalGuestRequests === false);
                 const autoApproveLimit = openReceptions.length
                   ? Math.min(
-                      ...openReceptions.map((rec) => rec.rsvp.autoApproveExtraRemaining ?? 0),
+                      ...openReceptions.map((rec) => rec.rsvp.remainingAdditionalGuestCount ?? 0),
                     )
                   : 0;
                 const canAddMore =

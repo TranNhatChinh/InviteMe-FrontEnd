@@ -212,7 +212,7 @@ test("RSVP form disables extra companion button when allowAdditionalGuestRequest
       response: null,
       receiptNotice: null,
       allowAdditionalGuestRequests: false,
-      autoApproveExtraRemaining: 0,
+      remainingAdditionalGuestCount: 0,
     }),
   );
   assert.match(html, /không mở xin thêm người bổ sung/);
@@ -251,7 +251,7 @@ test("RSVP form and friendlyGuestRsvpError render in English when locale is en",
       response: null,
       receiptNotice: null,
       allowAdditionalGuestRequests: false,
-      autoApproveExtraRemaining: 0,
+      remainingAdditionalGuestCount: 0,
     }),
     null,
     "en",
