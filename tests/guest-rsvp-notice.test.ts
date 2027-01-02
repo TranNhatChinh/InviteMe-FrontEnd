@@ -273,3 +273,109 @@ test("RSVP form and friendlyGuestRsvpError render in English when locale is en",
   );
   assert.match(enCapacity, /remaining capacity/i);
 });
+
+test("Plan D guest RSVP form hides + button when requests disabled & exhausted, allows rename/remove only for GUEST_PLUS_ONE, and maps new errors", () => {
+  // 1. Requests disabled + 0 remaining -> + button hidden completely
+  const hiddenBtnHtml = render(
+    answer({
+      rsvpId: null,
+      version: 0,
+      status: "PENDING",
+      partySize: 0,
+      locked: false,
+      phase: "OPEN",
+      response: null,
+      receiptNotice: null,
+      allowAdditionalGuestRequests: false,
+      remainingAdditionalGuestCount: 0,
+    }),
+  );
+  assert.doesNotMatch(hiddenBtnHtml, /Thêm người đi cùng|Gửi yêu cầu xin thêm người/);
+
+  // 2. Requests enabled + 0 remaining -> button switches to "Gửi yêu cầu xin thêm người"
+  const requestBtnHtml = render(
+    answer({
+      rsvpId: null,
+      version: 0,
+      status: "PENDING",
+      partySize: 0,
+      locked: false,
+      phase: "OPEN",
+      response: null,
+      receiptNotice: null,
+      allowAdditionalGuestRequests: true,
+      remainingAdditionalGuestCount: 0,
+    }),
+  );
+  assert.match(requestBtnHtml, /Gửi yêu cầu xin thêm người/);
+
+  // 3. Origin-based edit/remove permissions on persisted participants
+  const mixedParticipantsHtml = render(
+    answer({
+      rsvpId: null,
+      version: 0,
+      status: "PENDING",
+      partySize: 0,
+      locked: false,
+      phase: "OPEN",
+      response: null,
+      receiptNotice: null,
+      allowAdditionalGuestRequests: true,
+      remainingAdditionalGuestCount: 1,
+      participants: [
+        {
+          id: "11111111-1111-4111-8111-111111111111",
+          guestId: "11111111-1111-4111-8111-111111111111",
+          fullName: "Khách Gốc",
+          role: "MEMBER",
+          attendanceStatus: "ATTENDING",
+          origin: "HOST_INVITED",
+          canGuestEditName: false,
+          canGuestRemove: false,
+          guestRemoveBlockedReason: null,
+        },
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          guestId: "22222222-2222-4222-8222-222222222222",
+          fullName: "Đi Cùng Tự Thêm",
+          role: "MEMBER",
+          attendanceStatus: "ATTENDING",
+          origin: "GUEST_PLUS_ONE",
+          canGuestEditName: true,
+          canGuestRemove: true,
+          guestRemoveBlockedReason: null,
+        },
+        {
+          id: "33333333-3333-4333-8333-333333333333",
+          guestId: "33333333-3333-4333-8333-333333333333",
+          fullName: "Đi Cùng Có Quà",
+          role: "MEMBER",
+          attendanceStatus: "ATTENDING",
+          origin: "GUEST_PLUS_ONE",
+          canGuestEditName: true,
+          canGuestRemove: false,
+          guestRemoveBlockedReason: "HAS_GIFT",
+        },
+      ],
+    }),
+  );
+  assert.match(mixedParticipantsHtml, /Người đi cùng bạn đã thêm · có thể sửa tên hoặc bỏ/);
+  assert.match(mixedParticipantsHtml, /Đã ghi nhận trong sổ quà mừng, không thể gỡ khỏi thiệp/);
+  assert.match(mixedParticipantsHtml, /Xóa thành viên 2/);
+  assert.doesNotMatch(mixedParticipantsHtml, /Xóa thành viên 1/);
+  assert.doesNotMatch(mixedParticipantsHtml, /Xóa thành viên 3/);
+
+  // 4. Error translations for new Plan D codes
+  assert.match(
+    friendlyGuestRsvpError(new ApiError(422, "business-rule", "raw", {}, "RSVP_REMOVE_FORBIDDEN")),
+    /Chỉ có thể gỡ người đi cùng do nhóm tự thêm/,
+  );
+  assert.match(
+    friendlyGuestRsvpError(new ApiError(422, "business-rule", "raw", {}, "RSVP_GUEST_HAS_GIFT")),
+    /sổ quà mừng/,
+  );
+  assert.match(
+    friendlyGuestRsvpError(new ApiError(422, "business-rule", "raw", {}, "PARTY_SIZE_LIMIT")),
+    /tối đa 10 khách/,
+  );
+});
