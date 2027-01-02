@@ -3,7 +3,7 @@ import type { ApiClient } from "@/core/api/api-client";
 
 export const planLimitsSchema = z.object({
   receptions: z.number().nullable().optional(),
-  guestPlaces: z.number().nullable().default(0),
+  guests: z.number().nullable().default(0),
   mediaImages: z.number().nullable().default(0),
   emailInvites: z.number().nullable().default(0),
   smsInvites: z.number().nullable().default(0),
@@ -33,7 +33,7 @@ export const planDtoSchema = z.object({
 export type PlanDto = z.infer<typeof planDtoSchema>;
 
 export const weddingPlanUsageSchema = z.object({
-  guestPlaces: z.number().default(0),
+  guests: z.number().default(0),
   mediaImages: z.number().default(0),
   emailInvites: z.number().default(0),
   smsInvites: z.number().default(0),
@@ -49,7 +49,7 @@ export const receptionPlanUsageSchema = z.object({
   receptionId: z.string(),
   name: z.string(),
   status: z.string(),
-  guestPlaces: z.number().default(0),
+  guests: z.number().default(0),
   seatingTables: z.number().default(0),
 });
 export type ReceptionPlanUsage = z.infer<typeof receptionPlanUsageSchema>;

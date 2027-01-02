@@ -13,18 +13,18 @@ import { adminApi } from "@/features/admin/api/admin.api";
 
 test("plans schema validates limits, prices and feature flags", () => {
   const freeLimits = planLimitsSchema.parse({
-    guestPlaces: 50,
+    guests: 50,
     mediaImages: 10,
     emailInvites: 50,
     brandingBadge: true,
     customSlug: false,
   });
-  assert.equal(freeLimits.guestPlaces, 50);
+  assert.equal(freeLimits.guests, 50);
   assert.equal(freeLimits.brandingBadge, true);
   assert.equal(freeLimits.customSlug, false);
 
   const premiumLimits = planLimitsSchema.parse({
-    guestPlaces: 1000,
+    guests: 1000,
     mediaImages: 200,
     emailInvites: 2000,
     brandingBadge: false,
@@ -32,7 +32,7 @@ test("plans schema validates limits, prices and feature flags", () => {
     checkin: true,
     giftQr: true,
   });
-  assert.equal(premiumLimits.guestPlaces, 1000);
+  assert.equal(premiumLimits.guests, 1000);
   assert.equal(premiumLimits.brandingBadge, false);
   assert.equal(premiumLimits.customSlug, true);
   assert.equal(premiumLimits.checkin, true);
@@ -48,21 +48,21 @@ test("getPublicPlans requests /plans anonymously and validates returned plan cat
       name: "Miễn phí",
       price: 0,
       currency: "VND",
-      limits: { guestPlaces: 50, brandingBadge: true },
+      limits: { guests: 50, brandingBadge: true },
     },
     {
       code: "BASIC",
       name: "Cơ bản",
       price: 299000,
       currency: "VND",
-      limits: { guestPlaces: 300, brandingBadge: false, checkin: true },
+      limits: { guests: 300, brandingBadge: false, checkin: true },
     },
     {
       code: "PREMIUM",
       name: "Cao cấp",
       price: 699000,
       currency: "VND",
-      limits: { guestPlaces: 1000, brandingBadge: false, checkin: true, customSlug: true },
+      limits: { guests: 1000, brandingBadge: false, checkin: true, customSlug: true },
     },
   ];
 
@@ -93,13 +93,13 @@ test("getWeddingPlan validates wedding usage against limits", async () => {
     planName: "Cơ bản",
     legacy: false,
     limits: {
-      guestPlaces: 300,
+      guests: 300,
       mediaImages: 60,
       emailInvites: 600,
       brandingBadge: false,
     },
     usage: {
-      guestPlaces: 142,
+      guests: 142,
       mediaImages: 25,
       emailInvites: 110,
       smsInvites: 0,
@@ -121,8 +121,8 @@ test("getWeddingPlan validates wedding usage against limits", async () => {
   const result = await getWeddingPlan(api, "11111111-1111-1111-1111-111111111111");
   assert.equal(requestedPath, "/weddings/11111111-1111-1111-1111-111111111111/plan");
   assert.equal(result.planCode, "BASIC");
-  assert.equal(result.usage.guestPlaces, 142);
-  assert.equal(result.limits.guestPlaces, 300);
+  assert.equal(result.usage.guests, 142);
+  assert.equal(result.limits.guests, 300);
 });
 
 test("createPlanOrder sends planCode and receives VietQR payment details", async () => {
@@ -184,7 +184,7 @@ test("adminApi executes admin plan management operations", async () => {
           planCode: "PREMIUM",
           planName: "Cao cấp",
           legacy: false,
-          limits: { guestPlaces: 1000 },
+          limits: { guests: 1000 },
         };
       }
       if (path.startsWith("/admin/plan-orders/order-1/approve")) {

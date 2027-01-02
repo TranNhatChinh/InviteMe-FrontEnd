@@ -11,5 +11,5 @@ export function DashboardView() {
 
 function DashboardGuestCount({ weddingId, count }: { weddingId: string; count: number }) {
   const { data } = useWeddingPlan(weddingId);
-  return data ? `${count} / ${data.limits.guestPlaces ?? "∞"}` : count;
+  return data ? `${count} / ${data.limits.guests ?? "∞"}` : count;
 }

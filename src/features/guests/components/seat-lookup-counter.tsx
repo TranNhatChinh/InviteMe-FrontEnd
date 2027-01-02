@@ -42,7 +42,7 @@ import {
   type RecentCheckInEntry,
 } from "../utils/check-in-counter";
 
-type CheckInOutcome = CheckInResult["places"][number]["result"];
+type CheckInOutcome = CheckInResult["guests"][number]["result"];
 const COUNTER_DISPLAY_SECONDS = 8;
 
 function apiErrorMessage(
@@ -401,13 +401,13 @@ export function SeatLookupCounter({
   }
 
   function recordRecentCheckIn(result: CheckInResult, walkIn: boolean) {
-    const tables = [...new Set(result.places.map((p) => p.table).filter(Boolean) as string[])];
+    const tables = [...new Set(result.guests.map((p) => p.table).filter(Boolean) as string[])];
     setRecentFeed((prev) => [
       {
         id: `${result.receptionInvitationId}-${Date.now()}`,
         recipientName: result.recipientName,
         honorific: result.honorific,
-        count: result.places.length,
+        count: result.guests.length,
         tables,
         checkedInAt: new Date().toISOString(),
         walkIn,
@@ -488,14 +488,14 @@ export function SeatLookupCounter({
       setCounterDisplay({
         recipientName: result.recipientName,
         honorific: result.honorific,
-        places: result.places,
+        guests: result.guests,
         walkIn: false,
         overCapacityBy: result.overCapacityBy ?? 0,
       });
       setReturnCountdown(COUNTER_DISPLAY_SECONDS);
       setReturnPaused(false);
       const resultById = Object.fromEntries(
-        result.places.map((place) => [place.guestId, place.result]),
+        result.guests.map((place) => [place.guestId, place.result]),
       ) as Record<string, CheckInOutcome>;
       setOutcomes((current) => ({ ...current, ...resultById }));
       setGuest((current) =>
@@ -503,7 +503,7 @@ export function SeatLookupCounter({
           ? {
               ...current,
               seats: current.seats.map((seat) => {
-                const place = result.places.find((item) => item.guestId === seat.guestId);
+                const place = result.guests.find((item) => item.guestId === seat.guestId);
                 return place
                   ? {
                       ...seat,
@@ -519,8 +519,8 @@ export function SeatLookupCounter({
       );
       setSelectedIds([]);
       setVoidReason("");
-      const newlyChecked = result.places.filter((place) => place.result === "CHECKED_IN").length;
-      const alreadyDone = result.places.length - newlyChecked;
+      const newlyChecked = result.guests.filter((place) => place.result === "CHECKED_IN").length;
+      const alreadyDone = result.guests.length - newlyChecked;
       setMessage(
         alreadyDone > 0
           ? t("reception.checkInSummary", { newly: newlyChecked, already: alreadyDone })
@@ -698,18 +698,18 @@ export function SeatLookupCounter({
       setCounterDisplay({
         recipientName: result.recipientName,
         honorific: result.honorific,
-        places: result.places,
+        guests: result.guests,
         walkIn: true,
         overCapacityBy: 0,
       });
       setReturnCountdown(COUNTER_DISPLAY_SECONDS);
       setReturnPaused(false);
       setSelectedIds([]);
-      setOutcomes(Object.fromEntries(result.places.map((place) => [place.guestId, place.result])));
+      setOutcomes(Object.fromEntries(result.guests.map((place) => [place.guestId, place.result])));
       setMessage(
         result.newGuest
-          ? t("reception.walkInCreated", { count: result.places.length })
-          : t("reception.companionsAdded", { count: result.places.length }),
+          ? t("reception.walkInCreated", { count: result.guests.length })
+          : t("reception.companionsAdded", { count: result.guests.length }),
       );
     } catch (cause) {
       setError(apiErrorMessage(cause, "walk-in", t, language));
@@ -952,7 +952,8 @@ export function SeatLookupCounter({
                       {searchResults.map((result) => {
                         const isSelected =
                           guest?.receptionInvitationId === result.receptionInvitationId;
-                        const allArrived = result.places > 0 && result.checkedIn >= result.places;
+                        const allArrived =
+                          result.guestCount > 0 && result.checkedIn >= result.guestCount;
                         return (
                           <li
                             key={result.receptionInvitationId}
@@ -992,7 +993,7 @@ export function SeatLookupCounter({
                                     : "bg-muted text-foreground"
                                 }`}
                               >
-                                {result.checkedIn}/{result.places}
+                                {result.checkedIn}/{result.guestCount}
                               </span>
                             </button>
 

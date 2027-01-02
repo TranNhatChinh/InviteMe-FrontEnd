@@ -69,10 +69,10 @@ function formatPreviewDate(dateIso: string, timezone: string): string | null {
   }
 }
 
-function guestPlacesLimit(error: unknown) {
+function guestsLimit(error: unknown) {
   return error instanceof ApiError &&
     error.backendCode === "PLAN_LIMIT_REACHED" &&
-    error.entitlement?.feature === "guestPlaces"
+    error.entitlement?.feature === "guests"
     ? error.entitlement
     : undefined;
 }
@@ -235,8 +235,8 @@ export function ReceptionForm({
   const normalizedCurrentInput = normalizeReceptionName(nameValue);
 
   const capacityPresets = useMemo(
-    () => getAvailableCapacityPresets(plan?.limits.guestPlaces),
-    [plan?.limits.guestPlaces],
+    () => getAvailableCapacityPresets(plan?.limits.guests),
+    [plan?.limits.guests],
   );
 
   const readiness = useMemo(
@@ -306,7 +306,7 @@ export function ReceptionForm({
       onSaved(saved);
     },
     onError: (error) => {
-      const quota = guestPlacesLimit(error);
+      const quota = guestsLimit(error);
       if (quota) {
         const { limit, requested } = quota;
         setLimitMessage(
@@ -409,9 +409,9 @@ export function ReceptionForm({
           parsedMaxCapacity > 2147483647
         )
           throw new Error("Sức chứa phải là số nguyên dương từ 1 trở lên.");
-        if (plan?.limits.guestPlaces != null && parsedMaxCapacity > plan.limits.guestPlaces) {
+        if (plan?.limits.guests != null && parsedMaxCapacity > plan.limits.guests) {
           setLimitMessage(
-            `Gói ${plan.planName} cho phép tối đa ${plan.limits.guestPlaces} khách. Hãy nâng cấp gói để đặt sức chứa ${parsedMaxCapacity} người.`,
+            `Gói ${plan.planName} cho phép tối đa ${plan.limits.guests} khách. Hãy nâng cấp gói để đặt sức chứa ${parsedMaxCapacity} người.`,
           );
           return;
         }
@@ -776,9 +776,9 @@ export function ReceptionForm({
                   <label className="grid gap-1.5 text-sm">
                     <span className="flex flex-wrap items-center justify-between gap-2 font-medium text-foreground">
                       <span>Số khách tối đa</span>
-                      {plan?.limits.guestPlaces != null && (
+                      {plan?.limits.guests != null && (
                         <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                          Tối đa {plan.limits.guestPlaces} khách ({plan.planName})
+                          Tối đa {plan.limits.guests} khách ({plan.planName})
                         </span>
                       )}
                     </span>
@@ -959,7 +959,7 @@ export function ReceptionForm({
               {formError}
             </p>
           )}
-          {save.isError && !guestPlacesLimit(save.error) && (
+          {save.isError && !guestsLimit(save.error) && (
             <ReceptionFormError error={save.error} weddingId={weddingId} />
           )}
 

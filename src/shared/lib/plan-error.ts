@@ -1,7 +1,7 @@
 import { ApiError, type ApiEntitlement } from "@/core/api/api-error";
 
 const labels = {
-  guestPlaces: ["khách mời", "guests"],
+  guests: ["khách mời", "guests"],
   receptions: ["buổi tiệc", "receptions"],
   seatingTables: ["bàn tiệc", "tables"],
   emailInvites: ["email mời", "email invitations"],
@@ -46,7 +46,7 @@ export function planLimitMessage(usage: ApiEntitlement | undefined, language: La
     return (
       (vi ? `Gói hiện tại chưa bao gồm ${label}.` : `Your plan does not include ${label}.`) + hint
     );
-  if (feature === "guestPlaces")
+  if (feature === "guests")
     return (
       (vi
         ? `Thao tác cần thêm ${requested} khách nhưng toàn đám cưới đã dùng ${used}/${limit} khách. Hãy giảm số khách hoặc kiểm tra gói dịch vụ.`

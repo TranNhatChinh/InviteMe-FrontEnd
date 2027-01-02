@@ -691,7 +691,7 @@ export function PrintedQrCardsPanel({
             </div>
             <p className="mt-0.5 truncate text-xs text-muted-foreground">
               {t(`printedCards.groups.${target.group}`)} ·{" "}
-              {t("printedCards.expectedPlaces", { count: target.guestCount })}
+              {t("printedCards.guestCount", { count: target.guestCount })}
               {target.phone ? ` · ${target.phone}` : ""}
             </p>
           </div>

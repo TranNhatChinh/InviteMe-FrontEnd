@@ -28,7 +28,10 @@ export function AdminWeddings() {
   const [status, setStatus] = useState("");
   const [selectedWeddingId, setSelectedWeddingId] = useState<string | null>(null);
   const [unpublishReason, setUnpublishReason] = useState("");
-  const [unpublishFeedback, setUnpublishFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [unpublishFeedback, setUnpublishFeedback] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
   const permissions = useQuery({
     queryKey: ["admin-permissions"],
     queryFn: ({ signal }) => adminApi.myPermissions(api, signal),
@@ -46,7 +49,9 @@ export function AdminWeddings() {
         kind: "ok",
         text: t("announcementModeration.lockSuccess"),
       });
-      await queryClient.invalidateQueries({ queryKey: ["admin-wedding-detail", selectedWeddingId] });
+      await queryClient.invalidateQueries({
+        queryKey: ["admin-wedding-detail", selectedWeddingId],
+      });
     },
     onError: (err) => {
       setUnpublishFeedback({
@@ -65,7 +70,9 @@ export function AdminWeddings() {
         kind: "ok",
         text: t("announcementModeration.unlockSuccess"),
       });
-      await queryClient.invalidateQueries({ queryKey: ["admin-wedding-detail", selectedWeddingId] });
+      await queryClient.invalidateQueries({
+        queryKey: ["admin-wedding-detail", selectedWeddingId],
+      });
     },
     onError: (err) => {
       setUnpublishFeedback({
@@ -404,7 +411,7 @@ export function AdminWeddings() {
               <h3 className="font-semibold">{t("planUsageTitle")}</h3>
               <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 rounded-xl border p-4 text-sm sm:grid-cols-3">
                 {[
-                  ["guestPlacesUsage", selectedWedding.data.plan.usage.guestPlaces],
+                  ["guestsUsage", selectedWedding.data.plan.usage.guests],
                   ["mediaImagesUsage", selectedWedding.data.plan.usage.mediaImages],
                   ["emailInvitesUsage", selectedWedding.data.plan.usage.emailInvites],
                   ["smsInvitesUsage", selectedWedding.data.plan.usage.smsInvites],

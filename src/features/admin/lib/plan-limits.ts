@@ -2,7 +2,7 @@ import type { AdminPlan, PlanLimits } from "../api/admin.api";
 
 export type QuotaKey =
   | "receptions"
-  | "guestPlaces"
+  | "guests"
   | "seatingTables"
   | "coHosts"
   | "mediaImages"
@@ -29,7 +29,7 @@ export const PLAN_LIMIT_GROUPS: { id: string; rows: PlanLimitRow[] }[] = [
     id: "scale",
     rows: [
       quota("receptions", 1),
-      quota("guestPlaces"),
+      quota("guests"),
       quota("seatingTables"),
       quota("coHosts"),
       quota("mediaImages"),

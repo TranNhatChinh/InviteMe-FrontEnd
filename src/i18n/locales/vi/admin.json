@@ -252,7 +252,7 @@
   "failedDeliveryCount": "Lượt gửi lỗi",
   "pendingDeliveryCount": "Lượt gửi đang chờ",
   "planUsageTitle": "Mức sử dụng theo gói",
-  "guestPlacesUsage": "Số khách đã mời",
+  "guestsUsage": "Số khách đã mời",
   "mediaImagesUsage": "Ảnh đã lưu",
   "emailInvitesUsage": "Lượt gửi email",
   "smsInvitesUsage": "Lượt gửi SMS",

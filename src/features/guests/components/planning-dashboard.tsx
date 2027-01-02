@@ -196,14 +196,14 @@ function PlanningDashboardContent({
     refetchInterval: 10000,
   });
   const weddingPlan = useWeddingPlan(weddingId, !archivedOnly);
-  const guestLimit = weddingPlan.data?.limits.guestPlaces;
-  const usedGuests = weddingPlan.data?.usage.guestPlaces ?? 0;
+  const guestLimit = weddingPlan.data?.limits.guests;
+  const usedGuests = weddingPlan.data?.usage.guests ?? 0;
   const atSystemLimit = usedGuests >= MAX_WEDDING_GUESTS;
   const newGuestBlock = atSystemLimit
     ? systemGuestLimitMessage(language)
     : guestLimit != null && usedGuests >= guestLimit
       ? planLimitMessage(
-          { feature: "guestPlaces", used: usedGuests, limit: guestLimit, requested: 1 },
+          { feature: "guests", used: usedGuests, limit: guestLimit, requested: 1 },
           language,
         )
       : null;
@@ -828,12 +828,12 @@ function PlanningDashboardContent({
             quotaUsed={
               receptionFilter
                 ? (receptionCapacity.data?.allocated ?? weddingList.data.summary.totalGuests)
-                : (weddingPlan.data?.usage.guestPlaces ?? weddingList.data.summary.totalGuests)
+                : (weddingPlan.data?.usage.guests ?? weddingList.data.summary.totalGuests)
             }
             quotaLimit={
               receptionFilter
                 ? (receptionCapacity.data?.limit ?? selectedReception?.maxCapacity ?? null)
-                : (weddingPlan.data?.limits.guestPlaces ?? null)
+                : (weddingPlan.data?.limits.guests ?? null)
             }
             onToggleStatus={(nextStatus) => {
               setStatusFilter(nextStatus);

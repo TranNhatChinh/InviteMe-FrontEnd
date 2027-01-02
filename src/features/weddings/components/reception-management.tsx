@@ -52,7 +52,7 @@ import { CoHostReceptionList, CoHostReceptionWorkspace } from "./co-host-workspa
 export type ReceptionCapacityPlan = {
   planName: string;
   usage?: { receptions: number };
-  limits: { guestPlaces: number | null; receptions?: number | null };
+  limits: { guests: number | null; receptions?: number | null };
 };
 
 function formatDateTimeVi(iso: string | null | undefined, timezone: string, dateOnly = false) {

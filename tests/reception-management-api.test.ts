@@ -221,29 +221,29 @@ test("getWeddingOperationalOverview validates unit-accurate per-reception metric
             canViewRsvp: true,
             canViewCheckIn: true,
             invitedParties: 20,
-            invitedPlaces: 200,
+            invitedGuests: 200,
             namedGuests: 45,
             attendingRegistrations: 30,
             maybeRegistrations: 5,
             declinedRegistrations: 3,
             unrespondedParties: 10,
-            unrespondedPlaces: 100,
+            unrespondedGuests: 100,
             checkedInCount: 0,
           },
         ],
         totalInvitedPartiesAcrossReceptions: 50,
-        totalInvitedPlacesAcrossReceptions: 500,
+        totalInvitedGuestsAcrossReceptions: 500,
         totalNamedRegistrationsAcrossReceptions: 110,
         totalAttendingRegistrations: 30,
         totalMaybeRegistrations: 5,
         totalDeclinedRegistrations: 3,
         totalUnrespondedParties: 40,
-        totalUnrespondedPlaces: 400,
+        totalUnrespondedGuests: 400,
         totalCheckedInRegistrations: 0,
       });
     },
   } as unknown as ApiClient;
   const result = await getWeddingOperationalOverview(api, weddingId);
-  assert.equal(result.totalInvitedPlacesAcrossReceptions, 500);
-  assert.equal(result.receptions[0]?.invitedPlaces, 200);
+  assert.equal(result.totalInvitedGuestsAcrossReceptions, 500);
+  assert.equal(result.receptions[0]?.invitedGuests, 200);
 });

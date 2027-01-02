@@ -88,7 +88,7 @@ function banner(places: ReturnType<typeof place>[]) {
                 display: {
                   recipientName: "Nguyễn Văn An",
                   honorific: null,
-                  places: places as never,
+                  guests: places as never,
                   walkIn: false,
                   overCapacityBy: 0,
                 },

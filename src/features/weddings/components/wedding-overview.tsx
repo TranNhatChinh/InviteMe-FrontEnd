@@ -93,10 +93,10 @@ function ReceptionMetricsCard({
 }) {
   const baseHref = receptionPath(weddingId, item.receptionId);
   const capacityText =
-    item.invitedPlaces != null
+    item.invitedGuests != null
       ? item.maxCapacity != null
-        ? `${formatNumber(item.invitedPlaces, language)} / ${formatNumber(item.maxCapacity, language)} khách`
-        : `${formatNumber(item.invitedPlaces, language)} khách`
+        ? `${formatNumber(item.invitedGuests, language)} / ${formatNumber(item.maxCapacity, language)} khách`
+        : `${formatNumber(item.invitedGuests, language)} khách`
       : "—";
 
   return (
@@ -182,8 +182,8 @@ function ReceptionMetricsCard({
           <div>
             <dt className="text-muted-foreground">Chưa phản hồi / Từ chối</dt>
             <dd className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-              {item.unrespondedParties != null && item.unrespondedPlaces != null
-                ? `${formatNumber(item.unrespondedParties, language)} nhóm (${formatNumber(item.unrespondedPlaces, language)} khách)`
+              {item.unrespondedParties != null && item.unrespondedGuests != null
+                ? `${formatNumber(item.unrespondedParties, language)} nhóm (${formatNumber(item.unrespondedGuests, language)} khách)`
                 : "—"}
               {item.declinedRegistrations != null
                 ? ` · ${formatNumber(item.declinedRegistrations, language)} từ chối`
@@ -454,7 +454,7 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
               <div className="rounded-2xl border bg-card p-4">
                 <p className="text-xs text-muted-foreground">Tổng khách đã mời qua các tiệc</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
-                  {formatNumber(metricsData?.totalInvitedPlacesAcrossReceptions ?? 0, language)}{" "}
+                  {formatNumber(metricsData?.totalInvitedGuestsAcrossReceptions ?? 0, language)}{" "}
                   khách
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -481,7 +481,7 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
               <div className="rounded-2xl border bg-card p-4">
                 <p className="text-xs text-muted-foreground">Khách thuộc nhóm chưa phản hồi</p>
                 <p className="mt-1 text-2xl font-bold tabular-nums text-sky-700">
-                  {formatNumber(metricsData?.totalUnrespondedPlaces ?? 0, language)} khách
+                  {formatNumber(metricsData?.totalUnrespondedGuests ?? 0, language)} khách
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Thuộc {formatNumber(metricsData?.totalUnrespondedParties ?? 0, language)} lượt
@@ -571,9 +571,9 @@ export function WeddingOverview({ weddingId }: { weddingId: string }) {
                   <>
                     Khách mời hiện tại:{" "}
                     <strong className="text-foreground">
-                      {formatNumber(planQuery.data.usage.guestPlaces, language)}
-                      {planQuery.data.limits.guestPlaces != null
-                        ? ` / ${formatNumber(planQuery.data.limits.guestPlaces, language)} khách`
+                      {formatNumber(planQuery.data.usage.guests, language)}
+                      {planQuery.data.limits.guests != null
+                        ? ` / ${formatNumber(planQuery.data.limits.guests, language)} khách`
                         : " khách (Không giới hạn)"}
                     </strong>{" "}
                     · Số buổi tiệc:{" "}
