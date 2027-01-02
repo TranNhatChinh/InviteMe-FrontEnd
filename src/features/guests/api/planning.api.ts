@@ -77,7 +77,9 @@ const importGuestSnapshot = z.object({
   recipientName: z.string(),
   honorific: z.string().nullable(),
   guestCount: z.number(),
-  additionalGuestAllowance: z.number(),
+  additionalGuestLimitOverride: z.number().int().nonnegative().nullable().optional(),
+  effectiveAdditionalGuestLimit: z.number().int().nonnegative().optional().default(0),
+  remainingAdditionalGuestCount: z.number().int().nonnegative().optional().default(0),
   side: z.string(),
   group: groupKind,
   phone: z.string().nullable(),
@@ -95,7 +97,9 @@ const importGuestSnapshot = z.object({
         receptionId: z.string(),
         receptionType: z.string(),
         guestCount: z.number(),
-        additionalGuestAllowance: z.number(),
+        additionalGuestLimitOverride: z.number().int().nonnegative().nullable().optional(),
+        effectiveAdditionalGuestLimit: z.number().int().nonnegative().optional().default(0),
+        remainingAdditionalGuestCount: z.number().int().nonnegative().optional().default(0),
       }),
     )
     .nullish(),
@@ -415,7 +419,7 @@ export function createPlanningGuest(
       honorific?: string;
     }[];
     confirmDuplicate?: boolean;
-    additionalGuestAllowance?: number;
+    additionalGuestLimitOverride?: number | null;
   },
 ) {
   return api.request(
@@ -431,8 +435,9 @@ export function createPlanningGuest(
         ...(options?.companions && options.companions.length > 0
           ? { companions: options.companions }
           : {}),
-        ...(options?.additionalGuestAllowance !== undefined
-          ? { additionalGuestAllowance: options.additionalGuestAllowance }
+        ...(options?.additionalGuestLimitOverride !== undefined &&
+        options?.additionalGuestLimitOverride !== null
+          ? { additionalGuestLimitOverride: options.additionalGuestLimitOverride }
           : {}),
         ...(options?.confirmDuplicate ? { confirmDuplicate: true } : {}),
       }))(planningGuestCreateSchema.parse(input)),
@@ -527,7 +532,10 @@ export const weddingGuestReceptionStatusSchema = z.object({
     .enum(["NOT_INVITED", "NOT_OPEN", "OPEN", "LOCKED", "EXPIRED", "CLOSED"])
     .default("NOT_OPEN"),
   rsvpDeadline: z.string().nullable().optional(),
-  additionalGuestAllowance: z.number().int().nonnegative().optional(),
+  additionalGuestLimitOverride: z.number().int().nonnegative().nullable().optional(),
+  effectiveAdditionalGuestLimit: z.number().int().nonnegative().optional().default(0),
+  usedAdditionalGuestCount: z.number().int().nonnegative().optional().default(0),
+  remainingAdditionalGuestCount: z.number().int().nonnegative().optional().default(0),
   version: z.number().default(0),
   lockedSeparately: z.boolean().default(false),
   declinedPartySize: z.number().default(0),
@@ -551,6 +559,10 @@ export const weddingGuestMemberSchema = z.object({
   group: groupKind.nullish(),
   note: z.string().nullish(),
   dietaryNote: z.string().nullish(),
+  origin: z
+    .enum(["HOST_INVITED", "GUEST_PLUS_ONE", "HOST_APPROVED_EXTRA", "WALK_IN"])
+    .optional()
+    .default("HOST_INVITED"),
   statusByReception: z.record(z.string(), z.string()),
 });
 export const weddingGuestRowSchema = z.object({
@@ -633,7 +645,7 @@ export function setAdditionalGuestAllowance(
   api: ApiClient,
   id: string,
   weddingGuestId: string,
-  additionalGuestAllowance: number,
+  additionalGuestLimitOverride: number | null,
   expectedVersion: number,
   scopedReceptionId?: string,
 ) {
@@ -641,7 +653,7 @@ export function setAdditionalGuestAllowance(
     `${path(id, scopedReceptionId)}/wedding-guests/${encodeURIComponent(weddingGuestId)}/additional-guest-allowance`,
     {
       method: "PUT",
-      body: { additionalGuestAllowance, expectedVersion },
+      body: { additionalGuestLimitOverride, expectedVersion },
       schema: weddingGuestRowSchema,
     },
   );
@@ -775,9 +787,12 @@ export function removePartyMember(
   memberId: string,
   expectedVersion: number,
   receptionId?: string,
+  remainingPlusOneAction?: "PROMOTE" | "ARCHIVE_INVITATION",
 ) {
+  const params = new URLSearchParams({ expectedVersion: String(expectedVersion) });
+  if (remainingPlusOneAction) params.set("remainingPlusOneAction", remainingPlusOneAction);
   return api.request(
-    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}/members/${encodeURIComponent(memberId)}?expectedVersion=${expectedVersion}`,
+    `${path(weddingId, receptionId)}/wedding-guests/${encodeURIComponent(partyId)}/members/${encodeURIComponent(memberId)}?${params}`,
     { method: "DELETE", schema: z.unknown() },
   );
 }

@@ -37,7 +37,10 @@ type Props = {
   ) => void;
   delivery: (party: WeddingGuestRow) => React.ReactNode;
   rsvpActions?: GuestRsvpActions;
-  onSave?: (party: WeddingGuestRow, additionalGuestAllowance: number) => Promise<unknown>;
+  onSave?: (
+    party: WeddingGuestRow,
+    additionalGuestLimitOverride: number | null,
+  ) => Promise<unknown>;
   refresh: () => Promise<void>;
   statusFilter?: string;
 };
@@ -265,7 +268,7 @@ export function ReceptionGuestList({
           Object.hasOwn(m.statusByReception, receptionId) &&
           (!filterByStatus || m.statusByReception[receptionId] === filterByStatus),
       );
-      const extra = info?.additionalGuestAllowance ?? 0;
+      const extra = info?.effectiveAdditionalGuestLimit ?? 0;
       const available = !!(
         onSave &&
         info?.receptionInvitationId &&
@@ -277,11 +280,12 @@ export function ReceptionGuestList({
     .filter((row) => !filterByStatus || row.members.length > 0);
   type Row = (typeof rows)[number];
   function canSet(r: Row, count: number) {
+    const nonPlusOne = r.party.members.filter((m) => m.origin !== "GUEST_PLUS_ONE").length;
     return (
       r.available &&
       !!r.info &&
       count >= 0 &&
-      r.party.members.length + count <= PARTY_RECEPTION_PLACES_LIMIT
+      nonPlusOne + count <= PARTY_RECEPTION_PLACES_LIMIT
     );
   }
   async function update(targets: Row[], extra: number) {

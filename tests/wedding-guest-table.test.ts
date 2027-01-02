@@ -59,7 +59,9 @@ test("guest matrix renders reception phase, unselected guests and one anonymous 
         maybePartySize: 0,
         invitationPath: null,
         phase: "OPEN",
-        additionalGuestAllowance: 2,
+        additionalGuestLimitOverride: 2,
+        effectiveAdditionalGuestLimit: 2,
+        remainingAdditionalGuestCount: 2,
       },
     ],
     members: [
@@ -297,7 +299,9 @@ test("guest matrix delivery column renders badges, multi-reception prefixes, col
         handDelivered: false,
         handDeliveredAt: null,
         phase: "OPEN",
-        additionalGuestAllowance: 1,
+        additionalGuestLimitOverride: 1,
+        effectiveAdditionalGuestLimit: 1,
+        remainingAdditionalGuestCount: 1,
       },
       {
         receptionId: brideId,

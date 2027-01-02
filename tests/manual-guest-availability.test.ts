@@ -33,13 +33,13 @@ test("manual draft distinguishes the wedding, plan and reception constraints", (
   assert.equal(manualGuestAvailability(capacity, {}).forReception("unknown").canAdd, 0);
 });
 
-test("manual additions and the availability counter cap each reception at 12 places", () => {
+test("manual additions and the availability counter cap each reception at 10 places", () => {
   const limits = {
     weddingRemaining: null,
     planRemaining: null,
     receptionRemaining: { groom: null, bride: null },
   };
-  const draft = manualGuestAvailability(limits, { groom: 12, bride: 11 });
+  const draft = manualGuestAvailability(limits, { groom: 10, bride: 9 });
   assert.equal(draft.forReception("groom").canAdd, 0);
   assert.equal(draft.forReception("bride").canAdd, 1);
   const input = {
@@ -52,7 +52,7 @@ test("manual additions and the availability counter cap each reception at 12 pla
     email: null,
   };
   assert.equal(planningGuestCreateSchema.safeParse(input).success, true);
-  const overLimit = manualGuestAvailability(limits, { groom: 13 }).forReception("groom");
+  const overLimit = manualGuestAvailability(limits, { groom: 11 }).forReception("groom");
   assert.equal(overLimit.canAdd, 0);
-  assert.match(overLimit.reason, /12/);
+  assert.match(overLimit.reason, /10/);
 });
